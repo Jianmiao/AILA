@@ -2623,11 +2623,12 @@ void qsa_scores_mq_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
 
 #if defined(ALIA_HAVE_DNNL)
 // Block-score GEMM through oneDNN so the tile runs on the XMX (DPAS) units.
-// One query row is Q[row][4][128] and a compressed block is K[block][128], so
-// the head sum is folded into the GEMM itself: four matmuls share the same fp32
-// destination, the first overwrites and the rest accumulate through the oneDNN
-// "sum" post-op. The tail pass only scales/masks [query][block] in place, so it
-// never has to stream 4x the fp32 scores.
+// One query row is Q[row][4][128] and a compressed block is K[block][128]. The
+// head sum is folded into the K dimension: the compressed block is replicated
+// four times (B4[block][h*128 + d] = K[block][d]) so a single matmul with
+// K = 512 produces sum_h Q_h . K directly. K = 128 left the XMX units starved
+// (5.9 TFLOPS at 1080x31000x128); the wide-K form is the shape DPAS wants.
+// The tail pass only scales/masks [query][block] in place.
 struct QsaDnnlScoresState {
     explicit QsaDnnlScoresState(Context&) {}
     bool attempted = false;
@@ -2635,17 +2636,24 @@ struct QsaDnnlScoresState {
     bool logged = false;
     std::unique_ptr<dnnl::engine> engine;
     std::unique_ptr<dnnl::stream> stream;
-    std::unique_ptr<dnnl::matmul::primitive_desc> pd_first;
-    std::unique_ptr<dnnl::matmul::primitive_desc> pd_sum;
-    std::unique_ptr<dnnl::matmul> prim_first;
-    std::unique_ptr<dnnl::matmul> prim_sum;
+    std::unique_ptr<dnnl::matmul::primitive_desc> pd;
+    std::unique_ptr<dnnl::matmul> prim;
     int m = 0;
     int n = 0;
+    // Padding pad: a partial tile reuses the primitive built for the full tile
+    // instead of paying a fresh JIT (measured 109 ms for a 242-row tail). Q rows
+    // are copied into a scratch buffer so the GEMM never reads past the tile.
+    bf16* a_scratch = nullptr;
+    size_t a_capacity = 0;
+    // Replicated weights, rebuilt only when the visible block count changes.
+    bf16* b4 = nullptr;
+    size_t b4_capacity = 0;
+    int b4_n = 0;
 };
 
 bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
                             float* scores_ptr, int query_count, int max_blocks,
-                            int start_pos, int compress_ratio) {
+                            int start_pos, int compress_ratio, size_t scores_capacity) {
     constexpr int kHeadDim = 128;
     constexpr int kHeads = 4;
     constexpr int kQStride = kHeadDim * kHeads;
@@ -2665,30 +2673,28 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
     }
     if (!st.usable) return false;
 
-    const int m = query_count;
     const int n = max_blocks;
-    if (m <= 0 || n <= 0) return false;
+    if (query_count <= 0 || n <= 0) return false;
 
-    if (!st.pd_first || st.m != m || st.n != n) {
+    // A partial tile is padded up to the primitive already built for the full
+    // tile whenever the destination still fits in the score buffer, so the whole
+    // request runs on one JIT'd matmul.
+    const bool can_reuse_m = st.pd && st.n == n && st.m >= query_count &&
+        static_cast<size_t>(st.m) * static_cast<size_t>(n) <= scores_capacity;
+    const int m = can_reuse_m ? st.m : query_count;
+
+    if (!st.pd || st.n != n || st.m != m) {
         try {
-            auto a_md = dnnl::memory::desc({m, kHeadDim}, dnnl::memory::data_type::bf16,
-                                           dnnl::memory::dims{kQStride, 1});
-            auto b_md = dnnl::memory::desc({kHeadDim, n}, dnnl::memory::data_type::bf16,
+            auto a_md = dnnl::memory::desc({m, kQStride}, dnnl::memory::data_type::bf16,
+                                           dnnl::memory::format_tag::ab);
+            auto b_md = dnnl::memory::desc({kQStride, n}, dnnl::memory::data_type::bf16,
                                            dnnl::memory::format_tag::ba);
             auto c_md = dnnl::memory::desc({m, n}, dnnl::memory::data_type::f32,
                                            dnnl::memory::format_tag::ab);
-            dnnl::primitive_attr attr_first;
-            st.pd_first = std::make_unique<dnnl::matmul::primitive_desc>(
-                *st.engine, a_md, b_md, c_md, attr_first);
-            st.prim_first = std::make_unique<dnnl::matmul>(*st.pd_first);
-
-            dnnl::post_ops accumulate;
-            accumulate.append_sum(1.0f);
-            dnnl::primitive_attr attr_sum;
-            attr_sum.set_post_ops(accumulate);
-            st.pd_sum = std::make_unique<dnnl::matmul::primitive_desc>(
-                *st.engine, a_md, b_md, c_md, attr_sum);
-            st.prim_sum = std::make_unique<dnnl::matmul>(*st.pd_sum);
+            dnnl::primitive_attr attr;
+            st.pd = std::make_unique<dnnl::matmul::primitive_desc>(
+                *st.engine, a_md, b_md, c_md, attr);
+            st.prim = std::make_unique<dnnl::matmul>(*st.pd);
             st.m = m;
             st.n = n;
         } catch (...) {
@@ -2697,11 +2703,65 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
         }
     }
 
+    // Replicate the compressed blocks across the four indexer heads so the head
+    // sum happens inside the matmul instead of a 4x fp32 reduction pass. The
+    // replicated copy is rebuilt per call: the block count grows with the tile
+    // and the source buffer is per-layer, so caching it by shape alone would be
+    // wrong.
+    {
+        const size_t need = static_cast<size_t>(n) * kQStride;
+        if (st.b4_capacity < need) {
+            if (st.b4 != nullptr) sycl::free(st.b4, ctx.queue().get_context());
+            st.b4 = sycl::malloc_device<bf16>(need, ctx.queue());
+            st.b4_capacity = st.b4 != nullptr ? need : 0;
+            if (st.b4 == nullptr) {
+                st.usable = false;
+                return false;
+            }
+        }
+        bf16* b4_ptr = st.b4;
+        const bf16* src = ck_ptr;
+        ctx.queue().submit([&](sycl::handler& cgh) {
+            cgh.parallel_for(sycl::range<1>(static_cast<size_t>(n) * kHeadDim),
+                             [=](sycl::id<1> idx) {
+                                 const int b = static_cast<int>(idx / kHeadDim);
+                                 const int d = static_cast<int>(idx % kHeadDim);
+                                 const bf16 v = src[static_cast<size_t>(b) * kHeadDim + d];
+                                 bf16* dst = b4_ptr + static_cast<size_t>(b) * kQStride;
+                                 #pragma unroll
+                                 for (int h = 0; h < kHeads; ++h) dst[h * kHeadDim + d] = v;
+                             });
+        });
+        st.b4_n = n;
+    }
+
+    const bf16* a_base = q_ptr;
+    if (m != query_count) {
+        const size_t need = static_cast<size_t>(m) * kQStride;
+        if (st.a_capacity < need) {
+            if (st.a_scratch != nullptr) sycl::free(st.a_scratch, ctx.queue().get_context());
+            st.a_scratch = sycl::malloc_device<bf16>(need, ctx.queue());
+            st.a_capacity = st.a_scratch != nullptr ? need : 0;
+            if (st.a_scratch == nullptr) {
+                st.usable = false;
+                return false;
+            }
+        }
+        ctx.queue().memcpy(st.a_scratch, q_ptr,
+                           static_cast<size_t>(query_count) * kQStride * sizeof(bf16));
+        a_base = st.a_scratch;
+    }
+
+    auto a_mem = dnnl::sycl_interop::make_memory(
+        dnnl::memory::desc({m, kQStride}, dnnl::memory::data_type::bf16,
+                           dnnl::memory::format_tag::ab),
+        *st.engine, dnnl::sycl_interop::memory_kind::usm,
+        reinterpret_cast<void*>(const_cast<bf16*>(a_base)));
     auto b_mem = dnnl::sycl_interop::make_memory(
-        dnnl::memory::desc({kHeadDim, n}, dnnl::memory::data_type::bf16,
+        dnnl::memory::desc({kQStride, n}, dnnl::memory::data_type::bf16,
                            dnnl::memory::format_tag::ba),
         *st.engine, dnnl::sycl_interop::memory_kind::usm,
-        reinterpret_cast<void*>(const_cast<bf16*>(ck_ptr)));
+        static_cast<void*>(st.b4));
     auto c_mem = dnnl::sycl_interop::make_memory(
         dnnl::memory::desc({m, n}, dnnl::memory::data_type::f32,
                            dnnl::memory::format_tag::ab),
@@ -2709,17 +2769,9 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
         static_cast<void*>(scores_ptr));
 
     try {
-        for (int h = 0; h < kHeads; ++h) {
-            auto a_mem = dnnl::sycl_interop::make_memory(
-                dnnl::memory::desc({m, kHeadDim}, dnnl::memory::data_type::bf16,
-                                   dnnl::memory::dims{kQStride, 1}),
-                *st.engine, dnnl::sycl_interop::memory_kind::usm,
-                reinterpret_cast<void*>(const_cast<bf16*>(q_ptr + static_cast<size_t>(h) * kHeadDim)));
-            dnnl::matmul& prim = (h == 0) ? *st.prim_first : *st.prim_sum;
-            prim.execute(*st.stream, {{DNNL_ARG_SRC, a_mem},
+        st.prim->execute(*st.stream, {{DNNL_ARG_SRC, a_mem},
                                       {DNNL_ARG_WEIGHTS, b_mem},
                                       {DNNL_ARG_DST, c_mem}});
-        }
         st.stream->wait();
     } catch (...) {
         st.usable = false;
@@ -2727,7 +2779,7 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
     }
     if (!st.logged) {
         st.logged = true;
-        std::fprintf(stderr, "[QSAScores] path=dnnl m=%d n=%d heads=%d\n", m, n, kHeads);
+        std::fprintf(stderr, "[QSAScores] path=dnnl n=%d heads=%d\n", n, kHeads);
         std::fflush(stderr);
     }
 
@@ -2764,11 +2816,16 @@ void qsa_compute_block_scores_compressed_batched(
     constexpr int kNumHeads = 4;
     constexpr float inv_sqrt_d = 0.08838834764831845f;
 
-    static const bool s_scores_dnnl = alia::env::read_flag("ALIA_QSA_SCORES_DNNL", false);
+    // Default on when oneDNN is compiled in: at the 1024-row tile the wide-K GEMM
+    // takes the block-score stage from 6.6 ms to 4.8 ms per tile and the 124K
+    // prompt from 59.8 s to 57.4 s. A build without oneDNN, or a runtime failure,
+    // falls through to the MQ SIMD kernel.
+    static const bool s_scores_dnnl = alia::env::read_flag("ALIA_QSA_SCORES_DNNL", true);
 #if defined(ALIA_HAVE_DNNL)
     if (s_scores_dnnl && compress_ratio == 4) {
         if (qsa_scores_dnnl_launch(ctx, q_ptr, comp_k_ptr, scores_ptr, query_count,
-                                   max_complete_blocks, start_pos, compress_ratio)) {
+                                   max_complete_blocks, start_pos, compress_ratio,
+                                   scores_out.numel())) {
             return;
         }
     }

@@ -617,7 +617,12 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                     for (int tile_offset = 0; tile_offset < count; tile_offset += query_tile) {
                         const int tile_count = std::min(query_tile, count - tile_offset);
                         const int tile_start_pos = start_pos + tile_offset;
-                        const int tile_max_blocks = std::max(1, (tile_start_pos + tile_count) / compress_ratio);
+                        // Use the chunk-wide block bound for every tile so the
+                        // block-score/select buffers keep one stride for the whole
+                        // chunk: that lets the oneDNN path reuse a single JIT'd
+                        // matmul and lets a partial tail tile pad into the full
+                        // tile's shape instead of compiling a new primitive.
+                        const int tile_max_blocks = window_max_blocks;
 
                         Tensor q_tile = Tensor::view(
                             ctx, buf_.indexer_q.data_as<bf16>() + static_cast<size_t>(tile_offset) * indexer_q_dim,
