@@ -1,0 +1,36 @@
+[2026-12-09 15:58:41.466] [INFO] [server] Auto-detected backend=qwen4exp_nf4 from E:\Aila\models\Qwen4-35B-A3B-BNB-NF4 (model_type=qwen4_moe, bnb_nf4, vision)
+[2026-12-09 15:58:41.467] [INFO] [server] Default sampling: temperature=1.00 top_p=0.95 top_k=20 source=generation_config
+[2026-12-09 15:58:41.467] [INFO] [server] Starting AilaServer build=aila-0.4.0-abi1-fc840648def134e907b7d6fbd45c095c97f93af3 listen=127.0.0.1:8080 config=defaults(E:\Aila-src\build-test-server\aila-server.json) model_id=Qwen4-35B-A3B-BNB-NF4 backend=qwen4exp_nf4 kv_type=int8 modalities=[llm] context=1048576 max_new_tokens=auto sessions=1 decode_batch=1 reuse_sessions=1 log_level=info env_overrides=1
+[2026-12-09 15:58:41.570] [INFO] [server] HTTP server bound on http://127.0.0.1:8080 (initializing models)
+[2026-12-09 15:58:41.786] [INFO] [aila] [Tokenizer] Loaded vocab: 248044 tokens (max_id=248043)
+[2026-12-09 15:58:42.025] [INFO] [aila] [Tokenizer] Loaded 247587 merge rules
+[2026-12-09 15:58:42.193] [INFO] [aila] [Tokenizer] Loaded 33 added tokens from tokenizer.json (27 special)
+[2026-12-09 15:58:42.195] [INFO] [aila] [Tokenizer] Loaded chat_template from E:\Aila\models\Qwen4-35B-A3B-BNB-NF4/chat_template.jinja (length: 11670)
+[2026-12-09 15:58:42.195] [INFO] [aila] [Tokenizer] Loaded 33 added tokens from tokenizer_config.json (total special tokens: 33)
+[2026-12-09 15:58:42.195] [INFO] [aila] [Tokenizer] Special tokens: im_start=248045 im_end=248046 eot=248044 total_special=33
+[2026-12-09 15:58:42.195] [INFO] [worker:llm] Starting LLM worker: E:\Aila-src\build-test\AilaWorker.exe
+[2026-12-09 15:58:42.520] [INFO] [worker:llm] Loading LLM model backend=qwen4exp_nf4 kv_type=int8 path=E:\Aila\models\Qwen4-35B-A3B-BNB-NF4 warmup=on
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [SafeTensors] Lazily indexing sharded weights from 33 shard(s)
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] LLM model ready in 70694 ms (epoch=0ce6005a5c58f6ac5359b6f86dc2dd96, max_seq=1048576)
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [SafeTensors] Lazy index complete: 4415 host tensors indexed across 33 shards
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Vision] Erased temporal patch source GPU weight after 2D fuse: 3.38 MB freed
+[2026-12-09 15:59:52.890] [INFO] [server] HTTP server listening on http://127.0.0.1:8080 (ready)
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Vision] Qwen4Exp NF4 vision weights enabled (nf4_blocks=27/27 merger_nf4=1)
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [LoadedModel] Qwen4Exp vision encoder ready (out_hidden=2048 image_token_id=248056)
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] Uploading model embed_tokens and lm_head...
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] Loading hyper_connection_mixer...
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] Loading 40 layers...
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] Initializing PLE (Layer 1, embed_dim=2048, staging_cap=8192)...
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] DXGI VRAM Budget: hw=15933 MB budget=15489 MB other_used=91 MB avail=13444 MB ceiling=14533 MB
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] Memory Admission Accounting: Total VRAM=15933 MB, Static Weights=1954.0 MB, Session State=876.1 MB (KV=160.0 MB element_bytes=1 kv_scales=2.5 MB, IndexerK=0.0 MB, IndexerCompressedK=640.0 MB, Recurrent=62.8 MB), MTP=0.0 MB, Workspace=2203.6 MB, Reserve Headroom=1400 MB, Expert Cache=9499 MB
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] KV Streaming: enabled=1 initial_resident_tokens=16384 n_slots=4096 logical_blocks=262144 device_kv_mb=173.3 host_kv_mb=10400.0 host_indexer_k_mb=0.0
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] KV Streaming AutoTier: budget_for_kv_mb=174.5 resident_tokens=16384 n_slots=4096 device_kv_mb=162.5
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] Loading native RAM complement: 4132 experts, 6.26 GiB; GPU-only experts=6108
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4ExpPle] Offloaded 128 N-gram shards into host RAM (11.92 GiB in 24.10 s)
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] Adaptive residency ready: expert_mmap_fallback=0 small_host_staging_mib=49.5
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] Prefill MoE mode: expert-major, Router pred: ids-only
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] Prefill Dense Linear: XMX Joint Matrix (direct_io=enabled)
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] Backend successfully loaded (40 layers, hidden=2048, experts=256, top_k=8, max_seq_len=1048576)
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Qwen4Exp] Released 33 unused safetensors shard mapping(s)
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Q4E KV] AILA_KV_QUANT=1 format=int8
+[2026-12-09 15:59:52.890] [INFO] [worker:llm] [Q4E Warmup] rows=16 prefill_ms=1279.9 decode_ms=44.9 total_ms=1436.2

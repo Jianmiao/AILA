@@ -1,0 +1,42 @@
+﻿[
+    {
+        "tag":  "A-baseline",
+        "ok":  true,
+        "prompt_tokens":  48335,
+        "ttft_s":  22.11,
+        "prefill_tps":  2186.4,
+        "decode_tps":  55.35,
+        "kv":  "[2026-12-09 16:09:10.801] [INFO] [worker:llm] [Qwen4Exp] KV Streaming AutoTier: budget_for_kv_mb=169.6 resident_tokens=16384 n_slots=4096 device_kv_mb=162.5",
+        "trim":  "[2026-12-09 16:09:34.331] [INFO] [worker:llm] [Q4E DecodeTrim] reason=dxgi_low_headroom cap=8192-\u003e64 usm_mb=14078.4-\u003e13119.2 freed_mb=959.2 dxgi_used_mb=14250-\u003e13292/16258 dxgi_avail_mb=655-\u003e1613"
+    },
+    {
+        "tag":  "B-reserve256",
+        "ok":  true,
+        "prompt_tokens":  48335,
+        "ttft_s":  21.96,
+        "prefill_tps":  2200.9,
+        "decode_tps":  52.12,
+        "kv":  "[2026-12-09 16:10:16.287] [INFO] [worker:llm] [Qwen4Exp] KV Streaming AutoTier: budget_for_kv_mb=168.5 resident_tokens=16384 n_slots=4096 device_kv_mb=162.5",
+        "trim":  "[2026-12-09 16:10:39.572] [INFO] [worker:llm] [Q4E DecodeTrim] reason=dxgi_low_headroom cap=8192-\u003e64 usm_mb=14432.6-\u003e13473.4 freed_mb=959.2 dxgi_used_mb=14605-\u003e13647/16258 dxgi_avail_mb=300-\u003e1258"
+    },
+    {
+        "tag":  "C-kvres64k",
+        "ok":  true,
+        "prompt_tokens":  48335,
+        "ttft_s":  22.23,
+        "prefill_tps":  2173.9,
+        "decode_tps":  51.74,
+        "kv":  null,
+        "trim":  "[2026-12-09 16:11:45.019] [INFO] [worker:llm] [Q4E DecodeTrim] reason=dxgi_low_headroom cap=8192-\u003e64 usm_mb=14432.1-\u003e13472.9 freed_mb=959.2 dxgi_used_mb=14602-\u003e13644/16258 dxgi_avail_mb=303-\u003e1261"
+    },
+    {
+        "tag":  "D-kvres128k",
+        "ok":  true,
+        "prompt_tokens":  48335,
+        "ttft_s":  22.48,
+        "prefill_tps":  2149.8,
+        "decode_tps":  51.94,
+        "kv":  null,
+        "trim":  "[2026-12-09 16:12:50.723] [INFO] [worker:llm] [Q4E DecodeTrim] reason=dxgi_low_headroom cap=8192-\u003e64 usm_mb=14432.5-\u003e13473.3 freed_mb=959.2 dxgi_used_mb=14603-\u003e13645/16258 dxgi_avail_mb=289-\u003e1248"
+    }
+]

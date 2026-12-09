@@ -1,0 +1,8 @@
+Get-AilaCanonicalWindowsPathKey : 方法调用失败，因为 [System.IO.Path] 不包含名为“TrimEndingDirectorySeparator”的方法
+。
+所在位置 E:\Aila-src\perf\PerfCommon.ps1:522 字符: 16
++     $repoKey = Get-AilaCanonicalWindowsPathKey -Path $RepoRoot
++                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : InvalidOperation: (:) [Get-AilaCanonicalWindowsPathKey]，RuntimeException
+    + FullyQualifiedErrorId : MethodNotFound,Get-AilaCanonicalWindowsPathKey
+ 

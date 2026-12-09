@@ -5,6 +5,7 @@
 #include "../utils/EnvUtils.hpp"
 #include "../profile/Profiling.hpp"
 #include <algorithm>
+#include <chrono>
 #include <exception>
 
 using bf16 = sycl::ext::oneapi::bfloat16;
@@ -551,6 +552,14 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 bf16* attn_out_base = buf_.attn_out.data_as<bf16>();
 
                 static const bool s_batched_qsa_prefill = aila::env::read_flag("AILA_QSA_BATCHED_PREFILL", true);
+                // AILA_Q4E_PROFILE_QSA=1 serializes the QSA prefill stages and logs
+                // their wall time per chunk for one full-attention layer.
+                static const bool s_qsa_prof = aila::env::read_flag("AILA_Q4E_PROFILE_QSA", false);
+                const auto qsa_now = [] { return std::chrono::steady_clock::now(); };
+                const auto qsa_ms = [](std::chrono::steady_clock::time_point a,
+                                       std::chrono::steady_clock::time_point b) {
+                    return std::chrono::duration<double, std::milli>(b - a).count();
+                };
                 if (s_batched_qsa_prefill && cache.indexer_compressed_k.valid()) {
                     // Phase P2 (R4d): Reentrant fused pre-indexer (raw K caching + block compression + Q norm/RoPE)
                     ops::qsa_pre_indexer_batched(
@@ -588,7 +597,9 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                         verify_decode_attention && allowQ8 && !interior && count >= 2 && count <= 4 &&
                         (s_qsa_block_native || cache.kv_stream_enabled) && !verify_rows_alignment_;
                     Tensor stage_k, stage_v, stage_k_scale, stage_v_scale;
+                    double stage_ms = 0.0;
                     if (cache.kv_stream_enabled && !use_verify_decode_attn) {
+                        const auto t_stage0 = qsa_now();
                         const bool int8_kv = (cache.k.dtype() == aila::DType::s8);
                         PrepareKvStagingBuffers(ctx, start_pos + count, int8_kv, true,
                                                 stage_k, stage_v, stage_k_scale, stage_v_scale);
@@ -598,6 +609,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                             int8_kv ? &stage_v_scale : nullptr,
                             stream_write_target.segments,
                             start_pos + count);
+                        if (s_qsa_prof) { ctx.queue().wait(); stage_ms = qsa_ms(t_stage0, qsa_now()); }
                     }
                     const int query_tile = s_qsa_query_tile_env > 0
                         ? std::min(qsa_query_tile_, max_tile_rows)
@@ -625,16 +637,21 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
 
                         static const bool s_skip_dense_scores =
                             aila::env::read_flag("AILA_QSA_SKIP_DENSE_SCORES", true);
+                        const auto t_score0 = qsa_now();
                         if (!s_skip_dense_scores || tile_max_blocks > block_topk) {
                             ops::qsa_compute_block_scores_compressed_batched(
                                 ctx, q_tile, cache.indexer_compressed_k, buf_.qsa_tile_block_scores,
                                 tile_count, tile_max_blocks, compress_ratio, tile_start_pos);
                         }
+                        if (s_qsa_prof) ctx.queue().wait();
+                        const auto t_score1 = qsa_now();
 
                         ops::qsa_select_topk_blocks_batched(
                             ctx, buf_.qsa_tile_block_scores, buf_.qsa_tile_active_blocks,
                             tile_count, tile_max_blocks, tile_start_pos, block_topk, compress_ratio,
                             &valid_counts_tile);
+                        if (s_qsa_prof) ctx.queue().wait();
+                        const auto t_select1 = qsa_now();
 
                         if (use_verify_decode_attn) {
                             const size_t block_stride = static_cast<size_t>(block_topk + 4);
@@ -701,6 +718,15 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                                 block_topk, compress_ratio, &z_tile, &valid_counts_tile,
                                 attn_ks, attn_vs);
                         }
+                        if (s_qsa_prof && L == 3) {
+                            ctx.queue().wait();
+                            const auto t_attn1 = qsa_now();
+                            AILA_LOG_INFO(
+                                "[QSAProf] chunk_start=%d rows=%d tile=%d blocks=%d stage=%.1f score=%.1f select=%.1f attn=%.1f ms",
+                                start_pos, tile_count, query_tile, tile_max_blocks, stage_ms,
+                                qsa_ms(t_score0, t_score1), qsa_ms(t_score1, t_select1),
+                                qsa_ms(t_select1, t_attn1));
+                        }
                     }
                 } else {
                     // Fallback: cache raw K and compress blocks before row-by-row execution
@@ -735,6 +761,13 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                     // The upstream indexer builds a separate mask from each query's
                     // causal visible prefix. Keep this row-wise path as the correctness
                     // oracle for chunked prefill and appends across the sparse threshold.
+                    // AILA_Q4E_QSA_SELECT_REUSE_ROWS=N > 0 reuses one top-k selection for
+                    // N consecutive queries (the first row of each group still selects),
+                    // which trades a negligible amount of indexer precision for an N-fold
+                    // reduction in block-scoring work.
+                    static const int qsa_select_reuse_rows =
+                        aila::env::read_int_raw("AILA_Q4E_QSA_SELECT_REUSE_ROWS", 0);
+                    int cached_select_tokens = -1;
                     for (int row = 0; row < count; ++row) {
                         const int pos = start_pos + row;
                         Tensor indexer_qk_row = Tensor::view(
@@ -750,27 +783,33 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                         Tensor attn_out_row = Tensor::view(
                             ctx, attn_out_base + static_cast<size_t>(row) * q_dim, {1, q_dim});
 
-                        const int num_active_tokens = ops::qsa_prepare_causal_query_and_select_tokens(
-                            ctx, indexer_qk_row, *layer.index_q_norm_weight, *layer.index_k_norm_weight,
-                            cache.indexer_k, indexer_q_row, buf_.indexer_block_scores,
-                            buf_.indexer_active_tokens, pos, block_topk, compress_ratio,
-                            cfg_.rope.rope_theta, cfg_.rope.mrope_interleaved,
-                            (session.mropePosT_.valid() ? session.mropePosT_.data_as<int>() : nullptr),
-                            (session.mropePosH_.valid() ? session.mropePosH_.data_as<int>() : nullptr),
-                            (session.mropePosW_.valid() ? session.mropePosW_.data_as<int>() : nullptr),
-                            session.mropePromptLength_, session.mropeTextPositionDelta_,
-                            cfg_.rope.mrope_section[0], cfg_.rope.mrope_section[1], cfg_.rope.mrope_section[2],
-                            (s_qsa_compressed_k && cache.indexer_compressed_k.valid() ? &cache.indexer_compressed_k : nullptr),
-                            &cache.num_compressed_blocks);
-                        const int visible_len = pos + 1;
-                        int attention_active_tokens = num_active_tokens;
-                        if (attention_active_tokens == 0) {
-                            // Keep prefill causal semantics independent of optional decode
-                            // window/sink settings by passing an explicit dense prefix.
-                            attention_active_tokens = ops::qsa_select_topk_and_expand_tokens(
-                                ctx, buf_.indexer_block_scores, visible_len / compress_ratio,
-                                block_topk, visible_len, compress_ratio, buf_.indexer_active_tokens);
+                        int num_active_tokens = cached_select_tokens;
+                        if (qsa_select_reuse_rows <= 0 || cached_select_tokens < 0 ||
+                            (row % qsa_select_reuse_rows) == 0) {
+                            num_active_tokens = ops::qsa_prepare_causal_query_and_select_tokens(
+                                ctx, indexer_qk_row, *layer.index_q_norm_weight, *layer.index_k_norm_weight,
+                                cache.indexer_k, indexer_q_row, buf_.indexer_block_scores,
+                                buf_.indexer_active_tokens, pos, block_topk, compress_ratio,
+                                cfg_.rope.rope_theta, cfg_.rope.mrope_interleaved,
+                                (session.mropePosT_.valid() ? session.mropePosT_.data_as<int>() : nullptr),
+                                (session.mropePosH_.valid() ? session.mropePosH_.data_as<int>() : nullptr),
+                                (session.mropePosW_.valid() ? session.mropePosW_.data_as<int>() : nullptr),
+                                session.mropePromptLength_, session.mropeTextPositionDelta_,
+                                cfg_.rope.mrope_section[0], cfg_.rope.mrope_section[1], cfg_.rope.mrope_section[2],
+                                (s_qsa_compressed_k && cache.indexer_compressed_k.valid() ? &cache.indexer_compressed_k : nullptr),
+                                &cache.num_compressed_blocks);
+                            const int visible_len_sel = pos + 1;
+                            if (num_active_tokens == 0) {
+                                // Keep prefill causal semantics independent of optional decode
+                                // window/sink settings by passing an explicit dense prefix.
+                                num_active_tokens = ops::qsa_select_topk_and_expand_tokens(
+                                    ctx, buf_.indexer_block_scores, visible_len_sel / compress_ratio,
+                                    block_topk, visible_len_sel, compress_ratio, buf_.indexer_active_tokens);
+                            }
+                            cached_select_tokens = num_active_tokens;
                         }
+                        const int visible_len = pos + 1;
+                        const int attention_active_tokens = num_active_tokens;
                         Tensor& fb_k = cache.kv_stream_enabled ? fb_stage_k : cache.k;
                         Tensor& fb_v = cache.kv_stream_enabled ? fb_stage_v : cache.v;
                         const Tensor* fb_ks = cache.kv_stream_enabled

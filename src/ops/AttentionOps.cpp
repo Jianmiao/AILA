@@ -3593,6 +3593,177 @@ void attention_prefill_qsa_batched_impl(
   constexpr int wg_size = 64;
   const size_t active_blocks_stride = static_cast<size_t>(block_topk + 4);
 
+  static const bool s_qsa_prefill_sg16 = aila::env::read_flag("AILA_QSA_PREFILL_SG16", false);
+  if (s_qsa_prefill_sg16 && (head_dim == 256) && (compress_ratio == 4) &&
+      (num_heads % 2 == 0) && (heads_per_kv % 2 == 0)) {
+    // One 16-lane sub-group owns two query heads and the full 256-wide head
+    // dimension (16 dims per lane), so a block's 4 tokens are consumed with
+    // 16-byte vector loads and a per-token sub-group reduce: no work-group
+    // barriers and no cross-sub-group score staging.
+    constexpr int kHeadsPerSg = 2;
+    constexpr int kVec = 8;
+    const int head_groups = num_heads / kHeadsPerSg;
+    ctx.queue().submit([&](sycl::handler& cgh) {
+      cgh.parallel_for(
+          sycl::nd_range<1>(static_cast<size_t>(count) * head_groups * 32, 32),
+          [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(32)]] {
+            auto sg = item.get_sub_group();
+            const int group = item.get_group(0);
+            const int row = group / head_groups;
+            const int g_idx = group % head_groups;
+            const int lane = static_cast<int>(item.get_local_id(0));
+            const int h0 = g_idx * kHeadsPerSg;
+            const int kv_head = h0 / heads_per_kv;
+            const int d_base = lane * kVec;
+
+            int num_active_blocks = 0, tail_len = 0, tail_start = 0;
+            bool is_sparse = false;
+            if (valid_counts_ptr != nullptr) {
+              num_active_blocks = valid_counts_ptr[row * 2 + 0];
+              tail_len = valid_counts_ptr[row * 2 + 1];
+              is_sparse = (num_active_blocks >= block_topk);
+              tail_start = (start_pos + row + 1) - tail_len;
+            } else {
+              const int visible_len = start_pos + row + 1;
+              const int num_complete_blocks = visible_len / 4;
+              is_sparse = (num_complete_blocks > block_topk);
+              num_active_blocks = is_sparse ? block_topk : num_complete_blocks;
+              tail_start = num_complete_blocks * 4;
+              tail_len = std::max(0, visible_len - tail_start);
+            }
+
+            float q_r[kHeadsPerSg][kVec];
+            #pragma unroll
+            for (int k = 0; k < kHeadsPerSg; ++k) {
+              const size_t q_off = (static_cast<size_t>(row) * num_heads + (h0 + k)) * head_dim + d_base;
+              const auto qv = *reinterpret_cast<const sycl::vec<bf16, kVec>*>(q_ptr + q_off);
+              #pragma unroll
+              for (int u = 0; u < kVec; ++u) q_r[k][u] = static_cast<float>(qv[u]);
+            }
+
+            float acc[kHeadsPerSg][kVec];
+            float run_max[kHeadsPerSg], run_sum[kHeadsPerSg];
+            #pragma unroll
+            for (int k = 0; k < kHeadsPerSg; ++k) {
+              run_max[k] = -1e30f;
+              run_sum[k] = 0.0f;
+              #pragma unroll
+              for (int u = 0; u < kVec; ++u) acc[k][u] = 0.0f;
+            }
+
+            const int* my_blocks = (active_blocks_ptr != nullptr)
+                ? active_blocks_ptr + static_cast<size_t>(row) * active_blocks_stride : nullptr;
+            const size_t kv_offset = (static_cast<size_t>(kv_head) * max_seq_len) * head_dim;
+            const size_t scale_offset = static_cast<size_t>(kv_head) * max_seq_len;
+
+            for (int b = 0; b < num_active_blocks; ++b) {
+              const int blk = is_sparse ? my_blocks[b] : b;
+              const int base_t = blk * 4;
+              #pragma unroll
+              for (int c = 0; c < 4; ++c) {
+                const int cache_t = base_t + c;
+                const size_t tok_offset = kv_offset + static_cast<size_t>(cache_t) * head_dim + d_base;
+                float kf[kVec];
+                float kscale = 1.0f, vscale = 1.0f;
+                if constexpr (Fmt == kKvFmtInt8) {
+                  kscale = k_scale_ptr[scale_offset + cache_t];
+                  vscale = v_scale_ptr[scale_offset + cache_t];
+                  const auto kv = *reinterpret_cast<const sycl::vec<int8_t, kVec>*>(k8_ptr + tok_offset);
+                  #pragma unroll
+                  for (int u = 0; u < kVec; ++u) kf[u] = static_cast<float>(kv[u]);
+                } else {
+                  const auto kv = *reinterpret_cast<const sycl::vec<bf16, kVec>*>(k_ptr + tok_offset);
+                  #pragma unroll
+                  for (int u = 0; u < kVec; ++u) kf[u] = static_cast<float>(kv[u]);
+                }
+                float vf[kVec];
+                if constexpr (Fmt == kKvFmtInt8) {
+                  const auto vv = *reinterpret_cast<const sycl::vec<int8_t, kVec>*>(v8_ptr + tok_offset);
+                  #pragma unroll
+                  for (int u = 0; u < kVec; ++u) vf[u] = static_cast<float>(vv[u]) * vscale;
+                } else {
+                  const auto vv = *reinterpret_cast<const sycl::vec<bf16, kVec>*>(v_ptr + tok_offset);
+                  #pragma unroll
+                  for (int u = 0; u < kVec; ++u) vf[u] = static_cast<float>(vv[u]);
+                }
+                #pragma unroll
+                for (int k = 0; k < kHeadsPerSg; ++k) {
+                  float ldot = 0.0f;
+                  #pragma unroll
+                  for (int u = 0; u < kVec; ++u) ldot += q_r[k][u] * kf[u];
+                  const float dot = sycl::group_broadcast(sg, ldot, 0);
+                  const float score = dot * kscale * scale;
+                  const float new_max = sycl::fmax(run_max[k], score);
+                  const float rescale = (run_max[k] <= -1e20f) ? 0.0f : sycl::native::exp(run_max[k] - new_max);
+                  const float p = sycl::native::exp(sycl::fmax(-88.0f, score - new_max));
+                  run_sum[k] = run_sum[k] * rescale + p;
+                  run_max[k] = new_max;
+                  #pragma unroll
+                  for (int u = 0; u < kVec; ++u) acc[k][u] = acc[k][u] * rescale + p * vf[u];
+                }
+              }
+            }
+
+            for (int t = 0; t < tail_len; ++t) {
+              const int cache_t = tail_start + t;
+              const size_t tok_offset = kv_offset + static_cast<size_t>(cache_t) * head_dim + d_base;
+              float kf[kVec];
+              if constexpr (Fmt == kKvFmtInt8) {
+                const auto kv = *reinterpret_cast<const sycl::vec<int8_t, kVec>*>(k8_ptr + tok_offset);
+                #pragma unroll
+                for (int u = 0; u < kVec; ++u) kf[u] = static_cast<float>(kv[u]);
+              } else {
+                const auto kv = *reinterpret_cast<const sycl::vec<bf16, kVec>*>(k_ptr + tok_offset);
+                #pragma unroll
+                for (int u = 0; u < kVec; ++u) kf[u] = static_cast<float>(kv[u]);
+              }
+              float vf[kVec];
+              if constexpr (Fmt == kKvFmtInt8) {
+                const float vscale = v_scale_ptr[scale_offset + cache_t];
+                const auto vv = *reinterpret_cast<const sycl::vec<int8_t, kVec>*>(v8_ptr + tok_offset);
+                #pragma unroll
+                for (int u = 0; u < kVec; ++u) vf[u] = static_cast<float>(vv[u]) * vscale;
+              } else {
+                const auto vv = *reinterpret_cast<const sycl::vec<bf16, kVec>*>(v_ptr + tok_offset);
+                #pragma unroll
+                for (int u = 0; u < kVec; ++u) vf[u] = static_cast<float>(vv[u]);
+              }
+              #pragma unroll
+              for (int k = 0; k < kHeadsPerSg; ++k) {
+                float ldot = 0.0f;
+                #pragma unroll
+                for (int u = 0; u < kVec; ++u) ldot += q_r[k][u] * kf[u];
+                const float dot = sycl::group_broadcast(sg, ldot, 0);
+                const float score = dot * (Fmt == kKvFmtInt8 ? k_scale_ptr[scale_offset + cache_t] : 1.0f) * scale;
+                const float new_max = sycl::fmax(run_max[k], score);
+                const float rescale = (run_max[k] <= -1e20f) ? 0.0f : sycl::native::exp(run_max[k] - new_max);
+                const float p = sycl::native::exp(sycl::fmax(-88.0f, score - new_max));
+                run_sum[k] = run_sum[k] * rescale + p;
+                run_max[k] = new_max;
+                #pragma unroll
+                for (int u = 0; u < kVec; ++u) acc[k][u] = acc[k][u] * rescale + p * vf[u];
+              }
+            }
+
+            #pragma unroll
+            for (int k = 0; k < kHeadsPerSg; ++k) {
+              const float inv_sum = (run_sum[k] > 0.0f) ? (1.0f / run_sum[k]) : 0.0f;
+              #pragma unroll
+              for (int u = 0; u < kVec; ++u) {
+                float o = static_cast<float>(bf16(acc[k][u] * inv_sum));
+                const size_t out_off = (static_cast<size_t>(row) * num_heads + (h0 + k)) * head_dim + d_base + u;
+                if (gate_ptr != nullptr) {
+                  const float g = static_cast<float>(gate_ptr[out_off]);
+                  o = static_cast<float>(bf16(o * (1.0f / (1.0f + sycl::native::exp(-g)))));
+                }
+                o_ptr[out_off] = bf16(o);
+              }
+            }
+          });
+    });
+    return;
+  }
+
   static const bool s_qsa_prefill_xmx = aila::env::read_flag("AILA_QSA_PREFILL_XMX", true);
   if (s_qsa_prefill_xmx && (compress_ratio == 4) &&
       (num_heads % 4 == 0) && (heads_per_kv % 4 == 0)) {

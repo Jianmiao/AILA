@@ -1,0 +1,10 @@
+﻿{
+    "ok":  true,
+    "prompt_chars":  298254,
+    "prompt_tokens":  48335,
+    "completion_tokens":  41,
+    "ttft_s":  22.23,
+    "total_s":  23.01,
+    "prefill_tps":  2173.9,
+    "decode_tps":  51.74
+}

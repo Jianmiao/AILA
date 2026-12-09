@@ -1,0 +1,966 @@
+-- Delay-loading sycl9.dll for pre-UR Level Zero defaults
+-- Level Zero SDK: C:/Program Files/LevelZeroSDK/1.33.1/lib/ze_loader.lib
+-- Aurex Level Zero include: C:/Program Files/LevelZeroSDK/1.33.1/include
+-- Aurex Level Zero loader : C:/Program Files/LevelZeroSDK/1.33.1/lib/ze_loader.lib
+-- Configuring done (1.3s)
+-- Generating done (0.5s)
+-- Build files have been written to: E:/Aila-src/build-merged
+:: build info ::
+   repo root    : E:\Aila-src
+   git commit   : 57c1041 (local/1m-context)
+   build dir    : E:\Aila-src\build-merged
+   build type   : Release
+   oneAPI stack : oneapi-2026.2 (candidate)
+   compiler     : C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\bin\icx-cl.exe
+   generator    : Ninja
+   profile      : Release
+   DG2 AOT      : ON (NO_RDC=ON, split=per_kernel, link_jobs=16)
+[1/49] Building CXX object CMakeFiles\AilaCoreOps.dir\src\ops\QsaIndexerOps.cpp.obj
+FAILED: CMakeFiles/AilaCoreOps.dir/src/ops/QsaIndexerOps.cpp.obj 
+C:\PROGRA~2\Intel\oneAPI\compiler\2026.2\bin\icx-cl.exe  /nologo /TP -DAILA_HAS_LEVEL_ZERO=1 -DAILA_STATIC_LIB -DAILA_VERSION=\"0.4.0\" -DNOMINMAX -DWIN32_LEAN_AND_MEAN -D__TBB_NO_IMPLICIT_LINKAGE=1 -IE:\Aila-src\include -IE:\Aila-src\third_party\soxr -IE:\Aila-src\src\utils -IE:\Aila-src\src\core -IE:\Aila-src\src\ops -IE:\Aila-src\src\memory -IE:\Aila-src\src\models -IE:\Aila-src\src\audio -IE:\Aila-src\src\bench -IE:\Aila-src\src\lora -IE:\Aila-src\src -IE:\Aila-src\third_party\dr_libs -IE:\Aila-src\src\templates\jinja -IE:\Aila-src\third_party\simdjson -IE:\Aurex\include -external:I"C:\Program Files\LevelZeroSDK\1.33.1\include" -external:I"C:\Program Files (x86)\Intel\oneAPI\tbb\2023.2\include" -external:W0 /DWIN32 /D_WINDOWS /EHsc -O3 -ffast-math /Qstd=c++17 /EHsc /Qftz /O2 /Ob2 /DNDEBUG -MD -fsycl -fsycl-targets=spir64_gen -fno-sycl-rdc -Xs "-device dg2 -options \"-ze-intel-enable-auto-large-GRF-mode -Xfinalizer -SBIDBundle -Xfinalizer -SWSBDepReduction -Xfinalizer -nopresched -Xfinalizer -twoSrcBundleBCR\"" /EHsc -fsycl-device-code-split=per_kernel -fsycl-default-sub-group-size=16 -QMMD -QMT CMakeFiles\AilaCoreOps.dir\src\ops\QsaIndexerOps.cpp.obj -QMF CMakeFiles\AilaCoreOps.dir\src\ops\QsaIndexerOps.cpp.obj.d /FoCMakeFiles\AilaCoreOps.dir\src\ops\QsaIndexerOps.cpp.obj /FdCMakeFiles\AilaCoreOps.dir\AilaCoreOps.pdb -c E:\Aila-src\src\ops\QsaIndexerOps.cpp
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(238,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  238 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(244,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  244 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(250,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  250 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(437,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  437 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(443,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  443 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(449,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  449 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(467,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  467 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(543,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  543 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(556,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  556 |                         item.barrier(sycl::access::fence_space::local_space);
+      |                              ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(601,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  601 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(614,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  614 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(617,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  617 |                         item.barrier(sycl::access::fence_space::local_space);
+      |                              ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(626,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  626 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(648,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  648 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1331,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1331 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1445,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1445 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1627,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1627 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1640,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1640 |                         item.barrier(sycl::access::fence_space::local_space);
+      |                              ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1676,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1676 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1693,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1693 |                         item.barrier(sycl::access::fence_space::local_space);
+      |                              ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1696,34): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1696 |                             item.barrier(sycl::access::fence_space::local_space);
+      |                                  ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1706,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1706 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1824,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1824 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1839,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1839 |                         item.barrier(sycl::access::fence_space::local_space);
+      |                              ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1856,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1856 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1869,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1869 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1872,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1872 |                         item.barrier(sycl::access::fence_space::local_space);
+      |                              ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1881,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1881 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1901,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1901 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1977,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1977 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2009,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2009 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2027,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2027 |                         item.barrier(
+      |                              ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2057,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2057 |                     item.barrier(
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2095,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2095 |                     item.barrier(
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2122,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2122 |                     item.barrier(
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2432,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2432 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2438,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2438 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2444,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2444 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2595,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2595 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2684,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2684 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2889,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2889 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2902,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2902 |                         item.barrier(sycl::access::fence_space::local_space);
+      |                              ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2921,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2921 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2934,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2934 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2937,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2937 |                         item.barrier(sycl::access::fence_space::local_space);
+      |                              ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2946,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2946 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(2966,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 2966 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1116,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1116 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1122,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1122 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1128,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1128 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1149,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1149 |                     item.barrier(
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1116,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1116 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1071,40): note: while substituting into a lambda expression here
+ 1071 |             [=](sycl::nd_item<1> item) {
+      |                                        ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1063,48): note: while substituting into a lambda expression here
+ 1063 |     ctx.queue().submit([&](sycl::handler& cgh) {
+      |                                                ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1178,5): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_compress_key_blocks_impl<false>' requested here
+ 1178 |     qsa_compress_key_blocks_impl<false>(
+      |     ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1122,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1122 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1128,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1128 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1116,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1116 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1071,40): note: while substituting into a lambda expression here
+ 1071 |             [=](sycl::nd_item<1> item) {
+      |                                        ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1063,48): note: while substituting into a lambda expression here
+ 1063 |     ctx.queue().submit([&](sycl::handler& cgh) {
+      |                                                ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1228,5): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_compress_key_blocks_impl<true>' requested here
+ 1228 |     qsa_compress_key_blocks_impl<true>(
+      |     ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1122,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1122 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1128,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1128 |                 item.barrier(sycl::access::fence_space::local_space);
+      |                      ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1149,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+ 1149 |                     item.barrier(
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(83,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+   83 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(105,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  105 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(119,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  119 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(83,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+   83 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(63,74): note: while substituting into a lambda expression here
+   63 |             [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(16)]] {
+      |                                                                          ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(60,48): note: while substituting into a lambda expression here
+   60 |     ctx.queue().submit([&](sycl::handler& cgh) {
+      |                                                ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1573,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<4, 1>' requested here
+ 1573 |             qsa_radix_select_blocks<4>(ctx, scores.data_as<float>(), active_blocks_out.data_as<int>(),
+      |             ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(105,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  105 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(119,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  119 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(83,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+   83 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(63,74): note: while substituting into a lambda expression here
+   63 |             [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(16)]] {
+      |                                                                          ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(60,48): note: while substituting into a lambda expression here
+   60 |     ctx.queue().submit([&](sycl::handler& cgh) {
+      |                                                ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1576,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<8, 1>' requested here
+ 1576 |             qsa_radix_select_blocks<8>(ctx, scores.data_as<float>(), active_blocks_out.data_as<int>(),
+      |             ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(105,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  105 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(119,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  119 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(83,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+   83 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(63,74): note: while substituting into a lambda expression here
+   63 |             [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(16)]] {
+      |                                                                          ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(60,48): note: while substituting into a lambda expression here
+   60 |     ctx.queue().submit([&](sycl::handler& cgh) {
+      |                                                ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(1579,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<8, 4>' requested here
+ 1579 |             qsa_radix_select_blocks<8, 4>(ctx, scores.data_as<float>(), active_blocks_out.data_as<int>(),
+      |             ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(105,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  105 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+E:\Aila-src\src\ops\QsaIndexerOps.cpp(119,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+  119 |                     item.barrier(sycl::access::fence_space::local_space);
+      |                          ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
+  214 |   __SYCL2020_DEPRECATED("use sycl::group_barrier() free function instead")
+      |   ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(75,40): note: expanded from macro '__SYCL2020_DEPRECATED'
+   75 | #define __SYCL2020_DEPRECATED(message) __SYCL_DEPRECATED(message)
+      |                                        ^
+C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
+   66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
+      |                                      ^
+70 warnings generated.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+[dg2] IGC: Internal Compiler Error: Divide by zero
+Build failed with error code: -11
+Command was: C:\Program Files (x86)\Intel\oneAPI\ocloc\2026.2\bin\ocloc.exe -output C:\Users\Administrator\AppData\Local\Temp\QsaIndexerOps-d070e3-981a73.out -file C:\Users\Administrator\AppData\Local\Temp\icx-cl-577f91b79c\QsaIndexerOps-23c823-bc426d.spv -output_no_suffix -spirv_input -device dg2 -options "-ze-intel-enable-auto-large-GRF-mode -Xfinalizer -SBIDBundle -Xfinalizer -SWSBDepReduction -Xfinalizer -nopresched -Xfinalizer -twoSrcBundleBCR"
+llvm-foreach: command failed with error code: 2147483637
+llvm-foreach: command: "C:\\Program Files (x86)\\Intel\\oneAPI\\ocloc\\2026.2\\bin\\ocloc.exe" "-output" "C:\\Users\\Administrator\\AppData\\Local\\Temp\\QsaIndexerOps-d070e3-981a73.out" "-file" "C:\\Users\\Administrator\\AppData\\Local\\Temp\\icx-cl-577f91b79c\\QsaIndexerOps-23c823-bc426d.spv" "-output_no_suffix" "-spirv_input" "-device" "dg2" "-options" "-ze-intel-enable-auto-large-GRF-mode -Xfinalizer -SBIDBundle -Xfinalizer -SWSBDepReduction -Xfinalizer -nopresched -Xfinalizer -twoSrcBundleBCR"
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+Compilation from IR - skipping loading of FCL
+Build succeeded.
+icx-cl: error: gen compiler command failed with exit code 2147483637 (use -v to see invocation)
+ninja: build stopped: subcommand failed.

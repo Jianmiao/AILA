@@ -1,0 +1,9 @@
+{
+  "ok": true,
+  "chars": 1020644,
+  "seconds": 2120.5,
+  "prompt_tokens": 502247,
+  "completion_tokens": 32,
+  "prefill_tps": 236.9,
+  "answer": "这段文字里反复出现的主题词是：**\"长上下文推理测试段落\"**。\n\n此外，每段中还反复出现\"普通叙述文本\"、\""
+}
