@@ -3,7 +3,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <limits>
+#include <memory>
+
+#if __has_include(<oneapi/dnnl/dnnl.hpp>)
+#include <oneapi/dnnl/dnnl.hpp>
+#include <oneapi/dnnl/dnnl_sycl.hpp>
+#define ALIA_HAVE_DNNL 1
+#endif
 
 namespace ops {
 
@@ -2612,6 +2620,131 @@ void qsa_scores_mq_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
 }
 
 } // namespace
+
+#if defined(ALIA_HAVE_DNNL)
+// Block-score GEMM through oneDNN so the tile runs on the XMX (DPAS) units.
+// One query row is Q[row][4][128] and a compressed block is K[block][128], so
+// the head sum is folded into the GEMM itself: four matmuls share the same fp32
+// destination, the first overwrites and the rest accumulate through the oneDNN
+// "sum" post-op. The tail pass only scales/masks [query][block] in place, so it
+// never has to stream 4x the fp32 scores.
+struct QsaDnnlScoresState {
+    explicit QsaDnnlScoresState(Context&) {}
+    bool attempted = false;
+    bool usable = false;
+    bool logged = false;
+    std::unique_ptr<dnnl::engine> engine;
+    std::unique_ptr<dnnl::stream> stream;
+    std::unique_ptr<dnnl::matmul::primitive_desc> pd_first;
+    std::unique_ptr<dnnl::matmul::primitive_desc> pd_sum;
+    std::unique_ptr<dnnl::matmul> prim_first;
+    std::unique_ptr<dnnl::matmul> prim_sum;
+    int m = 0;
+    int n = 0;
+};
+
+bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
+                            float* scores_ptr, int query_count, int max_blocks,
+                            int start_pos, int compress_ratio) {
+    constexpr int kHeadDim = 128;
+    constexpr int kHeads = 4;
+    constexpr int kQStride = kHeadDim * kHeads;
+    constexpr float kScale = 0.08838834764831845f;
+    auto& st = ctx.workspace<QsaDnnlScoresState>();
+    if (!st.attempted) {
+        st.attempted = true;
+        try {
+            st.engine = std::make_unique<dnnl::engine>(
+                dnnl::sycl_interop::make_engine(ctx.queue().get_device(), ctx.queue().get_context()));
+            st.stream = std::make_unique<dnnl::stream>(
+                dnnl::sycl_interop::make_stream(*st.engine, ctx.queue()));
+            st.usable = true;
+        } catch (...) {
+            st.usable = false;
+        }
+    }
+    if (!st.usable) return false;
+
+    const int m = query_count;
+    const int n = max_blocks;
+    if (m <= 0 || n <= 0) return false;
+
+    if (!st.pd_first || st.m != m || st.n != n) {
+        try {
+            auto a_md = dnnl::memory::desc({m, kHeadDim}, dnnl::memory::data_type::bf16,
+                                           dnnl::memory::dims{kQStride, 1});
+            auto b_md = dnnl::memory::desc({kHeadDim, n}, dnnl::memory::data_type::bf16,
+                                           dnnl::memory::format_tag::ba);
+            auto c_md = dnnl::memory::desc({m, n}, dnnl::memory::data_type::f32,
+                                           dnnl::memory::format_tag::ab);
+            dnnl::primitive_attr attr_first;
+            st.pd_first = std::make_unique<dnnl::matmul::primitive_desc>(
+                *st.engine, a_md, b_md, c_md, attr_first);
+            st.prim_first = std::make_unique<dnnl::matmul>(*st.pd_first);
+
+            dnnl::post_ops accumulate;
+            accumulate.append_sum(1.0f);
+            dnnl::primitive_attr attr_sum;
+            attr_sum.set_post_ops(accumulate);
+            st.pd_sum = std::make_unique<dnnl::matmul::primitive_desc>(
+                *st.engine, a_md, b_md, c_md, attr_sum);
+            st.prim_sum = std::make_unique<dnnl::matmul>(*st.pd_sum);
+            st.m = m;
+            st.n = n;
+        } catch (...) {
+            st.usable = false;
+            return false;
+        }
+    }
+
+    auto b_mem = dnnl::sycl_interop::make_memory(
+        dnnl::memory::desc({kHeadDim, n}, dnnl::memory::data_type::bf16,
+                           dnnl::memory::format_tag::ba),
+        *st.engine, dnnl::sycl_interop::memory_kind::usm,
+        reinterpret_cast<void*>(const_cast<bf16*>(ck_ptr)));
+    auto c_mem = dnnl::sycl_interop::make_memory(
+        dnnl::memory::desc({m, n}, dnnl::memory::data_type::f32,
+                           dnnl::memory::format_tag::ab),
+        *st.engine, dnnl::sycl_interop::memory_kind::usm,
+        static_cast<void*>(scores_ptr));
+
+    try {
+        for (int h = 0; h < kHeads; ++h) {
+            auto a_mem = dnnl::sycl_interop::make_memory(
+                dnnl::memory::desc({m, kHeadDim}, dnnl::memory::data_type::bf16,
+                                   dnnl::memory::dims{kQStride, 1}),
+                *st.engine, dnnl::sycl_interop::memory_kind::usm,
+                reinterpret_cast<void*>(const_cast<bf16*>(q_ptr + static_cast<size_t>(h) * kHeadDim)));
+            dnnl::matmul& prim = (h == 0) ? *st.prim_first : *st.prim_sum;
+            prim.execute(*st.stream, {{DNNL_ARG_SRC, a_mem},
+                                      {DNNL_ARG_WEIGHTS, b_mem},
+                                      {DNNL_ARG_DST, c_mem}});
+        }
+        st.stream->wait();
+    } catch (...) {
+        st.usable = false;
+        return false;
+    }
+    if (!st.logged) {
+        st.logged = true;
+        std::fprintf(stderr, "[QSAScores] path=dnnl m=%d n=%d heads=%d\n", m, n, kHeads);
+        std::fflush(stderr);
+    }
+
+    ctx.queue().submit([&](sycl::handler& cgh) {
+        cgh.parallel_for(sycl::range<1>(static_cast<size_t>(query_count) * max_blocks),
+                         [=](sycl::id<1> idx) {
+                             const int row = static_cast<int>(idx / max_blocks);
+                             const int b = static_cast<int>(idx % max_blocks);
+                             const int visible_blocks = (start_pos + row + 1) / compress_ratio;
+                             float* slot = scores_ptr + static_cast<size_t>(row) * max_blocks + b;
+                             *slot = (b < visible_blocks) ? (*slot * kScale) : -1e30f;
+                         });
+    });
+    return true;
+}
+#endif
+
 void qsa_compute_block_scores_compressed_batched(
     Context& ctx,
     const Tensor& q,
@@ -2631,8 +2764,26 @@ void qsa_compute_block_scores_compressed_batched(
     constexpr int kNumHeads = 4;
     constexpr float inv_sqrt_d = 0.08838834764831845f;
 
+    static const bool s_scores_dnnl = alia::env::read_flag("ALIA_QSA_SCORES_DNNL", false);
+#if defined(ALIA_HAVE_DNNL)
+    if (s_scores_dnnl && compress_ratio == 4) {
+        if (qsa_scores_dnnl_launch(ctx, q_ptr, comp_k_ptr, scores_ptr, query_count,
+                                   max_complete_blocks, start_pos, compress_ratio)) {
+            return;
+        }
+    }
+#else
+    (void)s_scores_dnnl;
+#endif
+
     static const bool s_scores_mq = alia::env::read_flag("ALIA_QSA_SCORES_MQ", false);
     if (s_scores_mq && compress_ratio == 4) {
+        static bool s_logged = false;
+        if (!s_logged) {
+            s_logged = true;
+            std::fprintf(stderr, "[QSAScores] path=mq\n");
+            std::fflush(stderr);
+        }
         qsa_scores_mq_launch(ctx, q_ptr, comp_k_ptr, scores_ptr, query_count,
                              max_complete_blocks, start_pos, compress_ratio);
         return;

@@ -613,7 +613,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                     }
                     const int query_tile = s_qsa_query_tile_env > 0
                         ? std::min(qsa_query_tile_, max_tile_rows)
-                        : std::clamp(score_fit_rows, 16, std::min(max_tile_rows, 1024));
+                        : std::clamp(score_fit_rows, 16, std::min(max_tile_rows, 2048));
                     for (int tile_offset = 0; tile_offset < count; tile_offset += query_tile) {
                         const int tile_count = std::min(query_tile, count - tile_offset);
                         const int tile_start_pos = start_pos + tile_offset;

@@ -1234,8 +1234,12 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
     // so the curve peaks near 1024. The buffer is bounded by a byte budget rather than a fixed
     // tile count, which keeps qsa_tile_block_scores at 16 MB whatever max_seq is; at max_seq 16384
     // that yields 1024 rows and at max_seq 4096 it yields 4096 rows, clamped to 1024.
+    // Long-context A/B on the 124K prompt: the 16 MB budget shrinks the tile to 135 rows at
+    // ~31k blocks and pays the per-tile fixed cost (stage/score/select launches) 500 times per
+    // layer; 128 MB raises it to the 1024 clamp and takes the same request from 66.7 s to 59.8 s
+    // (1859 -> 2074 tok/s). 256 MB (tile 2048) only reaches 2085 tok/s, so 128 MB is the default.
     static const int s_qsa_logits_budget =
-        alia::env::read_int("ALIA_QSA_LOGITS_BUDGET_BYTES", 16 * 1024 * 1024);
+        alia::env::read_int("ALIA_QSA_LOGITS_BUDGET_BYTES", 128 * 1024 * 1024);
     const size_t row_bytes = static_cast<size_t>(max_complete_blocks) * sizeof(float);
     int default_tile = 64;
     if (row_bytes > 0) {
@@ -1247,7 +1251,7 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
     // prefill loop may derive from the score budget (<= 1024 rows), not just for
     // the configured tile: at long context the score fit shrinks the tile, but
     // the buffer row count must stay independent of that choice.
-    const int max_qsa_tile_rows = std::max(qsa_query_tile_, 1024);
+    const int max_qsa_tile_rows = std::max(qsa_query_tile_, 2048);
     buf_.qsa_tile_active_blocks = Tensor::allocate(ctx, {max_qsa_tile_rows, block_topk + 4}, alia::DType::s32);
     buf_.qsa_tile_valid_counts = Tensor::allocate(ctx, {max_qsa_tile_rows, 2}, alia::DType::s32);
     if (kv_stream_plan.enabled && !buf_.qsa_resolved_blocks.valid()) {

@@ -135,6 +135,29 @@ else()
     set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3 -ffast-math -std=c++17")
 endif()
 
+# oneDNN (dnnl) is the supported route to the XMX units: its GPU matmul lowers
+# to DPAS, while bf16 joint_matrix trips an IGC "Divide by zero" on this stack.
+find_path(ALIA_DNNL_INCLUDE_DIR
+    NAMES oneapi/dnnl/dnnl.hpp
+    HINTS
+        "$ENV{DNNLROOT}/include"
+        "$ENV{ONEAPI_ROOT}/dnnl/latest/include"
+    PATH_SUFFIXES include
+)
+find_library(ALIA_DNNL_LIBRARY
+    NAMES dnnl
+    HINTS
+        "$ENV{DNNLROOT}/lib"
+        "$ENV{ONEAPI_ROOT}/dnnl/latest/lib"
+)
+if(NOT ALIA_DNNL_INCLUDE_DIR OR NOT ALIA_DNNL_LIBRARY)
+    message(FATAL_ERROR "oneDNN (dnnl) was not found; set DNNLROOT to the oneAPI dnnl install")
+endif()
+get_filename_component(ALIA_DNNL_LIB_DIR "${ALIA_DNNL_LIBRARY}" DIRECTORY)
+get_filename_component(ALIA_DNNL_ROOT "${ALIA_DNNL_LIB_DIR}/.." ABSOLUTE)
+set(ALIA_DNNL_BIN_DIR "${ALIA_DNNL_ROOT}/bin")
+message(STATUS "oneDNN: ${ALIA_DNNL_ROOT}")
+
 set(ALIA_SYCL_BACKEND_OPTS
     "-Xfinalizer -SBIDBundle -Xfinalizer -SWSBDepReduction -Xfinalizer -nopresched -Xfinalizer -twoSrcBundleBCR")
 if(ALIA_SYCL_AOT_DG2)
@@ -548,7 +571,9 @@ endif()
 target_include_directories(AliaCoreOps PUBLIC
     ${PROJECT_SOURCE_DIR}/include
     ${PROJECT_SOURCE_DIR}/src
+    ${ALIA_DNNL_INCLUDE_DIR}
 )
+target_link_libraries(AliaCoreOps PUBLIC ${ALIA_DNNL_LIBRARY})
 
 add_library(AliaModelDense STATIC ${MODEL_DENSE_SOURCES})
 target_compile_definitions(AliaModelDense PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN ALIA_STATIC_LIB)
@@ -1949,10 +1974,19 @@ if(WIN32)
         message(FATAL_ERROR "Resolved TBB runtime directory is invalid: ${ALIA_TBB_BIN_DIR}")
     endif()
 
+    # Stage only dnnl.dll: the oneDNN bin directory also ships a private
+    # vcruntime140.dll that would collide with the MSVC redistributable copy.
+    set(ALIA_DNNL_STAGE_DIR "${CMAKE_BINARY_DIR}/../alia_dnnl_runtime")
+    file(MAKE_DIRECTORY "${ALIA_DNNL_STAGE_DIR}")
+    if(EXISTS "${ALIA_DNNL_BIN_DIR}/dnnl.dll")
+        file(COPY "${ALIA_DNNL_BIN_DIR}/dnnl.dll" DESTINATION "${ALIA_DNNL_STAGE_DIR}")
+    endif()
+
     set(ALIA_RUNTIME_SOURCE_DIRS
         "${ALIA_ONEAPI_SHARED_BIN_DIR}"
         "${ALIA_COMPILER_BIN_DIR}"
         "${ALIA_TBB_BIN_DIR}"
+        "${ALIA_DNNL_STAGE_DIR}"
     )
 
     get_filename_component(ALIA_LINKER_BIN_DIR "${CMAKE_LINKER}" DIRECTORY)
