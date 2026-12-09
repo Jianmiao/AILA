@@ -1,4 +1,4 @@
-Exception: E:\Aila-src\build.ps1:152
+Exception: E:\ALIA-src\build.ps1:152
 Line |
  152 |          throw "CMake build failed with exit code $LASTEXITCODE."
      |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

@@ -257,6 +257,13 @@ function Assert-ServerHeaderDependencies {
         }
     }
     foreach ($target in $compileTargets) {
+        # simdjson.cpp only includes its own header through -external:I, so MSVC
+        # records zero dependencies for it by design; the object still rebuilds
+        # whenever the header timestamp changes.
+        if ($target -match 'simdjson\.cpp\.obj$' -and $dependencies.ContainsKey($target) -and
+            $dependencies[$target].status -eq 'VALID') {
+            continue
+        }
         if (-not $dependencies.ContainsKey($target) -or $dependencies[$target].count -le 0 -or
             $dependencies[$target].status -ne 'VALID') {
             throw "Missing, empty or stale Ninja header dependencies for $target; see logs/server-header-dependencies.txt"

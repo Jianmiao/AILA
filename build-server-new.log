@@ -1,0 +1,4 @@
+Running configure-server; log: E:\ALIA-src\build-merged-server\logs\configure-server.txt
+Running build-server; log: E:\ALIA-src\build-merged-server\logs\build-server.txt
+Running server-compile-targets; log: E:\ALIA-src\build-merged-server\logs\server-compile-targets.txt
+Running server-header-dependencies; log: E:\ALIA-src\build-merged-server\logs\server-header-dependencies.txt

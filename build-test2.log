@@ -4,11 +4,11 @@
 -- Aurex Level Zero loader : C:/Program Files/LevelZeroSDK/1.33.1/lib/ze_loader.lib
 -- Configuring done (1.2s)
 -- Generating done (0.4s)
--- Build files have been written to: E:/Aila-src/build-test
+-- Build files have been written to: E:/ALIA-src/build-test
 :: build info ::
-   repo root    : E:\Aila-src
+   repo root    : E:\ALIA-src
    git commit   : fc84064 (main)
-   build dir    : E:\Aila-src\build-test
+   build dir    : E:\ALIA-src\build-test
    build type   : Release
    oneAPI stack : oneapi-2026.2 (candidate)
    compiler     : C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\bin\icx-cl.exe
@@ -21,7 +21,7 @@ icx-cl: warning: '-ffp-model=precise' sets complex range to "full" overriding th
 [3/33] Building CXX object CMakeFiles\AilaInference.dir\src\runtime\AilaInferenceApi.cpp.obj
 icx-cl: warning: '-ffp-model=precise' sets complex range to "full" overriding the setting of "basic" that was implied by '-ffast-math' [-Woverriding-complex-range]
 [4/33] Building CXX object CMakeFiles\AilaFakeInferenceWorker.dir\tests\runtime\FakeInferenceWorkerMain.cpp.obj
-E:\Aila-src\tests\runtime\FakeInferenceWorkerMain.cpp(55,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
+E:\ALIA-src\tests\runtime\FakeInferenceWorkerMain.cpp(55,33): warning: 'getenv' is deprecated: This function or variable may be unsafe. Consider using _dupenv_s instead. To disable deprecation, use _CRT_SECURE_NO_WARNINGS. See online help for details. [-Wdeprecated-declarations]
    55 |         const auto value = std::getenv("AILA_FAKE_WORKER_LOGS");
       |                                 ^
 C:\Program Files (x86)\Windows Kits\10\include\10.0.26100.0\ucrt\stdlib.h(1183,20): note: 'getenv' has been explicitly marked deprecated here
@@ -2288,4 +2288,4 @@ icx-cl: warning: '-ffp-model=precise' sets complex range to "full" overriding th
 Compilation from IR - skipping loading of FCL
 Build succeeded.
 [32/32] Linking CXX executable AilaQwen3IpcSessionTests.exe
-:: build metadata written to E:\Aila-src\build-test\build_info.json ::
+:: build metadata written to E:\ALIA-src\build-test\build_info.json ::

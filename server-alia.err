@@ -1,6 +1,6 @@
 [2026-12-09 20:18:04.840] [INFO] [server] Auto-detected backend=qwen4exp_nf4 from E:\Aila\models\Qwen4-35B-A3B-BNB-NF4 (model_type=qwen4_moe, bnb_nf4, vision)
 [2026-12-09 20:18:04.841] [INFO] [server] Default sampling: temperature=1.00 top_p=0.95 top_k=20 source=generation_config
-[2026-12-09 20:18:04.841] [INFO] [server] Starting AliaServer build=alia-0.4.0-abi1-1792c19aac6af8dd53da7d64d68e118bf330e53b listen=127.0.0.1:8080 config=defaults(E:\Aila-src\build-merged-server\alia-server.json) model_id=Qwen4-35B-A3B-BNB-NF4 backend=qwen4exp_nf4 kv_type=int8 modalities=[llm] context=524288 max_new_tokens=auto sessions=1 decode_batch=1 reuse_sessions=1 log_level=info env_overrides=1
+[2026-12-09 20:18:04.841] [INFO] [server] Starting AliaServer build=alia-0.4.0-abi1-1792c19aac6af8dd53da7d64d68e118bf330e53b listen=127.0.0.1:8080 config=defaults(E:\ALIA-src\build-merged-server\alia-server.json) model_id=Qwen4-35B-A3B-BNB-NF4 backend=qwen4exp_nf4 kv_type=int8 modalities=[llm] context=524288 max_new_tokens=auto sessions=1 decode_batch=1 reuse_sessions=1 log_level=info env_overrides=1
 [2026-12-09 20:18:04.869] [INFO] [server] HTTP server bound on http://127.0.0.1:8080 (initializing models)
 [2026-12-09 20:18:05.084] [INFO] [alia] [Tokenizer] Loaded vocab: 248044 tokens (max_id=248043)
 [2026-12-09 20:18:05.314] [INFO] [alia] [Tokenizer] Loaded 247587 merge rules
@@ -8,7 +8,7 @@
 [2026-12-09 20:18:05.482] [INFO] [alia] [Tokenizer] Loaded chat_template from E:\Aila\models\Qwen4-35B-A3B-BNB-NF4/chat_template.jinja (length: 11670)
 [2026-12-09 20:18:05.482] [INFO] [alia] [Tokenizer] Loaded 33 added tokens from tokenizer_config.json (total special tokens: 33)
 [2026-12-09 20:18:05.482] [INFO] [alia] [Tokenizer] Special tokens: im_start=248045 im_end=248046 eot=248044 total_special=33
-[2026-12-09 20:18:05.482] [INFO] [worker:llm] Starting LLM worker: E:\Aila-src\build-merged\AliaWorker.exe
+[2026-12-09 20:18:05.482] [INFO] [worker:llm] Starting LLM worker: E:\ALIA-src\build-merged\AliaWorker.exe
 [2026-12-09 20:18:05.893] [INFO] [worker:llm] Loading LLM model backend=qwen4exp_nf4 kv_type=int8 path=E:\Aila\models\Qwen4-35B-A3B-BNB-NF4 warmup=on
 [2026-12-09 20:18:48.312] [INFO] [worker:llm] [SafeTensors] Lazily indexing sharded weights from 33 shard(s)
 [2026-12-09 20:18:48.312] [INFO] [worker:llm] LLM model ready in 42829 ms (epoch=916813608c9004717d1cf49d607cd03c, max_seq=524288)
