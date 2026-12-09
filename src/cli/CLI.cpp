@@ -96,7 +96,7 @@ bool parse_max_new_tokens_value(const std::string& raw, int& out_value) {
     if (raw.empty()) return false;
     uint64_t parsed = 0;
     const auto res = std::from_chars(raw.data(), raw.data() + raw.size(), parsed);
-    if (res.ec != std::errc{} || res.ptr != raw.data() + raw.size() || parsed > 262144ULL) {
+    if (res.ec != std::errc{} || res.ptr != raw.data() + raw.size() || parsed > 1048576ULL) {
         return false;
     }
     out_value = static_cast<int>(parsed);

@@ -618,8 +618,8 @@ void ValidateRestartRequiredConfig(const RestartRequiredConfig& config, bool all
     if (config.ttsMaxSeq < 32 || config.ttsMaxSeq > 262144) {
         InvalidParam("restart_required.tts_max_seq", "tts_max_seq must be in 32..262144");
     }
-    if (config.context < 32 || config.context > 262144) {
-        InvalidParam("restart_required.context", "context must be in 32..262144");
+    if (config.context < 32 || config.context > 1048576) {
+        InvalidParam("restart_required.context", "context must be in 32..1048576");
     }
     if (config.prefillChunkSize < 1 || config.prefillChunkSize > 8192) {
         InvalidParam("restart_required.prefill_chunk_size", "prefill_chunk_size must be in 1..8192");
@@ -834,7 +834,7 @@ void ApplyConfigPatch(const Json::Value& root, PersistentServerConfig& target,
         }
         if (rr.isMember("context")) {
             target.restartRequired.context = static_cast<uint32_t>(
-                RequireUnsignedRange(rr["context"], "restart_required.context", 32, 262144));
+                RequireUnsignedRange(rr["context"], "restart_required.context", 32, 1048576));
             if (presence) presence->context = true;
         }
         if (rr.isMember("prefill_chunk_size")) {
@@ -1280,7 +1280,7 @@ constexpr CliOptionDef kCliOptions[] = {
     {"--no-warmup", {}, CliArgKind::None, "--no-warmup",
      "Skip worker init warmup during startup"},
     {"--context", {}, CliArgKind::Required, "--context N",
-     "Session context capacity, 32..262144 (4096)"},
+     "Session context capacity, 32..1048576 (4096)"},
     {"--prefill-chunk-size", {}, CliArgKind::Required, "--prefill-chunk-size N",
      "Prefill tokens per scheduler step, 1..8192 (8192 for qwen4exp_nf4, 512 otherwise)"},
     {"--mtp", "--no-mtp", CliArgKind::None, "--mtp / --no-mtp",
@@ -1298,7 +1298,7 @@ constexpr CliOptionDef kCliOptions[] = {
     {"--decode-batch-size", {}, CliArgKind::Required, "--decode-batch-size N",
      "Compatible decode rows, 1..4 and <= sessions (1)"},
     {"--max-new-tokens", {}, CliArgKind::Required, "--max-new-tokens N",
-     "Per-request generation limit, 0/auto (= context - 1) or 1..262144 (auto)"},
+     "Per-request generation limit, 0/auto (= context - 1) or 1..1048576 (auto)"},
     {"--default-temperature", {}, CliArgKind::Required, "--default-temperature N",
      "Default temperature when omitted, 0..2 (0.6)"},
     {"--max-body-bytes", {}, CliArgKind::Required, "--max-body-bytes N",
@@ -1661,7 +1661,7 @@ CliParseResult ParseServerCliArgs(const std::vector<std::string>& args, ServerOp
             options.port = static_cast<uint16_t>(ParseCliUnsigned(value, 1, 65535, name));
             result.cliProvided.port = true;
         } else if (name == "--context") {
-            options.contextTokens = static_cast<uint32_t>(ParseCliUnsigned(value, 32, 262144, name));
+            options.contextTokens = static_cast<uint32_t>(ParseCliUnsigned(value, 32, 1048576, name));
             result.cliProvided.context = true;
         } else if (name == "--prefill-chunk-size") {
             options.prefillChunkSize = static_cast<uint32_t>(ParseCliUnsigned(value, 1, 8192, name));
@@ -1887,8 +1887,8 @@ void ResolveServerStartupOptions(const CliParseResult& parsed, ServerOptions& op
     if (!IsValidTemperature(options.defaultTemperature)) {
         throw std::invalid_argument("Invalid --default-temperature");
     }
-    if (options.contextTokens < 32 || options.contextTokens > 262144) {
-        throw std::invalid_argument("--context must be in 32..262144");
+    if (options.contextTokens < 32 || options.contextTokens > 1048576) {
+        throw std::invalid_argument("--context must be in 32..1048576");
     }
     if (options.prefillChunkSize < 1 || options.prefillChunkSize > 8192) {
         throw std::invalid_argument("--prefill-chunk-size must be in 1..8192");

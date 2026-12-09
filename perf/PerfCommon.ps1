@@ -361,6 +361,13 @@ function Import-AilaBatchEnvironment {
 
     $vsDevCmd = 'C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvarsall.bat'
     if (-not (Test-Path -LiteralPath $vsDevCmd)) {
+        $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+        if (Test-Path -LiteralPath $vswhere) {
+            $vsPath = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+            if ($vsPath) { $vsDevCmd = Join-Path $vsPath.Trim() 'VC\Auxiliary\Build\vcvarsall.bat' }
+        }
+    }
+    if (-not (Test-Path -LiteralPath $vsDevCmd)) {
         throw "Visual Studio environment script not found: $vsDevCmd"
     }
 
