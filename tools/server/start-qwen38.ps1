@@ -18,9 +18,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-$env:AILA_Q4E_VRAM_RESERVE_MB = [string]$VramReserveMb
-if ($Warmup -and -not (Test-Path Env:AILA_INIT_WARMUP)) {
-    $env:AILA_INIT_WARMUP = '1'
+$env:ALIA_Q4E_VRAM_RESERVE_MB = [string]$VramReserveMb
+if ($Warmup -and -not (Test-Path Env:ALIA_INIT_WARMUP)) {
+    $env:ALIA_INIT_WARMUP = '1'
 }
 if (-not [string]::IsNullOrWhiteSpace($HotsetProfile)) {
     $resolvedProfile = if ([IO.Path]::IsPathRooted($HotsetProfile)) {
@@ -31,7 +31,7 @@ if (-not [string]::IsNullOrWhiteSpace($HotsetProfile)) {
     if (-not (Test-Path -LiteralPath $resolvedProfile)) {
         throw "Hotset profile not found: $resolvedProfile"
     }
-    $env:AILA_Q4E_HOTSET_PROFILE = $resolvedProfile
+    $env:ALIA_Q4E_HOTSET_PROFILE = $resolvedProfile
 }
 
 $resolvedDefaultTemp = if ($DefaultTemperature -ne 'auto') {
@@ -42,8 +42,8 @@ $resolvedDefaultTemp = if ($DefaultTemperature -ne 'auto') {
     '0.6'
 }
 
-$serverPath = Join-Path $repoRoot 'build-refactor-server/AilaServer.exe'
-$workerPath = Join-Path $repoRoot 'build-refactor/AilaWorker.exe'
+$serverPath = Join-Path $repoRoot 'build-refactor-server/AliaServer.exe'
+$workerPath = Join-Path $repoRoot 'build-refactor/AliaWorker.exe'
 $serverArgs = @(
     '--worker', $workerPath,
     '--model', $Model,

@@ -8,7 +8,7 @@
 #include <cmath>
 #include <cstdio>
 
-namespace aila::models {
+namespace alia::models {
 
 // Both Hybrid storage backends instantiate this layer schedule. Projection
 // policy selection is static; the policy retains NF4, BF16/JM and FFN fast
@@ -55,7 +55,7 @@ struct HybridLayerExecutor {
             float v1 = static_cast<float>(h_row[1]);
             float v2 = static_cast<float>(h_row[2]);
             float v3 = static_cast<float>(h_row[3]);
-            AILA_LOG_INFO("[Q35L0] %s mean=%.6f abs_mean=%.6f max_abs=%.6f v0=%.6f v1=%.6f v2=%.6f v3=%.6f",
+            ALIA_LOG_INFO("[Q35L0] %s mean=%.6f abs_mean=%.6f max_abs=%.6f v0=%.6f v1=%.6f v2=%.6f v3=%.6f",
                           tag, mean, abs_mean, max_abs, v0, v1, v2, v3);
         };
 
@@ -437,11 +437,11 @@ struct HybridLayerExecutor {
             float v1 = static_cast<float>(h_row[1]);
             float v2 = static_cast<float>(h_row[2]);
             float v3 = static_cast<float>(h_row[3]);
-            AILA_LOG_INFO("[Q35LayerStat] layer=%d mean=%.6f abs_mean=%.6f max_abs=%.6f v0=%.6f v1=%.6f v2=%.6f v3=%.6f",
+            ALIA_LOG_INFO("[Q35LayerStat] layer=%d mean=%.6f abs_mean=%.6f max_abs=%.6f v0=%.6f v1=%.6f v2=%.6f v3=%.6f",
                           i, mean, abs_mean, max_abs, v0, v1, v2, v3);
         }
 
     }
 };
 
-} // namespace aila::models
+} // namespace alia::models

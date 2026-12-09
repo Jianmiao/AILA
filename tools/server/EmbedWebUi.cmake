@@ -4,7 +4,7 @@ endif()
 
 file(MAKE_DIRECTORY "${OUTPUT_DIR}")
 
-function(aila_encode_asset_path src_path var_name out_var)
+function(alia_encode_asset_path src_path var_name out_var)
     if(NOT EXISTS "${src_path}")
         message(FATAL_ERROR "Missing WebUI asset: ${src_path}")
     endif()
@@ -17,8 +17,8 @@ function(aila_encode_asset_path src_path var_name out_var)
     set(${out_var} "constexpr unsigned char ${var_name}[] = {\n    ${c_bytes}\n};\n" PARENT_SCOPE)
 endfunction()
 
-function(aila_encode_asset filename var_name out_var)
-    aila_encode_asset_path("${INPUT_DIR}/${filename}" "${var_name}" encoded_decl)
+function(alia_encode_asset filename var_name out_var)
+    alia_encode_asset_path("${INPUT_DIR}/${filename}" "${var_name}" encoded_decl)
     set(${out_var} "${encoded_decl}" PARENT_SCOPE)
 endfunction()
 
@@ -26,21 +26,21 @@ if(NOT DEFINED LOGO_PATH OR LOGO_PATH STREQUAL "")
     set(LOGO_PATH "${INPUT_DIR}/../../../assets/logo.svg")
 endif()
 
-aila_encode_asset("index.html" "kIndexHtmlBytes" index_html_decl)
-aila_encode_asset("app.css" "kAppCssBytes" app_css_decl)
-aila_encode_asset("i18n.js" "kI18nJsBytes" i18n_js_decl)
-aila_encode_asset("markdown.js" "kMarkdownJsBytes" markdown_js_decl)
-aila_encode_asset("extras.js" "kExtrasJsBytes" extras_js_decl)
-aila_encode_asset("monitor.js" "kMonitorJsBytes" monitor_js_decl)
-aila_encode_asset("app.js" "kAppJsBytes" app_js_decl)
-aila_encode_asset_path("${LOGO_PATH}" "kLogoSvgBytes" logo_svg_decl)
+alia_encode_asset("index.html" "kIndexHtmlBytes" index_html_decl)
+alia_encode_asset("app.css" "kAppCssBytes" app_css_decl)
+alia_encode_asset("i18n.js" "kI18nJsBytes" i18n_js_decl)
+alia_encode_asset("markdown.js" "kMarkdownJsBytes" markdown_js_decl)
+alia_encode_asset("extras.js" "kExtrasJsBytes" extras_js_decl)
+alia_encode_asset("monitor.js" "kMonitorJsBytes" monitor_js_decl)
+alia_encode_asset("app.js" "kAppJsBytes" app_js_decl)
+alia_encode_asset_path("${LOGO_PATH}" "kLogoSvgBytes" logo_svg_decl)
 
 file(WRITE "${OUTPUT_DIR}/WebUiAssets.hpp"
 "#pragma once
 
 #include <string_view>
 
-namespace aila::server {
+namespace alia::server {
 
 struct WebUiAsset {
     std::string_view contentType;
@@ -49,13 +49,13 @@ struct WebUiAsset {
 
 const WebUiAsset* FindWebUiAsset(std::string_view path) noexcept;
 
-} // namespace aila::server
+} // namespace alia::server
 ")
 
 file(WRITE "${OUTPUT_DIR}/WebUiAssets.cpp"
 "#include \"WebUiAssets.hpp\"
 
-namespace aila::server {
+namespace alia::server {
 namespace {
 
 ${index_html_decl}
@@ -105,5 +105,5 @@ const WebUiAsset* FindWebUiAsset(std::string_view path) noexcept {
     return nullptr;
 }
 
-} // namespace aila::server
+} // namespace alia::server
 ")

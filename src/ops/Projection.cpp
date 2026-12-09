@@ -137,8 +137,8 @@ bool Projection::TryForwardSwiGLU(Context& ctx, Tensor& input, Tensor& output,
             linear->weight() &&
             linear->weight()->valid() &&
             linear->out_features() == 2 * ff_dim &&
-            input.dtype() == aila::DType::bf16 &&
-            output.dtype() == aila::DType::bf16) {
+            input.dtype() == alia::DType::bf16 &&
+            output.dtype() == alia::DType::bf16) {
             const int in_f = linear->in_features();
             const auto a_view = aurex::TensorView::make_2d(
                 input.data(), rows, in_f, aurex::DType::BF16);
@@ -161,7 +161,7 @@ void Projection::ForwardBias(Context& ctx, ProjectionScratch& scratch,
         linear->forward_bias(ctx, input, bias, output, seq_len);
     } else if (auto* bnb = std::get_if<Bnb4BitLinear>(&impl_)) {
         bnb->forward(ctx, scratch.bnb4, input, output, seq_len);
-        if (seq_len > 0 && bias.dtype() == aila::DType::bf16) {
+        if (seq_len > 0 && bias.dtype() == alia::DType::bf16) {
             const auto y2d = aurex::TensorView::make_2d(
                 output.data(), seq_len, bnb->out_features(), aurex::DType::BF16);
             const auto b1d = aurex::TensorView::make_1d(
@@ -225,7 +225,7 @@ bool Projection::CompactAbsmaxToBf16(Context& ctx) {
     return false;
 }
 
-void Projection::ApplyPolicy(const aila::ExecutionPolicy& policy) {
+void Projection::ApplyPolicy(const alia::ExecutionPolicy& policy) {
     if (auto* linear = std::get_if<Linear>(&impl_)) {
         linear->set_enable_bf16_gemv(policy.bf16_gemv);
     } else if (auto* bnb = std::get_if<Bnb4BitLinear>(&impl_)) {

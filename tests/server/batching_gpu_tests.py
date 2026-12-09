@@ -422,7 +422,7 @@ def parse_arguments():
         setattr(args, field, getattr(args, field).resolve())
     if not args.server.is_file() or not args.worker.is_file() or not args.model.is_dir():
         parser.error("--server/--worker must be files and --model must be an existing directory")
-    if args.worker.name.lower() in ("ailafakeinferenceworker.exe", "ailafakeinferenceworker"):
+    if args.worker.name.lower() in ("aliafakeinferenceworker.exe", "aliafakeinferenceworker"):
         parser.error("This fixture requires the native GPU Worker, not the CPU fake Worker")
     args.mode = "gpu"
     args.model_id = MODEL_IDS[args.backend]

@@ -9,12 +9,12 @@
 // after that static initializer and falls back to dynamic batching (4..16).
 #pragma section(".CRT$XIU", read)
 extern "C" {
-int __cdecl aila_early_sycl_env_init() {
-    aila::env::configure_sycl_runtime_defaults();
+int __cdecl alia_early_sycl_env_init() {
+    alia::env::configure_sycl_runtime_defaults();
     return 0;
 }
 
 __declspec(allocate(".CRT$XIU"))
-extern int (__cdecl * const aila_early_sycl_env_init_ptr)() = aila_early_sycl_env_init;
+extern int (__cdecl * const alia_early_sycl_env_init_ptr)() = alia_early_sycl_env_init;
 }
 #endif

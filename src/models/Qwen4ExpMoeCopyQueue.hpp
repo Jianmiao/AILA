@@ -1,6 +1,6 @@
 #pragma once
 
-// AILA_Q4E_MOE_COPY_VIA_COPYQ (read once, default off): route the per-layer
+// ALIA_Q4E_MOE_COPY_VIA_COPYQ (read once, default off): route the per-layer
 // CPU-complement host copies (activation x D2H, CPU result H2D, router-weight
 // H2D) through an in-order copy queue instead of the compute queue.
 //
@@ -17,12 +17,12 @@
 #include <cstddef>
 #include <vector>
 
-namespace aila {
+namespace alia {
 namespace q4e {
 
 inline bool moe_copy_via_copyq() {
     static const bool enabled =
-        aila::env::read_flag("AILA_Q4E_MOE_COPY_VIA_COPYQ", true);
+        alia::env::read_flag("ALIA_Q4E_MOE_COPY_VIA_COPYQ", true);
     return enabled;
 }
 
@@ -71,4 +71,4 @@ inline sycl::event join_dependencies(Context& ctx,
 }
 
 } // namespace q4e
-} // namespace aila
+} // namespace alia

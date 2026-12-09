@@ -16,7 +16,7 @@
 #include <vector>
 
 namespace {
-using namespace aila::inference;
+using namespace alia::inference;
 using Tokens = std::vector<int>;
 constexpr int kCapacity = 256;
 
@@ -40,7 +40,7 @@ public:
             input.open(path / "reference.bin", std::ios::binary);
             Expect(input.is_open(), "Cannot open reference input");
         }
-        Text("AILA_LAYER_REFERENCE_v1_float32_exact");
+        Text("ALIA_LAYER_REFERENCE_v1_float32_exact");
     }
 
     void Text(const std::string& value) {
@@ -267,9 +267,9 @@ int main(int argc, char** argv) {
         std::ifstream config(std::filesystem::path(modelPath) / "config.json", std::ios::binary);
         Expect(config.is_open(), "Missing model config");
         reference.Text(std::string(std::istreambuf_iterator<char>(config), std::istreambuf_iterator<char>()));
-        aila::set_log_level(aila::LogLevel::Warning);
-        aila::env::g_kv_quant_override = false;
-        aila::env::g_q35_prefill_step_override = 64;
+        alia::set_log_level(alia::LogLevel::Warning);
+        alia::env::g_kv_quant_override = false;
+        alia::env::g_q35_prefill_step_override = 64;
         auto runtime = DeviceRuntime::Create();
         runtime->SetAllocationLimits(size_t{8} << 30, size_t{64} << 20);
         ModelOptions options;

@@ -1,7 +1,7 @@
 """Public legacy C ABI -> text adapter -> real pipe/Scheduler -> CPU backend.
 
-The parent installs a hash-checked AilaFakeInferenceWorker.exe under the required
-AilaWorker.exe name in an isolated runtime. No GPU runtime is copied or loaded.
+The parent installs a hash-checked AliaFakeInferenceWorker.exe under the required
+AliaWorker.exe name in an isolated runtime. No GPU runtime is copied or loaded.
 The byte tokenizer and token recurrence below are independent output oracles.
 """
 import argparse
@@ -68,7 +68,7 @@ class Api:
             "detect_encoded": ([PTR, PTR, c.c_size_t, PTR, c.POINTER(PTR), c.POINTER(I32)], I32),
         }
         for name, (arguments, result) in signatures.items():
-            function = getattr(self.dll, "aila_" + name)
+            function = getattr(self.dll, "alia_" + name)
             function.argtypes, function.restype = arguments, result
             setattr(self, name, function)
         self.set_log_level(3)
@@ -177,7 +177,7 @@ def workers():
     try:
         valid = kernel.Process32FirstW(snapshot, c.byref(entry))
         while valid:
-            if entry.parent == os.getpid() and entry.exe.lower() == "ailaworker.exe":
+            if entry.parent == os.getpid() and entry.exe.lower() == "aliaworker.exe":
                 result.append(entry.pid)
             valid = kernel.Process32NextW(snapshot, c.byref(entry))
     finally:
@@ -197,7 +197,7 @@ def assert_cpu_worker(pid, runtime):
             path = c.create_unicode_buffer(32768)
             assert kernel.K32GetModuleFileNameExW(handle, module, path, len(path))
             paths.append(Path(path.value))
-        assert (runtime / "AilaWorker.exe").resolve() == paths[0].resolve()
+        assert (runtime / "AliaWorker.exe").resolve() == paths[0].resolve()
         for path in paths:
             assert not any(part in path.name.lower() for part in ("sycl", "dnnl", "ze_loader", "ur_adapter")), path.name
     finally:
@@ -409,13 +409,13 @@ class LegacyTests(unittest.TestCase):
 
     def test_08_template_changes_and_host_isolation(self):
         engine, config = self.engine(), self.api.config(4, v2=True)
-        with environment(AILA_CHAT_TEMPLATE="ENV-A", AILA_CHAT_TEMPLATE_PATH=None):
+        with environment(ALIA_CHAT_TEMPLATE="ENV-A", ALIA_CHAT_TEMPLATE_PATH=None):
             result = json.loads(self.api.text("generate_chat_json_ex", engine, request(), config))
             self.assertEqual(result["content"], oracle("ENV-A", 4))
-            self.assertEqual(result["metadata"]["template_name"], "AILA_CHAT_TEMPLATE")
+            self.assertEqual(result["metadata"]["template_name"], "ALIA_CHAT_TEMPLATE")
             self.assertEqual(json.loads(self.api.text("generate_chat_json_ex", engine, request(template="OVERRIDE"), config))["content"],
                              oracle("OVERRIDE", 4))
-        with environment(AILA_CHAT_TEMPLATE=None, AILA_CHAT_TEMPLATE_PATH=None):
+        with environment(ALIA_CHAT_TEMPLATE=None, ALIA_CHAT_TEMPLATE_PATH=None):
             result = json.loads(self.api.text("generate_chat_json_ex", engine, request("after-env"), config))
             self.assertEqual(result["content"], oracle(render([("user", "after-env")]), 4))
         original_cwd = os.getcwd()
@@ -428,7 +428,7 @@ class LegacyTests(unittest.TestCase):
             os.chdir(original_cwd)
 
     def test_09_runtime_unload_after_shutdown_and_init_failure(self):
-        path = str(self.api_directory / "AilaInference.dll")
+        path = str(self.api_directory / "AliaInference.dll")
         self.assertFalse(kernel.GetModuleHandleW(path))
         bad_model = self.model.parent / "unknown-cpu-model"
         bad_model.mkdir(exist_ok=True)
@@ -477,7 +477,7 @@ class LegacyTests(unittest.TestCase):
 
         self.api.set_log_callback(c.cast(callback, PTR), None)
         try:
-            with environment(AILA_FAKE_WORKER_LOGS="1"):
+            with environment(ALIA_FAKE_WORKER_LOGS="1"):
                 self.api.set_log_level(0)
                 engines = [self.engine() for _ in range(4)]
                 pid = workers()[0]
@@ -517,7 +517,7 @@ class LegacyTests(unittest.TestCase):
 
         self.api.set_log_callback(c.cast(callback, PTR), None)
         try:
-            with environment(AILA_FAKE_WORKER_LOGS="1"):
+            with environment(ALIA_FAKE_WORKER_LOGS="1"):
                 engine, peer = self.engine(), self.engine()
                 config = self.api.config(8)
                 with ThreadPoolExecutor(2) as pool:
@@ -554,7 +554,7 @@ class LegacyTests(unittest.TestCase):
 
         self.api.set_log_callback(c.cast(callback, PTR), None)
         try:
-            with environment(AILA_FAKE_WORKER_LOGS="1"):
+            with environment(ALIA_FAKE_WORKER_LOGS="1"):
                 target[0] = self.engine()
                 self.assertEqual(self.api.text("generate_messages", target[0], request(template="callback-close"),
                                                self.api.config(4)), oracle("callback-close", 4))
@@ -599,8 +599,8 @@ class LegacyTests(unittest.TestCase):
                                       self.api.config(6)), oracle("recovered", 6))
 
     def test_15_session_count_cache_admission_and_reuse(self):
-        for limit, settings in ((4, {}), (2, {"AILA_LEGACY_TEXT_MAX_SESSIONS": "2"}),
-                                (2, {"AILA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES": str(2048 * 16 * 2)})):
+        for limit, settings in ((4, {}), (2, {"ALIA_LEGACY_TEXT_MAX_SESSIONS": "2"}),
+                                (2, {"ALIA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES": str(2048 * 16 * 2)})):
             with self.subTest(settings=settings), environment(**settings):
                 live = [self.engine() for _ in range(limit)]
                 pid = workers()[0]
@@ -609,7 +609,7 @@ class LegacyTests(unittest.TestCase):
                 self.engines.append(rejected)
                 self.assertNotEqual(self.api.engine_init(rejected, str(self.model).encode(), 2048), 0)
                 self.assertEqual(self.api.last_error_code(rejected), 6)
-                self.assertIn("Session" if not settings or "AILA_LEGACY_TEXT_MAX_SESSIONS" in settings else "reservation",
+                self.assertIn("Session" if not settings or "ALIA_LEGACY_TEXT_MAX_SESSIONS" in settings else "reservation",
                               self.api.message(rejected))
                 self.assertEqual(workers(), [pid], "Quota refusal started another Worker")
                 self.destroy(rejected)
@@ -629,18 +629,18 @@ class LegacyTests(unittest.TestCase):
     def test_16_model_allocation_limits_reach_worker(self):
         model = self.model.parent / "fake-legacy-text-limits-model"
         shutil.copytree(self.model, model)
-        with environment(AILA_LEGACY_TEXT_MAX_SESSIONS="2", AILA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES="65536",
-                         AILA_LEGACY_TEXT_MAX_DEVICE_BYTES="111111", AILA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES="222222",
-                         AILA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES="333333"):
+        with environment(ALIA_LEGACY_TEXT_MAX_SESSIONS="2", ALIA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES="65536",
+                         ALIA_LEGACY_TEXT_MAX_DEVICE_BYTES="111111", ALIA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES="222222",
+                         ALIA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES="333333"):
             engine = self.engine(model=model)
             self.assertEqual(self.api.text("generate_messages", engine, request(template="forwarded-limits"),
                                           self.api.config(4)), oracle("forwarded-limits", 4))
 
     def test_17_invalid_admission_settings_fail_before_worker_start(self):
-        invalid = [("AILA_LEGACY_TEXT_MAX_SESSIONS", value) for value in ("0", "5", "4294967296")]
-        for name in ("AILA_LEGACY_TEXT_MAX_SESSIONS", "AILA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES",
-                     "AILA_LEGACY_TEXT_MAX_DEVICE_BYTES", "AILA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES",
-                     "AILA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES"):
+        invalid = [("ALIA_LEGACY_TEXT_MAX_SESSIONS", value) for value in ("0", "5", "4294967296")]
+        for name in ("ALIA_LEGACY_TEXT_MAX_SESSIONS", "ALIA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES",
+                     "ALIA_LEGACY_TEXT_MAX_DEVICE_BYTES", "ALIA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES",
+                     "ALIA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES"):
             invalid.extend((name, value) for value in ("-1", "+1", " 16", "1KiB", "18446744073709551616"))
         for name, value in invalid:
             with self.subTest(name=name, value=value), environment(**{name: value}):
@@ -652,9 +652,9 @@ class LegacyTests(unittest.TestCase):
                 self.assertFalse(workers())
                 self.destroy(engine)
         for value in ("0", "18446744073709551615"):
-            with self.subTest(valid_bytes=value), environment(AILA_LEGACY_TEXT_MAX_DEVICE_BYTES=value,
-                AILA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES=value, AILA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES=value,
-                AILA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES=value, AILA_LEGACY_TEXT_MAX_SESSIONS="1"):
+            with self.subTest(valid_bytes=value), environment(ALIA_LEGACY_TEXT_MAX_DEVICE_BYTES=value,
+                ALIA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES=value, ALIA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES=value,
+                ALIA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES=value, ALIA_LEGACY_TEXT_MAX_SESSIONS="1"):
                 engine = self.engine()
                 self.assertEqual(self.api.text("generate_messages", engine, request(template="byte-limits"),
                                               self.api.config(2)), oracle("byte-limits", 2))
@@ -664,7 +664,7 @@ class LegacyTests(unittest.TestCase):
     def test_10_environment_separates_model_owners(self):
         first = self.engine()
         first_pid = workers()[0]
-        with environment(AILA_LEGACY_TEST_DOMAIN="separate"):
+        with environment(ALIA_LEGACY_TEST_DOMAIN="separate"):
             second = self.engine()
             self.assertEqual(len(workers()), 2)
             self.assertIn(first_pid, workers())
@@ -691,37 +691,37 @@ def main():
         unittest.main(argv=[sys.argv[0], *remaining], verbosity=2)
         return
     dll, worker = Path(args.dll).resolve(), Path(args.worker).resolve()
-    if worker.name.lower() != "ailafakeinferenceworker.exe":
-        parser.error("This CPU suite requires AilaFakeInferenceWorker.exe")
-    with tempfile.TemporaryDirectory(prefix="aila-legacy-api-") as temporary:
+    if worker.name.lower() != "aliafakeinferenceworker.exe":
+        parser.error("This CPU suite requires AliaFakeInferenceWorker.exe")
+    with tempfile.TemporaryDirectory(prefix="alia-legacy-api-") as temporary:
         root = Path(temporary).resolve()
         api_directory, model = root / "host", root / "fake-legacy-text-model"
-        runtime = api_directory / "aila_runtime"
+        runtime = api_directory / "alia_runtime"
         runtime.mkdir(parents=True)
         write_model(model)
         host_patterns = ("msvcp140*.dll", "vcruntime140*.dll", "concrt140.dll", "libmmd.dll", "svml_dispmd.dll")
-        for name in ("AilaShared.dll", "AilaInference.dll"):
+        for name in ("AliaShared.dll", "AliaInference.dll"):
             shutil.copy2(dll.parent / name, api_directory / name)
         for pattern in host_patterns:
             for file in dll.parent.glob(pattern):
                 shutil.copy2(file, runtime / file.name)
                 shutil.copy2(file, api_directory / file.name)
-        renamed = runtime / "AilaWorker.exe"
+        renamed = runtime / "AliaWorker.exe"
         shutil.copy2(worker, renamed)
         digest = lambda path: hashlib.sha256(path.read_bytes()).hexdigest()
         assert digest(worker) == digest(renamed)
-        print(json.dumps({"cpu_worker_sha256": digest(worker), "proxy_sha256": digest(api_directory / "AilaShared.dll"),
-                          "inference_sha256": digest(api_directory / "AilaInference.dll"),
+        print(json.dumps({"cpu_worker_sha256": digest(worker), "proxy_sha256": digest(api_directory / "AliaShared.dll"),
+                          "inference_sha256": digest(api_directory / "AliaInference.dll"),
                           "separate_host_and_worker_directories": True}), flush=True)
         env = dict(os.environ)
-        for name in ("AILA_CHAT_TEMPLATE", "AILA_CHAT_TEMPLATE_PATH", "AILA_VLM_KV_QUANT", "AILA_KV_QUANT",
-                     "AILA_LEGACY_TEXT_MAX_SESSIONS", "AILA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES",
-                     "AILA_LEGACY_TEXT_MAX_DEVICE_BYTES", "AILA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES",
-                     "AILA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES"):
+        for name in ("ALIA_CHAT_TEMPLATE", "ALIA_CHAT_TEMPLATE_PATH", "ALIA_VLM_KV_QUANT", "ALIA_KV_QUANT",
+                     "ALIA_LEGACY_TEXT_MAX_SESSIONS", "ALIA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES",
+                     "ALIA_LEGACY_TEXT_MAX_DEVICE_BYTES", "ALIA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES",
+                     "ALIA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES"):
             env.pop(name, None)
-        env.update(AILA_LEGACY_TEXT_V2="1", AILA_RUNTIME_DLL_DIR="aila_runtime")
+        env.update(ALIA_LEGACY_TEXT_V2="1", ALIA_RUNTIME_DLL_DIR="alia_runtime")
         result = subprocess.run([sys.executable, str(Path(__file__).resolve()), "--child",
-            "--dll", str(api_directory / "AilaShared.dll"), "--model", str(model),
+            "--dll", str(api_directory / "AliaShared.dll"), "--model", str(model),
             "--runtime", str(runtime), *remaining], env=env, timeout=90)
         raise SystemExit(result.returncode)
 

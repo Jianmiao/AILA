@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Aila — An inference engine leveraging Arc graphics" width="100%">
+  <img src="assets/banner.svg" alt="Alia — An inference engine leveraging Arc graphics" width="100%">
 </p>
 
 <p align="center">
@@ -12,15 +12,15 @@
 
 ---
 
-**Aila** is a native C++ / SYCL / Level Zero inference runtime built for **Intel Arc (Xe-HPG / DG2)** GPUs and powered by **[Aurex](https://github.com/Blackwood416/Aurex)** ESIMD XMX (`dpasw`) kernels and closed native Level Zero Regular Command List Decode Graphs. It runs bitsandbytes NF4-quantized and BF16 models—including **Qwen4-35B-A3B**, **Qwen3.8-Flash-Next (MoE Hybrid)**, **Qwen3.5 Hybrid**, **Qwen3 Dense**, **DiffusionGemma**, and co-hosted **ASR / ForcedAligner / TTS / YOLO26**—through an isolated split-runtime architecture with a zero-build offline OpenAI-compatible HTTP/SSE server and live telemetry WebUI.
+**Alia** is a native C++ / SYCL / Level Zero inference runtime built for **Intel Arc (Xe-HPG / DG2)** GPUs and powered by **[Aurex](https://github.com/Blackwood416/Aurex)** ESIMD XMX (`dpasw`) kernels and closed native Level Zero Regular Command List Decode Graphs. It runs bitsandbytes NF4-quantized and BF16 models—including **Qwen4-35B-A3B**, **Qwen3.8-Flash-Next (MoE Hybrid)**, **Qwen3.5 Hybrid**, **Qwen3 Dense**, **DiffusionGemma**, and co-hosted **ASR / ForcedAligner / TTS / YOLO26**—through an isolated split-runtime architecture with a zero-build offline OpenAI-compatible HTTP/SSE server and live telemetry WebUI.
 
 ## ✨ Highlights
 
 - **⚡ Aurex ESIMD XMX & Native Level Zero Engine** — Zero-spill (`0 B` scratch spill) ESIMD XMX (`dpasw`) GEMM/SwiGLU, fused NF4/W8A16 decode GEMV, ESIMD XMX QSA/GDN prefill scans, and single-submit native Level Zero Regular Command List Decode Graphs (`Qwen3`, `Qwen3.5`, `Qwen4Exp`).
 - **🧠 MoE Hybrid at 262K Context (`Qwen4-35B-A3B` & `Qwen3.8-Flash-Next`)** — 2-tier GPU `AdaptiveCache` + large-page `HostArena` heterogeneous CPU/GPU execution, automatic INT8 KV quantization (`--kv-type auto` past 64K) with QSA KV streaming, lossless speculative Multi-Token Prediction (`--mtp`, greedy & `--sample` rejection sampling), optional PLE N-gram host-RAM offload (`--ple-host-ram`), and low-thermal CPU thread/spin defaults (`--cpu-threads`, default `clamp(cores/2, 1, 8)`, `500 µs` spin).
-- **🌐 Isolated HTTP/SSE Server (`AilaServer.exe`) & Obsidian Monitor WebUI** — Pure MSVC C++17 Drogon server (zero GPU/oneAPI DLL linkage) communicating with `aila_runtime/AilaWorker.exe` over Win32 named pipes (IPC v2). Includes OpenAI-compatible `/v1/chat/completions` (SSE streaming, reasoning budget, tool calling, LCP prefix session reuse, continuous decode batching), multimodal `/v1/audio/*` & `/v1/vision/detections`, and a lightweight offline **Obsidian WebUI** with a dedicated **Monitor** dashboard (`GET /api/telemetry`: 1 Hz host-side DXGI/PDH GPU load, VRAM, CPU, RAM, Disk I/O, live decode/prefill sparklines, MoE residency hex-grid, per-slot context gauges, and request history—zero `backdrop-filter` or GPU compositor overhead).
+- **🌐 Isolated HTTP/SSE Server (`AliaServer.exe`) & Obsidian Monitor WebUI** — Pure MSVC C++17 Drogon server (zero GPU/oneAPI DLL linkage) communicating with `alia_runtime/AliaWorker.exe` over Win32 named pipes (IPC v2). Includes OpenAI-compatible `/v1/chat/completions` (SSE streaming, reasoning budget, tool calling, LCP prefix session reuse, continuous decode batching), multimodal `/v1/audio/*` & `/v1/vision/detections`, and a lightweight offline **Obsidian WebUI** with a dedicated **Monitor** dashboard (`GET /api/telemetry`: 1 Hz host-side DXGI/PDH GPU load, VRAM, CPU, RAM, Disk I/O, live decode/prefill sparklines, MoE residency hex-grid, per-slot context gauges, and request history—zero `backdrop-filter` or GPU compositor overhead).
 - **🎙️ Full Multimodal Suite** — Qwen4 / Qwen3.8 / Qwen3.5 Vision, Qwen3-ASR (offline + streaming), Qwen3-ForcedAligner, Qwen3-TTS (ICL & x-vector zero-shot voice cloning, CustomVoice, VoiceDesign, 24 kHz streaming PCM, RTF `0.89`), DiffusionGemma-26B-A4B block diffusion, and NMS-free YOLO26 detection.
-- **🔌 Stable Isolated C API** — Split-layout `AilaShared.dll` & `AilaInference.dll` host proxies with zero oneAPI imports for Python, C#, Rust, Go, and ComfyUI embedding — see [docs/C_API.md](docs/C_API.md).
+- **🔌 Stable Isolated C API** — Split-layout `AliaShared.dll` & `AliaInference.dll` host proxies with zero oneAPI imports for Python, C#, Rust, Go, and ComfyUI embedding — see [docs/C_API.md](docs/C_API.md).
 
 ---
 
@@ -38,7 +38,7 @@
 | [Qwen3-TTS-12Hz-0.6B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base) / [1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | Talker + Mimi Vocoder (Base / CustomVoice / VoiceDesign) | BF16 | ❌ | ✅ TTS |
 | [YOLO26 n/s/m/l/x](https://docs.ultralytics.com/models/yolo26/) | End-to-End NMS-Free Detection (640×640) | FP16 | ✅ Detection | ❌ |
 
-> YOLO26 weights must be converted to Aila's format first; see [docs/YOLO26.md](docs/YOLO26.md).
+> YOLO26 weights must be converted to Alia's format first; see [docs/YOLO26.md](docs/YOLO26.md).
 
 ---
 
@@ -48,8 +48,8 @@
 
 | Engine | Backend | Model | Prefill | Decode |
 |--------|---------|-------|--------:|-------:|
-| **Aila v0.4.0** | **Aurex ESIMD XMX + Native L0 Graph** | **Qwen3.5-4B BNB NF4 (Vision)** | **2,888 tok/s** | **66.7 tok/s** |
-| Aila v0.1.3 | SYCL + oneDNN (legacy) | Qwen3.5-4B BNB NF4 (Vision) | 1,649 tok/s | 58.0 tok/s |
+| **Alia v0.4.0** | **Aurex ESIMD XMX + Native L0 Graph** | **Qwen3.5-4B BNB NF4 (Vision)** | **2,888 tok/s** | **66.7 tok/s** |
+| Alia v0.1.3 | SYCL + oneDNN (legacy) | Qwen3.5-4B BNB NF4 (Vision) | 1,649 tok/s | 58.0 tok/s |
 | llama.cpp b8996 | SYCL | Qwen3.5-4B Q4_K_XL | 1,290 tok/s | 28.0 tok/s |
 | llama.cpp b8996 | Vulkan | Qwen3.5-4B Q4_K_XL | 700 tok/s | 60.0 tok/s |
 
@@ -68,7 +68,7 @@
 
 | Engine | Model | RTF | Notes |
 |--------|-------|----:|-------|
-| **Aila** | Qwen3-TTS-12Hz-0.6B-Base | **0.89** | Native SG=16 BF16 GEMV (9× faster than baseline `8.08`, faster than real-time) |
+| **Alia** | Qwen3-TTS-12Hz-0.6B-Base | **0.89** | Native SG=16 BF16 GEMV (9× faster than baseline `8.08`, faster than real-time) |
 
 ---
 
@@ -79,75 +79,75 @@
   > Starting with **v0.4.0**, official Windows release bundles are compiled AOT for **DG2 (`-device dg2`)** with **Aurex ESIMD XMX (`dpasw`)** and **native Level Zero** queues/graphs. Non-DG2 GPUs (e.g., Xe-LP / UHD iGPUs, or Xe2 / Battlemage B580) are **not binary-compatible** with the pre-built DG2 AOT archive; users on other XMX-capable Intel GPUs must build from source with JIT (`-Profile Dev`) or a matching target device. The OpenCL SYCL backend is no longer supported for Aurex ESIMD/L0 graph paths.
 - **OS**: Windows 10 22H2+ / Windows 11 x64.
 - **Driver**: Recent [Intel Arc Graphics Driver](https://www.intel.com/content/www/us/en/products/docs/discrete-gpus/arc/software/drivers.html) with Level Zero support.
-- **Runtime DLLs**: All required oneAPI 2026.2, SYCL, oneDNN, TBB, and MSVC CRT DLLs are bundled inside `Aila-vX.Y.Z-win64.zip`.
+- **Runtime DLLs**: All required oneAPI 2026.2, SYCL, oneDNN, TBB, and MSVC CRT DLLs are bundled inside `Alia-vX.Y.Z-win64.zip`.
 
 ---
 
 ## 📥 Installation & Split Runtime Layout
 
 1. Install the latest **Intel Arc Graphics Driver**.
-2. Download and extract `Aila-v0.4.0-win64.zip` from [GitHub Releases](https://github.com/Blackwood416/Aila/releases).
+2. Download and extract `Alia-v0.4.0-win64.zip` from [GitHub Releases](https://github.com/Blackwood416/Alia/releases).
 3. Place your model directories under `./models/` (or pass an absolute path).
 
 ```text
-Aila-v0.4.0-win64/
-├── AilaServer.exe              # Pure MSVC C++17 HTTP/SSE server (zero oneAPI imports)
-├── AilaShared.dll              # Legacy C ABI host proxy
-├── AilaInference.dll           # Async C ABI host proxy
+Alia-v0.4.0-win64/
+├── AliaServer.exe              # Pure MSVC C++17 HTTP/SSE server (zero oneAPI imports)
+├── AliaShared.dll              # Legacy C ABI host proxy
+├── AliaInference.dll           # Async C ABI host proxy
 ├── <MSVC CRT host DLLs>
-└── aila_runtime/
-    ├── AilaWorker.exe          # Isolated SYCL / Aurex / Level Zero worker
-    ├── Aila.exe                # Standalone CLI executable
+└── alia_runtime/
+    ├── AliaWorker.exe          # Isolated SYCL / Aurex / Level Zero worker
+    ├── Alia.exe                # Standalone CLI executable
     ├── licenses/soxr/
     └── <oneAPI 2026.2, SYCL, oneDNN, TBB, and runtime DLLs>
 ```
 
-- `AilaServer.exe` automatically locates `aila_runtime\AilaWorker.exe` beside itself (no `--worker` flag needed in the extracted release).
-- Keep all binaries from the same release—strict `AILA_BUILD_ID` validation rejects mismatched server/proxy/worker versions.
-- For Python / ComfyUI / C ABI embedding, set `AILA_RUNTIME_DLL_DIR=aila_runtime` before loading `AilaShared.dll` or `AilaInference.dll`, and never add `aila_runtime` to the host `PATH` (see [docs/C_API.md](docs/C_API.md)).
+- `AliaServer.exe` automatically locates `alia_runtime\AliaWorker.exe` beside itself (no `--worker` flag needed in the extracted release).
+- Keep all binaries from the same release—strict `ALIA_BUILD_ID` validation rejects mismatched server/proxy/worker versions.
+- For Python / ComfyUI / C ABI embedding, set `ALIA_RUNTIME_DLL_DIR=alia_runtime` before loading `AliaShared.dll` or `AliaInference.dll`, and never add `alia_runtime` to the host `PATH` (see [docs/C_API.md](docs/C_API.md)).
 
 ---
 
 ## 🚀 Quick Start
 
-### 🌐 HTTP / SSE Server & Offline WebUI (`AilaServer.exe`)
+### 🌐 HTTP / SSE Server & Offline WebUI (`AliaServer.exe`)
 
 ```powershell
 # Qwen4-35B-A3B (262K context, auto INT8 KV + streaming, speculative MTP, PLE N-gram in host RAM)
-.\AilaServer.exe --model .\models\Qwen4-35B-A3B-BNB-NF4 --context 262144 --kv-type auto --mtp --ple-host-ram --open
+.\AliaServer.exe --model .\models\Qwen4-35B-A3B-BNB-NF4 --context 262144 --kv-type auto --mtp --ple-host-ram --open
 
 # Lower CPU thermal load (limit cold-expert CPU pool to 6 threads; default is clamp(cores/2, 1, 8))
-.\AilaServer.exe --model .\models\Qwen4-35B-A3B-BNB-NF4 --context 262144 --mtp --ple-host-ram --cpu-threads 6
+.\AliaServer.exe --model .\models\Qwen4-35B-A3B-BNB-NF4 --context 262144 --mtp --ple-host-ram --cpu-threads 6
 
 # Qwen3.5-4B Hybrid NF4 with continuous decode batching
-.\AilaServer.exe --backend qwen35_nf4 --model .\models\Qwen3.5-4B-BNB-NF4-with-vision --sessions 4 --decode-batch-size 4 --open
+.\AliaServer.exe --backend qwen35_nf4 --model .\models\Qwen3.5-4B-BNB-NF4-with-vision --sessions 4 --decode-batch-size 4 --open
 
 # Co-host multimodal endpoints (ASR / ForcedAligner / TTS / YOLO26)
-.\AilaServer.exe --model .\models\Qwen3.5-4B-BNB-NF4-with-vision `
+.\AliaServer.exe --model .\models\Qwen3.5-4B-BNB-NF4-with-vision `
     --asr-model .\models\Qwen3-ASR-1.7B-BNB-NF4 `
     --tts-model .\models\Qwen3-TTS-12Hz-0.6B-Base `
-    --yolo-model .\models\yolo26\aila\n --port 8080
+    --yolo-model .\models\yolo26\alia\n --port 8080
 ```
 
 Open `http://127.0.0.1:8080/` for the built-in **Chat**, **Monitor** (live telemetry dashboard), **Media Lab**, **Config**, and **Logs** workbench. See [docs/inference-server.md](docs/inference-server.md) for all endpoints and options (`--api-key`, `--cors-origin`, `--config`, `--no-webui`).
 
-### ⌨️ Standalone CLI (`aila_runtime\Aila.exe`)
+### ⌨️ Standalone CLI (`alia_runtime\Alia.exe`)
 
 ```powershell
 # Interactive chat
-.\aila_runtime\Aila.exe -m .\models\Qwen3.5-4B-BNB-NF4-with-vision
+.\alia_runtime\Alia.exe -m .\models\Qwen3.5-4B-BNB-NF4-with-vision
 
 # Qwen4-35B-A3B / Qwen3.8-Flash-Next with 262K auto INT8 KV, MTP & PLE host-RAM offload
-.\aila_runtime\Aila.exe -m .\models\Qwen4-35B-A3B-BNB-NF4 -s 262144 --kv-type auto --mtp --ple-host-ram
+.\alia_runtime\Alia.exe -m .\models\Qwen4-35B-A3B-BNB-NF4 -s 262144 --kv-type auto --mtp --ple-host-ram
 
 # Benchmark prefill & decode throughput
-.\aila_runtime\Aila.exe -m .\models\Qwen3.5-4B-BNB-NF4-with-vision -s 4096 --bench --bench-pp 2048 --bench-tg 1024
+.\alia_runtime\Alia.exe -m .\models\Qwen3.5-4B-BNB-NF4-with-vision -s 4096 --bench --bench-pp 2048 --bench-tg 1024
 
 # ASR transcription / Forced alignment / YOLO26 detection / Zero-shot ICL TTS voice cloning
-.\aila_runtime\Aila.exe -m .\models\Qwen3-ASR-1.7B-BNB-NF4 --transcribe input.wav
-.\aila_runtime\Aila.exe -m .\models\Qwen3-ForcedAligner-0.6B-BNB-NF4 --align-text "你好世界" --align-audio input.wav --align-lang Chinese
-.\aila_runtime\Aila.exe -m .\models\yolo26\aila\n --detect image.jpg --save-detect result.png
-.\aila_runtime\Aila.exe -m .\models\Qwen3-TTS-12Hz-0.6B-Base --synthesize "你好，世界。" --ref ref.wav --ref-text "参考文本" --output-wav out.wav
+.\alia_runtime\Alia.exe -m .\models\Qwen3-ASR-1.7B-BNB-NF4 --transcribe input.wav
+.\alia_runtime\Alia.exe -m .\models\Qwen3-ForcedAligner-0.6B-BNB-NF4 --align-text "你好世界" --align-audio input.wav --align-lang Chinese
+.\alia_runtime\Alia.exe -m .\models\yolo26\alia\n --detect image.jpg --save-detect result.png
+.\alia_runtime\Alia.exe -m .\models\Qwen3-TTS-12Hz-0.6B-Base --synthesize "你好，世界。" --ref ref.wav --ref-text "参考文本" --output-wav out.wav
 ```
 
 Key CLI & Server flags (see `--help` and [docs/Environment_Variables.md](docs/Environment_Variables.md) for the full reference):

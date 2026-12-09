@@ -148,19 +148,19 @@ Qwen4ExpMtpRuntime::Qwen4ExpMtpRuntime(Context& c, Qwen4ExpBnb4Backend& b,
         recurrentChunks_ = (numLinearLayers_ * (stateFloats_ + convFloats_) + pleFloats_) / 4;
         const size_t checkpointBytes = static_cast<size_t>(recurrentChunks_) * 4u * sizeof(float);
 
-        const int serverWidth = aila::env::read_int_raw("AILA_Q4E_SERVER_MTP_WIDTH", 0);
+        const int serverWidth = alia::env::read_int_raw("ALIA_Q4E_SERVER_MTP_WIDTH", 0);
         const int widthDefault = (serverWidth >= 2 && serverWidth <= 4) ? serverWidth : 2;
-        configuredWidth = std::clamp(aila::env::read_int_raw("AILA_Q4E_MTP_WIDTH", widthDefault), 2, 4);
+        configuredWidth = std::clamp(alia::env::read_int_raw("ALIA_Q4E_MTP_WIDTH", widthDefault), 2, 4);
         target.ensure_runtime_buffers(ctx, std::min(cap, 64));
         draft = std::make_unique<Qwen4ExpMtpDraft>(ctx, target, weights);
         const int hiddenRowsCap = std::min(cap, Qwen4ExpMtpDraft::kMtpBatchEmbedTile);
         hiddenRows = Tensor::allocate(ctx, {hiddenRowsCap, hcHidden_});
-        checkpoint = Tensor::allocate(ctx, {static_cast<int64_t>(checkpointBytes)}, aila::DType::u8);
+        checkpoint = Tensor::allocate(ctx, {static_cast<int64_t>(checkpointBytes)}, alia::DType::u8);
         linearInputs = Tensor::allocate(ctx, {numLayers_, 4, linearAllDim_});
-        plePrefix = Tensor::allocate(ctx, {1, hcHidden_}, aila::DType::f32);
-        ids = Tensor::allocate(ctx, {4}, aila::DType::s32);
-        greedyPartials = Tensor::allocate(ctx, {4 * ops::GreedyGroups * int64_t(sizeof(ops::GreedyResult))}, aila::DType::u8);
-        greedyResult = Tensor::allocate(ctx, {4 * int64_t(sizeof(ops::GreedyResult))}, aila::DType::u8);
+        plePrefix = Tensor::allocate(ctx, {1, hcHidden_}, alia::DType::f32);
+        ids = Tensor::allocate(ctx, {4}, alia::DType::s32);
+        greedyPartials = Tensor::allocate(ctx, {4 * ops::GreedyGroups * int64_t(sizeof(ops::GreedyResult))}, alia::DType::u8);
+        greedyResult = Tensor::allocate(ctx, {4 * int64_t(sizeof(ops::GreedyResult))}, alia::DType::u8);
         greedyResultHost = static_cast<ops::GreedyResult*>(ctx.alloc_host(4 * sizeof(ops::GreedyResult)));
         sampleIdsHost_ = static_cast<int32_t*>(ctx.alloc_host(4 * sizeof(int32_t)));
         draftTopkIdsHost_ = static_cast<int32_t*>(ctx.alloc_host(3 * 64 * sizeof(int32_t)));
@@ -172,7 +172,7 @@ Qwen4ExpMtpRuntime::Qwen4ExpMtpRuntime(Context& c, Qwen4ExpBnb4Backend& b,
             target.buf_.logits = Tensor::allocate(ctx, {4, target.vocab_size()});
         target.PrepareDecodeVerification(ctx);
         ctx.synchronize();
-        AILA_LOG_INFO("[Q4E MTP] enabled=1 width=%d capacity=%d layers=%d linear=%d hc_hidden=%d draft_slots=%d",
+        ALIA_LOG_INFO("[Q4E MTP] enabled=1 width=%d capacity=%d layers=%d linear=%d hc_hidden=%d draft_slots=%d",
                       configuredWidth, cap, numLayers_, numLinearLayers_, hcHidden_, draft->NumExpertSlots());
     } catch (...) {
         try { ctx.synchronize(); } catch (...) {}
@@ -198,11 +198,11 @@ Qwen4ExpMtpRuntime::~Qwen4ExpMtpRuntime() {
     if (draftTopkProbsHost_) { ctx.free_host(draftTopkProbsHost_); draftTopkProbsHost_ = nullptr; }
     if (targetTopkIdsHost_) { ctx.free_host(targetTopkIdsHost_); targetTopkIdsHost_ = nullptr; }
     if (targetTopkProbsHost_) { ctx.free_host(targetTopkProbsHost_); targetTopkProbsHost_ = nullptr; }
-    AILA_LOG_DEBUG("[Q4E MTP] windows=%llu accepted=%llu",
+    ALIA_LOG_DEBUG("[Q4E MTP] windows=%llu accepted=%llu",
         static_cast<unsigned long long>(windows), static_cast<unsigned long long>(accepted));
 }
 size_t Qwen4ExpMtpRuntime::SessionBytes(int cap) {
-    return aila::memory::checked_memory_sum(
+    return alia::memory::checked_memory_sum(
         Qwen4ExpMtpDraft::StateDeviceBytes(cap),
         size_t{10240} * sizeof(bf16));
 }
@@ -210,7 +210,7 @@ int Qwen4ExpMtpRuntime::EffectiveCapacity(int maxSequenceLength) {
     // Streamed draft KV + tail-only indexer_k keeps full-262K draft VRAM below
     // 33 MB (INT8) / 49 MB (BF16), so MTP can cover the full context window by
     // default without dropping off at 32K.
-    static const int requested = aila::env::read_int("AILA_Q4E_MTP_MAX_CONTEXT", 262144);
+    static const int requested = alia::env::read_int("ALIA_Q4E_MTP_MAX_CONTEXT", 262144);
     return std::clamp(requested, 2, std::max(2, maxSequenceLength));
 }
 std::unique_ptr<Qwen4ExpMtpRuntime::State> Qwen4ExpMtpRuntime::CreateState() {
@@ -376,7 +376,7 @@ void Qwen4ExpMtpRuntime::AfterForward(State& state, int start, const std::vector
     if (state.draft && state.draft->cache.kv_stream_enabled) {
         draft->EnsureKvHostCapacity(*state.draft, start + int(count));
     }
-    static const bool s_batch_catchup = aila::env::read_flag("AILA_Q4E_MTP_BATCH_CATCHUP", true);
+    static const bool s_batch_catchup = alia::env::read_flag("ALIA_Q4E_MTP_BATCH_CATCHUP", true);
     const size_t capRows = static_cast<size_t>(std::max<int64_t>(1, hiddenRows.shape(0)));
     const size_t hcStride = static_cast<size_t>(hcHidden_);
     if (start) draft->Step(*state.draft, state.lastHidden.data_as<bf16>(), tokens.front(), start - 1, true);
@@ -530,7 +530,7 @@ void Qwen4ExpMtpRuntime::SubmitRecurrentCheckpoint(const RecurrentCheckpointPtrs
 
 bool Qwen4ExpMtpRuntime::TrySubmitL0CopyCapture(
     Qwen4ExpBnb4Backend::Session& s, const RecurrentCheckpointPtrs& ptrs) {
-    static const bool s_l0_copy_capture = aila::env::read_flag("AILA_Q4E_MTP_L0_COPY_CAPTURE", true);
+    static const bool s_l0_copy_capture = alia::env::read_flag("ALIA_Q4E_MTP_L0_COPY_CAPTURE", true);
     if (!s_l0_copy_capture) return false;
     auto& actx = ctx.aurex();
     if (!actx.device_info().has_dedicated_copy_engine) return false;
@@ -618,7 +618,7 @@ void Qwen4ExpMtpRuntime::WaitPendingL0Rollback() {
 }
 
 bool Qwen4ExpMtpRuntime::TrySubmitL0Rollback(Qwen4ExpBnb4Backend::Session& s, int emitted) {
-    static const bool s_l0_rollback = aila::env::read_flag("AILA_Q4E_MTP_L0_ROLLBACK", true);
+    static const bool s_l0_rollback = alia::env::read_flag("ALIA_Q4E_MTP_L0_ROLLBACK", true);
     if (!s_l0_rollback || emitted < 1 || emitted > 3) return false;
     if (s.ple_state_.conv_head_dev.valid() || s.graph_gdn_state_enabled_) return false;
 
@@ -866,19 +866,19 @@ void Qwen4ExpMtpRuntime::Restore(Qwen4ExpBnb4Backend::Session& s, int keepPleRow
     }
     s.currentLength_ = length; s.consecutive_no_miss_layers_ = noMiss;
 }
-aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
+alia::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
     Qwen4ExpBnb4Backend::Session& s, State& state, int pending,
-    const aila::inference::DecodeWindowSelector& acceptFirst, int maxWidth,
-    const aila::inference::SamplingInput* sampling) {
-    static const bool s_work_summary = aila::env::read_flag("AILA_Q4E_WORK_SUMMARY", false);
+    const alia::inference::DecodeWindowSelector& acceptFirst, int maxWidth,
+    const alia::inference::SamplingInput* sampling) {
+    static const bool s_work_summary = alia::env::read_flag("ALIA_Q4E_WORK_SUMMARY", false);
     const auto read_margin_threshold = [](const char* name) {
-        const std::string raw = aila::env::read_string(name, "");
+        const std::string raw = alia::env::read_string(name, "");
         return raw.empty() ? -1.0f : std::strtof(raw.c_str(), nullptr);
     };
-    static const float s_margin_th1 = read_margin_threshold("AILA_Q4E_MTP_MARGIN_TH1");
-    static const float s_margin_th2 = read_margin_threshold("AILA_Q4E_MTP_MARGIN_TH2");
-    static const float s_verify_margin_th2 = read_margin_threshold("AILA_Q4E_MTP_VERIFY_MARGIN_TH2");
-    static const float s_verify_margin_th3 = read_margin_threshold("AILA_Q4E_MTP_VERIFY_MARGIN_TH3");
+    static const float s_margin_th1 = read_margin_threshold("ALIA_Q4E_MTP_MARGIN_TH1");
+    static const float s_margin_th2 = read_margin_threshold("ALIA_Q4E_MTP_MARGIN_TH2");
+    static const float s_verify_margin_th2 = read_margin_threshold("ALIA_Q4E_MTP_VERIFY_MARGIN_TH2");
+    static const float s_verify_margin_th3 = read_margin_threshold("ALIA_Q4E_MTP_VERIFY_MARGIN_TH3");
     const bool do_sample = sampling != nullptr && sampling->config.do_sample &&
         !sampling->config.has_penalties() &&
         ops::can_use_device_sampling(target.vocab_size(), sampling->config);
@@ -1195,7 +1195,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
         state.draft->cache.num_compressed_blocks = savedDraftBlocksAfterStep1;
     }
     if (emitted < width) {
-        static const bool verifyOrder = aila::env::read_flag("AILA_Q4E_VERIFY_GDN_ORDER", false);
+        static const bool verifyOrder = alia::env::read_flag("ALIA_Q4E_VERIFY_GDN_ORDER", false);
         const bool l0RollbackOk = !verifyOrder && TrySubmitL0Rollback(s, emitted);
         if (!l0RollbackOk) {
             zeroSyclTailUsed = false;
@@ -1336,14 +1336,14 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
         auto ms = [](Clock::time_point a, Clock::time_point b) {
             return std::chrono::duration<double, std::milli>(b - a).count();
         };
-        AILA_LOG_INFO("[Q4E MtpWindow] pos=%d count=%d emitted=%d accepted=%d window_ms=%.3f draft_ms=%.3f verify_ms=%.3f tail_ms=%.3f m1=%.2f m2=%.2f m3=%.2f",
+        ALIA_LOG_INFO("[Q4E MtpWindow] pos=%d count=%d emitted=%d accepted=%d window_ms=%.3f draft_ms=%.3f verify_ms=%.3f tail_ms=%.3f m1=%.2f m2=%.2f m3=%.2f",
             start, width, emitted, emitted - 1,
             ms(t0, t_end), ms(t0, t_draft), ms(t_draft, t_verify), ms(t_verify, t_end),
             margin1, margin2, margin3);
     }
     if (ctx.device_allocation_count() != allocations)
         throw std::runtime_error("MTP window unexpectedly allocated device memory");
-    aila::inference::DecodeWindowResult res{};
+    alia::inference::DecodeWindowResult res{};
     res.tokenId = finalTokens[0];
     if (emitted >= 2) res.bonusTokenId = finalTokens[1];
     res.consumedInputs = emitted;

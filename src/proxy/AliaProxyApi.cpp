@@ -1,4 +1,4 @@
-#include "aila_api.h"
+#include "alia_api.h"
 
 #include "proxy/ProxyEngine.hpp"
 #include "proxy/ProxyLogging.hpp"
@@ -19,23 +19,23 @@
 #include <thread>
 #include <vector>
 
-struct AilaEngine {
-    AilaEngine() : proxy(std::make_shared<aila::proxy::ProxyEngine>()) {}
-    ~AilaEngine() {
+struct AliaEngine {
+    AliaEngine() : proxy(std::make_shared<alia::proxy::ProxyEngine>()) {}
+    ~AliaEngine() {
         if (proxy) proxy->prepare_destroy();
     }
-    std::shared_ptr<aila::proxy::ProxyEngine> proxy;
+    std::shared_ptr<alia::proxy::ProxyEngine> proxy;
 };
 
-struct AilaTranscribeStream {
-    std::shared_ptr<aila::proxy::ProxyEngine> owner;
+struct AliaTranscribeStream {
+    std::shared_ptr<alia::proxy::ProxyEngine> owner;
     uint64_t worker_session = 0;
     uint64_t remote_id = 0;
 };
 
-struct AilaTTSStream {
-    std::shared_ptr<aila::proxy::ProxyEngine> owner;
-    AilaAudioCallback callback = nullptr;
+struct AliaTTSStream {
+    std::shared_ptr<alia::proxy::ProxyEngine> owner;
+    AliaAudioCallback callback = nullptr;
     void* user_data = nullptr;
     std::atomic_bool cancel_requested{false};
     std::mutex mutex;
@@ -46,22 +46,22 @@ struct AilaTTSStream {
     bool joining = false;
     bool joined = false;
     bool destroy_requested = false;
-    int status = AILA_ERR_RUNTIME;
+    int status = ALIA_ERR_RUNTIME;
 };
 
 namespace {
 
-#ifdef AILA_VERSION
-constexpr const char* kVersion = AILA_VERSION;
+#ifdef ALIA_VERSION
+constexpr const char* kVersion = ALIA_VERSION;
 #else
 constexpr const char* kVersion = "0.3.0";
 #endif
 constexpr const char* kEmpty = "";
 
 std::mutex engine_registry_mutex;
-std::vector<std::weak_ptr<aila::proxy::ProxyEngine>> engine_registry;
+std::vector<std::weak_ptr<alia::proxy::ProxyEngine>> engine_registry;
 
-void register_engine(const std::shared_ptr<aila::proxy::ProxyEngine>& engine) {
+void register_engine(const std::shared_ptr<alia::proxy::ProxyEngine>& engine) {
     std::lock_guard<std::mutex> lock(engine_registry_mutex);
     engine_registry.erase(
         std::remove_if(
@@ -71,8 +71,8 @@ void register_engine(const std::shared_ptr<aila::proxy::ProxyEngine>& engine) {
     engine_registry.emplace_back(engine);
 }
 
-std::vector<std::shared_ptr<aila::proxy::ProxyEngine>> live_engines() {
-    std::vector<std::shared_ptr<aila::proxy::ProxyEngine>> result;
+std::vector<std::shared_ptr<alia::proxy::ProxyEngine>> live_engines() {
+    std::vector<std::shared_ptr<alia::proxy::ProxyEngine>> result;
     std::lock_guard<std::mutex> lock(engine_registry_mutex);
     auto iterator = engine_registry.begin();
     while (iterator != engine_registry.end()) {
@@ -86,7 +86,7 @@ std::vector<std::shared_ptr<aila::proxy::ProxyEngine>> live_engines() {
     return result;
 }
 
-void record_boundary_failure(AilaEngine* engine, const char* operation) noexcept {
+void record_boundary_failure(AliaEngine* engine, const char* operation) noexcept {
     if (!engine) {
         return;
     }
@@ -115,42 +115,42 @@ char* allocate_result(const std::string& value) {
 int allocate_float_result(
     const std::vector<float>& values, float** out_values, int* out_count) {
     if (values.size() > static_cast<size_t>((std::numeric_limits<int>::max)())) {
-        return AILA_ERR_RUNTIME;
+        return ALIA_ERR_RUNTIME;
     }
     if (values.empty()) {
         *out_values = nullptr;
         *out_count = 0;
-        return AILA_OK;
+        return ALIA_OK;
     }
     if (values.size() > (std::numeric_limits<size_t>::max)() / sizeof(float)) {
-        return AILA_ERR_RUNTIME;
+        return ALIA_ERR_RUNTIME;
     }
     auto* allocated = static_cast<float*>(std::malloc(values.size() * sizeof(float)));
-    if (!allocated) return AILA_ERR_RUNTIME;
+    if (!allocated) return ALIA_ERR_RUNTIME;
     std::memcpy(allocated, values.data(), values.size() * sizeof(float));
     *out_values = allocated;
     *out_count = static_cast<int>(values.size());
-    return AILA_OK;
+    return ALIA_OK;
 }
 
 int allocate_alignment_result(
-    const std::vector<aila::proxy::AlignmentWord>& values,
-    AilaAlignedWord** out_words,
+    const std::vector<alia::proxy::AlignmentWord>& values,
+    AliaAlignedWord** out_words,
     int* out_count) {
     if (values.size() > static_cast<size_t>((std::numeric_limits<int>::max)())) {
-        return AILA_ERR_RUNTIME;
+        return ALIA_ERR_RUNTIME;
     }
     if (values.empty()) {
         *out_words = nullptr;
         *out_count = 0;
-        return AILA_OK;
+        return ALIA_OK;
     }
-    if (values.size() > (std::numeric_limits<size_t>::max)() / sizeof(AilaAlignedWord)) {
-        return AILA_ERR_RUNTIME;
+    if (values.size() > (std::numeric_limits<size_t>::max)() / sizeof(AliaAlignedWord)) {
+        return ALIA_ERR_RUNTIME;
     }
-    auto* allocated = static_cast<AilaAlignedWord*>(
-        std::calloc(values.size(), sizeof(AilaAlignedWord)));
-    if (!allocated) return AILA_ERR_RUNTIME;
+    auto* allocated = static_cast<AliaAlignedWord*>(
+        std::calloc(values.size(), sizeof(AliaAlignedWord)));
+    if (!allocated) return ALIA_ERR_RUNTIME;
     for (size_t index = 0; index < values.size(); ++index) {
         char* text = allocate_result(values[index].text);
         if (!text) {
@@ -158,7 +158,7 @@ int allocate_alignment_result(
                 std::free(const_cast<char*>(allocated[prior].text));
             }
             std::free(allocated);
-            return AILA_ERR_RUNTIME;
+            return ALIA_ERR_RUNTIME;
         }
         allocated[index].text = text;
         allocated[index].start_ms = values[index].start_ms;
@@ -166,16 +166,16 @@ int allocate_alignment_result(
     }
     *out_words = allocated;
     *out_count = static_cast<int>(values.size());
-    return AILA_OK;
+    return ALIA_OK;
 }
 
 int allocate_detection_result(
-    const std::vector<aila::proxy::DetectionResult>& values,
-    AilaDetection** out_detections, int* out_count) {
-    if (values.empty()) return AILA_OK;
-    auto* allocated = static_cast<AilaDetection*>(
-        std::calloc(values.size(), sizeof(AilaDetection)));
-    if (!allocated) return AILA_ERR_RUNTIME;
+    const std::vector<alia::proxy::DetectionResult>& values,
+    AliaDetection** out_detections, int* out_count) {
+    if (values.empty()) return ALIA_OK;
+    auto* allocated = static_cast<AliaDetection*>(
+        std::calloc(values.size(), sizeof(AliaDetection)));
+    if (!allocated) return ALIA_ERR_RUNTIME;
     for (size_t index = 0; index < values.size(); ++index) {
         char* name = allocate_result(values[index].class_name);
         if (!name) {
@@ -183,9 +183,9 @@ int allocate_detection_result(
                 std::free(const_cast<char*>(allocated[prior].class_name));
             }
             std::free(allocated);
-            return AILA_ERR_RUNTIME;
+            return ALIA_ERR_RUNTIME;
         }
-        allocated[index].struct_size = sizeof(AilaDetection);
+        allocated[index].struct_size = sizeof(AliaDetection);
         allocated[index].x1 = values[index].x1; allocated[index].y1 = values[index].y1;
         allocated[index].x2 = values[index].x2; allocated[index].y2 = values[index].y2;
         allocated[index].confidence = values[index].confidence;
@@ -194,13 +194,13 @@ int allocate_detection_result(
     }
     *out_detections = allocated;
     *out_count = static_cast<int>(values.size());
-    return AILA_OK;
+    return ALIA_OK;
 }
 
 char* generate_legacy(
-    AilaEngine* engine,
+    AliaEngine* engine,
     const char* input,
-    const AilaGenConfig* config,
+    const AliaGenConfig* config,
     const char* method,
     const char* operation) noexcept {
     if (!engine) {
@@ -230,9 +230,9 @@ char* generate_legacy(
 }
 
 char* generate_v2(
-    AilaEngine* engine,
+    AliaEngine* engine,
     const char* input,
-    const AilaGenConfigV2* config,
+    const AliaGenConfigV2* config,
     const char* method,
     const char* operation) noexcept {
     if (!engine) {
@@ -263,13 +263,13 @@ char* generate_v2(
 
 } // namespace
 
-AILA_API const char* aila_version(void) {
+ALIA_API const char* alia_version(void) {
     return kVersion;
 }
 
-AILA_API AilaEngine* aila_engine_create(void) {
+ALIA_API AliaEngine* alia_engine_create(void) {
     try {
-        std::unique_ptr<AilaEngine> engine(new AilaEngine());
+        std::unique_ptr<AliaEngine> engine(new AliaEngine());
         register_engine(engine->proxy);
         return engine.release();
     } catch (...) {
@@ -277,7 +277,7 @@ AILA_API AilaEngine* aila_engine_create(void) {
     }
 }
 
-AILA_API int aila_engine_init(AilaEngine* engine, const char* model_dir, int max_seq_len) {
+ALIA_API int alia_engine_init(AliaEngine* engine, const char* model_dir, int max_seq_len) {
     if (!engine) {
         return -1;
     }
@@ -291,20 +291,20 @@ AILA_API int aila_engine_init(AilaEngine* engine, const char* model_dir, int max
     try {
         return engine->proxy->init(model_dir, max_seq_len) ? 0 : -1;
     } catch (...) {
-        record_boundary_failure(engine, "aila_engine_init");
+        record_boundary_failure(engine, "alia_engine_init");
         return -1;
     }
 }
 
-AILA_API void aila_engine_destroy(AilaEngine* engine) {
+ALIA_API void alia_engine_destroy(AliaEngine* engine) {
     try {
         delete engine;
     } catch (...) {
     }
 }
 
-AILA_API AilaGenConfig aila_default_gen_config(void) {
-    AilaGenConfig config{};
+ALIA_API AliaGenConfig alia_default_gen_config(void) {
+    AliaGenConfig config{};
     config.max_new_tokens = 512;
     config.temperature = 0.6f;
     config.top_k = 20;
@@ -318,10 +318,10 @@ AILA_API AilaGenConfig aila_default_gen_config(void) {
     return config;
 }
 
-AILA_API AilaGenConfigV2 aila_default_gen_config_v2(void) {
-    const AilaGenConfig base = aila_default_gen_config();
-    AilaGenConfigV2 config{};
-    config.struct_size = sizeof(AilaGenConfigV2);
+ALIA_API AliaGenConfigV2 alia_default_gen_config_v2(void) {
+    const AliaGenConfig base = alia_default_gen_config();
+    AliaGenConfigV2 config{};
+    config.struct_size = sizeof(AliaGenConfigV2);
     config.max_new_tokens = base.max_new_tokens;
     config.temperature = base.temperature;
     config.top_k = base.top_k;
@@ -338,56 +338,56 @@ AILA_API AilaGenConfigV2 aila_default_gen_config_v2(void) {
     return config;
 }
 
-AILA_API AilaDetectionConfig aila_default_detection_config(void) {
-    AilaDetectionConfig config{};
-    config.struct_size = sizeof(AilaDetectionConfig);
+ALIA_API AliaDetectionConfig alia_default_detection_config(void) {
+    AliaDetectionConfig config{};
+    config.struct_size = sizeof(AliaDetectionConfig);
     config.confidence_threshold = 0.25f;
     config.max_detections = 300;
     return config;
 }
 
-AILA_API int aila_detect_file(AilaEngine* engine, const char* image_path,
-                              const AilaDetectionConfig* config,
-                              AilaDetection** out_detections, int* out_count) {
+ALIA_API int alia_detect_file(AliaEngine* engine, const char* image_path,
+                              const AliaDetectionConfig* config,
+                              AliaDetection** out_detections, int* out_count) {
     if (out_detections) *out_detections = nullptr;
     if (out_count) *out_count = 0;
-    if (!engine || !image_path || !out_detections || !out_count) return AILA_ERR_INVALID_ARGUMENT;
+    if (!engine || !image_path || !out_detections || !out_count) return ALIA_ERR_INVALID_ARGUMENT;
     try {
-        std::vector<aila::proxy::DetectionResult> values;
+        std::vector<alia::proxy::DetectionResult> values;
         const int status = engine->proxy->detect_file(image_path, config, values);
-        return status == AILA_OK ? allocate_detection_result(values, out_detections, out_count) : status;
-    } catch (...) { record_boundary_failure(engine, "aila_detect_file"); return AILA_ERR_RUNTIME; }
+        return status == ALIA_OK ? allocate_detection_result(values, out_detections, out_count) : status;
+    } catch (...) { record_boundary_failure(engine, "alia_detect_file"); return ALIA_ERR_RUNTIME; }
 }
 
-AILA_API int aila_detect_encoded(AilaEngine* engine, const void* bytes, size_t size,
-                                 const AilaDetectionConfig* config,
-                                 AilaDetection** out_detections, int* out_count) {
+ALIA_API int alia_detect_encoded(AliaEngine* engine, const void* bytes, size_t size,
+                                 const AliaDetectionConfig* config,
+                                 AliaDetection** out_detections, int* out_count) {
     if (out_detections) *out_detections = nullptr;
     if (out_count) *out_count = 0;
-    if (!engine || !bytes || !size || !out_detections || !out_count) return AILA_ERR_INVALID_ARGUMENT;
+    if (!engine || !bytes || !size || !out_detections || !out_count) return ALIA_ERR_INVALID_ARGUMENT;
     try {
-        std::vector<aila::proxy::DetectionResult> values;
+        std::vector<alia::proxy::DetectionResult> values;
         const int status = engine->proxy->detect_encoded(bytes, size, config, values);
-        return status == AILA_OK ? allocate_detection_result(values, out_detections, out_count) : status;
-    } catch (...) { record_boundary_failure(engine, "aila_detect_encoded"); return AILA_ERR_RUNTIME; }
+        return status == ALIA_OK ? allocate_detection_result(values, out_detections, out_count) : status;
+    } catch (...) { record_boundary_failure(engine, "alia_detect_encoded"); return ALIA_ERR_RUNTIME; }
 }
 
-AILA_API int aila_detect_pixels(AilaEngine* engine, const void* pixels, size_t size,
-                                int width, int height, int row_stride, AilaPixelFormat format,
-                                const AilaDetectionConfig* config,
-                                AilaDetection** out_detections, int* out_count) {
+ALIA_API int alia_detect_pixels(AliaEngine* engine, const void* pixels, size_t size,
+                                int width, int height, int row_stride, AliaPixelFormat format,
+                                const AliaDetectionConfig* config,
+                                AliaDetection** out_detections, int* out_count) {
     if (out_detections) *out_detections = nullptr;
     if (out_count) *out_count = 0;
-    if (!engine || !pixels || !size || !out_detections || !out_count) return AILA_ERR_INVALID_ARGUMENT;
+    if (!engine || !pixels || !size || !out_detections || !out_count) return ALIA_ERR_INVALID_ARGUMENT;
     try {
-        std::vector<aila::proxy::DetectionResult> values;
+        std::vector<alia::proxy::DetectionResult> values;
         const int status = engine->proxy->detect_pixels(
             pixels, size, width, height, row_stride, format, config, values);
-        return status == AILA_OK ? allocate_detection_result(values, out_detections, out_count) : status;
-    } catch (...) { record_boundary_failure(engine, "aila_detect_pixels"); return AILA_ERR_RUNTIME; }
+        return status == ALIA_OK ? allocate_detection_result(values, out_detections, out_count) : status;
+    } catch (...) { record_boundary_failure(engine, "alia_detect_pixels"); return ALIA_ERR_RUNTIME; }
 }
 
-AILA_API void aila_free_detections(AilaDetection* detections, int count) {
+ALIA_API void alia_free_detections(AliaDetection* detections, int count) {
     if (!detections) return;
     for (int index = 0; index < count; ++index) {
         std::free(const_cast<char*>(detections[index].class_name));
@@ -395,54 +395,54 @@ AILA_API void aila_free_detections(AilaDetection* detections, int count) {
     std::free(detections);
 }
 
-AILA_API char* aila_generate(
-    AilaEngine* engine,
+ALIA_API char* alia_generate(
+    AliaEngine* engine,
     const char* prompt,
-    const AilaGenConfig* config) {
-    return generate_legacy(engine, prompt, config, "generate", "aila_generate");
+    const AliaGenConfig* config) {
+    return generate_legacy(engine, prompt, config, "generate", "alia_generate");
 }
 
-AILA_API char* aila_generate_messages(
-    AilaEngine* engine,
+ALIA_API char* alia_generate_messages(
+    AliaEngine* engine,
     const char* messages_json,
-    const AilaGenConfig* config) {
+    const AliaGenConfig* config) {
     return generate_legacy(
         engine,
         messages_json,
         config,
         "generate.messages",
-        "aila_generate_messages");
+        "alia_generate_messages");
 }
 
-AILA_API char* aila_generate_chat_json(
-    AilaEngine* engine,
+ALIA_API char* alia_generate_chat_json(
+    AliaEngine* engine,
     const char* chat_request_json,
-    const AilaGenConfig* config) {
+    const AliaGenConfig* config) {
     return generate_legacy(
         engine,
         chat_request_json,
         config,
         "generate.chat_json",
-        "aila_generate_chat_json");
+        "alia_generate_chat_json");
 }
 
-AILA_API char* aila_generate_chat_json_ex(
-    AilaEngine* engine,
+ALIA_API char* alia_generate_chat_json_ex(
+    AliaEngine* engine,
     const char* chat_request_json,
-    const AilaGenConfigV2* config) {
+    const AliaGenConfigV2* config) {
     return generate_v2(
         engine,
         chat_request_json,
         config,
         "generate.chat_json_ex",
-        "aila_generate_chat_json_ex");
+        "alia_generate_chat_json_ex");
 }
 
-AILA_API int aila_generate_stream(
-    AilaEngine* engine,
+ALIA_API int alia_generate_stream(
+    AliaEngine* engine,
     const char* prompt,
-    const AilaGenConfig* config,
-    AilaTokenCallback callback,
+    const AliaGenConfig* config,
+    AliaTokenCallback callback,
     void* user_data) {
     if (!engine) return -1;
     if (!prompt || !callback) {
@@ -455,16 +455,16 @@ AILA_API int aila_generate_stream(
         return owner->generate_stream(
             "generate.stream", prompt, config, callback, user_data);
     } catch (...) {
-        try { owner->record_runtime_error("aila_generate_stream failed at the C ABI boundary"); } catch (...) {}
+        try { owner->record_runtime_error("alia_generate_stream failed at the C ABI boundary"); } catch (...) {}
         return -1;
     }
 }
 
-AILA_API int aila_generate_messages_stream(
-    AilaEngine* engine,
+ALIA_API int alia_generate_messages_stream(
+    AliaEngine* engine,
     const char* messages_json,
-    const AilaGenConfig* config,
-    AilaTokenCallback callback,
+    const AliaGenConfig* config,
+    AliaTokenCallback callback,
     void* user_data) {
     if (!engine) return -1;
     if (!messages_json || !callback) {
@@ -477,16 +477,16 @@ AILA_API int aila_generate_messages_stream(
         return owner->generate_stream(
             "generate.messages_stream", messages_json, config, callback, user_data);
     } catch (...) {
-        try { owner->record_runtime_error("aila_generate_messages_stream failed at the C ABI boundary"); } catch (...) {}
+        try { owner->record_runtime_error("alia_generate_messages_stream failed at the C ABI boundary"); } catch (...) {}
         return -1;
     }
 }
 
-AILA_API int aila_generate_chat_json_stream_ex(
-    AilaEngine* engine,
+ALIA_API int alia_generate_chat_json_stream_ex(
+    AliaEngine* engine,
     const char* chat_request_json,
-    const AilaGenConfigV2* config,
-    AilaChatStreamCallback callback,
+    const AliaGenConfigV2* config,
+    AliaChatStreamCallback callback,
     void* user_data) {
     if (!engine) return -1;
     if (!chat_request_json || !callback) {
@@ -499,46 +499,46 @@ AILA_API int aila_generate_chat_json_stream_ex(
         return owner->generate_stream_v2(
             "generate.chat_json_stream_ex", chat_request_json, config, callback, user_data);
     } catch (...) {
-        try { owner->record_runtime_error("aila_generate_chat_json_stream_ex failed at the C ABI boundary"); } catch (...) {}
+        try { owner->record_runtime_error("alia_generate_chat_json_stream_ex failed at the C ABI boundary"); } catch (...) {}
         return -1;
     }
 }
 
-AILA_API void aila_engine_reset_context(AilaEngine* engine) {
+ALIA_API void alia_engine_reset_context(AliaEngine* engine) {
     if (!engine) {
         return;
     }
     try {
         engine->proxy->reset_context();
     } catch (...) {
-        record_boundary_failure(engine, "aila_engine_reset_context");
+        record_boundary_failure(engine, "alia_engine_reset_context");
     }
 }
 
-AILA_API int aila_engine_context_length(AilaEngine* engine) {
+ALIA_API int alia_engine_context_length(AliaEngine* engine) {
     if (!engine) {
         return 0;
     }
     try {
         return engine->proxy->context_length();
     } catch (...) {
-        record_boundary_failure(engine, "aila_engine_context_length");
+        record_boundary_failure(engine, "alia_engine_context_length");
         return 0;
     }
 }
 
-AILA_API int aila_last_error_code(AilaEngine* engine) {
+ALIA_API int alia_last_error_code(AliaEngine* engine) {
     if (!engine) {
-        return AILA_ERR_INVALID_ARGUMENT;
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         return engine->proxy->last_error_code();
     } catch (...) {
-        return AILA_ERR_RUNTIME;
+        return ALIA_ERR_RUNTIME;
     }
 }
 
-AILA_API const char* aila_last_error_message(AilaEngine* engine) {
+ALIA_API const char* alia_last_error_message(AliaEngine* engine) {
     if (!engine) {
         return kEmpty;
     }
@@ -549,15 +549,15 @@ AILA_API const char* aila_last_error_message(AilaEngine* engine) {
     }
 }
 
-AILA_API char* aila_transcribe(
-    AilaEngine* engine,
+ALIA_API char* alia_transcribe(
+    AliaEngine* engine,
     const char* wav_path,
-    const AilaGenConfig* config,
+    const AliaGenConfig* config,
     const char* forced_language,
     const char* system_prompt,
     float segment_sec,
     int past_text_conditioning,
-    AilaTokenCallback token_callback,
+    AliaTokenCallback token_callback,
     void* user_data,
     char** language_out) {
     if (language_out) *language_out = nullptr;
@@ -591,14 +591,14 @@ AILA_API char* aila_transcribe(
         if (language_out) *language_out = allocated_language;
         return allocated_transcript;
     } catch (...) {
-        record_boundary_failure(engine, "aila_transcribe");
+        record_boundary_failure(engine, "alia_transcribe");
         return nullptr;
     }
 }
 
-AILA_API AilaTranscribeStream* aila_transcribe_stream_create(
-    AilaEngine* engine,
-    const AilaGenConfig* config,
+ALIA_API AliaTranscribeStream* alia_transcribe_stream_create(
+    AliaEngine* engine,
+    const AliaGenConfig* config,
     const char* forced_language,
     const char* system_prompt) {
     if (!engine) return nullptr;
@@ -608,50 +608,50 @@ AILA_API AilaTranscribeStream* aila_transcribe_stream_create(
         if (!engine->proxy->transcribe_stream_create(
                 config, forced_language, system_prompt, session, id)) return nullptr;
         try {
-            return new AilaTranscribeStream{engine->proxy, session, id};
+            return new AliaTranscribeStream{engine->proxy, session, id};
         } catch (...) {
             engine->proxy->transcribe_stream_destroy(session, id);
             throw;
         }
     } catch (...) {
-        record_boundary_failure(engine, "aila_transcribe_stream_create");
+        record_boundary_failure(engine, "alia_transcribe_stream_create");
         return nullptr;
     }
 }
 
-AILA_API int aila_transcribe_stream_feed(
-    AilaTranscribeStream* stream,
+ALIA_API int alia_transcribe_stream_feed(
+    AliaTranscribeStream* stream,
     const float* samples,
     int sample_count) {
-    if (!stream || !samples || sample_count <= 0) return AILA_ERR_INVALID_ARGUMENT;
+    if (!stream || !samples || sample_count <= 0) return ALIA_ERR_INVALID_ARGUMENT;
     try {
         return stream->owner->transcribe_stream_feed(
             stream->worker_session, stream->remote_id, samples, sample_count);
     } catch (...) {
-        return AILA_ERR_RUNTIME;
+        return ALIA_ERR_RUNTIME;
     }
 }
 
-AILA_API int aila_transcribe_stream_get_text(
-    AilaTranscribeStream* stream,
+ALIA_API int alia_transcribe_stream_get_text(
+    AliaTranscribeStream* stream,
     char** out_stable,
     char** out_partial) {
     if (out_stable) *out_stable = nullptr;
     if (out_partial) *out_partial = nullptr;
-    if (!stream) return AILA_ERR_INVALID_ARGUMENT;
+    if (!stream) return ALIA_ERR_INVALID_ARGUMENT;
     try {
         std::string stable;
         std::string partial;
         const int status = stream->owner->transcribe_stream_get_text(
             stream->worker_session, stream->remote_id, stable, partial);
-        if (status != AILA_OK) return status;
+        if (status != ALIA_OK) return status;
         char* stable_result = nullptr;
         char* partial_result = nullptr;
         if (out_stable && !stable.empty()) {
             stable_result = allocate_result(stable);
             if (!stable_result) {
                 stream->owner->record_runtime_error("could not allocate stable ASR text");
-                return AILA_ERR_RUNTIME;
+                return ALIA_ERR_RUNTIME;
             }
         }
         if (out_partial && !partial.empty()) {
@@ -659,18 +659,18 @@ AILA_API int aila_transcribe_stream_get_text(
             if (!partial_result) {
                 std::free(stable_result);
                 stream->owner->record_runtime_error("could not allocate partial ASR text");
-                return AILA_ERR_RUNTIME;
+                return ALIA_ERR_RUNTIME;
             }
         }
         if (out_stable) *out_stable = stable_result;
         if (out_partial) *out_partial = partial_result;
-        return AILA_OK;
+        return ALIA_OK;
     } catch (...) {
-        return AILA_ERR_RUNTIME;
+        return ALIA_ERR_RUNTIME;
     }
 }
 
-AILA_API void aila_transcribe_stream_destroy(AilaTranscribeStream* stream) {
+ALIA_API void alia_transcribe_stream_destroy(AliaTranscribeStream* stream) {
     if (!stream) return;
     try {
         stream->owner->transcribe_stream_destroy(stream->worker_session, stream->remote_id);
@@ -678,93 +678,93 @@ AILA_API void aila_transcribe_stream_destroy(AilaTranscribeStream* stream) {
     try { delete stream; } catch (...) {}
 }
 
-AILA_API int aila_synthesize_wav(
-    AilaEngine* engine, const int* text_tokens, int text_tokens_len,
+ALIA_API int alia_synthesize_wav(
+    AliaEngine* engine, const int* text_tokens, int text_tokens_len,
     const float* speaker_embedding, int speaker_embedding_len,
-    const AilaGenConfig* config, float** out_samples, int* out_sample_count) {
+    const AliaGenConfig* config, float** out_samples, int* out_sample_count) {
     if (out_samples) *out_samples = nullptr;
     if (out_sample_count) *out_sample_count = 0;
     if (!engine || !text_tokens || text_tokens_len <= 0 || !out_samples || !out_sample_count) {
         if (engine) try { engine->proxy->record_invalid_argument("TTS synthesis arguments are invalid"); } catch (...) {}
-        return AILA_ERR_INVALID_ARGUMENT;
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         std::vector<float> values;
         const int status = engine->proxy->synthesize_wav(
             text_tokens, text_tokens_len, speaker_embedding, speaker_embedding_len, config, values);
-        if (status != AILA_OK) return status;
+        if (status != ALIA_OK) return status;
         const int allocated = allocate_float_result(values, out_samples, out_sample_count);
-        if (allocated != AILA_OK) engine->proxy->record_runtime_error("could not allocate TTS samples");
+        if (allocated != ALIA_OK) engine->proxy->record_runtime_error("could not allocate TTS samples");
         return allocated;
-    } catch (...) { record_boundary_failure(engine, "aila_synthesize_wav"); return AILA_ERR_RUNTIME; }
+    } catch (...) { record_boundary_failure(engine, "alia_synthesize_wav"); return ALIA_ERR_RUNTIME; }
 }
 
-AILA_API int aila_synthesize_text_to_wav(
-    AilaEngine* engine, const char* text, const float* speaker_embedding,
-    int speaker_embedding_len, const AilaGenConfig* config,
+ALIA_API int alia_synthesize_text_to_wav(
+    AliaEngine* engine, const char* text, const float* speaker_embedding,
+    int speaker_embedding_len, const AliaGenConfig* config,
     float** out_samples, int* out_sample_count) {
     if (out_samples) *out_samples = nullptr;
     if (out_sample_count) *out_sample_count = 0;
     if (!engine || !text || !out_samples || !out_sample_count) {
         if (engine) try { engine->proxy->record_invalid_argument("TTS text synthesis arguments are invalid"); } catch (...) {}
-        return AILA_ERR_INVALID_ARGUMENT;
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         std::vector<float> values;
         const int status = engine->proxy->synthesize_text_to_wav(
             text, speaker_embedding, speaker_embedding_len, config, values);
-        if (status != AILA_OK) return status;
+        if (status != ALIA_OK) return status;
         const int allocated = allocate_float_result(values, out_samples, out_sample_count);
-        if (allocated != AILA_OK) engine->proxy->record_runtime_error("could not allocate TTS samples");
+        if (allocated != ALIA_OK) engine->proxy->record_runtime_error("could not allocate TTS samples");
         return allocated;
-    } catch (...) { record_boundary_failure(engine, "aila_synthesize_text_to_wav"); return AILA_ERR_RUNTIME; }
+    } catch (...) { record_boundary_failure(engine, "alia_synthesize_text_to_wav"); return ALIA_ERR_RUNTIME; }
 }
 
-AILA_API AilaTTSOptions aila_tts_options_default(void) {
-    AilaTTSOptions opts;
+ALIA_API AliaTTSOptions alia_tts_options_default(void) {
+    AliaTTSOptions opts;
     std::memset(&opts, 0, sizeof(opts));
-    opts.struct_size = static_cast<uint32_t>(sizeof(AilaTTSOptions));
-    opts.voice_clone_mode = AILA_VOICE_CLONE_AUTO;
+    opts.struct_size = static_cast<uint32_t>(sizeof(AliaTTSOptions));
+    opts.voice_clone_mode = ALIA_VOICE_CLONE_AUTO;
     return opts;
 }
 
-AILA_API int aila_synthesize(
-    AilaEngine* engine, const char* text, const char* reference_audio_path,
+ALIA_API int alia_synthesize(
+    AliaEngine* engine, const char* text, const char* reference_audio_path,
     const char* speaker_name, const char* instruct_text, const char* language,
-    const AilaGenConfig* config, const char* output_wav_path) {
-    return aila_synthesize_ex(
+    const AliaGenConfig* config, const char* output_wav_path) {
+    return alia_synthesize_ex(
         engine, text, reference_audio_path, speaker_name, instruct_text,
         language, config, nullptr, output_wav_path
     );
 }
 
-AILA_API int aila_synthesize_ex(
-    AilaEngine* engine, const char* text, const char* reference_audio_path,
+ALIA_API int alia_synthesize_ex(
+    AliaEngine* engine, const char* text, const char* reference_audio_path,
     const char* speaker_name, const char* instruct_text, const char* language,
-    const AilaGenConfig* config, const AilaTTSOptions* options, const char* output_wav_path) {
+    const AliaGenConfig* config, const AliaTTSOptions* options, const char* output_wav_path) {
     if (!engine || !text || !output_wav_path) {
         if (engine) try { engine->proxy->record_invalid_argument("TTS file arguments are invalid"); } catch (...) {}
-        return AILA_ERR_INVALID_ARGUMENT;
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
-    AilaTTSOptions safe_options = aila_tts_options_default();
-    const AilaTTSOptions* p_options = nullptr;
+    AliaTTSOptions safe_options = alia_tts_options_default();
+    const AliaTTSOptions* p_options = nullptr;
     if (options) {
-        uint32_t sz = options->struct_size == 0 ? static_cast<uint32_t>(sizeof(AilaTTSOptions)) : options->struct_size;
+        uint32_t sz = options->struct_size == 0 ? static_cast<uint32_t>(sizeof(AliaTTSOptions)) : options->struct_size;
         if (sz < sizeof(uint32_t)) {
-            if (engine) try { engine->proxy->record_invalid_argument("AilaTTSOptions struct_size is invalid"); } catch (...) {}
-            return AILA_ERR_INVALID_ARGUMENT;
+            if (engine) try { engine->proxy->record_invalid_argument("AliaTTSOptions struct_size is invalid"); } catch (...) {}
+            return ALIA_ERR_INVALID_ARGUMENT;
         }
-        if (sz >= offsetof(AilaTTSOptions, reference_text) + sizeof(options->reference_text)) {
+        if (sz >= offsetof(AliaTTSOptions, reference_text) + sizeof(options->reference_text)) {
             safe_options.reference_text = options->reference_text;
         }
-        if (sz >= offsetof(AilaTTSOptions, voice_clone_mode) + sizeof(options->voice_clone_mode)) {
+        if (sz >= offsetof(AliaTTSOptions, voice_clone_mode) + sizeof(options->voice_clone_mode)) {
             safe_options.voice_clone_mode = options->voice_clone_mode;
         }
-        if (sz >= sizeof(AilaTTSOptions)) {
+        if (sz >= sizeof(AliaTTSOptions)) {
             for (int i = 0; i < 6; ++i) {
                 if (options->reserved[i] != 0) {
-                    if (engine) try { engine->proxy->record_invalid_argument("AilaTTSOptions reserved fields must be 0"); } catch (...) {}
-                    return AILA_ERR_INVALID_ARGUMENT;
+                    if (engine) try { engine->proxy->record_invalid_argument("AliaTTSOptions reserved fields must be 0"); } catch (...) {}
+                    return ALIA_ERR_INVALID_ARGUMENT;
                 }
             }
         }
@@ -774,95 +774,95 @@ AILA_API int aila_synthesize_ex(
         return engine->proxy->synthesize_file(
             text, reference_audio_path, speaker_name, instruct_text, language, config,
             output_wav_path, p_options);
-    } catch (...) { record_boundary_failure(engine, "aila_synthesize_ex"); return AILA_ERR_RUNTIME; }
+    } catch (...) { record_boundary_failure(engine, "alia_synthesize_ex"); return ALIA_ERR_RUNTIME; }
 }
 
-AILA_API int aila_decode_mimi_vocoder(
-    AilaEngine* engine, const int32_t* codes, int n_frames,
+ALIA_API int alia_decode_mimi_vocoder(
+    AliaEngine* engine, const int32_t* codes, int n_frames,
     float** out_samples, int* out_sample_count) {
     if (out_samples) *out_samples = nullptr;
     if (out_sample_count) *out_sample_count = 0;
     if (!engine || !codes || n_frames <= 0 || !out_samples || !out_sample_count) {
         if (engine) try { engine->proxy->record_invalid_argument("Mimi decode arguments are invalid"); } catch (...) {}
-        return AILA_ERR_INVALID_ARGUMENT;
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         std::vector<float> values;
         const int status = engine->proxy->decode_mimi(codes, n_frames, values);
-        if (status != AILA_OK) return status;
+        if (status != ALIA_OK) return status;
         const int allocated = allocate_float_result(values, out_samples, out_sample_count);
-        if (allocated != AILA_OK) engine->proxy->record_runtime_error("could not allocate Mimi samples");
+        if (allocated != ALIA_OK) engine->proxy->record_runtime_error("could not allocate Mimi samples");
         return allocated;
-    } catch (...) { record_boundary_failure(engine, "aila_decode_mimi_vocoder"); return AILA_ERR_RUNTIME; }
+    } catch (...) { record_boundary_failure(engine, "alia_decode_mimi_vocoder"); return ALIA_ERR_RUNTIME; }
 }
 
-AILA_API int aila_extract_speaker_embedding(
-    AilaEngine* engine, const char* audio_path,
+ALIA_API int alia_extract_speaker_embedding(
+    AliaEngine* engine, const char* audio_path,
     float** out_embedding, int* out_embedding_dim) {
     if (out_embedding) *out_embedding = nullptr;
     if (out_embedding_dim) *out_embedding_dim = 0;
     if (!engine || !audio_path || !out_embedding || !out_embedding_dim) {
         if (engine) try { engine->proxy->record_invalid_argument("speaker embedding arguments are invalid"); } catch (...) {}
-        return AILA_ERR_INVALID_ARGUMENT;
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         std::vector<float> values;
         const int status = engine->proxy->extract_speaker_embedding(audio_path, values);
-        if (status != AILA_OK) return status;
+        if (status != ALIA_OK) return status;
         const int allocated = allocate_float_result(values, out_embedding, out_embedding_dim);
-        if (allocated != AILA_OK) engine->proxy->record_runtime_error("could not allocate speaker embedding");
+        if (allocated != ALIA_OK) engine->proxy->record_runtime_error("could not allocate speaker embedding");
         return allocated;
-    } catch (...) { record_boundary_failure(engine, "aila_extract_speaker_embedding"); return AILA_ERR_RUNTIME; }
+    } catch (...) { record_boundary_failure(engine, "alia_extract_speaker_embedding"); return ALIA_ERR_RUNTIME; }
 }
 
-AILA_API AilaTTSStream* aila_synthesize_stream(
-    AilaEngine* engine, const char* text, const char* reference_audio_path,
+ALIA_API AliaTTSStream* alia_synthesize_stream(
+    AliaEngine* engine, const char* text, const char* reference_audio_path,
     const char* speaker_name, const char* instruct_text, const char* language,
-    const AilaGenConfig* config, AilaAudioCallback callback, void* user_data) {
-    return aila_synthesize_stream_ex(
+    const AliaGenConfig* config, AliaAudioCallback callback, void* user_data) {
+    return alia_synthesize_stream_ex(
         engine, text, reference_audio_path, speaker_name, instruct_text,
         language, config, nullptr, callback, user_data
     );
 }
 
-AILA_API AilaTTSStream* aila_synthesize_stream_ex(
-    AilaEngine* engine, const char* text, const char* reference_audio_path,
+ALIA_API AliaTTSStream* alia_synthesize_stream_ex(
+    AliaEngine* engine, const char* text, const char* reference_audio_path,
     const char* speaker_name, const char* instruct_text, const char* language,
-    const AilaGenConfig* config, const AilaTTSOptions* options,
-    AilaAudioCallback callback, void* user_data) {
+    const AliaGenConfig* config, const AliaTTSOptions* options,
+    AliaAudioCallback callback, void* user_data) {
     if (!engine || !text || !callback) {
         if (engine) try { engine->proxy->record_invalid_argument("TTS stream arguments are invalid"); } catch (...) {}
         return nullptr;
     }
     const bool has_options = options != nullptr;
-    AilaTTSOptions options_copy = aila_tts_options_default();
+    AliaTTSOptions options_copy = alia_tts_options_default();
     std::string ref_text_copy;
     if (has_options) {
-        uint32_t sz = options->struct_size == 0 ? static_cast<uint32_t>(sizeof(AilaTTSOptions)) : options->struct_size;
+        uint32_t sz = options->struct_size == 0 ? static_cast<uint32_t>(sizeof(AliaTTSOptions)) : options->struct_size;
         if (sz < sizeof(uint32_t)) {
-            if (engine) try { engine->proxy->record_invalid_argument("AilaTTSOptions struct_size is invalid"); } catch (...) {}
+            if (engine) try { engine->proxy->record_invalid_argument("AliaTTSOptions struct_size is invalid"); } catch (...) {}
             return nullptr;
         }
-        if (sz >= offsetof(AilaTTSOptions, reference_text) + sizeof(options->reference_text)) {
+        if (sz >= offsetof(AliaTTSOptions, reference_text) + sizeof(options->reference_text)) {
             if (options->reference_text) {
                 ref_text_copy = options->reference_text;
                 options_copy.reference_text = ref_text_copy.c_str();
             }
         }
-        if (sz >= offsetof(AilaTTSOptions, voice_clone_mode) + sizeof(options->voice_clone_mode)) {
+        if (sz >= offsetof(AliaTTSOptions, voice_clone_mode) + sizeof(options->voice_clone_mode)) {
             options_copy.voice_clone_mode = options->voice_clone_mode;
         }
-        if (sz >= sizeof(AilaTTSOptions)) {
+        if (sz >= sizeof(AliaTTSOptions)) {
             for (int i = 0; i < 6; ++i) {
                 if (options->reserved[i] != 0) {
-                    if (engine) try { engine->proxy->record_invalid_argument("AilaTTSOptions reserved fields must be 0"); } catch (...) {}
+                    if (engine) try { engine->proxy->record_invalid_argument("AliaTTSOptions reserved fields must be 0"); } catch (...) {}
                     return nullptr;
                 }
             }
         }
     }
     try {
-        auto stream = std::make_unique<AilaTTSStream>();
+        auto stream = std::make_unique<AliaTTSStream>();
         stream->owner = engine->proxy;
         stream->callback = callback;
         stream->user_data = user_data;
@@ -876,15 +876,15 @@ AILA_API AilaTTSStream* aila_synthesize_stream_ex(
         const std::string instruct_copy = has_instruct ? instruct_text : "";
         const std::string language_copy = has_language ? language : "";
         const bool has_config = config != nullptr;
-        const AilaGenConfig config_copy = has_config ? *config : AilaGenConfig{};
-        AilaTTSStream* raw = stream.get();
+        const AliaGenConfig config_copy = has_config ? *config : AliaGenConfig{};
+        AliaTTSStream* raw = stream.get();
         raw->worker = std::thread([
             raw, text_copy, has_reference, reference_copy, has_speaker, speaker_copy,
             has_instruct, instruct_copy, has_language, language_copy, has_config, config_copy,
             has_options, options_copy, ref_text_copy] {
-            int status = AILA_ERR_RUNTIME;
+            int status = ALIA_ERR_RUNTIME;
             try {
-                AilaTTSOptions options_val{};
+                AliaTTSOptions options_val{};
             if (has_options) options_val = options_copy;
             status = raw->owner->synthesize_stream(
                     text_copy,
@@ -934,17 +934,17 @@ AILA_API AilaTTSStream* aila_synthesize_stream_ex(
         }
         return stream.release();
     } catch (...) {
-        record_boundary_failure(engine, "aila_synthesize_stream");
+        record_boundary_failure(engine, "alia_synthesize_stream");
         return nullptr;
     }
 }
 
-AILA_API int aila_stream_wait(AilaTTSStream* stream) {
-    if (!stream) return AILA_ERR_INVALID_ARGUMENT;
+ALIA_API int alia_stream_wait(AliaTTSStream* stream) {
+    if (!stream) return ALIA_ERR_INVALID_ARGUMENT;
     try {
         std::unique_lock<std::mutex> lock(stream->mutex);
         if (!stream->joined && stream->worker.get_id() == std::this_thread::get_id()) {
-            return AILA_ERR_RUNTIME;
+            return ALIA_ERR_RUNTIME;
         }
         while (stream->joining && !stream->joined) stream->condition.wait(lock);
         if (!stream->joined) {
@@ -958,11 +958,11 @@ AILA_API int aila_stream_wait(AilaTTSStream* stream) {
         }
         return stream->status;
     } catch (...) {
-        return AILA_ERR_RUNTIME;
+        return ALIA_ERR_RUNTIME;
     }
 }
 
-AILA_API void aila_stream_destroy(AilaTTSStream* stream) {
+ALIA_API void alia_stream_destroy(AliaTTSStream* stream) {
     if (!stream) return;
     stream->cancel_requested.store(true, std::memory_order_release);
     {
@@ -972,65 +972,65 @@ AILA_API void aila_stream_destroy(AilaTTSStream* stream) {
             return;
         }
     }
-    (void)aila_stream_wait(stream);
+    (void)alia_stream_wait(stream);
     try { delete stream; } catch (...) {}
 }
 
-AILA_API void aila_free_string(char* string) {
+ALIA_API void alia_free_string(char* string) {
     std::free(string);
 }
 
-AILA_API void aila_free_samples(float* samples) {
+ALIA_API void alia_free_samples(float* samples) {
     std::free(samples);
 }
 
-AILA_API int aila_align(
-    AilaEngine* engine,
+ALIA_API int alia_align(
+    AliaEngine* engine,
     const float* audio_samples, int num_samples, int sample_rate,
     const char* text, const char* language,
-    AilaAlignedWord** out_words, int* out_count) {
+    AliaAlignedWord** out_words, int* out_count) {
     if (out_words) *out_words = nullptr;
     if (out_count) *out_count = 0;
     if (!engine || !audio_samples || num_samples <= 0 || !text || !language ||
         !out_words || !out_count) {
         if (engine) try { engine->proxy->record_invalid_argument("alignment arguments are invalid"); }
         catch (...) {}
-        return AILA_ERR_INVALID_ARGUMENT;
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         const std::string_view text_view(text);
         const std::string_view language_view(language);
         if (!simdjson::validate_utf8(text_view) || !simdjson::validate_utf8(language_view)) {
             engine->proxy->record_invalid_argument("alignment text and language must be valid UTF-8");
-            return AILA_ERR_INVALID_ARGUMENT;
+            return ALIA_ERR_INVALID_ARGUMENT;
         }
-        std::vector<aila::proxy::AlignmentWord> values;
+        std::vector<alia::proxy::AlignmentWord> values;
         const int status = engine->proxy->align(
             audio_samples, num_samples, sample_rate, text_view, language_view, values);
-        if (status != AILA_OK) return status;
+        if (status != ALIA_OK) return status;
         const int allocated = allocate_alignment_result(values, out_words, out_count);
-        if (allocated != AILA_OK) {
+        if (allocated != ALIA_OK) {
             engine->proxy->record_runtime_error("could not allocate aligned words");
         }
         return allocated;
     } catch (...) {
-        record_boundary_failure(engine, "aila_align");
-        return AILA_ERR_RUNTIME;
+        record_boundary_failure(engine, "alia_align");
+        return ALIA_ERR_RUNTIME;
     }
 }
 
-AILA_API int aila_align_words(
-    AilaEngine* engine,
+ALIA_API int alia_align_words(
+    AliaEngine* engine,
     const float* audio_samples, int num_samples, int sample_rate,
     const char* const* words, int num_words,
-    AilaAlignedWord** out_words, int* out_count) {
+    AliaAlignedWord** out_words, int* out_count) {
     if (out_words) *out_words = nullptr;
     if (out_count) *out_count = 0;
     if (!engine || !audio_samples || num_samples <= 0 || !words || num_words <= 0 ||
         !out_words || !out_count) {
         if (engine) try { engine->proxy->record_invalid_argument("pre-tokenized alignment arguments are invalid"); }
         catch (...) {}
-        return AILA_ERR_INVALID_ARGUMENT;
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         std::vector<std::string> input_words;
@@ -1040,26 +1040,26 @@ AILA_API int aila_align_words(
             const std::string_view view(word);
             if (!simdjson::validate_utf8(view)) {
                 engine->proxy->record_invalid_argument("alignment words must be valid UTF-8");
-                return AILA_ERR_INVALID_ARGUMENT;
+                return ALIA_ERR_INVALID_ARGUMENT;
             }
             input_words.emplace_back(view);
         }
-        std::vector<aila::proxy::AlignmentWord> values;
+        std::vector<alia::proxy::AlignmentWord> values;
         const int status = engine->proxy->align_words(
             audio_samples, num_samples, sample_rate, input_words, values);
-        if (status != AILA_OK) return status;
+        if (status != ALIA_OK) return status;
         const int allocated = allocate_alignment_result(values, out_words, out_count);
-        if (allocated != AILA_OK) {
+        if (allocated != ALIA_OK) {
             engine->proxy->record_runtime_error("could not allocate pre-tokenized aligned words");
         }
         return allocated;
     } catch (...) {
-        record_boundary_failure(engine, "aila_align_words");
-        return AILA_ERR_RUNTIME;
+        record_boundary_failure(engine, "alia_align_words");
+        return ALIA_ERR_RUNTIME;
     }
 }
 
-AILA_API void aila_free_aligned_words(AilaAlignedWord* words, int count) {
+ALIA_API void alia_free_aligned_words(AliaAlignedWord* words, int count) {
     if (!words) {
         return;
     }
@@ -1069,15 +1069,15 @@ AILA_API void aila_free_aligned_words(AilaAlignedWord* words, int count) {
     std::free(words);
 }
 
-AILA_API void aila_set_log_callback(AilaLogCallback callback, void* user_data) {
-    aila::proxy::logging::set_callback(callback, user_data);
+ALIA_API void alia_set_log_callback(AliaLogCallback callback, void* user_data) {
+    alia::proxy::logging::set_callback(callback, user_data);
 }
 
-AILA_API void aila_set_log_level(int level) {
+ALIA_API void alia_set_log_level(int level) {
     if (level < 0 || level > 3) {
         return;
     }
-    aila::proxy::logging::set_level(level);
+    alia::proxy::logging::set_level(level);
     try {
         const auto engines = live_engines();
         for (const auto& engine : engines) engine->set_log_level(level);

@@ -16,7 +16,7 @@
 
 namespace {
 
-using namespace aila::inference;
+using namespace alia::inference;
 using detail::RuntimeFaultRecord;
 
 // These are injected at the same typed boundaries as sycl::exception and
@@ -250,7 +250,7 @@ void TestWeightUploadRecoveryPreservesDeviceException() {
     bool nextTensor = false;
     std::exception_ptr returned;
     try {
-        aila::device_failure::RecoverNonDeviceExceptions<FakeSyclException>(
+        alia::device_failure::RecoverNonDeviceExceptions<FakeSyclException>(
             [&] { std::rethrow_exception(uploadFailure); },
             [&](const std::exception&) { recovered = true; });
         nextTensor = true;
@@ -265,7 +265,7 @@ void TestWeightUploadRecoveryPreservesDeviceException() {
     int drains = 0;
     ExpectError(ErrorCode::RuntimeFault, "weight upload device lost", [&] {
         Initialize(fault, [&] {
-            aila::device_failure::RecoverNonDeviceExceptions<FakeSyclException>(
+            alia::device_failure::RecoverNonDeviceExceptions<FakeSyclException>(
                 [&] { std::rethrow_exception(uploadFailure); },
                 [&](const std::exception&) { recovered = true; });
         }, [&] { ++drains; });
@@ -277,7 +277,7 @@ void TestWeightUploadRecoveryPreservesDeviceException() {
              std::make_exception_ptr(std::runtime_error("unsupported tensor dtype")),
              std::make_exception_ptr(std::bad_alloc())}) {
         int recoveries = 0;
-        aila::device_failure::RecoverNonDeviceExceptions<FakeSyclException>(
+        alia::device_failure::RecoverNonDeviceExceptions<FakeSyclException>(
             [&] { std::rethrow_exception(local); },
             [&](const std::exception&) { ++recoveries; });
         Expect(recoveries == 1, "The legacy non-device tensor recovery behavior changed");
@@ -290,9 +290,9 @@ void TestAllocationLimitsRemainLocal() {
     bool recovered = false;
     ExpectError(ErrorCode::ResourceLimit, "Device allocation budget exceeded", [&] {
         Initialize(fault, [&] {
-            aila::device_failure::RecoverNonDeviceExceptions<FakeSyclException,
-                aila::memory::AllocationLimitExceeded>([&] {
-                    throw aila::memory::AllocationLimitExceeded("Device");
+            alia::device_failure::RecoverNonDeviceExceptions<FakeSyclException,
+                alia::memory::AllocationLimitExceeded>([&] {
+                    throw alia::memory::AllocationLimitExceeded("Device");
                 }, [&](const std::exception&) { recovered = true; });
         }, [&] { ++drains; });
     });
@@ -304,7 +304,7 @@ void TestAllocationLimitsRemainLocal() {
 }
 
 void TestAsyncFailureDeliveryAndDrain() {
-    aila::AsyncErrorState errors;
+    alia::AsyncErrorState errors;
     errors.Record(nullptr);
     Expect(!errors.Failed(), "Empty async report faulted the queue");
     errors.Rethrow();
@@ -337,7 +337,7 @@ void TestAsyncFailureDeliveryAndDrain() {
     } catch (const FakeSyclException&) {}
     Expect(!submitted, "Known asynchronous failure allowed a later submission");
 
-    aila::AsyncErrorState synchronous;
+    alia::AsyncErrorState synchronous;
     returned = nullptr;
     try {
         synchronous.DrainAndRethrow([&] { std::rethrow_exception(first); });
@@ -375,6 +375,6 @@ int main() {
             std::cerr << "FAIL: " << test.first << ": " << error.what() << std::endl;
         }
     }
-    std::cout << "AilaRuntimeFaultTests: " << tests.size() - failures << " passed, " << failures << " failed\n";
+    std::cout << "AliaRuntimeFaultTests: " << tests.size() - failures << " passed, " << failures << " failed\n";
     return failures ? 1 : 0;
 }

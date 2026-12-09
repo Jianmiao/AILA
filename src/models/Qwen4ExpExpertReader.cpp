@@ -13,7 +13,7 @@
 #include <mutex>
 #include <stdexcept>
 
-namespace aila {
+namespace alia {
 
 namespace {
 
@@ -270,7 +270,7 @@ public:
             if (h != INVALID_HANDLE_VALUE) {
                 shard_handles_[i] = h;
             } else {
-                AILA_LOG_WARN("[ExpertReader] Failed to open shard %zu for overlapped ReadFile: %s",
+                ALIA_LOG_WARN("[ExpertReader] Failed to open shard %zu for overlapped ReadFile: %s",
                               i, shard_paths_[i].c_str());
             }
         }
@@ -590,8 +590,8 @@ std::unique_ptr<IExpertReader> CreateExpertReader(
     if (type == ExpertReaderType::OverlappedReadFile) {
         return CreateOverlappedReadFileExpertReader(geom, shard_paths, layers);
     }
-    const bool virtual_prefetch = aila::env::read_flag("AILA_Q4E_MMAP_PREFETCH", false);
+    const bool virtual_prefetch = alia::env::read_flag("ALIA_Q4E_MMAP_PREFETCH", false);
     return CreateMmapExpertReader(geom, layers, virtual_prefetch);
 }
 
-} // namespace aila
+} // namespace alia

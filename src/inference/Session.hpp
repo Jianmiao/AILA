@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <vector>
 
-namespace aila::inference {
+namespace alia::inference {
 
 enum class ErrorCode {
     InvalidArgument,
@@ -208,4 +208,4 @@ private:
     std::atomic<bool> busy{false};
 };
 
-} // namespace aila::inference
+} // namespace alia::inference

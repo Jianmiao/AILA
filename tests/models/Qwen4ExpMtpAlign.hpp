@@ -5,11 +5,11 @@
 // misaligned operator can be localized. Opt-in driver only; no production path.
 void test_mtp_align(const std::string& directory) {
     std::cout << std::unitbuf << std::setprecision(10);
-    int promptCount = aila::env::read_int("AILA_Q4E_MTP_PROMPT", 30);
-    const int capacity = aila::env::read_int("AILA_Q4E_MTP_MAX_CONTEXT", 2048);
-    const int rowsMax = aila::env::read_int("AILA_Q4E_MTP_ALIGN_ROWS", 4);
-    const std::string promptFile = aila::env::read_string("AILA_Q4E_MTP_PROMPT_FILE", "");
-    const std::string t1Mode = aila::env::read_string("AILA_Q4E_MTP_ALIGN_T1", "verify1");
+    int promptCount = alia::env::read_int("ALIA_Q4E_MTP_PROMPT", 30);
+    const int capacity = alia::env::read_int("ALIA_Q4E_MTP_MAX_CONTEXT", 2048);
+    const int rowsMax = alia::env::read_int("ALIA_Q4E_MTP_ALIGN_ROWS", 4);
+    const std::string promptFile = alia::env::read_string("ALIA_Q4E_MTP_PROMPT_FILE", "");
+    const std::string t1Mode = alia::env::read_string("ALIA_Q4E_MTP_ALIGN_T1", "verify1");
     expect(capacity == 640 || capacity == 2048, "MTP align context must be 640 or 2048");
     expect((promptCount == 30 || promptCount == 512 || !promptFile.empty()),
            "MTP align prompt must be 30, 512 or a file");
@@ -25,7 +25,7 @@ void test_mtp_align(const std::string& directory) {
         GenerationConfig config;
         config.do_sample = false;
         config.thinking_budget_tokens = 0;
-        aila::chat::ChatRequest request;
+        alia::chat::ChatRequest request;
         std::string error;
         std::string messages = R"([{"role":"user","content":"Write a short paragraph (about 80 words) describing a sunrise over the ocean."}])";
         if (!promptFile.empty()) {
@@ -33,9 +33,9 @@ void test_mtp_align(const std::string& directory) {
             expect(bool(in), "MTP align prompt file missing");
             messages.assign(std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>());
         }
-        expect(aila::chat::parse_chat_request_json(messages, config, request, &error), "MTP align prompt parse failed");
-        aila::chat::ChatFormatTextResult rendered;
-        aila::chat::ChatFormatter formatter;
+        expect(alia::chat::parse_chat_request_json(messages, config, request, &error), "MTP align prompt parse failed");
+        alia::chat::ChatFormatTextResult rendered;
+        alia::chat::ChatFormatter formatter;
         expect(formatter.render_text(engine.make_chat_format_input(request), true, rendered, &error), error.c_str());
         tokens = tokenizer.encode(rendered.text);
         if (promptFile.empty()) expect(tokens.size() == 30, "MTP align prompt identity changed");
@@ -49,19 +49,19 @@ void test_mtp_align(const std::string& directory) {
     }
     const int P = promptCount;
     const int L = Access::LayerCount(target), H = Access::HiddenSize(target), V = Access::VocabSize(target);
-    Tensor ids = Tensor::allocate(ctx, {capacity}, aila::DType::s32);
+    Tensor ids = Tensor::allocate(ctx, {capacity}, alia::DType::s32);
     Access::ReserveVerifyLogits(engine, 4);
     Access::PrepareVerification(target, ctx);
-    Tensor attn1 = Tensor::allocate(ctx, {int64_t(L) * 1 * H}, aila::DType::bf16);
-    Tensor router1 = Tensor::allocate(ctx, {int64_t(L) * 1 * H}, aila::DType::bf16);
-    Tensor hidden1 = Tensor::allocate(ctx, {int64_t(L) * 1 * 10240}, aila::DType::bf16);
-    Tensor attnIn1 = Tensor::allocate(ctx, {int64_t(L) * 1 * H}, aila::DType::bf16);
-    Tensor attnRaw1 = Tensor::allocate(ctx, {int64_t(L) * 1 * 6144}, aila::DType::bf16);
-    Tensor attnR = Tensor::allocate(ctx, {int64_t(L) * rowsMax * H}, aila::DType::bf16);
-    Tensor routerR = Tensor::allocate(ctx, {int64_t(L) * rowsMax * H}, aila::DType::bf16);
-    Tensor hiddenR = Tensor::allocate(ctx, {int64_t(L) * rowsMax * 10240}, aila::DType::bf16);
-    Tensor attnInR = Tensor::allocate(ctx, {int64_t(L) * rowsMax * H}, aila::DType::bf16);
-    Tensor attnRawR = Tensor::allocate(ctx, {int64_t(L) * rowsMax * 6144}, aila::DType::bf16);
+    Tensor attn1 = Tensor::allocate(ctx, {int64_t(L) * 1 * H}, alia::DType::bf16);
+    Tensor router1 = Tensor::allocate(ctx, {int64_t(L) * 1 * H}, alia::DType::bf16);
+    Tensor hidden1 = Tensor::allocate(ctx, {int64_t(L) * 1 * 10240}, alia::DType::bf16);
+    Tensor attnIn1 = Tensor::allocate(ctx, {int64_t(L) * 1 * H}, alia::DType::bf16);
+    Tensor attnRaw1 = Tensor::allocate(ctx, {int64_t(L) * 1 * 6144}, alia::DType::bf16);
+    Tensor attnR = Tensor::allocate(ctx, {int64_t(L) * rowsMax * H}, alia::DType::bf16);
+    Tensor routerR = Tensor::allocate(ctx, {int64_t(L) * rowsMax * H}, alia::DType::bf16);
+    Tensor hiddenR = Tensor::allocate(ctx, {int64_t(L) * rowsMax * 10240}, alia::DType::bf16);
+    Tensor attnInR = Tensor::allocate(ctx, {int64_t(L) * rowsMax * H}, alia::DType::bf16);
+    Tensor attnRawR = Tensor::allocate(ctx, {int64_t(L) * rowsMax * 6144}, alia::DType::bf16);
     struct ProbeGuard {
         Qwen4ExpBnb4Backend& b;
         ~ProbeGuard() { Access::StageProbe(b, nullptr, nullptr, nullptr, nullptr, nullptr, 0); }
@@ -78,7 +78,7 @@ void test_mtp_align(const std::string& directory) {
             if (t->valid()) { spans.push_back({t->data(), stateBytes, t->size_bytes()}); stateBytes += t->size_bytes(); }
     spans.push_back({pleState.conv_state.data(), stateBytes, pleState.conv_state.size_bytes()});
     stateBytes += pleState.conv_state.size_bytes();
-    Tensor checkpoint = Tensor::allocate(ctx, {int64_t(stateBytes)}, aila::DType::u8);
+    Tensor checkpoint = Tensor::allocate(ctx, {int64_t(stateBytes)}, alia::DType::u8);
     std::vector<int> convHeads(layerCaches.size()), blocks(convHeads.size());
     std::array<int, 2> pleTokens{};
     int pleHead = 0, length = 0, noMiss = 0;

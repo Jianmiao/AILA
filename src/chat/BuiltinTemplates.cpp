@@ -1,6 +1,6 @@
 #include "chat/BuiltinTemplates.hpp"
 
-namespace aila::chat {
+namespace alia::chat {
 
 const std::string& diffusion_gemma_text_chat_template() {
     static const std::string tmpl = R"JINJA(
@@ -338,4 +338,4 @@ Reminder:
     return tmpl;
 }
 
-} // namespace aila::chat
+} // namespace alia::chat

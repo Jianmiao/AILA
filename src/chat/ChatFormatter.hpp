@@ -4,7 +4,7 @@
 
 #include <optional>
 
-namespace aila::chat {
+namespace alia::chat {
 
 struct ChatFormatInput {
     const ChatRequest* request = nullptr;
@@ -32,4 +32,4 @@ public:
                      std::string* error_message = nullptr) const;
 };
 
-} // namespace aila::chat
+} // namespace alia::chat

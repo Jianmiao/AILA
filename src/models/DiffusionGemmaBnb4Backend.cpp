@@ -123,7 +123,7 @@ bool DiffusionGemmaBnb4Backend::load(Context& ctx, ModelWeights& weights,
     max_seq_len_ = max_seq_len > 0 ? max_seq_len : 1024;
     max_seq_len_ = std::min(max_seq_len_, 2048);
     if (max_seq_len > 2048) {
-        AILA_LOG_WARN(
+        ALIA_LOG_WARN(
             "[DiffusionGemma] Clamping max_seq_len %d -> 2048 to fit A770 VRAM",
             max_seq_len);
     }
@@ -145,7 +145,7 @@ bool DiffusionGemmaBnb4Backend::load(Context& ctx, ModelWeights& weights,
         return false;
     }
     embed_weight_ = &weights.get(embed_name);
-    if (embed_weight_->dtype() != aila::DType::bf16) {
+    if (embed_weight_->dtype() != alia::DType::bf16) {
         if (error_message) {
             *error_message = "DiffusionGemmaBnb4Backend: embed_tokens must be bf16";
         }
@@ -257,7 +257,7 @@ bool DiffusionGemmaBnb4Backend::load(Context& ctx, ModelWeights& weights,
 
         std::string fused_gate_up_error;
         static const bool enable_fused_gate_up =
-            aila::env::read_flag("AILA_DG_FUSED_GATE_UP", false);
+            alia::env::read_flag("ALIA_DG_FUSED_GATE_UP", false);
         if (enable_fused_gate_up &&
             layer.mlp_gate_up.init_fused_rows(ctx, layer.mlp_gate, layer.mlp_up,
                                               &fused_gate_up_error)) {
@@ -302,7 +302,7 @@ bool DiffusionGemmaBnb4Backend::load(Context& ctx, ModelWeights& weights,
         const std::string layer_scalar_name = prefix + "layer_scalar";
         if (weights.has(layer_scalar_name)) {
             Tensor& scalar_tensor = weights.get(layer_scalar_name);
-            if (scalar_tensor.dtype() != aila::DType::bf16 ||
+            if (scalar_tensor.dtype() != alia::DType::bf16 ||
                 scalar_tensor.numel() != 1) {
                 if (error_message) {
                     *error_message =
@@ -327,10 +327,10 @@ bool DiffusionGemmaBnb4Backend::load(Context& ctx, ModelWeights& weights,
         LayerRuntime runtime;
         runtime.k_cache = Tensor::allocate(
             ctx, {num_kv_heads, max_seq_len_, head_dim},
-            aila::DType::bf16);
+            alia::DType::bf16);
         runtime.v_cache = Tensor::allocate(
             ctx, {num_kv_heads, max_seq_len_, head_dim},
-            aila::DType::bf16);
+            alia::DType::bf16);
 
         layers_.push_back(std::move(layer));
         runtimes_.push_back(std::move(runtime));
@@ -338,7 +338,7 @@ bool DiffusionGemmaBnb4Backend::load(Context& ctx, ModelWeights& weights,
     }
 
     current_len_ = 0;
-    AILA_LOG_INFO(
+    ALIA_LOG_INFO(
         "[DiffusionGemma] Loaded %d layers (hidden=%d heads=%d kv=%d window=%d "
         "experts=%d top_k=%d canvas=%d max_seq=%d)",
         tc.num_hidden_layers, tc.hidden_size, tc.num_attention_heads,
@@ -457,14 +457,14 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
     const int total_len = start_pos + canvas_len;
     ensure_buffers(ctx, canvas_len, total_len);
     ensure_logits_buffers(ctx);
-    const bool profile = aila::env::read_flag("AILA_PROFILE_DG", false);
+    const bool profile = alia::env::read_flag("ALIA_PROFILE_DG", false);
     profile_totals_ = {};
     const bool debug_probes =
-        aila::env::read_flag("AILA_DG_DEBUG_PROBES", false);
+        alia::env::read_flag("ALIA_DG_DEBUG_PROBES", false);
     const std::string dump_dir =
-        aila::env::read_string("AILA_DG_DUMP_DIR", "");
+        alia::env::read_string("ALIA_DG_DUMP_DIR", "");
     const bool dump_decoder =
-        aila::env::read_flag("AILA_DG_DUMP_DECODER", false) &&
+        alia::env::read_flag("ALIA_DG_DUMP_DECODER", false) &&
         !dump_dir.empty();
     const auto dump_decoder_tensor = [&](const char* tag, Tensor& tensor) {
         if (!dump_decoder) return;
@@ -494,7 +494,7 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
                 break;
             }
         }
-        AILA_LOG_INFO("[DG-DEBUG] decode embed bad=%d idx=%d", bad ? 1 : 0, bad_idx);
+        ALIA_LOG_INFO("[DG-DEBUG] decode embed bad=%d idx=%d", bad ? 1 : 0, bad_idx);
     }
     ops::scale_inplace(ctx, buf_.hidden, embed_scale_,
                        canvas_len * tc.hidden_size);
@@ -514,7 +514,7 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
                 break;
             }
         }
-        AILA_LOG_INFO("[DG-DEBUG] decode scaled bad=%d idx=%d", bad ? 1 : 0, bad_idx);
+        ALIA_LOG_INFO("[DG-DEBUG] decode scaled bad=%d idx=%d", bad ? 1 : 0, bad_idx);
     }
 
     // Self-conditioning: pre_norm(soft) -> gate/up -> gelu_tanh -> down ->
@@ -556,7 +556,7 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
             std::memcpy(&row128col0,
                         &probe[static_cast<size_t>(128) * hidden + 0],
                         sizeof(row128col0));
-            AILA_LOG_INFO(
+            ALIA_LOG_INFO(
                 "[DG-DEBUG] sc_normed bad=%d idx=%d max_exp=0x%04X r128c0=0x%04X",
                 bad ? 1 : 0, bad_idx, max_exp, row128col0);
         }
@@ -588,7 +588,7 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
                     break;
                 }
             }
-            AILA_LOG_INFO("[DG-DEBUG] sc_down bad=%d idx=%d", bad ? 1 : 0,
+            ALIA_LOG_INFO("[DG-DEBUG] sc_down bad=%d idx=%d", bad ? 1 : 0,
                           bad_idx);
         }
         if (debug_probes) {
@@ -607,7 +607,7 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
                     break;
                 }
             }
-            AILA_LOG_INFO("[DG-DEBUG] hidden pre-residual bad=%d idx=%d", bad ? 1 : 0,
+            ALIA_LOG_INFO("[DG-DEBUG] hidden pre-residual bad=%d idx=%d", bad ? 1 : 0,
                           bad_idx);
         }
         ops::residual_add(ctx, buf_.hidden, buf_.sc_down,
@@ -628,7 +628,7 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
                     break;
                 }
             }
-            AILA_LOG_INFO("[DG-DEBUG] hidden post-residual bad=%d idx=%d", bad ? 1 : 0,
+            ALIA_LOG_INFO("[DG-DEBUG] hidden post-residual bad=%d idx=%d", bad ? 1 : 0,
                           bad_idx);
         }
         ops::rms_norm_unweighted(ctx, buf_.hidden, tc.rms_norm_eps,
@@ -650,7 +650,7 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
                     break;
                 }
             }
-            AILA_LOG_INFO("[DG-DEBUG] hidden post-sc-norm bad=%d idx=%d", bad ? 1 : 0,
+            ALIA_LOG_INFO("[DG-DEBUG] hidden post-sc-norm bad=%d idx=%d", bad ? 1 : 0,
                           bad_idx);
         }
         if (debug_probes) {
@@ -668,7 +668,7 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
                     break;
                 }
             }
-            AILA_LOG_INFO("[DG-DEBUG] post-sc hidden bad=%d idx=%d", bad ? 1 : 0,
+            ALIA_LOG_INFO("[DG-DEBUG] post-sc hidden bad=%d idx=%d", bad ? 1 : 0,
                           bad_idx);
         }
     }
@@ -693,7 +693,7 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
             std::memcpy(&raw, &x, sizeof(raw));
             if ((raw & 0x7F80u) == 0x7F80u) bad = true;
         }
-        AILA_LOG_INFO("[DG-DEBUG] post-layers hidden min=%.4f max=%.4f bad=%d", mn, mx,
+        ALIA_LOG_INFO("[DG-DEBUG] post-layers hidden min=%.4f max=%.4f bad=%d", mn, mx,
                       bad ? 1 : 0);
     }
     if (debug_probes) {
@@ -711,7 +711,7 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
                 break;
             }
         }
-        AILA_LOG_INFO("[DG-DEBUG] pre-final-norm hidden bad=%d", bad ? 1 : 0);
+        ALIA_LOG_INFO("[DG-DEBUG] pre-final-norm hidden bad=%d", bad ? 1 : 0);
     }
     ops::rms_norm(ctx, buf_.hidden, *final_norm_weight_, tc.rms_norm_eps,
                   buf_.normed, canvas_len, tc.hidden_size);
@@ -731,8 +731,8 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
                 break;
             }
         }
-        AILA_LOG_INFO("[DG-DEBUG] post-final-norm hidden bad=%d", bad ? 1 : 0);
-        AILA_LOG_INFO("[DG-DEBUG] addr hidden=%p normed=%p first=%04X %04X %04X %04X",
+        ALIA_LOG_INFO("[DG-DEBUG] post-final-norm hidden bad=%d", bad ? 1 : 0);
+        ALIA_LOG_INFO("[DG-DEBUG] addr hidden=%p normed=%p first=%04X %04X %04X %04X",
                       buf_.hidden.data(), buf_.normed.data(),
                       static_cast<uint16_t>(probe_hidden[0]),
                       static_cast<uint16_t>(probe_hidden[1]),
@@ -772,12 +772,12 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
             } hb, nb;
             hb.f = hv;
             nb.f = nv;
-            AILA_LOG_INFO(
+            ALIA_LOG_INFO(
                 "[DG-DEBUG] normed bad idx=%d hidden=%.6f bits=0x%08X "
                 "normed=%.6f bits=0x%08X",
                 idx, hv, hb.u, nv, nb.u);
         } else {
-            AILA_LOG_INFO("[DG-DEBUG] normed clean min=%.4f max=%.4f", mn, mx);
+            ALIA_LOG_INFO("[DG-DEBUG] normed clean min=%.4f max=%.4f", mn, mx);
         }
     }
     if (debug_probes) {
@@ -791,13 +791,13 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
             mn = std::min(mn, f);
             mx = std::max(mx, f);
         }
-        AILA_LOG_INFO("[DG-DEBUG] pre-norm hidden min=%.4f max=%.4f", mn, mx);
+        ALIA_LOG_INFO("[DG-DEBUG] pre-norm hidden min=%.4f max=%.4f", mn, mx);
     }
 
     buf_.lm_head.forward(ctx, buf_.normed, buf_.logits_bf16, canvas_len);
 
     static const bool fused_post_logits =
-        aila::env::read_flag("AILA_DG_FUSED_POST_LOGITS", true);
+        alia::env::read_flag("ALIA_DG_FUSED_POST_LOGITS", true);
     if (fused_post_logits) {
         ops::fused_post_logits_transform_stats_argmax(
             ctx, static_cast<const bf16*>(buf_.logits_bf16.data()),
@@ -825,13 +825,13 @@ Tensor& DiffusionGemmaBnb4Backend::diffusion_decode_canvas(
     }
     if (profile) {
         ctx.synchronize();
-        AILA_LOG_INFO(
+        ALIA_LOG_INFO(
             "[DG Profile] attention=%.2f ms dense_mlp=%.2f ms "
             "router=%.2f ms moe=%.2f ms post=%.2f ms",
             profile_totals_.attention_ms, profile_totals_.dense_mlp_ms,
             profile_totals_.router_ms, profile_totals_.moe_ms,
             profile_totals_.post_ms);
-        AILA_LOG_INFO(
+        ALIA_LOG_INFO(
             "[DG Profile Detail] qkv_proj=%.2f ms attention_core=%.2f ms "
             "o_proj=%.2f ms dense_gate_up=%.2f ms "
             "dense_activation=%.2f ms dense_down=%.2f ms",
@@ -957,100 +957,100 @@ void DiffusionGemmaBnb4Backend::ensure_buffers(Context& ctx, int q_len,
 
     buf_.attn_q = Tensor::allocate(
         ctx, {static_cast<int64_t>(max_q) * attn_q_dim_cap_},
-        aila::DType::bf16);
+        alia::DType::bf16);
     buf_.attn_k = Tensor::allocate(
         ctx, {static_cast<int64_t>(max_q) * attn_kv_dim_cap_},
-        aila::DType::bf16);
+        alia::DType::bf16);
     buf_.attn_v = Tensor::allocate(
         ctx, {static_cast<int64_t>(max_q) * attn_kv_dim_cap_},
-        aila::DType::bf16);
+        alia::DType::bf16);
     buf_.attn_out = Tensor::allocate(
         ctx, {static_cast<int64_t>(max_q) * attn_q_dim_cap_},
-        aila::DType::bf16);
+        alia::DType::bf16);
     buf_.attn_k_full = Tensor::allocate(
         ctx, {static_cast<int64_t>(max_kv) * attn_kv_dim_cap_},
-        aila::DType::bf16);
+        alia::DType::bf16);
     buf_.attn_v_full = Tensor::allocate(
         ctx, {static_cast<int64_t>(max_kv) * attn_kv_dim_cap_},
-        aila::DType::bf16);
+        alia::DType::bf16);
     buf_.attn_mask = Tensor::allocate(
         ctx, {static_cast<int64_t>(max_q) * max_kv},
-        aila::DType::f32);
+        alia::DType::f32);
     buf_.attn_scores = Tensor::allocate(
         ctx, {static_cast<int64_t>(tc.num_attention_heads) * max_q * max_kv},
-        aila::DType::f32);
+        alia::DType::f32);
 
     buf_.hidden = Tensor::allocate(ctx, {max_q, hidden},
-                                   aila::DType::bf16);
+                                   alia::DType::bf16);
     buf_.normed = Tensor::allocate(ctx, {max_q, hidden},
-                                   aila::DType::bf16);
+                                   alia::DType::bf16);
     buf_.attn_o = Tensor::allocate(ctx, {max_q, hidden},
-                                   aila::DType::bf16);
+                                   alia::DType::bf16);
 
     buf_.mlp_gate = Tensor::allocate(
-        ctx, {max_q, tc.intermediate_size}, aila::DType::bf16);
+        ctx, {max_q, tc.intermediate_size}, alia::DType::bf16);
     buf_.mlp_up = Tensor::allocate(
-        ctx, {max_q, tc.intermediate_size}, aila::DType::bf16);
+        ctx, {max_q, tc.intermediate_size}, alia::DType::bf16);
     buf_.mlp_gate_up_out = Tensor::allocate(
-        ctx, {max_q, 2 * tc.intermediate_size}, aila::DType::bf16);
+        ctx, {max_q, 2 * tc.intermediate_size}, alia::DType::bf16);
     buf_.mlp_proj = Tensor::allocate(
-        ctx, {max_q, tc.intermediate_size}, aila::DType::bf16);
+        ctx, {max_q, tc.intermediate_size}, alia::DType::bf16);
     buf_.mlp_out = Tensor::allocate(ctx, {max_q, hidden},
-                                    aila::DType::bf16);
+                                    alia::DType::bf16);
     buf_.ff1 = Tensor::allocate(ctx, {max_q, hidden},
-                                aila::DType::bf16);
+                                alia::DType::bf16);
     buf_.ff2 = Tensor::allocate(ctx, {max_q, hidden},
-                                aila::DType::bf16);
+                                alia::DType::bf16);
     buf_.moe_device_out = Tensor::allocate(ctx, {max_q, hidden},
-                                           aila::DType::bf16);
-    if (aila::env::read_flag("AILA_DG_MOE_HARNESS", false)) {
+                                           alia::DType::bf16);
+    if (alia::env::read_flag("ALIA_DG_MOE_HARNESS", false)) {
         buf_.moe_gpu_ref = Tensor::allocate(ctx, {max_q, hidden},
-                                            aila::DType::bf16);
+                                            alia::DType::bf16);
     }
     // Shared batched MoE transfer buffer: capacity for every routed row
     // (tokens x top_k) of one decoder pass, reused across layers.
     buf_.moe_transfer = Tensor::allocate(
         ctx, {static_cast<int64_t>(max_q) * tc.top_k_experts, hidden},
-        aila::DType::bf16);
+        alia::DType::bf16);
     buf_.moe_token_ids = Tensor::allocate(
         ctx, {static_cast<int64_t>(max_q) * tc.top_k_experts},
-        aila::DType::s32);
+        alia::DType::s32);
     buf_.moe_weights = Tensor::allocate(
         ctx, {static_cast<int64_t>(max_q) * tc.top_k_experts},
-        aila::DType::f32);
+        alia::DType::f32);
     buf_.expert_ids_dev = Tensor::allocate(
         ctx, {static_cast<int64_t>(max_q) * tc.top_k_experts},
-        aila::DType::s32);
+        alia::DType::s32);
     buf_.expert_weights_dev = Tensor::allocate(
         ctx, {static_cast<int64_t>(max_q) * tc.top_k_experts},
-        aila::DType::f32);
+        alia::DType::f32);
     // Dedicated [max_q, hidden] scratch for fused router input.
     // Do NOT alias buf_.sc_gate ([max_q, intermediate_size]), because on
     // DiffusionGemma 26B intermediate_size (2112) < hidden_size (2816).
     buf_.router_in = Tensor::allocate(
-        ctx, {max_q, hidden}, aila::DType::bf16);
+        ctx, {max_q, hidden}, alia::DType::bf16);
     buf_.router_scores = Tensor::allocate(
-        ctx, {max_q, tc.num_experts}, aila::DType::bf16);
+        ctx, {max_q, tc.num_experts}, alia::DType::bf16);
 
     buf_.sc_normed = Tensor::allocate(ctx, {max_q, hidden},
-                                      aila::DType::bf16);
+                                      alia::DType::bf16);
     buf_.sc_gate = Tensor::allocate(
-        ctx, {max_q, tc.intermediate_size}, aila::DType::bf16);
+        ctx, {max_q, tc.intermediate_size}, alia::DType::bf16);
     buf_.sc_up = Tensor::allocate(
-        ctx, {max_q, tc.intermediate_size}, aila::DType::bf16);
+        ctx, {max_q, tc.intermediate_size}, alia::DType::bf16);
     buf_.sc_proj = Tensor::allocate(
-        ctx, {max_q, tc.intermediate_size}, aila::DType::bf16);
+        ctx, {max_q, tc.intermediate_size}, alia::DType::bf16);
     buf_.sc_down = Tensor::allocate(ctx, {max_q, hidden},
-                                    aila::DType::bf16);
+                                    alia::DType::bf16);
     buf_.ones = Tensor::allocate(ctx, {tc.global_head_dim},
-                                 aila::DType::bf16);
+                                 alia::DType::bf16);
     std::vector<sycl::ext::oneapi::bfloat16> ones(
         static_cast<size_t>(tc.global_head_dim),
         sycl::ext::oneapi::bfloat16(1.0f));
     ctx.memcpy_h2d(buf_.ones.data(), ones.data(),
                    ones.size() * sizeof(sycl::ext::oneapi::bfloat16));
 
-    AILA_LOG_DEBUG(
+    ALIA_LOG_DEBUG(
         "[DiffusionGemma] Buffers allocated: current=%.1f MB peak=%.1f MB",
         ctx.current_allocated_bytes() / (1024.0 * 1024.0),
         ctx.peak_allocated_bytes() / (1024.0 * 1024.0));
@@ -1062,21 +1062,21 @@ void DiffusionGemmaBnb4Backend::ensure_logits_buffers(Context& ctx) {
     const auto& tc = cfg_.text;
     const int canvas_len = cfg_.canvas_length;
     buf_.logits_bf16 = Tensor::allocate(
-        ctx, {canvas_len, tc.vocab_size}, aila::DType::bf16);
+        ctx, {canvas_len, tc.vocab_size}, alia::DType::bf16);
     buf_.logits_f32 = Tensor::allocate(
-        ctx, {canvas_len, tc.vocab_size}, aila::DType::f32);
+        ctx, {canvas_len, tc.vocab_size}, alia::DType::f32);
     buf_.soft_embeds = Tensor::allocate(ctx, {canvas_len, tc.hidden_size},
-                                        aila::DType::bf16);
+                                        alia::DType::bf16);
     buf_.probs_bf16 = Tensor::allocate(
-        ctx, {canvas_len, tc.vocab_size}, aila::DType::bf16);
+        ctx, {canvas_len, tc.vocab_size}, alia::DType::bf16);
     buf_.row_max = Tensor::allocate(
-        ctx, {canvas_len}, aila::DType::f32);
+        ctx, {canvas_len}, alia::DType::f32);
     buf_.row_inv_sum = Tensor::allocate(
-        ctx, {canvas_len}, aila::DType::f32);
+        ctx, {canvas_len}, alia::DType::f32);
     buf_.d_argmax = Tensor::allocate(
-        ctx, {canvas_len}, aila::DType::s32);
+        ctx, {canvas_len}, alia::DType::s32);
     buf_.d_entropy = Tensor::allocate(
-        ctx, {canvas_len}, aila::DType::f32);
+        ctx, {canvas_len}, alia::DType::f32);
     buf_.lm_head.init(ctx, *embed_weight_, tc.hidden_size, tc.vocab_size);
     // Embedding is already [vocab, hidden], exactly the [in, out] layout for
     // probs @ embedding. Do not build the 1.5 GB decode-GEMV transpose
@@ -1086,7 +1086,7 @@ void DiffusionGemmaBnb4Backend::ensure_logits_buffers(Context& ctx) {
     // K=2816 logits projection, so keep the committed ab layout.
     buf_.soft_embed.init(ctx, *embed_weight_, tc.vocab_size, tc.hidden_size,
                          true, false);
-    AILA_LOG_DEBUG(
+    ALIA_LOG_DEBUG(
         "[DiffusionGemma] Logits buffers allocated: current=%.1f MB",
         ctx.current_allocated_bytes() / (1024.0 * 1024.0));
 }
@@ -1164,11 +1164,11 @@ void DiffusionGemmaBnb4Backend::run_layer_forward(
     const int layer_idx =
         static_cast<int>(&layer - layers_.data());
     const bool profile = bidirectional &&
-                         aila::env::read_flag("AILA_PROFILE_DG", false);
+                         alia::env::read_flag("ALIA_PROFILE_DG", false);
     const bool trace_moe =
-        aila::env::read_flag("AILA_DG_MOE_TRACE", false);
+        alia::env::read_flag("ALIA_DG_MOE_TRACE", false);
     const bool debug_probes =
-        aila::env::read_flag("AILA_DG_DEBUG_PROBES", false);
+        alia::env::read_flag("ALIA_DG_DEBUG_PROBES", false);
     const auto profile_start = std::chrono::steady_clock::now();
     auto profile_mark = profile_start;
     const auto record_phase = [&](double& target_ms) {
@@ -1187,7 +1187,7 @@ void DiffusionGemmaBnb4Backend::run_layer_forward(
         }
     };
     trace_point("begin");
-    AILA_LOG_DEBUG(
+    ALIA_LOG_DEBUG(
         "[DiffusionGemma] Layer %d forward (seq=%d start=%d bidi=%d) "
         "mem=%.1f MB",
         layer_idx, seq_len, start_pos, bidirectional ? 1 : 0,
@@ -1207,27 +1207,27 @@ void DiffusionGemmaBnb4Backend::run_layer_forward(
     const int kv_len = start_pos + seq_len;
 
     Tensor q = Tensor::view(ctx, buf_.attn_q.data(), {seq_len, q_dim},
-                            aila::DType::bf16);
+                            alia::DType::bf16);
     Tensor k = Tensor::view(ctx, buf_.attn_k.data(), {seq_len, kv_dim},
-                            aila::DType::bf16);
+                            alia::DType::bf16);
     Tensor v = Tensor::view(ctx, buf_.attn_v.data(), {seq_len, kv_dim},
-                            aila::DType::bf16);
+                            alia::DType::bf16);
     Tensor attn_out = Tensor::view(ctx, buf_.attn_out.data(), {seq_len, q_dim},
-                                   aila::DType::bf16);
+                                   alia::DType::bf16);
     Tensor k_full = Tensor::view(ctx, buf_.attn_k_full.data(), {kv_len, kv_dim},
-                                 aila::DType::bf16);
+                                 alia::DType::bf16);
     Tensor v_full = Tensor::view(ctx, buf_.attn_v_full.data(), {kv_len, kv_dim},
-                                 aila::DType::bf16);
+                                 alia::DType::bf16);
     Tensor mask = Tensor::view(ctx, buf_.attn_mask.data(), {seq_len, kv_len},
-                               aila::DType::f32);
+                               alia::DType::f32);
     Tensor scores = Tensor::view(
         ctx, buf_.attn_scores.data(), {num_heads, seq_len, kv_len},
-        aila::DType::f32);
-    const std::string dump_dir = aila::env::read_string("AILA_DG_DUMP_DIR", "");
+        alia::DType::f32);
+    const std::string dump_dir = alia::env::read_string("ALIA_DG_DUMP_DIR", "");
     const int dump_layer_idx =
-        aila::env::read_int_raw("AILA_DG_DUMP_LAYER", 0);
+        alia::env::read_int_raw("ALIA_DG_DUMP_LAYER", 0);
     const bool dump_bidirectional =
-        aila::env::read_flag("AILA_DG_DUMP_DECODER", false);
+        alia::env::read_flag("ALIA_DG_DUMP_DECODER", false);
     const bool dump_layer0 = layer_idx == dump_layer_idx &&
                              bidirectional == dump_bidirectional &&
                              !dump_dir.empty();
@@ -1261,7 +1261,7 @@ void DiffusionGemmaBnb4Backend::run_layer_forward(
                        static_cast<const uint8_t*>(buf_.normed.data()) +
                            3 * hidden_size * 2,
                        8);
-        AILA_LOG_INFO("[DG-DEBUG] backend normed r3=%04X %04X %04X %04X",
+        ALIA_LOG_INFO("[DG-DEBUG] backend normed r3=%04X %04X %04X %04X",
                       nr3[0], nr3[1], nr3[2], nr3[3]);
     }
     layer.q_proj.forward(ctx, buf_.qkv_scratch, buf_.normed, q, seq_len);
@@ -1280,7 +1280,7 @@ void DiffusionGemmaBnb4Backend::run_layer_forward(
     trace_point("qkv done");
 
     static const bool fused_decoder =
-        aila::env::read_flag("AILA_DG_FUSED_DECODER", true);
+        alia::env::read_flag("ALIA_DG_FUSED_DECODER", true);
 
     if (fused_decoder && !dump_layer0) {
         ops::fused_head_rms_norm_rope_qkv(
@@ -1427,7 +1427,7 @@ void DiffusionGemmaBnb4Backend::run_layer_forward(
     std::vector<int> expert_ids;
     std::vector<float> expert_weights;
     static const bool gpu_router =
-        aila::env::read_flag("AILA_DG_GPU_ROUTER", true);
+        alia::env::read_flag("ALIA_DG_GPU_ROUTER", true);
     if (gpu_router && !dump_layer0) {
         ops::router_topk_device(
             ctx, buf_.router_scores.data_as<bf16>(),
@@ -1468,11 +1468,11 @@ void DiffusionGemmaBnb4Backend::run_layer_forward(
     }
     Tensor& moe_in_tensor = (fused_decoder && !dump_layer0) ? buf_.sc_normed : buf_.normed;
     static const bool moe_gpu =
-        aila::env::read_flag("AILA_DG_MOE_GPU", false);
+        alia::env::read_flag("ALIA_DG_MOE_GPU", false);
     static const bool moe_batched =
-        aila::env::read_flag("AILA_DG_MOE_BATCHED", true);
+        alia::env::read_flag("ALIA_DG_MOE_BATCHED", true);
     static const bool moe_harness =
-        aila::env::read_flag("AILA_DG_MOE_HARNESS", false);
+        alia::env::read_flag("ALIA_DG_MOE_HARNESS", false);
     auto* moe = moes_[static_cast<size_t>(layer_idx)].get();
     const auto compare_moe_outputs =
         [&](const char* label, const Tensor& candidate) {
@@ -1592,7 +1592,7 @@ void DiffusionGemmaBnb4Backend::run_layer_forward(
     if (dump_layer0) dump_tensor("hidden_out", hidden);
 
     static const bool reuse_sync =
-        aila::env::read_flag("AILA_DG_REUSE_LAYER_SYNC", false);
+        alia::env::read_flag("ALIA_DG_REUSE_LAYER_SYNC", false);
     if (reuse_sync || profile || debug_probes) {
         ctx.synchronize();
     }

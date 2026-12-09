@@ -3,7 +3,7 @@
 #include <cstdlib>
 #include <string>
 
-namespace aila::test {
+namespace alia::test {
 
 inline int set_env(const char* name, const char* value) {
 #ifdef _WIN32
@@ -24,4 +24,4 @@ inline int unset_env(const char* name) {
     return set_env(name, "");
 }
 
-} // namespace aila::test
+} // namespace alia::test

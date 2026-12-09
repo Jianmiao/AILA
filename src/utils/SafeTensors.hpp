@@ -260,4 +260,4 @@ bool LoadBnb4BitWeightRef(Context& ctx,
 std::vector<std::string> ParseHeader(const std::string& header,
                                      std::unordered_map<std::string, TensorMeta>& metadata);
 
-aila::DType to_aila_dtype(DataType dt);
+alia::DType to_alia_dtype(DataType dt);

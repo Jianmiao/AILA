@@ -57,7 +57,7 @@ void hc_gap_record_sample(HcGapCounters& g, int bucket, uint64_t gap_ns, uint64_
 
 bool hc_submit_timing_enabled() {
     static const bool s_enabled =
-        aila::env::read_int_raw("AILA_Q4E_HC_SUBMIT_TIMING", 0) != 0;
+        alia::env::read_int_raw("ALIA_Q4E_HC_SUBMIT_TIMING", 0) != 0;
     return s_enabled;
 }
 

@@ -124,7 +124,7 @@ public:
               int embed_dim = EMBED_DIM,
               bool defer_host_ram_offload = false);
 
-    // Optional host-RAM offload for the N-gram lookup shards (AILA_Q4E_PLE_HOST_RAM=1).
+    // Optional host-RAM offload for the N-gram lookup shards (ALIA_Q4E_PLE_HOST_RAM=1).
     // Safe to call after Qwen4ExpHostArena allocation so physical RAM headroom reflects actual free memory.
     bool maybe_offload_shards_to_host_ram();
 

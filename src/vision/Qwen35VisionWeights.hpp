@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace aila {
+namespace alia {
 namespace vision {
 
 inline bool qwen35_visual_temporal_patch_weight_can_release(
@@ -21,4 +21,4 @@ inline bool qwen35_visual_temporal_patch_weight_can_release(
 }
 
 }  // namespace vision
-}  // namespace aila
+}  // namespace alia

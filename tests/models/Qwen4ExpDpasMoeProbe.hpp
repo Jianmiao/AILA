@@ -102,7 +102,7 @@ sycl::event integer_dpas_projection(Context& ctx,const int8_t* weights,const flo
 
 void test_integer_dpas_smoke(){
     Context ctx;constexpr int M=8,N=8,K=128,B=2;
-    auto alloc=[&](int bytes){return Tensor::allocate(ctx,{bytes},aila::DType::u8);};
+    auto alloc=[&](int bytes){return Tensor::allocate(ctx,{bytes},alia::DType::u8);};
     auto w=alloc(N*K),x=alloc(M*K),v=alloc(M*K),ws=alloc(N*B*4),xs=alloc(M*B*4),t=alloc(M*4),r=alloc(M*4),out=alloc(M*N*4);
     struct Drain{Context& c;~Drain(){try{c.synchronize();}catch(...){}}}drain{ctx};
     std::vector<int8_t> wh(N*K),xh(M*K);std::vector<float> sw(N*B),sx(M*B),got(M*N);

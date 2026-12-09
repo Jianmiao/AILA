@@ -2,14 +2,14 @@
 [Context] Global memory: 15932 MB
 [Config] log_level=info max_seq_len=8192
 ========================================
-  Aila Inference Engine
+  Alia Inference Engine
 ========================================
 [1/3] Initializing GPU context...
 [2/4] Loading tokenizer...
 [Tokenizer] Loaded vocab: 248044 tokens (max_id=248043)
 [Tokenizer] Loaded 247587 merge rules
 [Tokenizer] Loaded 33 added tokens from tokenizer.json (27 special)
-[Tokenizer] Loaded chat_template from E:\Aila\models\Qwen4-35B-A3B-BNB-NF4/chat_template.jinja (length: 11670)
+[Tokenizer] Loaded chat_template from E:\Alia\models\Qwen4-35B-A3B-BNB-NF4/chat_template.jinja (length: 11670)
 [Tokenizer] Loaded 33 added tokens from tokenizer_config.json (total special tokens: 33)
 [Tokenizer] Special tokens: im_start=248045 im_end=248046 eot=248044 total_special=33
 [3/4] Loading model metadata...
@@ -46,7 +46,7 @@
 User: 
 [GenerateMessages] Full prefill: 41 tokens
 [GenerateMessages] Prompt=41 Generated=27 in 1426.33 ms
-Aila: 我是千问（Qwen），由阿里巴巴集团自主研发的大语言模型，能够理解、推理和生成内容，随时为你提供帮助。
+Alia: 我是千问（Qwen），由阿里巴巴集团自主研发的大语言模型，能够理解、推理和生成内容，随时为你提供帮助。
 [TTFT: 1016ms, 27 tokens, 61.7 tok/s]
 
 User: Goodbye!

@@ -284,7 +284,7 @@ Params parse_params(int argc, char** argv) {
             p.sizes_mib = {256};
             p.reps = 2;
         } else if (key == "--help" || key == "-h") {
-            std::cout << "usage: AilaQwen4ExpHostReadBench [--sizes 512,1024] [--reps 5]"
+            std::cout << "usage: AliaQwen4ExpHostReadBench [--sizes 512,1024] [--reps 5]"
                       << " [--warmup 1] [--threads-cap 1048576] [--smoke]"
                       << " [--arms h2d,dev-flat,host-flat,dev-flat16,host-flat16,dev-moe,host-moe]\n";
             std::exit(0);

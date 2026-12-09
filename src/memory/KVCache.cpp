@@ -7,7 +7,7 @@ void KVCache::init(Context& ctx,
                    int max_seq_len,
                    const char* kv_quant_env) {
     init_with_quantized(ctx, config, max_seq_len,
-                        aila::env::read_scoped_kv_quant(kv_quant_env));
+                        alia::env::read_scoped_kv_quant(kv_quant_env));
 }
 
 void KVCache::init_with_quantized(Context& ctx,
@@ -22,7 +22,7 @@ void KVCache::init_with_quantized(Context& ctx,
 
     layers_.resize(config.num_hidden_layers);
 
-    auto dtype = quantized_ ? aila::DType::f8_e4m3 : aila::DType::bf16;
+    auto dtype = quantized_ ? alia::DType::f8_e4m3 : alia::DType::bf16;
     size_t element_bytes = quantized_ ? 1 : 2;
     size_t per_tensor_bytes = (size_t)num_kv_heads_ * max_seq_len * head_dim_ * element_bytes;
     size_t total_bytes = 0;
@@ -34,7 +34,7 @@ void KVCache::init_with_quantized(Context& ctx,
         total_bytes += 2 * per_tensor_bytes;
     }
 
-    AILA_LOG_INFO("[KVCache] Allocated %d layers, max_seq=%d, quantized=%s, %.2f MB",
+    ALIA_LOG_INFO("[KVCache] Allocated %d layers, max_seq=%d, quantized=%s, %.2f MB",
                   config.num_hidden_layers, max_seq_len, quantized_ ? "true" : "false",
                   total_bytes / (1024.0 * 1024.0));
 }

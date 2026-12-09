@@ -1,4 +1,4 @@
-[31;1mException: [0mE:\Aila-src\build.ps1:152[0m
+[31;1mException: [0mE:\Alia-src\build.ps1:152[0m
 [31;1m[0m[36;1mLine |[0m
 [31;1m[0m[36;1m[36;1m 152 | [0m         [36;1mthrow "CMake build failed with exit code $LASTEXITCODE."[0m
 [31;1m[0m[36;1m[36;1m[0m[36;1m[0m[36;1m     | [31;1m         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~[0m

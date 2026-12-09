@@ -7,7 +7,7 @@
 #include <optional>
 #include <string>
 
-namespace aila {
+namespace alia {
 
 // Optional programmatic overrides (CLI / Server flags / caller config).
 // Resolution strictly obeys:
@@ -154,17 +154,17 @@ struct ExecutionPolicy {
         };
 
         ExecutionPolicy p{};
-        p.bf16_gemv = resolve_flag("AILA_BF16_GEMV", overrides.bf16_gemv, true);
+        p.bf16_gemv = resolve_flag("ALIA_BF16_GEMV", overrides.bf16_gemv, true);
 
         // KV quant precedence:
-        // Scoped env (e.g. AILA_VLM_KV_QUANT) > AILA_KV_QUANT > legacy g_kv_quant_override > CLI override > false
+        // Scoped env (e.g. ALIA_VLM_KV_QUANT) > ALIA_KV_QUANT > legacy g_kv_quant_override > CLI override > false
         {
             bool scoped_val = false;
             bool global_val = false;
             if (kv_quant_scope_env && kv_quant_scope_env[0] != '\0' &&
                 env::read_flag_if_present(kv_quant_scope_env, &scoped_val)) {
                 p.kv_quant = scoped_val;
-            } else if (env::read_flag_if_present("AILA_KV_QUANT", &global_val)) {
+            } else if (env::read_flag_if_present("ALIA_KV_QUANT", &global_val)) {
                 p.kv_quant = global_val;
             } else if (env::g_kv_quant_override) {
                 p.kv_quant = true;
@@ -175,7 +175,7 @@ struct ExecutionPolicy {
             }
         }
         {
-            const std::string fmt = env::read_string("AILA_KV_QUANT_FORMAT", "");
+            const std::string fmt = env::read_string("ALIA_KV_QUANT_FORMAT", "");
             if (!fmt.empty()) {
                 p.kv_quant_int8 = (fmt == "int8" || fmt == "INT8" || fmt == "Int8");
             } else if (overrides.kv_quant_int8.has_value()) {
@@ -186,37 +186,37 @@ struct ExecutionPolicy {
         }
 
         // Bnb4BitLinear
-        p.bnb4_fused_prefill_mode = resolve_int_raw("AILA_BNB4_FUSED_PREFILL", overrides.bnb4_fused_prefill_mode, -1);
-        p.bnb4_gemm_xmx = resolve_opt_flag("AILA_BNB4_GEMM_XMX", overrides.bnb4_gemm_xmx);
-        p.bnb4_onednn_min_m = resolve_int_raw("AILA_BNB4_ONEDNN_MIN_M", overrides.bnb4_onednn_min_m, 128);
+        p.bnb4_fused_prefill_mode = resolve_int_raw("ALIA_BNB4_FUSED_PREFILL", overrides.bnb4_fused_prefill_mode, -1);
+        p.bnb4_gemm_xmx = resolve_opt_flag("ALIA_BNB4_GEMM_XMX", overrides.bnb4_gemm_xmx);
+        p.bnb4_onednn_min_m = resolve_int_raw("ALIA_BNB4_ONEDNN_MIN_M", overrides.bnb4_onednn_min_m, 128);
 
         // Qwen3
-        p.q3_decode_graph = resolve_flag("AILA_Q3_DECODE_GRAPH", overrides.q3_decode_graph, true);
-        p.q3_profile_decode = resolve_flag("AILA_PROFILE_Q3_DECODE", overrides.q3_profile_decode, false);
-        p.q3_profile_prefill = resolve_flag("AILA_PROFILE_Q3_PREFILL", overrides.q3_profile_prefill, false);
-        p.q3_profile_decode_every = std::max(1, resolve_int_raw("AILA_PROFILE_Q3_DECODE_EVERY", overrides.q3_profile_decode_every, 32));
-        p.q3_profile_prefill_every = std::max(1, resolve_int_raw("AILA_PROFILE_Q3_PREFILL_EVERY", overrides.q3_profile_prefill_every, 1));
-        p.q3_profile_host_only = resolve_flag("AILA_PROFILE_Q3_HOST_ONLY", overrides.q3_profile_host_only, false);
+        p.q3_decode_graph = resolve_flag("ALIA_Q3_DECODE_GRAPH", overrides.q3_decode_graph, true);
+        p.q3_profile_decode = resolve_flag("ALIA_PROFILE_Q3_DECODE", overrides.q3_profile_decode, false);
+        p.q3_profile_prefill = resolve_flag("ALIA_PROFILE_Q3_PREFILL", overrides.q3_profile_prefill, false);
+        p.q3_profile_decode_every = std::max(1, resolve_int_raw("ALIA_PROFILE_Q3_DECODE_EVERY", overrides.q3_profile_decode_every, 32));
+        p.q3_profile_prefill_every = std::max(1, resolve_int_raw("ALIA_PROFILE_Q3_PREFILL_EVERY", overrides.q3_profile_prefill_every, 1));
+        p.q3_profile_host_only = resolve_flag("ALIA_PROFILE_Q3_HOST_ONLY", overrides.q3_profile_host_only, false);
 
         // Qwen3.5 Hybrid
-        p.q35_decode_graph = resolve_flag("AILA_Q35_DECODE_GRAPH", overrides.q35_decode_graph, true);
-        p.q35_linear_delta = resolve_flag("AILA_Q35_LINEAR_DELTA", overrides.q35_linear_delta, true);
+        p.q35_decode_graph = resolve_flag("ALIA_Q35_DECODE_GRAPH", overrides.q35_decode_graph, true);
+        p.q35_linear_delta = resolve_flag("ALIA_Q35_LINEAR_DELTA", overrides.q35_linear_delta, true);
         p.q35_allow_unsupported_legacy_linear = resolve_flag(
-            "AILA_Q35_ALLOW_UNSUPPORTED_LEGACY_LINEAR", overrides.q35_allow_unsupported_legacy_linear, false);
-        p.q35_direct_tied_lm_head = resolve_flag("AILA_Q35_DIRECT_TIED_LM_HEAD", overrides.q35_direct_tied_lm_head, false);
+            "ALIA_Q35_ALLOW_UNSUPPORTED_LEGACY_LINEAR", overrides.q35_allow_unsupported_legacy_linear, false);
+        p.q35_direct_tied_lm_head = resolve_flag("ALIA_Q35_DIRECT_TIED_LM_HEAD", overrides.q35_direct_tied_lm_head, false);
         p.q35_experimental_gqa_fastpath = resolve_flag(
-            "AILA_Q35_EXPERIMENTAL_GQA_FASTPATH", overrides.q35_experimental_gqa_fastpath, false);
+            "ALIA_Q35_EXPERIMENTAL_GQA_FASTPATH", overrides.q35_experimental_gqa_fastpath, false);
         p.q35_experimental_grouped_linear_gpu = resolve_flag(
-            "AILA_Q35_EXPERIMENTAL_GROUPED_LINEAR_GPU", overrides.q35_experimental_grouped_linear_gpu, false);
+            "ALIA_Q35_EXPERIMENTAL_GROUPED_LINEAR_GPU", overrides.q35_experimental_grouped_linear_gpu, false);
         p.q35_force_host_grouped_linear = resolve_flag(
-            "AILA_Q35_FORCE_HOST_GROUPED_LINEAR", overrides.q35_force_host_grouped_linear, false);
-        p.q35_prefill_xmx = resolve_opt_flag("AILA_Q35_PREFILL_XMX", overrides.q35_prefill_xmx);
+            "ALIA_Q35_FORCE_HOST_GROUPED_LINEAR", overrides.q35_force_host_grouped_linear, false);
+        p.q35_prefill_xmx = resolve_opt_flag("ALIA_Q35_PREFILL_XMX", overrides.q35_prefill_xmx);
 
-        // AILA_Q35_PREFILL_STEP (positive ints only):
+        // ALIA_Q35_PREFILL_STEP (positive ints only):
         // Explicit Env > CLI override > legacy g_q35_prefill_step_override > 64
         {
             int env_step = 0;
-            if (read_int_if_present("AILA_Q35_PREFILL_STEP", &env_step) && env_step > 0) {
+            if (read_int_if_present("ALIA_Q35_PREFILL_STEP", &env_step) && env_step > 0) {
                 p.q35_prefill_step = env_step;
             } else if (overrides.q35_prefill_step.has_value() && *overrides.q35_prefill_step > 0) {
                 p.q35_prefill_step = *overrides.q35_prefill_step;
@@ -227,20 +227,20 @@ struct ExecutionPolicy {
             }
         }
 
-        p.q35_profile_decode = resolve_flag("AILA_PROFILE_Q35_DECODE", overrides.q35_profile_decode, false);
-        p.q35_profile_prefill = resolve_flag("AILA_PROFILE_Q35_PREFILL", overrides.q35_profile_prefill, false);
-        p.q35_profile_decode_every = std::max(1, resolve_int_raw("AILA_PROFILE_Q35_DECODE_EVERY", overrides.q35_profile_decode_every, 32));
-        p.q35_profile_prefill_every = std::max(1, resolve_int_raw("AILA_PROFILE_Q35_PREFILL_EVERY", overrides.q35_profile_prefill_every, 1));
-        p.q35_profile_host_only = resolve_flag("AILA_PROFILE_Q35_HOST_ONLY", overrides.q35_profile_host_only, false);
+        p.q35_profile_decode = resolve_flag("ALIA_PROFILE_Q35_DECODE", overrides.q35_profile_decode, false);
+        p.q35_profile_prefill = resolve_flag("ALIA_PROFILE_Q35_PREFILL", overrides.q35_profile_prefill, false);
+        p.q35_profile_decode_every = std::max(1, resolve_int_raw("ALIA_PROFILE_Q35_DECODE_EVERY", overrides.q35_profile_decode_every, 32));
+        p.q35_profile_prefill_every = std::max(1, resolve_int_raw("ALIA_PROFILE_Q35_PREFILL_EVERY", overrides.q35_profile_prefill_every, 1));
+        p.q35_profile_host_only = resolve_flag("ALIA_PROFILE_Q35_HOST_ONLY", overrides.q35_profile_host_only, false);
 
-        p.q35_debug_layer_stats = resolve_flag("AILA_DEBUG_Q35_LAYER_STATS", overrides.q35_debug_layer_stats, false);
-        p.q35_debug_layer_detail = resolve_int_raw("AILA_DEBUG_Q35_LAYER_DETAIL", overrides.q35_debug_layer_detail, -1);
-        p.q35_debug_linear_compare = resolve_flag("AILA_DEBUG_Q35_LINEAR_COMPARE", overrides.q35_debug_linear_compare, false);
+        p.q35_debug_layer_stats = resolve_flag("ALIA_DEBUG_Q35_LAYER_STATS", overrides.q35_debug_layer_stats, false);
+        p.q35_debug_layer_detail = resolve_int_raw("ALIA_DEBUG_Q35_LAYER_DETAIL", overrides.q35_debug_layer_detail, -1);
+        p.q35_debug_linear_compare = resolve_flag("ALIA_DEBUG_Q35_LINEAR_COMPARE", overrides.q35_debug_linear_compare, false);
         p.q35_debug_linear_compare_layer = resolve_int_raw(
-            "AILA_DEBUG_Q35_LINEAR_COMPARE_LAYER", overrides.q35_debug_linear_compare_layer, -1);
+            "ALIA_DEBUG_Q35_LINEAR_COMPARE_LAYER", overrides.q35_debug_linear_compare_layer, -1);
 
         return p;
     }
 };
 
-} // namespace aila
+} // namespace alia

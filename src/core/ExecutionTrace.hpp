@@ -7,7 +7,7 @@
 #include <string>
 #include <string_view>
 
-namespace aila::diagnostics {
+namespace alia::diagnostics {
 
 enum class ExecutionStage {
     ContextInitialize, ContextRelease, DeviceShutdown, ModelLoad, ModelDestroy,
@@ -55,7 +55,7 @@ public:
     ExecutionTrace(const ExecutionTrace&) = delete;
     ExecutionTrace& operator=(const ExecutionTrace&) = delete;
 
-    // Reads AILA_EXECUTION_TRACE_DIR once. Empty/unset creates no writer/file.
+    // Reads ALIA_EXECUTION_TRACE_DIR once. Empty/unset creates no writer/file.
     static std::unique_ptr<ExecutionTrace> FromEnvironment();
     // Survives writer destruction, including a failed final trace_close flush.
     // Never reset within a process: Worker shutdown must not publish success.
@@ -98,4 +98,4 @@ private:
     bool completed_ = false;
 };
 
-} // namespace aila::diagnostics
+} // namespace alia::diagnostics

@@ -142,17 +142,17 @@ size_t ModelWeights::release_unused_shards(const std::vector<std::string>& keep_
 
 
 // ============================================================
-// DataType -> aila::DType 转换
+// DataType -> alia::DType 转换
 // ============================================================
 
-aila::DType to_aila_dtype(DataType dt) {
+alia::DType to_alia_dtype(DataType dt) {
     switch (dt) {
-        case DT_F16:  return aila::DType::f16;
-        case DT_BF16: return aila::DType::bf16;
-        case DT_F32:  return aila::DType::f32;
-        case DT_F64:  return aila::DType::f64;
-        case DT_U8:   return aila::DType::u8;
-        case DT_S8:   return aila::DType::s8;
+        case DT_F16:  return alia::DType::f16;
+        case DT_BF16: return alia::DType::bf16;
+        case DT_F32:  return alia::DType::f32;
+        case DT_F64:  return alia::DType::f64;
+        case DT_U8:   return alia::DType::u8;
+        case DT_S8:   return alia::DType::s8;
         default:
             throw std::runtime_error("Unsupported data type");
     }
@@ -199,7 +199,7 @@ std::vector<std::string> ParseHeader(const std::string& header,
                 meta.dtype = DT_I64;
             } else {
                 meta.dtype = DT_UNKNOWN;
-                AILA_LOG_WARN("Unknown dtype: %.*s", (int)dtype.size(), dtype.data());
+                ALIA_LOG_WARN("Unknown dtype: %.*s", (int)dtype.size(), dtype.data());
             }
 
             for (int64_t dim : tensor_info["shape"].get_array()) {
@@ -217,7 +217,7 @@ std::vector<std::string> ParseHeader(const std::string& header,
             layer_names.push_back(layer_name);
         }
     } catch (const std::exception& e) {
-        AILA_LOG_ERROR("[ParseHeader] Failed: %s", e.what());
+        ALIA_LOG_ERROR("[ParseHeader] Failed: %s", e.what());
     }
     return layer_names;
 }
@@ -234,7 +234,7 @@ static Tensor LoadTensorToGPU(const uint8_t* mmap_base_ptr,
 
     // 构造 shape vector
     std::vector<int64_t> shape(meta.shape.dims, meta.shape.dims + meta.shape.ndims);
-    aila::DType dnnl_dtype = to_aila_dtype(meta.dtype);
+    alia::DType dnnl_dtype = to_alia_dtype(meta.dtype);
     // Use owning tensor so replacement/free lifecycle is correct.
     Tensor t = Tensor::allocate(ctx, shape, dnnl_dtype);
     ctx.memcpy_h2d(t.data(), host_src_ptr, size_in_bytes);
@@ -287,13 +287,13 @@ ModelWeights LoadSafetensors(const std::string& path, Context& ctx) {
         // 解析 header
         uint64_t header_size = *reinterpret_cast<const uint64_t*>(raw_ptr);
         std::string json_str(reinterpret_cast<const char*>(raw_ptr + 8), header_size);
-        AILA_LOG_INFO("[SafeTensors] Header size: %llu bytes", (unsigned long long)header_size);
+        ALIA_LOG_INFO("[SafeTensors] Header size: %llu bytes", (unsigned long long)header_size);
 
         const uint8_t* tensor_data_start = raw_ptr + 8 + header_size;
 
         std::unordered_map<std::string, TensorMeta> metadata;
         auto layer_names = ParseHeader(json_str, metadata);
-        AILA_LOG_INFO("[SafeTensors] Found %zu tensors", layer_names.size());
+        ALIA_LOG_INFO("[SafeTensors] Found %zu tensors", layer_names.size());
 
         // 加载所有 tensor 到 GPU
         size_t total_bytes = 0;
@@ -306,8 +306,8 @@ ModelWeights LoadSafetensors(const std::string& path, Context& ctx) {
             // Tensor allocation/upload uses SYCL here; it does not execute
             // oneDNN primitives. Keep device failures visible to the model
             // lifecycle boundary instead of returning a partial weight set.
-            aila::device_failure::RecoverNonDeviceExceptions<
-                sycl::exception, aila::memory::AllocationLimitExceeded>([&] {
+            alia::device_failure::RecoverNonDeviceExceptions<
+                sycl::exception, alia::memory::AllocationLimitExceeded>([&] {
                 const size_t bytes = meta.byte_offset_end - meta.byte_offset_start;
                 if (bytes == 0) {
                     // Zero-byte tensors are metadata placeholders (e.g. bnb
@@ -320,20 +320,20 @@ ModelWeights LoadSafetensors(const std::string& path, Context& ctx) {
                 weights.put(name, std::move(t));
                 success++;
             }, [&](const std::exception& e) {
-                AILA_LOG_ERROR("  [FAIL] %s: %s", name.c_str(), e.what());
+                ALIA_LOG_ERROR("  [FAIL] %s: %s", name.c_str(), e.what());
                 fail++;
             });
         }
 
-        AILA_LOG_INFO("[SafeTensors] Loaded %d tensors (%.2f MB) to GPU%s",
+        ALIA_LOG_INFO("[SafeTensors] Loaded %d tensors (%.2f MB) to GPU%s",
                       success, total_bytes / (1024.0 * 1024.0),
                       (fail > 0 ? (" , " + std::to_string(fail) + " failed").c_str() : ""));
-        AILA_LOG_INFO("[SafeTensors] Skipped %d zero-byte metadata tensors", skipped);
+        ALIA_LOG_INFO("[SafeTensors] Skipped %d zero-byte metadata tensors", skipped);
 
-    } catch (const aila::memory::AllocationLimitExceeded&) {
+    } catch (const alia::memory::AllocationLimitExceeded&) {
         throw;
     } catch (const std::exception& e) {
-        AILA_LOG_ERROR("[SafeTensors] Load failed: %s", e.what());
+        ALIA_LOG_ERROR("[SafeTensors] Load failed: %s", e.what());
         throw;
     }
 
@@ -627,21 +627,21 @@ bool LoadBnb4BitWeightRef(Context& ctx,
         out.nested_quant_map = &weights.get(nested_quant_map_name);
     }
 
-    if (out.packed_weight->dtype() != aila::DType::u8) {
+    if (out.packed_weight->dtype() != alia::DType::u8) {
         set_error(error_message, "bitsandbytes packed weight must be uint8: " + name);
         return false;
     }
-    if (out.quant_map->dtype() != aila::DType::f32) {
+    if (out.quant_map->dtype() != alia::DType::f32) {
         set_error(error_message, "bitsandbytes quant_map must be float32: " + quant_map_name);
         return false;
     }
     if (out.packed_quant_state &&
-        out.packed_quant_state->dtype() != aila::DType::u8) {
+        out.packed_quant_state->dtype() != alia::DType::u8) {
         set_error(error_message, "bitsandbytes packed quant_state must be uint8: " + packed_quant_state_name);
         return false;
     }
-    if (out.absmax->dtype() != aila::DType::u8 &&
-        out.absmax->dtype() != aila::DType::f32) {
+    if (out.absmax->dtype() != alia::DType::u8 &&
+        out.absmax->dtype() != alia::DType::f32) {
         set_error(error_message, "bitsandbytes absmax must be uint8 or float32: " + absmax_name);
         return false;
     }
@@ -702,8 +702,8 @@ bool LoadBnb4BitWeightRef(Context& ctx,
             set_error(error_message, "bitsandbytes nested quantization tensors are missing: " + name);
             return false;
         }
-        if (out.nested_absmax->dtype() != aila::DType::f32 ||
-            out.nested_quant_map->dtype() != aila::DType::f32) {
+        if (out.nested_absmax->dtype() != alia::DType::f32 ||
+            out.nested_quant_map->dtype() != alia::DType::f32) {
             set_error(error_message, "bitsandbytes nested tensors must be float32: " + name);
             return false;
         }
@@ -717,7 +717,7 @@ bool LoadBnb4BitWeightRef(Context& ctx,
             set_error(error_message, "bitsandbytes nested_absmax length does not match nested block count: " + name);
             return false;
         }
-    } else if (out.absmax->dtype() != aila::DType::f32) {
+    } else if (out.absmax->dtype() != alia::DType::f32) {
         set_error(error_message, "Non-nested bitsandbytes absmax must be float32: " + name);
         return false;
     }
@@ -859,7 +859,7 @@ ModelWeights LoadModelWeightsFromDir(const std::string& model_dir, Context& ctx)
     fs::path dir(model_dir);
     fs::path single = dir / "model.safetensors";
     if (fs::exists(single)) {
-        AILA_LOG_INFO("[SafeTensors] Loading single-file weights: %s", single.string().c_str());
+        ALIA_LOG_INFO("[SafeTensors] Loading single-file weights: %s", single.string().c_str());
         return LoadSafetensors(single.string(), ctx);
     }
 
@@ -873,7 +873,7 @@ ModelWeights LoadModelWeightsFromDir(const std::string& model_dir, Context& ctx)
         throw std::runtime_error("No shard entries found in: " + index.string());
     }
 
-    AILA_LOG_INFO("[SafeTensors] Loading sharded weights from %zu shard(s)", shards.size());
+    ALIA_LOG_INFO("[SafeTensors] Loading sharded weights from %zu shard(s)", shards.size());
 
     ModelWeights merged;
     for (const auto& shard_name : shards) {
@@ -882,7 +882,7 @@ ModelWeights LoadModelWeightsFromDir(const std::string& model_dir, Context& ctx)
             throw std::runtime_error("Missing safetensors shard: " + shard_path.string());
         }
 
-        AILA_LOG_INFO("[SafeTensors] Loading shard: %s", shard_path.string().c_str());
+        ALIA_LOG_INFO("[SafeTensors] Loading shard: %s", shard_path.string().c_str());
         ModelWeights shard_weights = LoadSafetensors(shard_path.string(), ctx);
         auto tensor_names = shard_weights.names();
 
@@ -895,7 +895,7 @@ ModelWeights LoadModelWeightsFromDir(const std::string& model_dir, Context& ctx)
         }
     }
 
-    AILA_LOG_INFO("[SafeTensors] Sharded load complete: %zu tensors", merged.size());
+    ALIA_LOG_INFO("[SafeTensors] Sharded load complete: %zu tensors", merged.size());
     return merged;
 }
 
@@ -948,9 +948,9 @@ ModelWeights LoadModelWeightsLazy(const std::string& model_dir, Context* ctx, bo
     };
 
     if (fs::exists(single)) {
-        AILA_LOG_INFO("[SafeTensors] Lazily indexing single-file weights: %s", single.string().c_str());
+        ALIA_LOG_INFO("[SafeTensors] Lazily indexing single-file weights: %s", single.string().c_str());
         load_shard(single, 0);
-        AILA_LOG_INFO("[SafeTensors] Lazy index complete: %zu host tensors", weights.host_size());
+        ALIA_LOG_INFO("[SafeTensors] Lazy index complete: %zu host tensors", weights.host_size());
         
         
         return weights;
@@ -966,7 +966,7 @@ ModelWeights LoadModelWeightsLazy(const std::string& model_dir, Context* ctx, bo
         throw std::runtime_error("No shard entries found in: " + index.string());
     }
 
-    AILA_LOG_INFO("[SafeTensors] Lazily indexing sharded weights from %zu shard(s)", shards.size());
+    ALIA_LOG_INFO("[SafeTensors] Lazily indexing sharded weights from %zu shard(s)", shards.size());
     for (size_t i = 0; i < shards.size(); ++i) {
         fs::path shard_path = dir / shards[i];
         if (!fs::exists(shard_path)) {
@@ -975,7 +975,7 @@ ModelWeights LoadModelWeightsLazy(const std::string& model_dir, Context* ctx, bo
         load_shard(shard_path, weights.shard_paths_.size());
     }
 
-    AILA_LOG_INFO("[SafeTensors] Lazy index complete: %zu host tensors indexed across %zu shards",
+    ALIA_LOG_INFO("[SafeTensors] Lazy index complete: %zu host tensors indexed across %zu shards",
                   weights.host_size(), weights.mmaps_.size());
     return weights;
 }

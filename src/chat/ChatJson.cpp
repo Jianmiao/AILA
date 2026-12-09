@@ -6,7 +6,7 @@
 #include <string_view>
 #include <utility>
 
-namespace aila::chat {
+namespace alia::chat {
 namespace {
 
 void set_error(std::string* error, const std::string& message) {
@@ -659,4 +659,4 @@ std::string assistant_result_to_json(const AssistantChatResult& result) {
     return out.str();
 }
 
-} // namespace aila::chat
+} // namespace alia::chat

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Isolated PI coding-agent smoke test for the Aila OpenAI-compatible server.
+"""Isolated PI coding-agent smoke test for the Alia OpenAI-compatible server.
 
 This helper drives the *real* installed PI coding agent CLI against a local
 OpenAI-compatible endpoint.  It never reads or writes the user's global PI
@@ -13,13 +13,13 @@ Two modes:
 
 ``--stub``
     Serve a canned OpenAI ``chat/completions`` SSE reply from an in-process
-    HTTP server on ``127.0.0.1``.  No GPU and no AilaServer are required.  This
+    HTTP server on ``127.0.0.1``.  No GPU and no AliaServer are required.  This
     proves the PI wiring (isolated config, model discovery, request shape) and,
     with ``--capture``, records the exact request body and headers PI sends so
     a server-side field gap can be confirmed instead of guessed.
 
 default (no ``--stub``)
-    Point PI at a running ``AilaServer`` (``--endpoint``) and require the agent
+    Point PI at a running ``AliaServer`` (``--endpoint``) and require the agent
     to answer with the contents of a marker file using only the ``read`` tool.
 
 The agent is given only the ``read`` tool and an isolated working directory.
@@ -46,7 +46,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 MARKER_FILE = "smoke-marker.txt"
-PROVIDER = "aila"
+PROVIDER = "alia"
 DEFAULT_MODEL_ID = "qwen4exp"
 
 # Environment variables that carry provider credentials.  They are stripped
@@ -166,11 +166,11 @@ def write_isolated_config(agent_dir: Path, model_id: str, endpoint: str,
                 "api": "openai-completions",
                 # A dummy key makes the local model selectable without any
                 # credential lookup; the local server does not authenticate.
-                "apiKey": "aila-smoke-local",
+                "apiKey": "alia-smoke-local",
                 "models": [
                     {
                         "id": model_id,
-                        "name": f"Aila {model_id}",
+                        "name": f"Alia {model_id}",
                         "input": ["text"],
                         "output": ["text"],
                         # Advertise only what the running server was configured
@@ -295,9 +295,9 @@ def main(argv: list[str]) -> int:
         return 2
 
     mark = args.marker_token or token()
-    root = Path(args.tmp_root).resolve() if args.tmp_root else Path(tempfile.mkdtemp(prefix="aila-pi-smoke-"))
+    root = Path(args.tmp_root).resolve() if args.tmp_root else Path(tempfile.mkdtemp(prefix="alia-pi-smoke-"))
     if args.tmp_root:
-        root = root / f"aila-pi-smoke-{token(6).lower()}"
+        root = root / f"alia-pi-smoke-{token(6).lower()}"
     agent_dir = root / "agent"
     session_dir = root / "sessions"
     work_dir = args.work_dir.resolve(strict=True) if args.work_dir else root / "work"
@@ -409,7 +409,7 @@ def main(argv: list[str]) -> int:
         return 1
     if not args.keep:
         expected_parent = Path(args.tmp_root).resolve() if args.tmp_root else Path(tempfile.gettempdir()).resolve()
-        if root.parent != expected_parent or not root.name.startswith("aila-pi-smoke-"):
+        if root.parent != expected_parent or not root.name.startswith("alia-pi-smoke-"):
             raise SetupError("refusing cleanup outside the owned temporary workspace")
         shutil.rmtree(root)
     print(f"OK: PI read {MARKER_FILE} and reported the marker via {endpoint}")

@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <vector>
 
-#ifndef AILA_WORKER_BUILD_ID
+#ifndef ALIA_WORKER_BUILD_ID
 #error "The ordinary C++ server requires the expected Worker build identity"
 #endif
 
@@ -47,28 +47,28 @@ BOOL WINAPI ConsoleControl(DWORD event) {
 
 int main(int argc, char** argv) {
     try {
-        const auto pristineEnv = aila::server::CaptureEnvironmentBlock();
-        aila::server::ServerOptions options;
-        options.expectedBuildId = AILA_WORKER_BUILD_ID;
+        const auto pristineEnv = alia::server::CaptureEnvironmentBlock();
+        alia::server::ServerOptions options;
+        options.expectedBuildId = ALIA_WORKER_BUILD_ID;
 
-        const auto parsed = aila::server::ParseServerCliArgs(argc, argv, options);
+        const auto parsed = alia::server::ParseServerCliArgs(argc, argv, options);
         if (parsed.helpRequested) {
-            std::cout << aila::server::ServerCliUsage();
+            std::cout << alia::server::ServerCliUsage();
             return 0;
         }
-        aila::server::ResolveServerStartupOptions(parsed, options);
+        alia::server::ResolveServerStartupOptions(parsed, options);
 
         bool restartRequested = false;
 #ifndef _WIN32
         InstallSignalHandlers();
-        const int result = aila::server::RunHttpServer(options, stopRequested, &restartRequested);
+        const int result = alia::server::RunHttpServer(options, stopRequested, &restartRequested);
         if (restartRequested && result == 0) {
-            const auto exePath = aila::server::CurrentServerExecutablePath();
+            const auto exePath = alia::server::CurrentServerExecutablePath();
             if (exePath.empty()) {
-                std::cerr << "AilaServer: failed to resolve executable path for restart\n";
+                std::cerr << "AliaServer: failed to resolve executable path for restart\n";
                 return 1;
             }
-            auto args = aila::server::BuildRestartArguments(
+            auto args = alia::server::BuildRestartArguments(
                 exePath, options.workerExecutable, options.configFile,
                 options.shutdownFile, options.reportFile);
             std::vector<char*> argvRestart;
@@ -81,22 +81,22 @@ int main(int argc, char** argv) {
             std::cerr.flush();
             // Replace this process: same PID for systemd, fresh server state.
             ::execve(exePath.c_str(), argvRestart.data(), envRestart.data());
-            std::cerr << "AilaServer: execve restart failed\n";
+            std::cerr << "AliaServer: execve restart failed\n";
             return 1;
         }
         return result;
 #else
         SetConsoleCtrlHandler(ConsoleControl, TRUE);
-        const int result = aila::server::RunHttpServer(options, stopRequested, &restartRequested);
+        const int result = alia::server::RunHttpServer(options, stopRequested, &restartRequested);
         SetConsoleCtrlHandler(ConsoleControl, FALSE);
 
         if (restartRequested && result == 0) {
-            const auto exePath = aila::server::CurrentServerExecutablePath();
+            const auto exePath = alia::server::CurrentServerExecutablePath();
             if (exePath.empty()) {
-                std::cerr << "AilaServer: failed to resolve executable path for restart\n";
+                std::cerr << "AliaServer: failed to resolve executable path for restart\n";
                 return 1;
             }
-            std::wstring cmdLine = aila::server::BuildRestartCommandLine(
+            std::wstring cmdLine = alia::server::BuildRestartCommandLine(
                 exePath, options.workerExecutable, options.configFile,
                 options.shutdownFile, options.reportFile);
             STARTUPINFOW si{};
@@ -114,7 +114,7 @@ int main(int argc, char** argv) {
                     nullptr,
                     &si,
                     &pi)) {
-                std::cerr << "AilaServer: CreateProcessW restart failed (error=" << GetLastError() << ")\n";
+                std::cerr << "AliaServer: CreateProcessW restart failed (error=" << GetLastError() << ")\n";
                 return 1;
             }
             CloseHandle(pi.hThread);
@@ -124,10 +124,10 @@ int main(int argc, char** argv) {
         return result;
 #endif
     } catch (const std::invalid_argument& error) {
-        std::cerr << "AilaServer: " << error.what() << "\nTry 'AilaServer --help' for usage information.\n";
+        std::cerr << "AliaServer: " << error.what() << "\nTry 'AliaServer --help' for usage information.\n";
         return 1;
     } catch (const std::exception& error) {
-        std::cerr << "AilaServer: " << error.what() << '\n';
+        std::cerr << "AliaServer: " << error.what() << '\n';
         return 1;
     }
 }

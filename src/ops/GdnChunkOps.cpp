@@ -192,7 +192,7 @@ void GdnChunkScratch::Reserve(Context& ctx,int tokens,int valueHeads,void* exter
        (external_prepared_ptr==nullptr || prepared.data()==external_prepared_ptr)) return;
     if(tokens<=0 || valueHeads<=0) throw std::invalid_argument("Invalid GDN chunk capacity");
     ctx.synchronize(); // growth is outside the execution hot path
-    using f32=aila::DType;
+    using f32=alia::DType;
     Tensor next_prepared=external_prepared_ptr
         ? Tensor::view(ctx,external_prepared_ptr,{tokens,valueHeads,P},f32::f32)
         : Tensor::allocate(ctx,{tokens,valueHeads,P},f32::f32);
@@ -221,11 +221,11 @@ bool try_linear_delta_prefill_chunked(Context& ctx,const DeltaNetGeometry& g,
         return false;
     const int head=((state.conv_head%3)+3)%3;
     prepare_inputs(ctx,g,w,state.conv_state,head,input,s.prepared.data_as<float>(),count);
-    // AILA_Q4E_GDN_FUSED_SCAN=0 restores the per-chunk solve_chunk/product_f32
+    // ALIA_Q4E_GDN_FUSED_SCAN=0 restores the per-chunk solve_chunk/product_f32
     // launches, which is the A/B arm for this kernel. Read per call (not cached)
     // so a test can flip it inside one process. Mode 2 keeps the XMX product and
     // therefore the launched shape.
-    const bool s_fused_scan=aila::env::read_flag("AILA_Q4E_GDN_FUSED_SCAN",true);
+    const bool s_fused_scan=alia::env::read_flag("ALIA_Q4E_GDN_FUSED_SCAN",true);
     if(s_fused_scan) {
         chunk_scan(ctx,s.prepared.data_as<float>(),state.state,s.raw.data_as<float>(),g.v_heads,count,xmx);
     } else {

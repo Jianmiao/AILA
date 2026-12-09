@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare Aila's DiffusionGemma soft embedding with the HF expression."""
+"""Compare Alia's DiffusionGemma soft embedding with the HF expression."""
 
 from __future__ import annotations
 

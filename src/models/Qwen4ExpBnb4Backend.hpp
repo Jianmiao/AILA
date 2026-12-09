@@ -38,7 +38,7 @@ struct Qwen4ExpHyperConnectionLayer {
     Tensor* mix_down_w = nullptr;
     Tensor* mix_up_w = nullptr;
     Tensor* inject_w = nullptr;
-    // W8A16 (INT8 group-64, BF16/F32 scales) quantized HC projections (AILA_Q4E_HC_W8A16=1).
+    // W8A16 (INT8 group-64, BF16/F32 scales) quantized HC projections (ALIA_Q4E_HC_W8A16=1).
     Tensor mix_down_q8_w;
     Tensor mix_down_q8_s;
     Tensor mix_up_q8_w;
@@ -91,7 +91,7 @@ struct Qwen4ExpLayerCache {
     Tensor k;
     Tensor v;
     // Opt-in INT8 KV: per-(kv_head, token) f32 dequantization scale for k/v.
-    // Only allocated when AILA_KV_QUANT=1 AILA_KV_QUANT_FORMAT=int8.
+    // Only allocated when ALIA_KV_QUANT=1 ALIA_KV_QUANT_FORMAT=int8.
     Tensor k_scale; // [2, capacity]
     Tensor v_scale; // [2, capacity]
     Tensor indexer_k; // [capacity, 128] bf16, or [8, 128] device tail when indexer_k_tail_only
@@ -356,7 +356,7 @@ public:
         Qwen4ExpPleState ple_state_;
         Qwen4ExpPleSnapshot suspended_ple_snapshot_;
         std::vector<StateSnapshot> snapshots_;
-        // Allocated only by AILA_Q4E_GRAPH_GDN_STATE=1. One row per layer
+        // Allocated only by ALIA_Q4E_GRAPH_GDN_STATE=1. One row per layer
         // keeps addresses stable for a future whole-token graph capture.
         Tensor gdn_conv_heads_dev_;
         std::vector<int> gdn_conv_heads_host_;
@@ -506,7 +506,7 @@ public:
         ple_.value_proj().set_direct_prefill_io(enabled);
     }
 
-    const aila::HeteroExecutionStats& hetero_stats() const { return expert_executor_.stats(); }
+    const alia::HeteroExecutionStats& hetero_stats() const { return expert_executor_.stats(); }
     bool LmHeadQ8Enabled() const { return lmHeadQ8Enabled_; }
     uint64_t LmHeadQ8ForwardCount() const { return lmHeadQ8ForwardCount_; }
     uint64_t LmHeadQ8RowCount() const { return lmHeadQ8RowCount_; }
@@ -514,7 +514,7 @@ public:
     // the 2..4-row verification window. The returned event covers the submitted
     // head arithmetic; it is empty when the head ran as n single-row GEMVs.
     sycl::event ForwardLmHead(Context& ctx, Tensor& input, Tensor& output, int rows);
-    aila::Qwen4ExpExpertExecutor& expert_executor() { return expert_executor_; }
+    alia::Qwen4ExpExpertExecutor& expert_executor() { return expert_executor_; }
     void SetColdEpochEnabled(bool enabled) { cold_epoch_enabled_=enabled; }
     // Cold acceptance reference only. Drain GPU/CPU work and stop forwards
     // before changing this hook; it is false throughout normal runtime use.
@@ -530,10 +530,10 @@ public:
             attentionNf4Q8ProjectionCounts_[2] + attentionNf4Q8ProjectionCounts_[3];
     }
 
-    const aila::Qwen4ExpHostArena& host_arena() const noexcept { return host_arena_; }
-    aila::Qwen4ExpHostArena& host_arena() noexcept { return host_arena_; }
-    const aila::Qwen4ExpAdaptiveCache& adaptive_cache() const noexcept { return adaptive_cache_; }
-    aila::Qwen4ExpAdaptiveCache& adaptive_cache() noexcept { return adaptive_cache_; }
+    const alia::Qwen4ExpHostArena& host_arena() const noexcept { return host_arena_; }
+    alia::Qwen4ExpHostArena& host_arena() noexcept { return host_arena_; }
+    const alia::Qwen4ExpAdaptiveCache& adaptive_cache() const noexcept { return adaptive_cache_; }
+    alia::Qwen4ExpAdaptiveCache& adaptive_cache() noexcept { return adaptive_cache_; }
     bool HasResidentEmbedding() const noexcept { return embed_host_.valid() && resident_embedding_ != nullptr; }
     bool HasResidentPleShards() const noexcept { return ple_.has_resident_host_shards(); }
 
@@ -623,7 +623,7 @@ private:
         sycl::ext::oneapi::bfloat16* moe_h_base = nullptr,
         float* down_acc_base = nullptr,
         sycl::event* staging_consumer_out = nullptr);
-    // R1 expert-XMX consumer (AILA_Q4E_PREFILL_EXPERT_XMX=1): usage-sorted
+    // R1 expert-XMX consumer (ALIA_Q4E_PREFILL_EXPERT_XMX=1): usage-sorted
     // chunks of <=16 experts, dequantize-once bf16 weights, oneDNN batched
     // GEMMs. Replaces the ALU bucketing consumer for this segment only.
     sycl::event RunGroupedExpertsXmx(Context& ctx, int layer, int count,
@@ -655,7 +655,7 @@ private:
     ModelSpec spec_;
     Qwen4ExpTextConfig cfg_;
     // P3: opt-in routing collector for offline hotset profile export
-    // (AILA_Q4E_HOTSET_EXPORT). Populated on the adaptive pipeline and written
+    // (ALIA_Q4E_HOTSET_EXPORT). Populated on the adaptive pipeline and written
     // as a full 24576-key profile at teardown.
     Qwen4ExpHotsetPolicy export_policy_;
     bool export_enabled_ = false;
@@ -684,13 +684,13 @@ private:
     bf16* verification_attn_in_for_test_ = nullptr;   // HC output = attention module input, [layers, rows, hidden]
     bf16* verification_attn_raw_for_test_ = nullptr;  // attention module raw output (pre o_proj), [layers, rows, 6144]
     int verification_stage_rows_for_test_ = 0;
-    // Opt-in alignment (AILA_Q4E_VERIFY_SMALL_ROWS): while a 2..4 row
+    // Opt-in alignment (ALIA_Q4E_VERIFY_SMALL_ROWS): while a 2..4 row
     // decode_verification forward runs, route the attention/shared projections,
     // the hyper-connections, PLE and the LM head through the single-row decode
     // kernels so the window matches sequential B1 decode. Default false keeps
     // the legacy multi-row GEMM schedule byte-for-byte unchanged.
     bool verify_rows_alignment_ = false;
-    // AILA_Q4E_VERIFY_DECODE_KERNELS: same 2..4 row window, but only the
+    // ALIA_Q4E_VERIFY_DECODE_KERNELS: same 2..4 row window, but only the
     // projection kernels move to ForwardDecodeRows / the fused two-launch
     // hyper-connection. The LM head keeps its single-launch multi-row kernel
     // and the per-row verify shapes stay off, so it costs less than
@@ -713,9 +713,9 @@ private:
     Qwen4ExpPle ple_;
     PleTicket ple_ticket_;
     PleTicket ple_next_ticket_;
-    aila::Qwen4ExpExpertExecutor expert_executor_;
-    aila::Qwen4ExpHostArena host_arena_;
-    aila::Qwen4ExpAdaptiveCache adaptive_cache_;
+    alia::Qwen4ExpExpertExecutor expert_executor_;
+    alia::Qwen4ExpHostArena host_arena_;
+    alia::Qwen4ExpAdaptiveCache adaptive_cache_;
     std::unique_ptr<sycl::queue> copy_q_;
     int ping_pong_index_ = 0;
     void* resident_embedding_ = nullptr;
@@ -758,7 +758,7 @@ private:
     std::array<aurex::ArgmaxMarginResult, 4> last_l0_argmax_{};
     bool mtp_sycl_idle_for_l0_ = false;
 
-    Tensor* embed_weight_ = nullptr; // resident copy, only when AILA_Q4E_HOST_EMBED=0
+    Tensor* embed_weight_ = nullptr; // resident copy, only when ALIA_Q4E_HOST_EMBED=0
     // Otherwise rows are gathered from the mmap per forward: decode needs one 5 KB row, and the
     // 1.3 GB table left in VRAM would displace ~460 expert slots.
     HostTensorView embed_host_{};
@@ -859,7 +859,7 @@ private:
     std::vector<int> prefill_pred_uses_;
     std::vector<int> sort_scratch_;
 
-    // AILA_Q4E_PREDICT_STATS diagnostic counters (no buffers are owned here).
+    // ALIA_Q4E_PREDICT_STATS diagnostic counters (no buffers are owned here).
     uint64_t pred_total_ = 0, pred_overlap_ = 0, pred_miss_total_ = 0, pred_miss_hit_ = 0;
     Bnb4BitLinearScratch linear_scratch_;
     int runtime_seq_capacity_ = 0;

@@ -5,7 +5,7 @@
 #include <fstream>
 #include <iterator>
 
-namespace aila {
+namespace alia {
 namespace modelspec {
 
 namespace {
@@ -649,7 +649,7 @@ bool parse_yolo26(simdjson::dom::element root, ModelSpec& spec,
         !cfg.end2end || cfg.dtype != "float16" ||
         cfg.strides != std::array<int, 3>{8, 16, 32} ||
         static_cast<int>(cfg.class_names.size()) != cfg.num_classes || !topology_hash_ok) {
-        set_error(error_message, "unsupported or malformed Aila YOLO26 config");
+        set_error(error_message, "unsupported or malformed Alia YOLO26 config");
         return false;
     }
     return true;
@@ -819,7 +819,7 @@ bool load_from_dir(const std::string& model_dir,
             const std::string manifest_topology = read_string(manifest, "topology_sha256");
             read_int64(manifest, "format_version", manifest_version);
             read_int64(manifest, "num_classes", manifest_classes);
-            if (manifest_format != "aila-yolo26-conversion" || manifest_version != 1 ||
+            if (manifest_format != "alia-yolo26-conversion" || manifest_version != 1 ||
                 manifest_scale != spec.yolo26.scale || manifest_classes != spec.yolo26.num_classes ||
                 manifest_topology != spec.yolo26.topology_sha256) {
                 set_error(error_message, "YOLO26 manifest does not match config.json");
@@ -849,9 +849,9 @@ bool load_from_dir(const std::string& model_dir,
 }
 
 } // namespace modelspec
-} // namespace aila
+} // namespace alia
 
-namespace aila {
+namespace alia {
 namespace env {
 int g_q35_prefill_step_override = -1;
 bool g_kv_quant_override = false;

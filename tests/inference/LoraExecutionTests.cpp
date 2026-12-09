@@ -13,7 +13,7 @@
 
 namespace {
 using bf16 = sycl::ext::oneapi::bfloat16;
-using DataType = aila::DType;
+using DataType = alia::DType;
 constexpr int kInput = 128, kOutput = 128, kBlock = 64;
 
 void Expect(bool value, const std::string& message) {
@@ -283,12 +283,12 @@ void Run() {
 int main(int argc, char** argv) {
     try {
         Expect(argc == 2 && (std::string(argv[1]) == "fused" || std::string(argv[1]) == "dnnl"),
-               "Usage: AilaLoraExecutionTests fused|dnnl");
+               "Usage: AliaLoraExecutionTests fused|dnnl");
         const char* fused = std::string(argv[1]) == "fused" ? "1" : "0";
 #ifdef _WIN32
-        Expect(_putenv_s("AILA_BNB4_FUSED_PREFILL", fused) == 0, "Cannot select NF4 prefill fixture");
+        Expect(_putenv_s("ALIA_BNB4_FUSED_PREFILL", fused) == 0, "Cannot select NF4 prefill fixture");
 #else
-        Expect(setenv("AILA_BNB4_FUSED_PREFILL", fused, 1) == 0, "Cannot select NF4 prefill fixture");
+        Expect(setenv("ALIA_BNB4_FUSED_PREFILL", fused, 1) == 0, "Cannot select NF4 prefill fixture");
 #endif
         Run();
         std::cout << "LoRA " << argv[1] << " execution: GPU/scalar-reference numerics, gate/up fallback, retained scratch, growth/reuse and teardown passed.\n";

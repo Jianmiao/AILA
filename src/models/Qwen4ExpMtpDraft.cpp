@@ -150,7 +150,7 @@ Qwen4ExpMtpDraft::Qwen4ExpMtpDraft(Context& ctx, Qwen4ExpBnb4Backend& target, Mo
                 "Unexpected MTP expert geometry");
         const int default_slots = (num_experts_ <= 256) ? num_experts_ : 64;
         num_slots_ = std::clamp(
-            aila::env::read_int("AILA_Q4E_MTP_DRAFT_SLOTS", default_slots),
+            alia::env::read_int("ALIA_Q4E_MTP_DRAFT_SLOTS", default_slots),
             std::min(num_experts_, 64), num_experts_);
         slot_pool_.resize(static_cast<size_t>(num_slots_));
 
@@ -195,9 +195,9 @@ Qwen4ExpMtpDraft::Qwen4ExpMtpDraft(Context& ctx, Qwen4ExpBnb4Backend& target, Mo
         embedFc_ = Allocate(1, hidden_);
         hiddenNorm_ = Allocate(4, hidden_);
         draftH_ = Allocate(top_k_, intermediate_);
-        draftDown_ = Allocate(top_k_, hidden_, aila::DType::f32);
-        resolvedBlocks_ = Tensor::allocate(ctx_, {4, 516}, aila::DType::s32);
-        resolvedTailIndices_ = Tensor::allocate(ctx_, {16}, aila::DType::s32);
+        draftDown_ = Allocate(top_k_, hidden_, alia::DType::f32);
+        resolvedBlocks_ = Tensor::allocate(ctx_, {4, 516}, alia::DType::s32);
+        resolvedTailIndices_ = Tensor::allocate(ctx_, {16}, alia::DType::s32);
         indexerKStage_ = Allocate(kMtpBatchEmbedTile + 4, 128);
         hostEmbed_ = static_cast<bf16*>(ctx_.alloc_host(
             static_cast<size_t>(kMtpHostEmbedRing) * static_cast<size_t>(hidden_) * sizeof(bf16)));
@@ -254,7 +254,7 @@ void Qwen4ExpMtpDraft::Require(bool ok, const std::string& message) {
     if (!ok) throw std::runtime_error(message);
 }
 
-Tensor Qwen4ExpMtpDraft::Allocate(int rows, int cols, aila::DType type) {
+Tensor Qwen4ExpMtpDraft::Allocate(int rows, int cols, alia::DType type) {
     return Tensor::allocate(ctx_, {rows, cols}, type);
 }
 
@@ -271,7 +271,7 @@ Tensor* Qwen4ExpMtpDraft::Norm(const std::string& name, bool addOneBf16) {
     } else {
         std::vector<float> f(src.size());
         std::transform(src.begin(), src.end(), f.begin(), [](bf16 x) { return float(x); });
-        auto t = Allocate(1, int(f.size()), aila::DType::f32);
+        auto t = Allocate(1, int(f.size()), alia::DType::f32);
         ctx_.memcpy_h2d(t.data(), f.data(), f.size() * sizeof(float));
         weights_.put(name, std::move(t));
     }
@@ -296,8 +296,8 @@ void Qwen4ExpMtpDraft::EraseFusedSource(const std::string& name) {
 
 void Qwen4ExpMtpDraft::Hc(const std::string& prefix, Qwen4ExpHyperConnectionLayer& hc, bool inject) {
     hc.hc_norm_weight = Norm(prefix + "hc_norm.weight");
-    static const bool s_hc_w8a16 = aila::env::read_flag("AILA_Q4E_HC_W8A16", true);
-    static const bool s_bf16_absmax = aila::env::read_flag("AILA_Q4E_BF16_ABSMAX", true);
+    static const bool s_hc_w8a16 = alia::env::read_flag("ALIA_Q4E_HC_W8A16", true);
+    static const bool s_bf16_absmax = alia::env::read_flag("ALIA_Q4E_BF16_ABSMAX", true);
     const bool use_hc_w8a16 = s_hc_w8a16 && (hc_hidden_ % 256) == 0 &&
         (hc_lowrank_ == 256 || hc_lowrank_ == 320) &&
         ops::bf16_q8_head_supported(ctx_, hc_hidden_, hc_lowrank_) &&
@@ -305,11 +305,11 @@ void Qwen4ExpMtpDraft::Hc(const std::string& prefix, Qwen4ExpHyperConnectionLaye
     auto quantize_hc_proj = [&](const std::string& name, int out_dim, int in_dim,
                                 Tensor& out_q, Tensor& out_s) {
         Tensor& raw = weights_.upload(name, ctx_);
-        out_q = Tensor::allocate(ctx_, {out_dim, in_dim}, aila::DType::s8);
-        Tensor s_f32 = Tensor::allocate(ctx_, {out_dim, in_dim / 64}, aila::DType::f32);
+        out_q = Tensor::allocate(ctx_, {out_dim, in_dim}, alia::DType::s8);
+        Tensor s_f32 = Tensor::allocate(ctx_, {out_dim, in_dim / 64}, alia::DType::f32);
         ops::quantize_bf16_weights_q8_64(ctx_, raw, out_q, s_f32);
         if (s_bf16_absmax) {
-            out_s = Tensor::allocate(ctx_, {out_dim, in_dim / 64}, aila::DType::bf16);
+            out_s = Tensor::allocate(ctx_, {out_dim, in_dim / 64}, alia::DType::bf16);
             aurex::cast_tensor(
                 ctx_.aurex(),
                 aurex::TensorView::make_1d(s_f32.data(), s_f32.numel(), aurex::DType::F32),
@@ -662,25 +662,25 @@ void Qwen4ExpMtpDraft::RecordSlotReaders(const int* slots, int count, const sycl
 size_t Qwen4ExpMtpDraft::StateDeviceBytes(int capacity) {
     if (capacity <= 0) return 0;
     if (!ShouldStreamKv(capacity)) {
-        return aila::memory::checked_memory_sum(
-            aila::memory::checked_memory_product(static_cast<size_t>(capacity), size_t{2304}),
+        return alia::memory::checked_memory_sum(
+            alia::memory::checked_memory_product(static_cast<size_t>(capacity), size_t{2304}),
             static_cast<size_t>(std::max(1, capacity / 4)) * size_t{256});
     }
-    const bool int8_kv = aila::env::read_flag("AILA_KV_QUANT", false) &&
-                         aila::env::kv_quant_format_is_int8();
+    const bool int8_kv = alia::env::read_flag("ALIA_KV_QUANT", false) &&
+                         alia::env::kv_quant_format_is_int8();
     const size_t elem_bytes = int8_kv ? size_t{1} : sizeof(bf16);
     const size_t slot_tokens = static_cast<size_t>(kMtpStreamResidentTokens);
     const int n_slots = kMtpStreamResidentTokens / 4;
     const int n_blocks = (capacity + 3) / 4;
     const size_t kv_bytes = size_t{2} * size_t{2} * slot_tokens * size_t{256} * elem_bytes;
     const size_t scale_bytes = int8_kv ? (size_t{2} * size_t{2} * slot_tokens * sizeof(float)) : size_t{0};
-    const size_t map_bytes = aila::memory::qwen4exp_kv_stream_map_bytes_per_layer(n_blocks, n_slots);
+    const size_t map_bytes = alia::memory::qwen4exp_kv_stream_map_bytes_per_layer(n_blocks, n_slots);
     const size_t indexer_k_tail_bytes = size_t{8} * size_t{128} * sizeof(bf16);
     const size_t indexer_comp_bytes = static_cast<size_t>(std::max(1, capacity / 4)) * size_t{128} * sizeof(bf16);
-    size_t total = aila::memory::checked_memory_sum(kv_bytes, scale_bytes);
-    total = aila::memory::checked_memory_sum(total, map_bytes);
-    total = aila::memory::checked_memory_sum(total, indexer_k_tail_bytes);
-    total = aila::memory::checked_memory_sum(total, indexer_comp_bytes);
+    size_t total = alia::memory::checked_memory_sum(kv_bytes, scale_bytes);
+    total = alia::memory::checked_memory_sum(total, map_bytes);
+    total = alia::memory::checked_memory_sum(total, indexer_k_tail_bytes);
+    total = alia::memory::checked_memory_sum(total, indexer_comp_bytes);
     return total;
 }
 
@@ -691,20 +691,20 @@ std::unique_ptr<Qwen4ExpMtpDraft::State> Qwen4ExpMtpDraft::CreateState(int capac
     state->capacity = capacity;
     auto& cache = state->cache;
     if (ShouldStreamKv(capacity)) {
-        const bool int8_kv = aila::env::read_flag("AILA_KV_QUANT", false) &&
-                             aila::env::kv_quant_format_is_int8();
-        const auto kv_dtype = int8_kv ? aila::DType::s8 : aila::DType::bf16;
+        const bool int8_kv = alia::env::read_flag("ALIA_KV_QUANT", false) &&
+                             alia::env::kv_quant_format_is_int8();
+        const auto kv_dtype = int8_kv ? alia::DType::s8 : alia::DType::bf16;
         const int slot_tokens = kMtpStreamResidentTokens;
         cache.kv_stream_enabled = true;
         state->kv_host_int8 = int8_kv;
         cache.k = Tensor::allocate(ctx_, {2, slot_tokens, 256}, kv_dtype);
         cache.v = Tensor::allocate(ctx_, {2, slot_tokens, 256}, kv_dtype);
         if (int8_kv) {
-            cache.k_scale = Tensor::allocate(ctx_, {2, slot_tokens}, aila::DType::f32);
-            cache.v_scale = Tensor::allocate(ctx_, {2, slot_tokens}, aila::DType::f32);
+            cache.k_scale = Tensor::allocate(ctx_, {2, slot_tokens}, alia::DType::f32);
+            cache.v_scale = Tensor::allocate(ctx_, {2, slot_tokens}, alia::DType::f32);
         }
         int seg_tokens = std::clamp(
-            aila::env::read_int("AILA_Q4E_KV_HOST_SEGMENT_TOKENS", 16384),
+            alia::env::read_int("ALIA_Q4E_KV_HOST_SEGMENT_TOKENS", 16384),
             4096, std::max(4096, capacity));
         seg_tokens = ((seg_tokens + 3) / 4) * 4;
         const int min_seg = (((capacity + ops::QsaKvHostSegments::kMaxSegments - 1) /
@@ -723,8 +723,8 @@ std::unique_ptr<Qwen4ExpMtpDraft::State> Qwen4ExpMtpDraft::CreateState(int capac
         cache.num_compressed_blocks = 0;
         EnsureKvHostCapacity(*state, 1);
     } else {
-        cache.k = Tensor::allocate(ctx_, {2, capacity, 256}, aila::DType::bf16);
-        cache.v = Tensor::allocate(ctx_, {2, capacity, 256}, aila::DType::bf16);
+        cache.k = Tensor::allocate(ctx_, {2, capacity, 256}, alia::DType::bf16);
+        cache.v = Tensor::allocate(ctx_, {2, capacity, 256}, alia::DType::bf16);
         cache.indexer_k = Allocate(capacity, 128);
         cache.indexer_compressed_k = Allocate(std::max(1, capacity / 4), 128);
         cache.num_compressed_blocks = 0;
@@ -737,7 +737,7 @@ void Qwen4ExpMtpDraft::EnsureKvHostCapacity(State& state, int requiredTokens) {
     if (!cache.kv_stream_enabled) return;
     const int needed = std::min(state.capacity, std::max(1, requiredTokens));
     if (needed <= state.kv_host_allocated_tokens) return;
-    const auto kv_dtype = state.kv_host_int8 ? aila::DType::s8 : aila::DType::bf16;
+    const auto kv_dtype = state.kv_host_int8 ? alia::DType::s8 : alia::DType::bf16;
     const int seg_tokens = cache.kv_host_segment_tokens;
     const int total_segs = cache.kv_host_total_segments;
     const int target_segs = std::min(total_segs, (needed + seg_tokens - 1) / seg_tokens);
@@ -747,8 +747,8 @@ void Qwen4ExpMtpDraft::EnsureKvHostCapacity(State& state, int requiredTokens) {
         cache.host_k_segs.push_back(Tensor::allocate_host(ctx_, {2, rows, 256}, kv_dtype));
         cache.host_v_segs.push_back(Tensor::allocate_host(ctx_, {2, rows, 256}, kv_dtype));
         if (state.kv_host_int8) {
-            Tensor ks = Tensor::allocate_host(ctx_, {2, rows}, aila::DType::f32);
-            Tensor vs = Tensor::allocate_host(ctx_, {2, rows}, aila::DType::f32);
+            Tensor ks = Tensor::allocate_host(ctx_, {2, rows}, alia::DType::f32);
+            Tensor vs = Tensor::allocate_host(ctx_, {2, rows}, alia::DType::f32);
             std::memset(ks.data(), 0, ks.size_bytes());
             std::memset(vs.data(), 0, vs.size_bytes());
             cache.host_k_scale_segs.push_back(std::move(ks));
@@ -782,7 +782,7 @@ void Qwen4ExpMtpDraft::SuspendState(State& state, int validTokenCount) {
         }
         cache.kv_stream_map = ops::QsaKvStreamMap{};
     } else if (valid_toks > 0) {
-        const size_t elem_bytes = (cache.k.dtype() == aila::DType::s8) ? 1u : sizeof(bf16);
+        const size_t elem_bytes = (cache.k.dtype() == alia::DType::s8) ? 1u : sizeof(bf16);
         const size_t row_bytes = 256u * elem_bytes;
         const size_t head_stride_bytes = static_cast<size_t>(state.capacity) * row_bytes;
         state.suspended_k.resize(2u * static_cast<size_t>(valid_toks) * row_bytes);
@@ -819,13 +819,13 @@ void Qwen4ExpMtpDraft::ResumeState(State& state) {
     auto& cache = state.cache;
     const int capacity = state.capacity;
     if (cache.kv_stream_enabled) {
-        const auto kv_dtype = state.kv_host_int8 ? aila::DType::s8 : aila::DType::bf16;
+        const auto kv_dtype = state.kv_host_int8 ? alia::DType::s8 : alia::DType::bf16;
         const int slot_tokens = kMtpStreamResidentTokens;
         cache.k = Tensor::allocate(ctx_, {2, slot_tokens, 256}, kv_dtype);
         cache.v = Tensor::allocate(ctx_, {2, slot_tokens, 256}, kv_dtype);
         if (state.kv_host_int8) {
-            cache.k_scale = Tensor::allocate(ctx_, {2, slot_tokens}, aila::DType::f32);
-            cache.v_scale = Tensor::allocate(ctx_, {2, slot_tokens}, aila::DType::f32);
+            cache.k_scale = Tensor::allocate(ctx_, {2, slot_tokens}, alia::DType::f32);
+            cache.v_scale = Tensor::allocate(ctx_, {2, slot_tokens}, alia::DType::f32);
         }
         ops::qsa_kv_stream_init_map(ctx_, cache.kv_stream_map, capacity, slot_tokens / 4);
         cache.indexer_k = Allocate(8, 128);
@@ -836,8 +836,8 @@ void Qwen4ExpMtpDraft::ResumeState(State& state) {
             ctx_.queue().memset(cache.indexer_k.data(), 0, cache.indexer_k.size_bytes());
         }
     } else {
-        cache.k = Tensor::allocate(ctx_, {2, capacity, 256}, aila::DType::bf16);
-        cache.v = Tensor::allocate(ctx_, {2, capacity, 256}, aila::DType::bf16);
+        cache.k = Tensor::allocate(ctx_, {2, capacity, 256}, alia::DType::bf16);
+        cache.v = Tensor::allocate(ctx_, {2, capacity, 256}, alia::DType::bf16);
         cache.indexer_k = Allocate(capacity, 128);
         const int valid_toks = state.suspended_token_count;
         if (valid_toks > 0 && !state.suspended_k.empty()) {
@@ -1484,9 +1484,9 @@ void draft_append_hc_l0(aurex::Context& actx, ze_command_list_handle_t cl,
         eps, 1, 4, hidden_size, /*plus_one=*/true);
     draft_l0_barrier(cl);
     if (hc.w8a16) {
-        const aurex::DType sd_dt = (hc.mix_down_q8_s.dtype() == aila::DType::bf16)
+        const aurex::DType sd_dt = (hc.mix_down_q8_s.dtype() == alia::DType::bf16)
             ? aurex::DType::BF16 : aurex::DType::F32;
-        const aurex::DType su_dt = (hc.mix_up_q8_s.dtype() == aila::DType::bf16)
+        const aurex::DType su_dt = (hc.mix_up_q8_s.dtype() == alia::DType::bf16)
             ? aurex::DType::BF16 : aurex::DType::F32;
         aurex::detail::append_hc_decode_down_inject_w8a16_bf16_l0(
             actx, cl,
@@ -1599,7 +1599,7 @@ bool Qwen4ExpMtpDraft::TryStepL0(
     void (*onBeforeCpuCold)(void*), void* onBeforeCpuColdCtx,
     int* greedyOutToken, float* greedyOutMargin,
     bool syclQueueIdle, int asyncKvSlot) {
-    static const bool s_l0_draft = aila::env::read_flag("AILA_Q4E_MTP_L0_DRAFT", true);
+    static const bool s_l0_draft = alia::env::read_flag("ALIA_Q4E_MTP_L0_DRAFT", true);
     // Keep legacy SYCL overlapped kvOnly (asyncKvSlot < 0) on ctx_.queue(); use native L0 for
     // full draft steps and async L0 kvOnly tail slots (0..2).
     if ((kvOnly && (asyncKvSlot < 0 || asyncKvSlot >= 3)) ||
@@ -1652,7 +1652,7 @@ bool Qwen4ExpMtpDraft::TryStepL0(
         l0_cache_ = std::make_unique<L0DraftCache>();
         l0_cache_->actx = &actx;
         l0_cache_->events = std::make_unique<aurex::EventPool>(actx, 8, true, false);
-        l0_cache_->sdpa_split = std::clamp(aila::env::read_int("AILA_Q4E_L0_SDPA_SPLIT", 64), 32, 128);
+        l0_cache_->sdpa_split = std::clamp(alia::env::read_int("ALIA_Q4E_L0_SDPA_SPLIT", 64), 32, 128);
         ze_device_mem_alloc_desc_t mdesc{ZE_STRUCTURE_TYPE_DEVICE_MEM_ALLOC_DESC, nullptr, 0, 0};
         ze_host_mem_alloc_desc_t hdesc{ZE_STRUCTURE_TYPE_HOST_MEM_ALLOC_DESC, nullptr, 0};
         auto alloc_d = [&](size_t bytes) -> void* {
@@ -1687,14 +1687,14 @@ bool Qwen4ExpMtpDraft::TryStepL0(
     auto& dc = *l0_cache_;
     const bool with_argmax = (!kvOnly && greedyOutToken != nullptr);
     const bool kv_stream = cache.kv_stream_enabled;
-    const bool kv_int8 = (cache.k.dtype() == aila::DType::s8);
+    const bool kv_int8 = (cache.k.dtype() == alia::DType::s8);
     const bool tail_only = cache.indexer_k_tail_only;
     const int ring_bank = tail_only ? ((position / 4) & 1) : 0;
 
     const size_t need_partials = static_cast<size_t>(q_heads_) * static_cast<size_t>(dc.sdpa_split) * 272u;
     float* sdpa_partials_ptr = nullptr;
     if (b.decode_attn_partials.valid() &&
-        b.decode_attn_partials.dtype() == aila::DType::f32 &&
+        b.decode_attn_partials.dtype() == alia::DType::f32 &&
         b.decode_attn_partials.numel() >= static_cast<int64_t>(need_partials)) {
         sdpa_partials_ptr = b.decode_attn_partials.data_as<float>();
     } else {
@@ -1991,7 +1991,7 @@ bool Qwen4ExpMtpDraft::TryStepL0(
                     target_.lm_head_nf4_weight_.data(), target_.cfg_.vocab_size, hidden_ / 2, aurex::DType::U8);
                 const auto s_v = aurex::TensorView::make_2d(
                     target_.lm_head_nf4_absmax_.data(), target_.cfg_.vocab_size, hidden_ / 64,
-                    target_.lm_head_nf4_absmax_.dtype() == aila::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
+                    target_.lm_head_nf4_absmax_.dtype() == alia::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
                 const auto lx_v = aurex::TensorView::make_1d(b.x.data(), hidden_, aurex::DType::BF16);
                 const auto ly_v = aurex::TensorView::make_1d(b.logits.data(), target_.cfg_.vocab_size, aurex::DType::BF16);
                 aurex::detail::append_gemv_nf4_bf16_l0(actx, cl, w_v, s_v, lx_v, ly_v, 64, nullptr);
@@ -2000,7 +2000,7 @@ bool Qwen4ExpMtpDraft::TryStepL0(
                     target_.lm_head_q8_weight_.data(), target_.cfg_.vocab_size, hidden_, aurex::DType::I8);
                 const auto s_v = aurex::TensorView::make_2d(
                     target_.lm_head_q8_scale_.data(), target_.cfg_.vocab_size, hidden_ / 64,
-                    target_.lm_head_q8_scale_.dtype() == aila::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
+                    target_.lm_head_q8_scale_.dtype() == alia::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
                 const auto lx_v = aurex::TensorView::make_2d(b.x.data(), 1, hidden_, aurex::DType::BF16);
                 const auto ly_v = aurex::TensorView::make_2d(b.logits.data(), 1, target_.cfg_.vocab_size, aurex::DType::BF16);
                 aurex::detail::append_gemv_w8a16_bf16_l0(actx, cl, w_v, s_v, lx_v, ly_v, 64);

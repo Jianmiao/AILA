@@ -2,14 +2,14 @@
 [Context] Global memory: 15932 MB
 [Config] log_level=info max_seq_len=1048576
 ========================================
-  Aila Inference Engine
+  Alia Inference Engine
 ========================================
 [1/3] Initializing GPU context...
 [2/4] Loading tokenizer...
 [Tokenizer] Loaded vocab: 248044 tokens (max_id=248043)
 [Tokenizer] Loaded 247587 merge rules
 [Tokenizer] Loaded 33 added tokens from tokenizer.json (27 special)
-[Tokenizer] Loaded chat_template from E:\Aila\models\Qwen4-35B-A3B-BNB-NF4/chat_template.jinja (length: 11670)
+[Tokenizer] Loaded chat_template from E:\Alia\models\Qwen4-35B-A3B-BNB-NF4/chat_template.jinja (length: 11670)
 [Tokenizer] Loaded 33 added tokens from tokenizer_config.json (total special tokens: 33)
 [Tokenizer] Special tokens: im_start=248045 im_end=248046 eot=248044 total_special=33
 [3/4] Loading model metadata...
@@ -39,7 +39,7 @@
 [Memory] After model load: current=11744.45 MB, peak=11744.45 MB
 [Qwen4Exp] Released 33 unused safetensors shard mapping(s)
 [Warmup] Running init warmup
-[Q4E KV] AILA_KV_QUANT=1 format=int8
+[Q4E KV] ALIA_KV_QUANT=1 format=int8
 [Warmup] Completed in 1313.65 ms
 [Memory] After warmup: current=12624.84 MB, peak=12624.84 MB
 [Warmup] Vision warmup completed in 448.75 ms
@@ -49,7 +49,7 @@
 
 User: 
 [GenerateMessages] Full prefill: 45 tokens
-Aila: 感谢你的提问！作为千问（Qwen），我支持非常长的上下文窗口，能够处理数十万字的长文档并进行精准定位。
+Alia: 感谢你的提问！作为千问（Qwen），我支持非常长的上下文窗口，能够处理数十万字的长文档并进行精准定位。
 
 [GenerateMessages] Prompt=45 Generated=58 in 2030.17 ms
 不过，关于具体的上下文长度参数，建议你查阅千问的官方网站或最新技术报告，以获取最准确、最新的信息。😊

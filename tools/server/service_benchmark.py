@@ -1,4 +1,4 @@
-"""Warmed Aila HTTP/SSE measurements and repeated Session lifecycle acceptance.
+"""Warmed Alia HTTP/SSE measurements and repeated Session lifecycle acceptance.
 
 Windows x64 and Python standard library only. The runner starts its own Server
 inside a Job Object before its primary thread can run; it never scans global
@@ -8,8 +8,8 @@ distributions. SSE content-event intervals are client
 observations, not individual-token latency; one read can contain several events.
 
 Examples (only after crash review, with no other GPU work):
-  python tools/server/service_benchmark.py --server build-refactor-server/AilaServer.exe \
-      --worker build-refactor/AilaWorker.exe --model models/qwen3-0.6B-bnb-nf4-offline \
+  python tools/server/service_benchmark.py --server build-refactor-server/AliaServer.exe \
+      --worker build-refactor/AliaWorker.exe --model models/qwen3-0.6B-bnb-nf4-offline \
       --output tmp/refactor/service --mode probe --execution-trace
   python tools/server/service_benchmark.py ... --backend qwen35_nf4 --mode lifecycle --allow-stress \
       --lifecycle-requests 512 --lifecycle-width 4
@@ -709,7 +709,7 @@ def stop_owned_process(process, shutdown_file, timeout, clock=time.monotonic, sl
 
 def log_errors(directory):
     pattern = re.compile(r"^\d{8} \d{2}:\d{2}:\d{2}\.\d+\s+\S+\s+\S+\s+(?:ERROR|FATAL)\b")
-    service_pattern = re.compile(r"^(?:AilaServer:|Worker shutdown:|\[?(?:ERROR|FATAL)\]?(?:\s|:))", re.IGNORECASE)
+    service_pattern = re.compile(r"^(?:AliaServer:|Worker shutdown:|\[?(?:ERROR|FATAL)\]?(?:\s|:))", re.IGNORECASE)
     errors = []
     for name in ("stdout.log", "stderr.log"):
         path = directory / name
@@ -836,7 +836,7 @@ class Sampler:
         self.process, self.health, self.log, self.interval = process, health, log, interval
         self.phase = "ready"
         self.stop_event = threading.Event()
-        self.thread = threading.Thread(target=self._run, name="aila-service-sampler", daemon=True)
+        self.thread = threading.Thread(target=self._run, name="alia-service-sampler", daemon=True)
         self.error = None
         self.rows = []
         self.lock = threading.Lock()
@@ -884,7 +884,7 @@ class RunWatchdog:
         self.stopped = threading.Event()
         self.expired = threading.Event()
         self.error = None
-        self.thread = threading.Thread(target=self._run, name="aila-run-watchdog", daemon=True)
+        self.thread = threading.Thread(target=self._run, name="alia-run-watchdog", daemon=True)
 
     def _run(self):
         if self.stopped.wait(self.timeout):
@@ -1337,12 +1337,12 @@ def child_environment(args, directory):
     # Never let an inherited diagnostic path mix this run with old evidence or
     # silently add disk flushes to performance measurements.
     environment = {key: value for key, value in os.environ.items()
-                   if key.casefold() != "aila_execution_trace_dir"}
-    environment.update(AILA_KV_QUANT="0", AILA_VLM_KV_QUANT="0")
+                   if key.casefold() != "alia_execution_trace_dir"}
+    environment.update(ALIA_KV_QUANT="0", ALIA_VLM_KV_QUANT="0")
     if args.execution_trace:
         trace_directory = directory / "execution-trace"
         trace_directory.mkdir()  # New run, refuse to reuse an existing trace directory.
-        environment["AILA_EXECUTION_TRACE_DIR"] = str(trace_directory.resolve())
+        environment["ALIA_EXECUTION_TRACE_DIR"] = str(trace_directory.resolve())
     return environment
 
 
@@ -1389,16 +1389,16 @@ def metadata(args, command, environment_overrides=None):
             files[str(path)] = {"sha256": file_hash(path), "bytes": path.stat().st_size}
     checkpoint = [{"name": path.name, "bytes": path.stat().st_size, "mtime_ns": path.stat().st_mtime_ns}
                   for path in sorted(args.model.iterdir()) if path.is_file()]
-    keys = ("AILA_KV_QUANT", "AILA_VLM_KV_QUANT", "ONEAPI_DEVICE_SELECTOR", "SYCL_DEVICE_FILTER",
+    keys = ("ALIA_KV_QUANT", "ALIA_VLM_KV_QUANT", "ONEAPI_DEVICE_SELECTOR", "SYCL_DEVICE_FILTER",
             "SYCL_PI_LEVEL_ZERO_USE_IMMEDIATE_COMMANDLISTS", "SYCL_PI_LEVEL_ZERO_USE_COPY_ENGINE",
-            "DNNL_VERBOSE", "ONEDNN_VERBOSE", "AILA_EXECUTION_TRACE_DIR")
+            "DNNL_VERBOSE", "ONEDNN_VERBOSE", "ALIA_EXECUTION_TRACE_DIR")
     return {
         "created_at": utc_now(), "python": sys.version, "platform": platform.platform(), "machine": platform.machine(),
         "command": command, "file_identity": files, "checkpoint_files": checkpoint,
         "checkpoint_identity_scope": "Weights listed by path/size/mtime; weight-file contents are not hashed by this runner.",
         "inherited_selected_environment": {key: os.environ[key] for key in keys if key in os.environ},
-        "child_environment_overrides": environment_overrides or {"AILA_KV_QUANT": "0", "AILA_VLM_KV_QUANT": "0",
-                                                                "AILA_EXECUTION_TRACE_DIR": None},
+        "child_environment_overrides": environment_overrides or {"ALIA_KV_QUANT": "0", "ALIA_VLM_KV_QUANT": "0",
+                                                                "ALIA_EXECUTION_TRACE_DIR": None},
         "execution_trace": {"enabled": args.execution_trace, "diagnostic_only": True,
                             "null_environment_override_means_removed": True},
         "clock": {"name": "perf_counter_ns", "resolution_seconds": time.get_clock_info("perf_counter").resolution},
@@ -1566,7 +1566,7 @@ def main(argv=None):
     report_file = directory / "final-report.json"
     try:
         require(args.server.is_file() and args.worker.is_file() and args.model.is_dir(), "Server/Worker/model paths must exist")
-        guard = GpuRunGuard("aila-http-service-" + args.mode,
+        guard = GpuRunGuard("alia-http-service-" + args.mode,
                             metadata={"output": str(directory), "arguments": arguments})
         guard.__enter__()
         guard_entered = True
@@ -1588,7 +1588,7 @@ def main(argv=None):
                    "--shutdown-file", str(shutdown_file), "--report", str(report_file)]
         environment = child_environment(args, directory)
         info = metadata(args, command, {key: environment.get(key) for key in
-                        ("AILA_KV_QUANT", "AILA_VLM_KV_QUANT", "AILA_EXECUTION_TRACE_DIR")})
+                        ("ALIA_KV_QUANT", "ALIA_VLM_KV_QUANT", "ALIA_EXECUTION_TRACE_DIR")})
         write_json(directory / "metadata.json", info)
         stdout, stderr = (directory / "stdout.log").open("xb"), (directory / "stderr.log").open("xb")
         startup_ns = time.perf_counter_ns()

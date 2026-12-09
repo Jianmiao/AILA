@@ -312,7 +312,7 @@ int main(int argc, char** argv) {
             const std::string argument = argv[i];
             if (argument == "--port" && i + 1 < argc) port = std::stoi(argv[++i]);
             else if (argument == "--report" && i + 1 < argc) reportPath = argv[++i];
-            else throw std::invalid_argument("Usage: AilaHttpProbe --port N --report PATH");
+            else throw std::invalid_argument("Usage: AliaHttpProbe --port N --report PATH");
         }
         if (port < 1 || port > 65535 || reportPath.empty()) throw std::invalid_argument("Invalid port/report");
         const auto registry = std::make_shared<Registry>();

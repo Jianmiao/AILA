@@ -19,7 +19,7 @@
 
 namespace {
 
-using namespace aila::inference;
+using namespace alia::inference;
 using Tokens = std::vector<int>;
 constexpr int kCapacity = 512;
 constexpr int kGenerated = 6;
@@ -556,11 +556,11 @@ int main(int argc, char** argv) {
         Expect(std::filesystem::is_directory(arguments.model), "Model directory does not exist: " + arguments.model);
         // Process-local settings establish the supported shared-session KV and
         // recurrent path before any cached kernel setting is first evaluated.
-        SetEnvironment("AILA_KV_QUANT", "0");
-        SetEnvironment("AILA_VLM_KV_QUANT", "0");
-        SetEnvironment("AILA_Q35_LINEAR_DELTA", "1");
-        aila::env::g_kv_quant_override = false;
-        aila::set_log_level(aila::LogLevel::Warning);
+        SetEnvironment("ALIA_KV_QUANT", "0");
+        SetEnvironment("ALIA_VLM_KV_QUANT", "0");
+        SetEnvironment("ALIA_Q35_LINEAR_DELTA", "1");
+        alia::env::g_kv_quant_override = false;
+        alia::set_log_level(alia::LogLevel::Warning);
         std::cout << "[CONFIG] backend=" << arguments.backend << " model=" << arguments.model
                   << " context=" << kCapacity << " recurrent_snapshots=0 kv=bf16 linear_delta=1 gpu_execution=serial\n"
                      "[SCOPE] Context-owned device/pinned USM only; excludes driver/library internals, "

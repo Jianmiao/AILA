@@ -1,15 +1,15 @@
-[2026-12-09 18:48:56.704] [INFO] [server] Auto-detected backend=qwen4exp_nf4 from E:\Aila\models\Qwen4-35B-A3B-BNB-NF4 (model_type=qwen4_moe, bnb_nf4, vision)
+[2026-12-09 18:48:56.704] [INFO] [server] Auto-detected backend=qwen4exp_nf4 from E:\Alia\models\Qwen4-35B-A3B-BNB-NF4 (model_type=qwen4_moe, bnb_nf4, vision)
 [2026-12-09 18:48:56.704] [INFO] [server] Default sampling: temperature=1.00 top_p=0.95 top_k=20 source=generation_config
-[2026-12-09 18:48:56.704] [INFO] [server] Starting AilaServer build=aila-0.4.0-abi1-57c1041d9ff0599b35ee627c719ad8e198c16ebd listen=127.0.0.1:8080 config=defaults(E:\Aila-src\build-merged-server\aila-server.json) model_id=Qwen4-35B-A3B-BNB-NF4 backend=qwen4exp_nf4 kv_type=int8 modalities=[llm] context=524288 max_new_tokens=auto sessions=1 decode_batch=1 reuse_sessions=1 log_level=info env_overrides=1
+[2026-12-09 18:48:56.704] [INFO] [server] Starting AliaServer build=alia-0.4.0-abi1-57c1041d9ff0599b35ee627c719ad8e198c16ebd listen=127.0.0.1:8080 config=defaults(E:\Alia-src\build-merged-server\alia-server.json) model_id=Qwen4-35B-A3B-BNB-NF4 backend=qwen4exp_nf4 kv_type=int8 modalities=[llm] context=524288 max_new_tokens=auto sessions=1 decode_batch=1 reuse_sessions=1 log_level=info env_overrides=1
 [2026-12-09 18:48:56.790] [INFO] [server] HTTP server bound on http://127.0.0.1:8080 (initializing models)
-[2026-12-09 18:48:57.005] [INFO] [aila] [Tokenizer] Loaded vocab: 248044 tokens (max_id=248043)
-[2026-12-09 18:48:57.233] [INFO] [aila] [Tokenizer] Loaded 247587 merge rules
-[2026-12-09 18:48:57.396] [INFO] [aila] [Tokenizer] Loaded 33 added tokens from tokenizer.json (27 special)
-[2026-12-09 18:48:57.398] [INFO] [aila] [Tokenizer] Loaded chat_template from E:\Aila\models\Qwen4-35B-A3B-BNB-NF4/chat_template.jinja (length: 11670)
-[2026-12-09 18:48:57.398] [INFO] [aila] [Tokenizer] Loaded 33 added tokens from tokenizer_config.json (total special tokens: 33)
-[2026-12-09 18:48:57.398] [INFO] [aila] [Tokenizer] Special tokens: im_start=248045 im_end=248046 eot=248044 total_special=33
-[2026-12-09 18:48:57.398] [INFO] [worker:llm] Starting LLM worker: E:\Aila-src\build-merged\AilaWorker.exe
-[2026-12-09 18:48:57.699] [INFO] [worker:llm] Loading LLM model backend=qwen4exp_nf4 kv_type=int8 path=E:\Aila\models\Qwen4-35B-A3B-BNB-NF4 warmup=on
+[2026-12-09 18:48:57.005] [INFO] [alia] [Tokenizer] Loaded vocab: 248044 tokens (max_id=248043)
+[2026-12-09 18:48:57.233] [INFO] [alia] [Tokenizer] Loaded 247587 merge rules
+[2026-12-09 18:48:57.396] [INFO] [alia] [Tokenizer] Loaded 33 added tokens from tokenizer.json (27 special)
+[2026-12-09 18:48:57.398] [INFO] [alia] [Tokenizer] Loaded chat_template from E:\Alia\models\Qwen4-35B-A3B-BNB-NF4/chat_template.jinja (length: 11670)
+[2026-12-09 18:48:57.398] [INFO] [alia] [Tokenizer] Loaded 33 added tokens from tokenizer_config.json (total special tokens: 33)
+[2026-12-09 18:48:57.398] [INFO] [alia] [Tokenizer] Special tokens: im_start=248045 im_end=248046 eot=248044 total_special=33
+[2026-12-09 18:48:57.398] [INFO] [worker:llm] Starting LLM worker: E:\Alia-src\build-merged\AliaWorker.exe
+[2026-12-09 18:48:57.699] [INFO] [worker:llm] Loading LLM model backend=qwen4exp_nf4 kv_type=int8 path=E:\Alia\models\Qwen4-35B-A3B-BNB-NF4 warmup=on
 [2026-12-09 18:49:34.530] [INFO] [worker:llm] [SafeTensors] Lazily indexing sharded weights from 33 shard(s)
 [2026-12-09 18:49:34.530] [INFO] [worker:llm] LLM model ready in 37131 ms (epoch=922687342268f2a86610dfd295a16f22, max_seq=524288)
 [2026-12-09 18:49:34.530] [INFO] [worker:llm] [SafeTensors] Lazy index complete: 4415 host tensors indexed across 33 shards
@@ -31,10 +31,10 @@
 [2026-12-09 18:49:34.531] [INFO] [worker:llm] [Qwen4Exp] Prefill Dense Linear: XMX Joint Matrix (direct_io=enabled)
 [2026-12-09 18:49:34.531] [INFO] [worker:llm] [Qwen4Exp] Backend successfully loaded (40 layers, hidden=2048, experts=256, top_k=8, max_seq_len=524288)
 [2026-12-09 18:49:34.531] [INFO] [worker:llm] [Qwen4Exp] Released 33 unused safetensors shard mapping(s)
-[2026-12-09 18:49:34.531] [INFO] [worker:llm] [Q4E KV] AILA_KV_QUANT=1 format=int8
+[2026-12-09 18:49:34.531] [INFO] [worker:llm] [Q4E KV] ALIA_KV_QUANT=1 format=int8
 [2026-12-09 18:49:34.531] [INFO] [worker:llm] [Q4E Warmup] rows=16 prefill_ms=1229.9 decode_ms=60.9 total_ms=1374.0
 [2026-12-09 18:49:34.531] [INFO] [server] HTTP server listening on http://127.0.0.1:8080 (ready)
-[2026-12-09 18:50:04.174] [INFO] [worker:llm] [Q4E KV] AILA_KV_QUANT=1 format=int8
+[2026-12-09 18:50:04.174] [INFO] [worker:llm] [Q4E KV] ALIA_KV_QUANT=1 format=int8
 [2026-12-09 18:50:04.174] [INFO] [http] admitted id=chatcmpl-922687342268-1 method=POST path=/v1/chat/completions model=Qwen4-35B-A3B-BNB-NF4 stream=false images=0 prompt_tokens=124047 cached_tokens=0 lcp=0 trunc_restored=0
 [2026-12-09 18:50:07.568] [INFO] [worker:llm] [QSAProf] chunk_start=0 rows=1024 tile=1024 blocks=256 stage=24.8 score=0.0 select=1.1 attn=5.0 ms
 [2026-12-09 18:50:07.568] [INFO] [worker:llm] [QSAProf] chunk_start=0 rows=1024 tile=1024 blocks=512 stage=24.8 score=0.0 select=0.1 attn=8.0 ms

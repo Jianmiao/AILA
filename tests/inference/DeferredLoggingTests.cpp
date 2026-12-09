@@ -11,10 +11,10 @@
 
 namespace {
 
-using aila::LogLevel;
-using aila::ScopedLogDeferral;
+using alia::LogLevel;
+using alia::ScopedLogDeferral;
 
-constexpr const char* kOverflowPrefix = "[Aila] Deferred log buffer limit reached;";
+constexpr const char* kOverflowPrefix = "[Alia] Deferred log buffer limit reached;";
 
 void Expect(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
@@ -47,10 +47,10 @@ struct Capture {
 };
 
 struct ResetLogging {
-    ResetLogging() { aila::set_log_level(LogLevel::Info); }
+    ResetLogging() { alia::set_log_level(LogLevel::Info); }
     ~ResetLogging() {
-        aila::set_log_callback(nullptr);
-        aila::set_log_level(LogLevel::Info);
+        alia::set_log_callback(nullptr);
+        alia::set_log_level(LogLevel::Info);
     }
 };
 
@@ -58,17 +58,17 @@ void TestNestedScopesAndRegistrationReplacement() {
     Capture previous;
     Capture current;
     ResetLogging reset;
-    aila::set_log_callback(Capture::Callback, &previous);
+    alia::set_log_callback(Capture::Callback, &previous);
     {
         ScopedLogDeferral outer;
-        aila::log(LogLevel::Info, "outer-first");
+        alia::log(LogLevel::Info, "outer-first");
         {
             ScopedLogDeferral inner;
-            aila::log(LogLevel::Info, "inner");
+            alia::log(LogLevel::Info, "inner");
         }
         Expect(previous.Snapshot().empty(), "inner scope flushed the outer scope's logs");
-        aila::set_log_callback(Capture::Callback, &current);
-        aila::log(LogLevel::Warning, "outer-last");
+        alia::set_log_callback(Capture::Callback, &current);
+        alia::log(LogLevel::Warning, "outer-last");
         Expect(current.Snapshot().empty(), "log callback ran before the outer scope exited");
     }
     Expect(previous.Snapshot().empty(), "queue retained an obsolete callback/user_data");
@@ -87,17 +87,17 @@ void TestCallbackReplacementDuringFlush() {
         static void Callback(int, const char*, void* data) {
             auto& state = *static_cast<Switch*>(data);
             ++state.calls;
-            aila::set_log_callback(Capture::Callback, state.destination);
+            alia::set_log_callback(Capture::Callback, state.destination);
         }
     };
     Capture destination;
     Switch state{&destination};
     ResetLogging reset;
-    aila::set_log_callback(Switch::Callback, &state);
+    alia::set_log_callback(Switch::Callback, &state);
     {
         ScopedLogDeferral scope;
-        aila::log(LogLevel::Info, "switch");
-        aila::log(LogLevel::Info, "new-registration");
+        alia::log(LogLevel::Info, "switch");
+        alia::log(LogLevel::Info, "new-registration");
     }
     const auto records = destination.Snapshot();
     Expect(state.calls == 1 && records.size() == 1 &&
@@ -108,22 +108,22 @@ void TestCallbackReplacementDuringFlush() {
 void TestThreadIsolationAndLegacyDelivery() {
     Capture capture;
     ResetLogging reset;
-    aila::set_log_callback(Capture::Callback, &capture);
+    alia::set_log_callback(Capture::Callback, &capture);
     const auto caller = std::this_thread::get_id();
     std::thread::id workerId;
     std::exception_ptr workerFailure;
     {
         ScopedLogDeferral callerScope;
-        aila::log(LogLevel::Info, "caller-pending");
+        alia::log(LogLevel::Info, "caller-pending");
         std::thread worker([&] {
             try {
                 workerId = std::this_thread::get_id();
-                aila::log(LogLevel::Info, "worker-immediate");
+                alia::log(LogLevel::Info, "worker-immediate");
                 Expect(capture.Snapshot().size() == 1,
                        "another thread's scope deferred a legacy log");
                 {
                     ScopedLogDeferral workerScope;
-                    aila::log(LogLevel::Info, "worker-deferred");
+                    alia::log(LogLevel::Info, "worker-deferred");
                     Expect(capture.Snapshot().size() == 1,
                            "worker scope did not defer its own log");
                 }
@@ -167,12 +167,12 @@ void TestGetterReentryAfterUnlock() {
         }
     } state;
     ResetLogging reset;
-    aila::set_log_callback(State::Callback, &state);
+    alia::set_log_callback(State::Callback, &state);
     {
         ScopedLogDeferral scope;
         std::lock_guard<std::mutex> lock(state.mutex);
         state.value = 17;
-        aila::log(LogLevel::Info, "locked operation");
+        alia::log(LogLevel::Info, "locked operation");
         Expect(state.calls == 0, "getter callback ran while the resource lock was held");
     }
     Expect(state.calls == 1 && !state.sawLockedState && state.observed == 17,
@@ -189,17 +189,17 @@ void TestThrowingCallbacksAndUnwinding() {
     } state;
     Capture recovered;
     ResetLogging reset;
-    aila::set_log_callback(Throwing::Callback, &state);
+    alia::set_log_callback(Throwing::Callback, &state);
     {
         ScopedLogDeferral scope;
-        aila::log(LogLevel::Info, "first");
-        aila::log(LogLevel::Info, "second");
+        alia::log(LogLevel::Info, "first");
+        alia::log(LogLevel::Info, "second");
     }
     Expect(state.calls == 2, "throwing callback prevented later deferred deliveries");
     bool caughtOperation = false;
     try {
         ScopedLogDeferral scope;
-        aila::log(LogLevel::Info, "unwinding");
+        alia::log(LogLevel::Info, "unwinding");
         throw std::runtime_error("operation failure");
     } catch (const std::runtime_error& error) {
         caughtOperation = std::string(error.what()) == "operation failure";
@@ -207,13 +207,13 @@ void TestThrowingCallbacksAndUnwinding() {
     Expect(caughtOperation && state.calls == 3,
            "deferred logging replaced an in-flight operation exception");
     bool legacyThrew = false;
-    try { aila::log(LogLevel::Info, "legacy"); }
+    try { alia::log(LogLevel::Info, "legacy"); }
     catch (const std::runtime_error&) { legacyThrew = true; }
     Expect(legacyThrew, "scope support changed the unscoped exception behavior");
-    aila::set_log_callback(Capture::Callback, &recovered);
+    alia::set_log_callback(Capture::Callback, &recovered);
     {
         ScopedLogDeferral scope;
-        aila::log(LogLevel::Info, "recovered");
+        alia::log(LogLevel::Info, "recovered");
     }
     Expect(recovered.Snapshot().size() == 1,
            "callback exception left thread-local deferral active");
@@ -222,13 +222,13 @@ void TestThrowingCallbacksAndUnwinding() {
 void TestBoundedBuffer(bool largeMessages) {
     Capture capture;
     ResetLogging reset;
-    aila::set_log_callback(Capture::Callback, &capture);
+    alia::set_log_callback(Capture::Callback, &capture);
     const std::string message = largeMessages ? std::string(2047, 'x') : std::string{};
     const std::size_t attempted = largeMessages ? 300 : ScopedLogDeferral::MaxBufferedMessages + 10;
     {
         ScopedLogDeferral scope;
         for (std::size_t i = 0; i < attempted; ++i) {
-            aila::log(LogLevel::Info, "%s", message.c_str());
+            alia::log(LogLevel::Info, "%s", message.c_str());
         }
         Expect(capture.Snapshot().empty(), "overflow delivered logs before unlock");
     }
@@ -255,7 +255,7 @@ void TestBoundedBuffer(bool largeMessages) {
            "overflow did not emit exactly one final summary");
     {
         ScopedLogDeferral scope;
-        aila::log(LogLevel::Info, "after-overflow");
+        alia::log(LogLevel::Info, "after-overflow");
     }
     const auto after = capture.Snapshot();
     Expect(after.size() == records.size() + 1 && after.back().message == "after-overflow",
@@ -277,16 +277,16 @@ void TestRecursiveLoggingIsBounded() {
             if (IsOverflow(message)) ++state.summaries;
             {
                 ScopedLogDeferral nested;
-                aila::log(LogLevel::Info, "callback-generated");
+                alia::log(LogLevel::Info, "callback-generated");
             }
             --state.depth;
         }
     } state;
     ResetLogging reset;
-    aila::set_log_callback(Recursive::Callback, &state);
+    alia::set_log_callback(Recursive::Callback, &state);
     {
         ScopedLogDeferral scope;
-        aila::log(LogLevel::Info, "initial");
+        alia::log(LogLevel::Info, "initial");
     }
     Expect(state.calls > 1 && state.calls <= ScopedLogDeferral::MaxBufferedMessages + 1,
            "recursive callback logging did not respect the delivery bound");
@@ -297,12 +297,12 @@ void TestRecursiveLoggingIsBounded() {
 void TestFilteringUsesEmissionLevel() {
     Capture capture;
     ResetLogging reset;
-    aila::set_log_callback(Capture::Callback, &capture);
+    alia::set_log_callback(Capture::Callback, &capture);
     {
         ScopedLogDeferral scope;
-        aila::log(LogLevel::Debug, "filtered");
-        aila::log(LogLevel::Info, "accepted");
-        aila::set_log_level(LogLevel::Error);
+        alia::log(LogLevel::Debug, "filtered");
+        alia::log(LogLevel::Info, "accepted");
+        alia::set_log_level(LogLevel::Error);
     }
     const auto records = capture.Snapshot();
     Expect(records.size() == 1 && records[0].message == "accepted",

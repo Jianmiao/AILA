@@ -72,7 +72,7 @@ def default_state_dir():
     directory = Path(os.environ["PROGRAMDATA"])
     if not directory.is_absolute():
         raise GuardPersistenceError("PROGRAMDATA must be an absolute machine-level path")
-    return directory / "Aila" / "gpu-run-guard"
+    return directory / "Alia" / "gpu-run-guard"
 
 
 class ProcessFileLock:

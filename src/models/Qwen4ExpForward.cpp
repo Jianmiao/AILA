@@ -33,7 +33,7 @@
 namespace fs = std::filesystem;
 using bf16 = sycl::ext::oneapi::bfloat16;
 
-using namespace aila::q4e_detail;
+using namespace alia::q4e_detail;
 
 namespace {
 
@@ -294,7 +294,7 @@ sycl::event Qwen4ExpBnb4Backend::ForwardLmHead(
             lm_head_nf4_weight_.data(), cfg_.vocab_size, hidden_size_ / 2, aurex::DType::U8);
         const auto s_v = aurex::TensorView::make_2d(
             lm_head_nf4_absmax_.data(), cfg_.vocab_size, hidden_size_ / 64,
-            lm_head_nf4_absmax_.dtype() == aila::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
+            lm_head_nf4_absmax_.dtype() == alia::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
         const auto x_v = (rows == 1)
             ? aurex::TensorView::make_1d(input.data(), hidden_size_, aurex::DType::BF16)
             : aurex::TensorView::make_2d(input.data(), rows, hidden_size_, aurex::DType::BF16);
@@ -315,7 +315,7 @@ sycl::event Qwen4ExpBnb4Backend::ForwardLmHead(
             lm_head_q8_weight_.data(), cfg_.vocab_size, hidden_size_, aurex::DType::I8);
         const auto s_v = aurex::TensorView::make_2d(
             lm_head_q8_scale_.data(), cfg_.vocab_size, hidden_size_ / 64,
-            lm_head_q8_scale_.dtype() == aila::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
+            lm_head_q8_scale_.dtype() == alia::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
         const auto x_v = aurex::TensorView::make_2d(
             input.data(), rows, hidden_size_, aurex::DType::BF16);
         const auto y_v = aurex::TensorView::make_2d(
@@ -328,7 +328,7 @@ sycl::event Qwen4ExpBnb4Backend::ForwardLmHead(
         ++lmHeadQ8ForwardCount_;
         lmHeadQ8RowCount_ += static_cast<uint64_t>(rows);
         if (lmHeadQ8ForwardCount_ == 1)
-            AILA_LOG_DEBUG("[Q4E LM Head Q8] actual_enabled=1 backend=aurex_w8a16 rows=%d hidden=%d vocab=%d weight_block=64",
+            ALIA_LOG_DEBUG("[Q4E LM Head Q8] actual_enabled=1 backend=aurex_w8a16 rows=%d hidden=%d vocab=%d weight_block=64",
                 rows, hidden_size_, cfg_.vocab_size);
         return sycl::event{};
     }
@@ -351,7 +351,7 @@ sycl::event Qwen4ExpBnb4Backend::ForwardLmHead(
 void Qwen4ExpBnb4Backend::DenseLinear(
     Context& ctx, Linear& linear, Tensor* raw_weight,
     Tensor& input, Tensor& output, int count, int out_features, int in_features) {
-    static const bool s_native_gemv = aila::env::read_flag("AILA_Q4E_DENSE_GEMV", true);
+    static const bool s_native_gemv = alia::env::read_flag("ALIA_Q4E_DENSE_GEMV", true);
     if ((count == 1 || ((verify_decode_kernels_ || verify_rows_alignment_) && count >= 2 && count <= 4)) &&
         s_native_gemv && raw_weight && !component_profile_active_for_test_) {
         ops::bf16_gemv_bf16(ctx, *raw_weight, input.data_as<bf16>(), output.data_as<bf16>(),
@@ -419,14 +419,14 @@ std::optional<sycl::event> Qwen4ExpBnb4Backend::RunHyperConnectionCombined(
     const bf16* pending_y, const float* pending_inj, DecodePendingMlpResidual* pending_mlp) {
     const int hc_dim = 4 * hidden_size_;
     const int lowrank = cfg_.hc_lowrank;
-    static const bool s_fused_hc = aila::env::read_flag("AILA_Q4E_HC_FUSED", true);
+    static const bool s_fused_hc = alia::env::read_flag("ALIA_Q4E_HC_FUSED", true);
 
-    static const bool s_small_rows_hc = aila::env::read_flag("AILA_Q4E_SMALL_ROWS_HC", false);
+    static const bool s_small_rows_hc = alia::env::read_flag("ALIA_Q4E_SMALL_ROWS_HC", false);
     static const int s_hc_down_wg = [] {
-        const int value = aila::env::read_int_raw("AILA_Q4E_HC_DECODE_DOWN_WG", 256);
+        const int value = alia::env::read_int_raw("ALIA_Q4E_HC_DECODE_DOWN_WG", 256);
         return value == 64 || value == 128 ? value : 256;
     }();
-    static const bool s_hc_up_streams = aila::env::read_flag("AILA_Q4E_HC_DECODE_UP_STREAMS", false);
+    static const bool s_hc_up_streams = alia::env::read_flag("ALIA_Q4E_HC_DECODE_UP_STREAMS", false);
     const int hc_down_wg = decodeHcReferenceForTest_ ? 256 : s_hc_down_wg;
     const bool hc_up_streams = !decodeHcReferenceForTest_ && s_hc_up_streams;
     const bool hc_weights_ready = hc.w8a16
@@ -460,9 +460,9 @@ std::optional<sycl::event> Qwen4ExpBnb4Backend::RunHyperConnectionCombined(
                 cfg_.rms_norm_eps, count, 4, hidden_size_, true);
         }
         if (hc.w8a16) {
-            const aurex::DType sd_dt = (hc.mix_down_q8_s.dtype() == aila::DType::bf16)
+            const aurex::DType sd_dt = (hc.mix_down_q8_s.dtype() == alia::DType::bf16)
                 ? aurex::DType::BF16 : aurex::DType::F32;
-            const aurex::DType su_dt = (hc.mix_up_q8_s.dtype() == aila::DType::bf16)
+            const aurex::DType su_dt = (hc.mix_up_q8_s.dtype() == alia::DType::bf16)
                 ? aurex::DType::BF16 : aurex::DType::F32;
             aurex::hc_decode_down_inject_w8a16_bf16(
                 ctx.aurex(), static_cast<const bf16*>(buf_.hc_N.data()),
@@ -565,11 +565,11 @@ std::optional<sycl::event> Qwen4ExpBnb4Backend::RunHyperConnectionCombined(
         const auto wd_v = aurex::TensorView::make_2d(hc.mix_down_q8_w.data(), lowrank, hc_dim, aurex::DType::I8);
         const auto sd_v = aurex::TensorView::make_2d(
             hc.mix_down_q8_s.data(), lowrank, hc_dim / 64,
-            hc.mix_down_q8_s.dtype() == aila::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
+            hc.mix_down_q8_s.dtype() == alia::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
         const auto wu_v = aurex::TensorView::make_2d(hc.mix_up_q8_w.data(), hc_dim, lowrank, aurex::DType::I8);
         const auto su_v = aurex::TensorView::make_2d(
             hc.mix_up_q8_s.data(), hc_dim, lowrank / 64,
-            hc.mix_up_q8_s.dtype() == aila::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
+            hc.mix_up_q8_s.dtype() == alia::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
         if (count <= 4) {
             aurex::gemv_w8a16_bf16(ctx.aurex(), wd_v, sd_v, n_v, md_v, 64);
         } else {
@@ -590,7 +590,7 @@ std::optional<sycl::event> Qwen4ExpBnb4Backend::RunHyperConnectionCombined(
                     count, hc_dim, lowrank);
     }
     static const bool s_hc_fused_sigmoid =
-        aila::env::read_flag("AILA_Q4E_HC_FUSED_SIGMOID", true);
+        alia::env::read_flag("ALIA_Q4E_HC_FUSED_SIGMOID", true);
     if (!s_hc_fused_sigmoid) {
         apply_sigmoid(ctx, buf_.hc_mix_up, static_cast<size_t>(count) * hc_dim);
     }
@@ -639,16 +639,16 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
     }
     static const int s_cold_split_num =
-        std::clamp(aila::env::read_int_raw("AILA_Q4E_COLD_SPLIT_NUM", 0), 0, 256);
+        std::clamp(alia::env::read_int_raw("ALIA_Q4E_COLD_SPLIT_NUM", 0), 0, 256);
     static const bool s_direct_arena_stage =
-        aila::env::read_flag("AILA_Q4E_STAGE_DIRECT_ARENA", true);
+        alia::env::read_flag("ALIA_Q4E_STAGE_DIRECT_ARENA", true);
     // The split is a token-level share, not a per-layer floor. Reset it once
     // per forward; prefill and multi-row verify never consume it.
     cold_split_credit_ = 0;
     cold_split_num_ = s_cold_split_num;
     direct_arena_stage_ = s_direct_arena_stage;
     cold_split_this_forward_ = false;
-    static const bool profile_components = aila::env::read_flag("AILA_Q4E_PROFILE_COMPONENTS", false);
+    static const bool profile_components = alia::env::read_flag("ALIA_Q4E_PROFILE_COMPONENTS", false);
     component_profile_active_for_test_ = profile_components && options.decode_verification && count == 2;
     component_profile_ms_for_test_.fill(0);
     if (options.decode_verification && options.prefill_remaining >= 0)
@@ -710,7 +710,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             ctx.memcpy_d2h(embed_host_ids_, tokenIdsDevice, static_cast<size_t>(count) * sizeof(int));
         }
     }
-    static const bool ple_lookahead = aila::env::read_flag("AILA_Q4E_PLE_ASYNC", true);
+    static const bool ple_lookahead = alia::env::read_flag("ALIA_Q4E_PLE_ASYNC", true);
     const bool reuse_ple = ple_lookahead && options.prefill_remaining >= 0 &&
         PleTicketEpochMatches(session, ple_next_ticket_) &&
         ple_next_ticket_.start_pos == start_pos && ple_next_ticket_.prev_tokens_in == session.ple_state_.prev_tokens &&
@@ -802,13 +802,13 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     }
     // Experimental tiny-prefill/verification route. Keep it opt-in until full
     // model numerics and state semantics are accepted for each supported shape.
-    static const bool s_small_rows_decode = aila::env::read_flag("AILA_Q4E_SMALL_ROWS_DECODE", false);
-    static const bool s_verify_small_rows = aila::env::read_flag("AILA_Q4E_VERIFY_SMALL_ROWS", false);
+    static const bool s_small_rows_decode = alia::env::read_flag("ALIA_Q4E_SMALL_ROWS_DECODE", false);
+    static const bool s_verify_small_rows = alia::env::read_flag("ALIA_Q4E_VERIFY_SMALL_ROWS", false);
     static const bool s_verify_decode_kernels =
-        aila::env::read_flag("AILA_Q4E_VERIFY_DECODE_KERNELS", true);
+        alia::env::read_flag("ALIA_Q4E_VERIFY_DECODE_KERNELS", true);
     const bool verify_rows_alignment = s_verify_small_rows && options.decode_verification &&
         count >= 2 && count <= 4;
-    // AILA_Q4E_VERIFY_DECODE_KERNELS keeps verify_rows_alignment_ off on purpose:
+    // ALIA_Q4E_VERIFY_DECODE_KERNELS keeps verify_rows_alignment_ off on purpose:
     // the window then runs the multi-row decode-row projections and the fused
     // two-launch hyper-connection while the LM head keeps its single-launch
     // multi-row kernel instead of one GEMV per row.
@@ -840,7 +840,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     };
     // Verify-path alignment: a raw-weight BF16 GEMV per row so router/shared
     // gate projections in a 2..4 row window match sequential B1 decode. Inert
-    // (single GEMM) unless AILA_Q4E_VERIFY_SMALL_ROWS is on.
+    // (single GEMM) unless ALIA_Q4E_VERIFY_SMALL_ROWS is on.
     auto dense_rows = [&](Linear& linear, Tensor* raw_weight, Tensor& input, Tensor& output,
                           int out_features, int in_features) {
         if (!verify_rows_alignment_) {
@@ -853,29 +853,29 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             DenseLinear(ctx, linear, raw_weight, in_row, out_row, 1, out_features, in_features);
         }
     };
-    static const std::string s_dump_dir = aila::env::read_string("AILA_DEBUG_Q4E_DUMP_DIR", "");
-    static const bool s_profile = aila::env::read_flag("AILA_PROFILE_Q4E_DECODE", false);
-    static const bool s_work_summary = aila::env::read_flag("AILA_Q4E_WORK_SUMMARY", false);
+    static const std::string s_dump_dir = alia::env::read_string("ALIA_DEBUG_Q4E_DUMP_DIR", "");
+    static const bool s_profile = alia::env::read_flag("ALIA_PROFILE_Q4E_DECODE", false);
+    static const bool s_work_summary = alia::env::read_flag("ALIA_Q4E_WORK_SUMMARY", false);
     using prof_clock = std::chrono::steady_clock;
     auto prof_ms = [](prof_clock::time_point a, prof_clock::time_point b) {
         return std::chrono::duration<double, std::milli>(b - a).count();
     };
     const auto prof_t0 = prof_clock::now();
-    static const bool s_trace_markers = aila::env::read_flag("AILA_Q4E_TRACE_MARKERS", false);
+    static const bool s_trace_markers = alia::env::read_flag("ALIA_Q4E_TRACE_MARKERS", false);
     double prof_router_sync_ms = 0.0;
     double prof_acquire_ms = 0.0;
     // P7 route-replay probe: counters only, env-gated, default off. Measures
     // how much of a token's cold set equals the previous token's route for the
     // same layer (input to a speculative CPU precompute design).
-    static const bool s_route_replay_count = aila::env::read_flag("AILA_Q4E_ROUTE_REPLAY_COUNT", false);
+    static const bool s_route_replay_count = alia::env::read_flag("ALIA_Q4E_ROUTE_REPLAY_COUNT", false);
     static std::array<std::array<int, 16>, 64> s_route_prev{};
     static std::array<uint8_t, 64> s_route_prev_valid{};
     uint64_t rr_slots = 0, rr_overlap = 0, rr_cold = 0, rr_cold_prev = 0;
     const auto adaptive_stats0 = adaptive_cache_.Stats();
-    aila::HeteroExecutionStats cold_stats0 = expert_executor_.stats();
+    alia::HeteroExecutionStats cold_stats0 = expert_executor_.stats();
 
-    // AILA_PROFILE_Q4E_STAGES serializes after every stage; use for relative cost only.
-    static const bool s_stages = aila::env::read_flag("AILA_PROFILE_Q4E_STAGES", false);
+    // ALIA_PROFILE_Q4E_STAGES serializes after every stage; use for relative cost only.
+    static const bool s_stages = alia::env::read_flag("ALIA_PROFILE_Q4E_STAGES", false);
     enum { kStagePle, kStageHc, kStageLinearAttn, kStageFullAttn, kStageRouter,
            kStageExperts, kStageShared, kStageHead, kStageCount };
     double stage_ms[kStageCount] = {};
@@ -887,30 +887,30 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         if (!s_host_pinned) {
             ops::cpu::PinCurrentThreadToNonWorkerCores();
             s_host_pinned = true;
-            AILA_LOG_DEBUG("[Q4E HostThreadPin] pinned_non_worker_cores=1 worker_threads=%d physical_cores=%d",
+            ALIA_LOG_DEBUG("[Q4E HostThreadPin] pinned_non_worker_cores=1 worker_threads=%d physical_cores=%d",
                           ops::cpu::ConfiguredTilePoolThreads(), ops::cpu::PhysicalCoreCount());
         }
     }
     cold_split_this_forward_ = cold_split_num_ > 0 && direct_arena_stage_ &&
         count == 1 && !is_prefill && copy_q_ != nullptr;
-    static const bool s_decode_pending_mlp = aila::env::read_flag("AILA_Q4E_DECODE_PENDING_MLP_RESIDUAL", true);
+    static const bool s_decode_pending_mlp = alia::env::read_flag("ALIA_Q4E_DECODE_PENDING_MLP_RESIDUAL", true);
     const bool decode_pending_mlp = !decodeHcReferenceForTest_ && s_decode_pending_mlp &&
         (count == 1 || (options.decode_verification && count >= 2 && count <= 4)) &&
         !is_prefill && !interior;
     DecodePendingMlpResidual pending_mlp(ctx, buf_.hidden4.data_as<bf16>(),
         buf_.y.data_as<bf16>(), buf_.hc_inject_f32.data_as<float>(), hidden_size_, count);
-    static const bool s_moe_front_fused = aila::env::read_flag("AILA_Q4E_MOE_FRONT_FUSED", true);
-    static const bool s_front_native_gemv = aila::env::read_flag("AILA_Q4E_DENSE_GEMV", true);
+    static const bool s_moe_front_fused = alia::env::read_flag("ALIA_Q4E_MOE_FRONT_FUSED", true);
+    static const bool s_front_native_gemv = alia::env::read_flag("ALIA_Q4E_DENSE_GEMV", true);
     // D1 layer-boundary decode pipeline defaults.
-    static const bool s_cpu_route_early = aila::env::read_flag("AILA_Q4E_CPU_ROUTE_EARLY", true);
-    static const bool s_stagein_hoist = aila::env::read_flag("AILA_Q4E_STAGEIN_HOIST", true);
+    static const bool s_cpu_route_early = alia::env::read_flag("ALIA_Q4E_CPU_ROUTE_EARLY", true);
+    static const bool s_stagein_hoist = alia::env::read_flag("ALIA_Q4E_STAGEIN_HOIST", true);
     static const bool s_stagein_after_route =
-        aila::env::read_flag("AILA_Q4E_STAGEIN_AFTER_ROUTE", false);
+        alia::env::read_flag("ALIA_Q4E_STAGEIN_AFTER_ROUTE", false);
     // Decode-only: read back the route launch's execution status before the
     // shared expert is submitted, so the two submissions do not share the
     // route kernel's in-flight release point.
-    static const bool s_join_release = aila::env::read_flag("AILA_Q4E_JOIN_RELEASE", true);
-    static const bool s_fuse_shared = aila::env::read_flag("AILA_Q4E_MOE_SHARED_FUSED", true);
+    static const bool s_join_release = alia::env::read_flag("ALIA_Q4E_JOIN_RELEASE", true);
+    static const bool s_fuse_shared = alia::env::read_flag("ALIA_Q4E_MOE_SHARED_FUSED", true);
     auto stage = [&](int s) {
         if (!s_stages && !s_work_summary) return;
         if (s_stages) ctx.synchronize();
@@ -937,10 +937,10 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     //     per phase boundary and a single wait at the end of Forward, so it must
     //     stay off (default) for any throughput receipt. It is only usable when
     //     the queue was created with sycl::property::queue::enable_profiling
-    //     (Context.hpp:32-35, engine gate AILA_PROFILE_Q4E_COLD_DEVICE); the
+    //     (Context.hpp:32-35, engine gate ALIA_PROFILE_Q4E_COLD_DEVICE); the
     //     shared-model worker owns a non-profiling Context (inference/Model.cpp
     //     DeviceState), so there the fields print 0 after a one-time warning.
-    static const bool s_decode_stage_events = aila::env::read_flag("AILA_Q4E_DECODE_STAGE_EVENTS", false);
+    static const bool s_decode_stage_events = alia::env::read_flag("ALIA_Q4E_DECODE_STAGE_EVENTS", false);
     const bool dev_trace_wanted = s_decode_stage_events && s_work_summary;
     bool dev_trace = false;
     if (dev_trace_wanted) {
@@ -949,7 +949,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             static bool warned = false;
             if (!warned) {
                 warned = true;
-                AILA_LOG_WARN("[Q4E DecodeStageEvents] gate on but queue profiling is off; "
+                ALIA_LOG_WARN("[Q4E DecodeStageEvents] gate on but queue profiling is off; "
                               "dev_*_ms stay 0 (queue property fixed in Context.hpp:32-35)");
             }
         }
@@ -1011,7 +1011,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     // Block-native QSA decode attends 512 selected blocks plus the 4-token
     // tail, so a single token past the 2,051-token dense budget no longer needs
     // the deferred CPU join drained at every full-attention layer boundary.
-    static const bool s_qsa_block_native = aila::env::read_flag("AILA_QSA_BLOCK_NATIVE", true);
+    static const bool s_qsa_block_native = alia::env::read_flag("ALIA_QSA_BLOCK_NATIVE", true);
 
     // 2. 48 Transformer Layers
     for (int L = 0; L < cfg_.num_hidden_layers; ++L) {
@@ -1086,7 +1086,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         dev_mark(layer.is_linear ? kDevLinear : kDevFull);
 
         // 2.3. Attn Residual Add & 2.4. MLP Hyper-Connection (P1 Fused)
-        static const bool s_fuse_attn_mlp_gr = aila::env::read_flag("AILA_Q4E_FUSE_ATTN_MLP_GR", true);
+        static const bool s_fuse_attn_mlp_gr = alia::env::read_flag("ALIA_Q4E_FUSE_ATTN_MLP_GR", true);
         std::optional<sycl::event> mlp_hc_ev;
         if (s_fuse_attn_mlp_gr) {
             mlp_hc_ev = RunHyperConnectionCombined(ctx, layer.mlp_hc, count, true,
@@ -1107,8 +1107,8 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             (count == 1 || (options.decode_verification && count >= 2 && count <= 4)) && !is_prefill &&
             (hidden_size_ % 64) == 0 && (cfg_.num_experts == 512 || cfg_.num_experts == 256) &&
             layer.router_w && layer.shared_expert_gate_w &&
-            layer.router_w->dtype() == aila::DType::bf16 &&
-            layer.shared_expert_gate_w->dtype() == aila::DType::bf16 &&
+            layer.router_w->dtype() == alia::DType::bf16 &&
+            layer.shared_expert_gate_w->dtype() == alia::DType::bf16 &&
             layer.router_w->numel() == int64_t(cfg_.num_experts) * hidden_size_ && layer.shared_expert_gate_w->numel() == hidden_size_;
         const bool fused_x_stagein = moe_front_fused && expert_executor_.cpu_overlap_enabled() &&
             expert_executor_.x_host_ptr() != nullptr && count <= expert_executor_.max_cpu_tokens();
@@ -1120,10 +1120,10 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         const bool stagein_after_route = !fused_x_stagein && s_stagein_after_route && !s_stagein_hoist &&
             count == 1 && !is_prefill &&
             expert_executor_.cpu_overlap_enabled() && copy_q_ &&
-            aila::q4e::moe_copy_via_copyq();
+            alia::q4e::moe_copy_via_copyq();
         static bool stagein_after_route_logged = false;
         if (stagein_after_route && !stagein_after_route_logged) {
-            AILA_LOG_DEBUG("[Q4E StageInAfterRoute] enabled=1 count=1 copy_q_gate=1");
+            ALIA_LOG_DEBUG("[Q4E StageInAfterRoute] enabled=1 count=1 copy_q_gate=1");
             stagein_after_route_logged = true;
         }
         if (stagein_hoisted) {
@@ -1148,7 +1148,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                 fused_x_stagein ? expert_executor_.x_host_ptr() : nullptr,
                 hidden_size_, cfg_.num_experts, count);
             if (!moeFrontFusedLogged_) {
-                AILA_LOG_DEBUG("[Q4E MoE Front Fused] actual_enabled=1 hidden=%d experts=%d shared_gate=1 q8_input=0 launches_saved_per_layer=1",
+                ALIA_LOG_DEBUG("[Q4E MoE Front Fused] actual_enabled=1 hidden=%d experts=%d shared_gate=1 q8_input=0 launches_saved_per_layer=1",
                     hidden_size_, cfg_.num_experts);
                 moeFrontFusedLogged_ = true;
             }
@@ -1186,7 +1186,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                      count, cfg_.num_experts, top_k, true));
         if (s_profile && L == 0) {
             const auto t_after_topk = std::chrono::steady_clock::now();
-            AILA_LOG_DEBUG(
+            ALIA_LOG_DEBUG(
                 "[Q4E RouteSplit] count=%d topk_submit_us=%.1f classify_submit_us=0 (no epoch)",
                 count,
                 std::chrono::duration<double, std::micro>(t_after_topk - t_route_split).count());
@@ -1233,7 +1233,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
 
         // Shared expert only depends on x: submit it before waiting on route_event so the GPU runs it
         // concurrently while the host fills missed routed experts and sets up dispatch.
-        static const bool s_route_before_shared = aila::env::read_flag("AILA_Q4E_ROUTE_BEFORE_SHARED", false);
+        static const bool s_route_before_shared = alia::env::read_flag("ALIA_Q4E_ROUTE_BEFORE_SHARED", false);
         const bool route_early_cold =
             s_route_before_shared && s_cpu_route_early && count == 1 && !is_prefill &&
             !options.decode_verification && !decodeHcReferenceForTest_ &&
@@ -1370,7 +1370,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
 
     if (s_route_replay_count && count > 1) s_route_prev_valid.fill(0);
     if (s_route_replay_count && count == 1 && rr_slots > 0) {
-        AILA_LOG_INFO("[Q4E RouteReplay] pos=%d slots=%llu overlap=%llu cold=%llu cold_from_prev=%llu overlap_rate=%.3f cold_cover=%.3f",
+        ALIA_LOG_INFO("[Q4E RouteReplay] pos=%d slots=%llu overlap=%llu cold=%llu cold_from_prev=%llu overlap_rate=%.3f cold_cover=%.3f",
             start_pos, (unsigned long long)rr_slots, (unsigned long long)rr_overlap,
             (unsigned long long)rr_cold, (unsigned long long)rr_cold_prev,
             rr_slots ? double(rr_overlap) / double(rr_slots) : 0.0,
@@ -1381,9 +1381,9 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     int adaptive_max_swaps = 4;
     const bool end_of_prefill = is_prefill && options.need_logits && count > 4;
     if (adaptive_cache_.IsAllocated() && cold_epoch_enabled_) {
-        static const int s_adaptive_swap_freq = aila::env::read_int_raw("AILA_Q4E_ADAPTIVE_SWAP_FREQ", 8);
-        static const int s_max_swaps = aila::env::read_int_raw("AILA_Q4E_MAX_SWAPS", 4);
-        static const int s_swap_min_pos = aila::env::read_int_raw("AILA_Q4E_ADAPTIVE_SWAP_MIN_POS", 48);
+        static const int s_adaptive_swap_freq = alia::env::read_int_raw("ALIA_Q4E_ADAPTIVE_SWAP_FREQ", 8);
+        static const int s_max_swaps = alia::env::read_int_raw("ALIA_Q4E_MAX_SWAPS", 4);
+        static const int s_swap_min_pos = alia::env::read_int_raw("ALIA_Q4E_ADAPTIVE_SWAP_MIN_POS", 48);
         adaptive_max_swaps = s_max_swaps;
         if (end_of_prefill) {
             run_adaptive_swap_now = true;
@@ -1416,7 +1416,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             pending_adaptive_swap_ = true;
             pending_adaptive_max_swaps_ = adaptive_max_swaps;
         } else {
-            static const int s_max_per_layer = std::max(1, aila::env::read_int_raw("AILA_Q4E_MAX_SWAPS_PER_LAYER", 2));
+            static const int s_max_per_layer = std::max(1, alia::env::read_int_raw("ALIA_Q4E_MAX_SWAPS_PER_LAYER", 2));
             auto swap_plans = adaptive_cache_.PlanSwaps(s_max_per_layer, adaptive_max_swaps);
             if (!swap_plans.empty()) {
                 sycl::queue& dma_q = copy_q_ ? *copy_q_ : ctx.queue();
@@ -1428,7 +1428,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                 }
             }
             static const bool s_adaptive_swap_decay =
-                aila::env::read_flag("AILA_Q4E_ADAPTIVE_SWAP_DECAY", true);
+                alia::env::read_flag("ALIA_Q4E_ADAPTIVE_SWAP_DECAY", true);
             if (s_adaptive_swap_decay) {
                 adaptive_cache_.Decay(end_of_prefill ? 0.50f : 0.85f);
             }
@@ -1455,7 +1455,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             lastTokenLogits_ = Tensor::view(ctx, buf_.logits.data(), {1, static_cast<int64_t>(cfg_.vocab_size)}, buf_.logits.dtype());
         } else {
             if (buf_.logits.shape(0) < count) {
-                buf_.logits = Tensor::allocate(ctx, {count, cfg_.vocab_size}, aila::DType::bf16);
+                buf_.logits = Tensor::allocate(ctx, {count, cfg_.vocab_size}, alia::DType::bf16);
             }
             (void)ForwardLmHead(ctx, buf_.x, buf_.logits, count);
             lastTokenLogits_ = Tensor::view(ctx, buf_.logits.data(), {count, static_cast<int64_t>(cfg_.vocab_size)}, buf_.logits.dtype());
@@ -1496,9 +1496,9 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     }
     if (options.snapshot_policy == SnapshotPolicy::ReusablePrefix) {
         static const bool s_skip_redundant_end_snapshot =
-            aila::env::read_flag("AILA_Q4E_SKIP_REDUNDANT_END_SNAPSHOT", true);
+            alia::env::read_flag("ALIA_Q4E_SKIP_REDUNDANT_END_SNAPSHOT", true);
         static const bool s_decode_stride_snapshot =
-            aila::env::read_flag("AILA_Q4E_DECODE_STRIDE_SNAPSHOT", false);
+            alia::env::read_flag("ALIA_Q4E_DECODE_STRIDE_SNAPSHOT", false);
         const bool is_unforced_decode_step =
             (count == 1 && !options.capture_snapshot && options.prefill_remaining < 0);
         if ((!is_unforced_decode_step || s_decode_stride_snapshot) &&
@@ -1512,11 +1512,11 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     if (expert_histogram_enabled_ && count > 1) {
         for (int b = 0; b < 6; ++b) {
             const auto& bin = expert_histogram_[b];
-            AILA_LOG_INFO("[Q4E ExpertHistogram] cumulative bucket=%d requests=%llu acts=%llu hits=%llu misses=%llu",
+            ALIA_LOG_INFO("[Q4E ExpertHistogram] cumulative bucket=%d requests=%llu acts=%llu hits=%llu misses=%llu",
                 b, static_cast<unsigned long long>(bin[0]), static_cast<unsigned long long>(bin[1]),
                 static_cast<unsigned long long>(bin[2]), static_cast<unsigned long long>(bin[3]));
         }
-        AILA_LOG_INFO("[Q4E GroupedXMX] cumulative tiles=%llu acts=%llu",
+        ALIA_LOG_INFO("[Q4E GroupedXMX] cumulative tiles=%llu acts=%llu",
             static_cast<unsigned long long>(grouped_xmx_tiles_), static_cast<unsigned long long>(grouped_xmx_acts_));
     }
     if (dev_trace && !dev_marks.empty()) {
@@ -1540,7 +1540,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         const double router_other_ms = std::max(0.0, stage_ms[kStageRouter] - prof_router_sync_ms -
             host_moe_front_ms - host_topk_submit_ms - host_shared_submit_ms);
         const double shared_other_ms = std::max(0.0, stage_ms[kStageShared] - host_shared_add_ms - host_hc_inject_ms);
-        // HC submit split (AILA_Q4E_HC_SUBMIT_TIMING): steady_clock deltas
+        // HC submit split (ALIA_Q4E_HC_SUBMIT_TIMING): steady_clock deltas
         // around the HC decode submit calls, windowed to this forward. All
         // zeros when the gate is off (the ops never read a clock then).
         const ops::HcSubmitTiming hc_submit = ops::HcSubmitTimingTakeWindow();
@@ -1563,10 +1563,10 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         // Staging DMA shape for this forward. `copies` is the number of H2D calls
         // the direct-arena path actually issued after collapsing runs of adjacent
         // arena slots, so staged/copies is the average experts per transfer.
-        if (aila::env::read_flag("AILA_Q4E_PREFILL_EXPERT_TIMING", false)) {
+        if (alia::env::read_flag("ALIA_Q4E_PREFILL_EXPERT_TIMING", false)) {
             const uint64_t staged_now = a.cold_experts_staged - adaptive_stats0.cold_experts_staged;
             const uint64_t copies_now = a.staging_copies_merged - adaptive_stats0.staging_copies_merged;
-            AILA_LOG_INFO("[Q4E StageShape] pos=%d count=%d staged=%llu copies=%llu "
+            ALIA_LOG_INFO("[Q4E StageShape] pos=%d count=%d staged=%llu copies=%llu "
                           "experts_per_copy=%.2f mb=%.1f banks=%d slots=%d",
                           start_pos, count, (unsigned long long)staged_now,
                           (unsigned long long)copies_now,
@@ -1580,7 +1580,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
         // The HC submit/gap block leads the message: the line is truncated at
         // ~1025 chars, and hc_submit_down/up n/min/max must survive the cut.
-        AILA_LOG_INFO("[Q4E AdaptiveWork] pos=%d count=%d ple_reused=%d "
+        ALIA_LOG_INFO("[Q4E AdaptiveWork] pos=%d count=%d ple_reused=%d "
             "hc_submit_norm_us=%.3f hc_submit_norm_n=%llu hc_submit_norm_min_us=%.3f hc_submit_norm_max_us=%.3f "
             "hc_submit_normfb_us=%.3f hc_submit_normfb_n=%llu hc_submit_normfb_min_us=%.3f hc_submit_normfb_max_us=%.3f "
             "hc_submit_down_us=%.3f hc_submit_down_n=%llu hc_submit_down_min_us=%.3f hc_submit_down_max_us=%.3f "
@@ -1629,13 +1629,13 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             dev_ms[kDevShared], dev_ms[kDevExperts], dev_ms[kDevResid], dev_ms[kDevHead],
             dev_ms[kDevInter], dev_ms[kDevPle], dev_ms[kDevStageIn], dev_ms[kDevPreRouter]);
         // Dedicated HC submit/gap line, printed only with
-        // AILA_Q4E_HC_SUBMIT_TIMING=1. It is short enough that none of its
+        // ALIA_Q4E_HC_SUBMIT_TIMING=1. It is short enough that none of its
         // fields can be cut by the logger's ~1025 char cap; the same values
         // also lead the [Q4E AdaptiveWork] line above.
         static const bool s_hc_submit_line =
-            aila::env::read_int_raw("AILA_Q4E_HC_SUBMIT_TIMING", 0) != 0;
+            alia::env::read_int_raw("ALIA_Q4E_HC_SUBMIT_TIMING", 0) != 0;
         if (s_hc_submit_line) {
-            AILA_LOG_INFO("[Q4E HcSubmit] pos=%d count=%d hc_host_ms=%.3f "
+            ALIA_LOG_INFO("[Q4E HcSubmit] pos=%d count=%d hc_host_ms=%.3f "
                 "hc_submit_norm_us=%.3f hc_submit_norm_n=%llu hc_submit_norm_min_us=%.3f hc_submit_norm_max_us=%.3f "
                 "hc_submit_normfb_us=%.3f hc_submit_normfb_n=%llu hc_submit_normfb_min_us=%.3f hc_submit_normfb_max_us=%.3f "
                 "hc_submit_down_us=%.3f hc_submit_down_n=%llu hc_submit_down_min_us=%.3f hc_submit_down_max_us=%.3f "
@@ -1660,14 +1660,14 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     }
     if (component_profile_active_for_test_) {
         const auto& p = component_profile_ms_for_test_;
-        AILA_LOG_INFO("[Q4E Components] pos=%d count=%d linear_in=%.4f gdn=%.4f linear_out=%.4f router=%.4f shared_gate=%.4f ms serialized=1",
+        ALIA_LOG_INFO("[Q4E Components] pos=%d count=%d linear_in=%.4f gdn=%.4f linear_out=%.4f router=%.4f shared_gate=%.4f ms serialized=1",
             start_pos,count,p[0],p[1],p[2],p[3],p[4]);
         component_profile_active_for_test_=false;
     }
     if (s_profile) {
         ctx.synchronize();
         const auto& as = adaptive_cache_.Stats();
-        AILA_LOG_INFO("[Q4E Adaptive Profile] pos=%d count=%d total=%.2fms router_sync=%.2fms hits=%llu misses=%llu staged=%llu DMA=%.1fMB logits=%d",
+        ALIA_LOG_INFO("[Q4E Adaptive Profile] pos=%d count=%d total=%.2fms router_sync=%.2fms hits=%llu misses=%llu staged=%llu DMA=%.1fMB logits=%d",
                       start_pos, count, prof_ms(prof_t0, prof_clock::now()),
                       prof_router_sync_ms,
                       (unsigned long long)as.cache_hits,
@@ -1677,27 +1677,27 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                       options.need_logits ? 1 : 0);
         if (count > 1) {
             auto dstats = Bnb4BitLinear::get_prefill_dispatch_stats();
-            AILA_LOG_INFO("[Q4E Prefill Dispatch] linear calls: fused_gemm=%llu on_demand=%llu sync_waits=%llu direct_io=%llu",
+            ALIA_LOG_INFO("[Q4E Prefill Dispatch] linear calls: fused_gemm=%llu on_demand=%llu sync_waits=%llu direct_io=%llu",
                           static_cast<unsigned long long>(dstats.fused_gemm),
                           static_cast<unsigned long long>(dstats.on_demand_dequant),
                           static_cast<unsigned long long>(dstats.sync_wait),
                           static_cast<unsigned long long>(dstats.direct_io));
         }
         if (s_stages) {
-            AILA_LOG_INFO("[Q4E Stages] ple=%.2f hc=%.2f linear_attn=%.2f full_attn=%.2f router=%.2f "
+            ALIA_LOG_INFO("[Q4E Stages] ple=%.2f hc=%.2f linear_attn=%.2f full_attn=%.2f router=%.2f "
                           "experts=%.2f (acquire=%.2f) shared=%.2f head=%.2f ms",
                           stage_ms[kStagePle], stage_ms[kStageHc], stage_ms[kStageLinearAttn],
                           stage_ms[kStageFullAttn], stage_ms[kStageRouter], stage_ms[kStageExperts],
                           prof_acquire_ms, stage_ms[kStageShared], stage_ms[kStageHead]);
         }
     }
-    static const bool s_log_dispatch = aila::env::read_flag("AILA_Q4E_LOG_DISPATCH", false);
+    static const bool s_log_dispatch = alia::env::read_flag("ALIA_Q4E_LOG_DISPATCH", false);
     if (s_log_dispatch && count > 1) {
         const auto prefill_stats_t1 = Bnb4BitLinear::get_prefill_dispatch_stats();
         const uint64_t d_fused = prefill_stats_t1.fused_gemm - prefill_stats_t0.fused_gemm;
         const uint64_t d_dequant = prefill_stats_t1.on_demand_dequant - prefill_stats_t0.on_demand_dequant;
         const uint64_t d_sync = prefill_stats_t1.sync_wait - prefill_stats_t0.sync_wait;
-        AILA_LOG_INFO("[Q4E Prefill] dispatch delta: fused_gemm=+%llu, on_demand_dequant=+%llu, sync_wait=+%llu",
+        ALIA_LOG_INFO("[Q4E Prefill] dispatch delta: fused_gemm=+%llu, on_demand_dequant=+%llu, sync_wait=+%llu",
                       static_cast<unsigned long long>(d_fused),
                       static_cast<unsigned long long>(d_dequant),
                       static_cast<unsigned long long>(d_sync));

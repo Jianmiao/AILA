@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <iostream>
 
-namespace aila::env {
+namespace alia::env {
 int g_q35_prefill_step_override = -1;
 bool g_kv_quant_override = false;
 }
@@ -30,7 +30,7 @@ void expect_true(
     std::cerr << file << ':' << line << ": expected " << expression << '\n';
 }
 
-#define AILA_EXPECT_TRUE(results, expression) \
+#define ALIA_EXPECT_TRUE(results, expression) \
     expect_true((results), (expression), #expression, __FILE__, __LINE__)
 
 void set_env_var(const char* name, const char* value) {
@@ -50,59 +50,59 @@ void unset_env_var(const char* name) {
 }
 
 void clear_kv_env() {
-    unset_env_var("AILA_KV_QUANT");
-    unset_env_var("AILA_ASR_KV_QUANT");
-    unset_env_var("AILA_TTS_KV_QUANT");
-    unset_env_var("AILA_VLM_KV_QUANT");
-    aila::env::g_kv_quant_override = false;
+    unset_env_var("ALIA_KV_QUANT");
+    unset_env_var("ALIA_ASR_KV_QUANT");
+    unset_env_var("ALIA_TTS_KV_QUANT");
+    unset_env_var("ALIA_VLM_KV_QUANT");
+    alia::env::g_kv_quant_override = false;
 }
 
 void scoped_kv_quant_defaults_to_global_off(TestResults& results) {
     clear_kv_env();
-    AILA_EXPECT_TRUE(
+    ALIA_EXPECT_TRUE(
         results,
-        !aila::env::read_scoped_kv_quant("AILA_VLM_KV_QUANT"));
+        !alia::env::read_scoped_kv_quant("ALIA_VLM_KV_QUANT"));
 }
 
 void scoped_kv_quant_inherits_global_on(TestResults& results) {
     clear_kv_env();
-    set_env_var("AILA_KV_QUANT", "1");
-    AILA_EXPECT_TRUE(
+    set_env_var("ALIA_KV_QUANT", "1");
+    ALIA_EXPECT_TRUE(
         results,
-        aila::env::read_scoped_kv_quant("AILA_VLM_KV_QUANT"));
+        alia::env::read_scoped_kv_quant("ALIA_VLM_KV_QUANT"));
 }
 
 void scoped_kv_quant_can_disable_global_on(TestResults& results) {
     clear_kv_env();
-    set_env_var("AILA_KV_QUANT", "1");
-    set_env_var("AILA_VLM_KV_QUANT", "0");
-    AILA_EXPECT_TRUE(
+    set_env_var("ALIA_KV_QUANT", "1");
+    set_env_var("ALIA_VLM_KV_QUANT", "0");
+    ALIA_EXPECT_TRUE(
         results,
-        !aila::env::read_scoped_kv_quant("AILA_VLM_KV_QUANT"));
+        !alia::env::read_scoped_kv_quant("ALIA_VLM_KV_QUANT"));
 }
 
 void scoped_kv_quant_can_enable_global_off(TestResults& results) {
     clear_kv_env();
-    set_env_var("AILA_KV_QUANT", "0");
-    set_env_var("AILA_VLM_KV_QUANT", "1");
-    AILA_EXPECT_TRUE(
+    set_env_var("ALIA_KV_QUANT", "0");
+    set_env_var("ALIA_VLM_KV_QUANT", "1");
+    ALIA_EXPECT_TRUE(
         results,
-        aila::env::read_scoped_kv_quant("AILA_VLM_KV_QUANT"));
+        alia::env::read_scoped_kv_quant("ALIA_VLM_KV_QUANT"));
 }
 
 void scoped_kv_quant_can_disable_cli_global_override(TestResults& results) {
     clear_kv_env();
-    aila::env::g_kv_quant_override = true;
-    set_env_var("AILA_ASR_KV_QUANT", "0");
-    AILA_EXPECT_TRUE(
+    alia::env::g_kv_quant_override = true;
+    set_env_var("ALIA_ASR_KV_QUANT", "0");
+    ALIA_EXPECT_TRUE(
         results,
-        !aila::env::read_scoped_kv_quant("AILA_ASR_KV_QUANT"));
+        !alia::env::read_scoped_kv_quant("ALIA_ASR_KV_QUANT"));
 }
 
 void default_kv_cache_honors_cli_global_override(TestResults& results) {
     clear_kv_env();
-    set_env_var("AILA_KV_QUANT", "0");
-    aila::env::g_kv_quant_override = true;
+    set_env_var("ALIA_KV_QUANT", "0");
+    alia::env::g_kv_quant_override = true;
 
     Qwen3Config config;
     config.num_hidden_layers = 0;
@@ -112,7 +112,7 @@ void default_kv_cache_honors_cli_global_override(TestResults& results) {
     Context ctx;
     KVCache cache;
     cache.init(ctx, config, 1);
-    AILA_EXPECT_TRUE(results, cache.quantized());
+    ALIA_EXPECT_TRUE(results, cache.quantized());
 }
 
 }  // namespace
@@ -127,7 +127,7 @@ int main() {
     default_kv_cache_honors_cli_global_override(results);
     clear_kv_env();
 
-    std::cout << "AilaEnvUtilsTests: " << results.passed
+    std::cout << "AliaEnvUtilsTests: " << results.passed
               << " passed, " << results.failed << " failed\n";
     return results.failed == 0 ? 0 : 1;
 }

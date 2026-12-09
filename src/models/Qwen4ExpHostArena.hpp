@@ -9,7 +9,7 @@
 #include <string>
 #include <vector>
 
-namespace aila {
+namespace alia {
 struct HostArenaConfig {
     int num_layers = 48;
     int num_experts_per_layer = 512;
@@ -98,4 +98,4 @@ private:
     std::vector<LayerNestedMetadata> layer_nested_;
     std::vector<void*> layer_nested_dev_allocs_;
 };
-} // namespace aila
+} // namespace alia

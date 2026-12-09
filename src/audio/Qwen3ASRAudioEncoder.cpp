@@ -8,7 +8,7 @@
 
 using bf16 = sycl::ext::oneapi::bfloat16;
 
-namespace aila {
+namespace alia {
 namespace audio {
 
 // ---- helpers ----
@@ -78,7 +78,7 @@ void Qwen3ASRAudioEncoder::ensure_buffers(int seq_len) {
     enc_ffn_ = Tensor::allocate(*ctx, {buf_capacity_, ffn});
     enc_proj1_ = Tensor::allocate(*ctx, {buf_capacity_, d});
     enc_scores_ = Tensor::allocate(*ctx, {heads, buf_capacity_, buf_capacity_},
-                                    aila::DType::f32);
+                                    alia::DType::f32);
 }
 
 // ---- load ----
@@ -195,7 +195,7 @@ bool Qwen3ASRAudioEncoder::encode(Context& ctx,
         return false;
     }
 
-    bool dump_logits = aila::env::read_flag("AILA_DUMP_LOGITS", false);
+    bool dump_logits = alia::env::read_flag("ALIA_DUMP_LOGITS", false);
 
     int d = cfg_.d_model;
     int ffn = cfg_.encoder_ffn_dim;
@@ -415,4 +415,4 @@ bool Qwen3ASRAudioEncoder::encode(Context& ctx,
 }
 
 } // namespace audio
-} // namespace aila
+} // namespace alia

@@ -19,7 +19,7 @@
 #include <vector>
 
 #ifdef _WIN32
-namespace aila::runtime {
+namespace alia::runtime {
 
 bool detail::worker_file_attributes_are_safe(DWORD attributes) noexcept {
     return attributes != INVALID_FILE_ATTRIBUTES &&
@@ -1458,12 +1458,12 @@ std::string WorkerProcess::last_error() const {
     return impl_->error;
 }
 
-} // namespace aila::runtime
+} // namespace alia::runtime
 #else // POSIX
 
 #include <stdexcept>
 
-namespace aila::runtime {
+namespace alia::runtime {
 
 // The legacy v1 whole-request Worker protocol (used by the media Workers:
 // diffusion, ASR, alignment, TTS, YOLO) has no POSIX transport. The LLM uses
@@ -1494,6 +1494,6 @@ bool WorkerProcess::healthy() const { return false; }
 std::optional<WorkerExitCode> WorkerProcess::exit_code() const { return std::nullopt; }
 std::string WorkerProcess::last_error() const { return impl_->error; }
 
-} // namespace aila::runtime
+} // namespace alia::runtime
 
 #endif // _WIN32

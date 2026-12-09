@@ -138,7 +138,7 @@ struct Qwen4ExpHotsetPolicy {
         std::sort(order.begin(),order.end(),[&](int a,int b){
             if(decode[a]!=decode[b])return decode[a]>decode[b];
             return prefill[a]!=prefill[b]?prefill[a]>prefill[b]:a<b;});
-        out<<"AILA_Q4E_HOTSET 1\n"<<identity<<'\n'<<layers<<' '<<experts<<' '<<order.size()<<'\n';
+        out<<"ALIA_Q4E_HOTSET 1\n"<<identity<<'\n'<<layers<<' '<<experts<<' '<<order.size()<<'\n';
         for(int k:order)out<<k<<' '<<decode[k]<<' '<<prefill[k]<<' '<<unique[k]<<'\n';
         if(!out)throw std::runtime_error("Incomplete hotset profile write");
     }
@@ -147,7 +147,7 @@ struct Qwen4ExpHotsetPolicy {
         if(!in)throw std::runtime_error("Cannot open hotset profile: "+path);
         if(!(in>>magic>>version>>id>>l>>e>>n))
             throw std::runtime_error("Invalid hotset profile header: "+path);
-        if(magic!="AILA_Q4E_HOTSET" || version!=1)
+        if(magic!="ALIA_Q4E_HOTSET" || version!=1)
             throw std::runtime_error("Unsupported hotset profile format: "+path);
         if(id!=identity)
             throw std::runtime_error("Hotset profile model identity mismatch: "+path);

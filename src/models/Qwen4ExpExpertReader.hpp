@@ -8,7 +8,7 @@
 #include <string>
 #include <vector>
 
-namespace aila {
+namespace alia {
 
 enum class ExpertReaderType : uint8_t {
     Mmap = 0,
@@ -96,4 +96,4 @@ std::unique_ptr<IExpertReader> CreateExpertReader(
     const std::vector<std::string>& shard_paths,
     const std::vector<ExpertLayerSource>& layers);
 
-} // namespace aila
+} // namespace alia

@@ -40,7 +40,7 @@ TestContext g_ctx;
 
 void test_error_handling() {
     std::cout << "[Test] MimiEncoder: error handling..." << std::endl;
-    aila::audio::MimiEncoder enc;
+    alia::audio::MimiEncoder enc;
     TTSReferenceCodes codes;
     std::string err;
 
@@ -67,7 +67,7 @@ void test_error_handling() {
 
 void test_golden_alignment() {
     std::cout << "[Test] MimiEncoder: golden codes 368/368 alignment..." << std::endl;
-    aila::audio::MimiEncoder enc;
+    alia::audio::MimiEncoder enc;
     std::string err;
     std::string model_safetensors = "models/Qwen3-TTS-12Hz-0.6B-Base/speech_tokenizer/model.safetensors";
     if (!enc.loadWeights(model_safetensors, &err)) {
@@ -165,6 +165,6 @@ int main() {
     test_error_handling();
     test_golden_alignment();
 
-    std::cout << "AilaMimiEncoderTests: " << g_ctx.passed << " passed, " << g_ctx.failed << " failed" << std::endl;
+    std::cout << "AliaMimiEncoderTests: " << g_ctx.passed << " passed, " << g_ctx.failed << " failed" << std::endl;
     return g_ctx.failed == 0 ? 0 : 1;
 }

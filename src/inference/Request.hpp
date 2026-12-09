@@ -9,7 +9,7 @@
 #include <string>
 #include <string_view>
 
-namespace aila::inference {
+namespace alia::inference {
 
 enum class RequestStatus {
     Queued,
@@ -38,8 +38,8 @@ struct RequestOptions {
     GenerationConfig generation;
     int prefillChunkSize = 512;
     std::vector<int> stopTokenIds;
-    std::optional<aila::generation::ThinkingBudgetOptions> thinkingBudget;
-    std::optional<aila::generation::ToolCallGuardOptions> toolCallGuard;
+    std::optional<alia::generation::ThinkingBudgetOptions> thinkingBudget;
+    std::optional<alia::generation::ToolCallGuardOptions> toolCallGuard;
     // Explicit replay request. Requires max_new_tokens == 0, no stop tokens
     // and no thinking budget. Uses normal scheduler admission and cancellation.
     bool prefillOnly = false;
@@ -147,4 +147,4 @@ private:
     size_t toolCallTokensUsed = 0;
 };
 
-} // namespace aila::inference
+} // namespace alia::inference

@@ -54,7 +54,7 @@ struct CLIOptions {
     bool bench_sample = false;     // --bench-sample / --bench-greedy
 
     // Log level
-    aila::LogLevel log_level = aila::LogLevel::Info; // --log-level (or AILA_LOG_LEVEL)
+    alia::LogLevel log_level = alia::LogLevel::Info; // --log-level (or ALIA_LOG_LEVEL)
 
     // Single-shot messages JSON mode
     std::string messages_json_path; // --messages-json

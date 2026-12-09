@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-namespace aila::chat {
+namespace alia::chat {
 namespace {
 
 std::string trim(const std::string& value) {
@@ -553,4 +553,4 @@ std::string strip_thinking_blocks(const std::string& raw_text) {
     return strip_leading_think_close_artifacts(without_thinking);
 }
 
-} // namespace aila::chat
+} // namespace alia::chat

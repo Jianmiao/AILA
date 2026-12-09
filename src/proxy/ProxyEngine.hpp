@@ -1,6 +1,6 @@
 #pragma once
 
-#include "aila_api.h"
+#include "alia_api.h"
 #include "runtime/WorkerProcess.hpp"
 #include "proxy/ProxyLogging.hpp"
 
@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-namespace aila::proxy {
+namespace alia::proxy {
 
 class LegacyTextSession;
 
@@ -46,38 +46,38 @@ public:
     bool generate_text(
         std::string_view method,
         std::string_view input,
-        const AilaGenConfig* config,
+        const AliaGenConfig* config,
         std::string& output);
     bool generate_text_v2(
         std::string_view method,
         std::string_view input,
-        const AilaGenConfigV2* config,
+        const AliaGenConfigV2* config,
         std::string& output);
     int generate_stream(
         std::string_view method,
         std::string_view input,
-        const AilaGenConfig* config,
-        AilaTokenCallback callback,
+        const AliaGenConfig* config,
+        AliaTokenCallback callback,
         void* user_data);
     int generate_stream_v2(
         std::string_view method,
         std::string_view input,
-        const AilaGenConfigV2* config,
-        AilaChatStreamCallback callback,
+        const AliaGenConfigV2* config,
+        AliaChatStreamCallback callback,
         void* user_data);
     bool transcribe(
         std::string_view wav_path,
-        const AilaGenConfig* config,
+        const AliaGenConfig* config,
         const char* forced_language,
         const char* system_prompt,
         float segment_sec,
         int past_text_conditioning,
-        AilaTokenCallback callback,
+        AliaTokenCallback callback,
         void* user_data,
         std::string& transcript,
         std::string& language);
     bool transcribe_stream_create(
-        const AilaGenConfig* config,
+        const AliaGenConfig* config,
         const char* forced_language,
         const char* system_prompt,
         uint64_t& worker_session,
@@ -91,23 +91,23 @@ public:
     int synthesize_wav(
         const int* text_tokens, int text_tokens_len,
         const float* speaker_embedding, int speaker_embedding_len,
-        const AilaGenConfig* config, std::vector<float>& samples);
+        const AliaGenConfig* config, std::vector<float>& samples);
     int synthesize_text_to_wav(
         std::string_view text, const float* speaker_embedding, int speaker_embedding_len,
-        const AilaGenConfig* config, std::vector<float>& samples);
+        const AliaGenConfig* config, std::vector<float>& samples);
     int synthesize_file(
         std::string_view text, const char* reference_audio_path, const char* speaker_name,
-        const char* instruct_text, const char* language, const AilaGenConfig* config,
+        const char* instruct_text, const char* language, const AliaGenConfig* config,
         std::string_view output_wav_path,
-        const AilaTTSOptions* options = nullptr);
+        const AliaTTSOptions* options = nullptr);
     int decode_mimi(
         const int32_t* codes, int n_frames, std::vector<float>& samples);
     int extract_speaker_embedding(std::string_view audio_path, std::vector<float>& embedding);
     int synthesize_stream(
         std::string_view text, const char* reference_audio_path, const char* speaker_name,
-        const char* instruct_text, const char* language, const AilaGenConfig* config,
-        const AilaTTSOptions* options,
-        AilaAudioCallback callback, void* user_data,
+        const char* instruct_text, const char* language, const AliaGenConfig* config,
+        const AliaTTSOptions* options,
+        AliaAudioCallback callback, void* user_data,
         const std::atomic_bool& cancellation_requested,
         const std::function<void()>& request_started);
     int align(
@@ -119,14 +119,14 @@ public:
         const std::vector<std::string>& input_words,
         std::vector<AlignmentWord>& words);
     int detect_file(
-        std::string_view path, const AilaDetectionConfig* config,
+        std::string_view path, const AliaDetectionConfig* config,
         std::vector<DetectionResult>& detections);
     int detect_encoded(
-        const void* bytes, size_t size, const AilaDetectionConfig* config,
+        const void* bytes, size_t size, const AliaDetectionConfig* config,
         std::vector<DetectionResult>& detections);
     int detect_pixels(
         const void* pixels, size_t size, int width, int height, int row_stride,
-        AilaPixelFormat format, const AilaDetectionConfig* config,
+        AliaPixelFormat format, const AliaDetectionConfig* config,
         std::vector<DetectionResult>& detections);
 
     int last_error_code() const;
@@ -160,8 +160,8 @@ private:
     int stream_payload_locked(
         std::string_view method,
         std::string payload_json,
-        AilaTokenCallback token_callback,
-        AilaChatStreamCallback structured_callback,
+        AliaTokenCallback token_callback,
+        AliaChatStreamCallback structured_callback,
         void* user_data,
         std::unique_lock<std::mutex>& engine_lock);
     void set_error_locked(int code, std::string message);
@@ -190,4 +190,4 @@ private:
     logging::Source retired_log_sources_;
 };
 
-} // namespace aila::proxy
+} // namespace alia::proxy

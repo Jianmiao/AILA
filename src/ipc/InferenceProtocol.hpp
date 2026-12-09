@@ -12,7 +12,7 @@
 #include <vector>
 
 // Host-only wire types. Do not include inference, SYCL, or oneDNN headers here.
-namespace aila::ipc::v2 {
+namespace alia::ipc::v2 {
 
 inline constexpr uint32_t kProtocolVersion = 2;
 inline constexpr uint32_t kPublicAbiVersion = 1;
@@ -190,8 +190,8 @@ struct GenerationOptions {
 };
 
 // Optional thinking_budget_v1 extension; default commands retain their schema.
-using ThinkingBudgetOptions = aila::generation::ThinkingBudgetOptions;
-using ToolCallGuardOptions = aila::generation::ToolCallGuardOptions;
+using ThinkingBudgetOptions = alia::generation::ThinkingBudgetOptions;
+using ToolCallGuardOptions = alia::generation::ToolCallGuardOptions;
 
 // Optional allocation_limits_v1 model-load extension. Zero means no byte
 // ceiling. Device/pinned limits cover explicitly owned USM; the host Session
@@ -403,4 +403,4 @@ bool validate_summary(const Summary& summary, ValidationError& error, const Limi
 bool match_terminal_final(const Event& terminal, const Response& final,
                           ValidationError& error, const Limits& limits = {});
 
-} // namespace aila::ipc::v2
+} // namespace alia::ipc::v2

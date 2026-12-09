@@ -1,7 +1,7 @@
 {
   "format": "inferref-engine-adapter",
   "format_version": "0.2",
-  "name": "aila-qwen4-exp-adapter",
+  "name": "alia-qwen4-exp-adapter",
   "target_device": "xpu",
   "capabilities": {
     "device_types": ["xpu"],

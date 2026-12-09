@@ -60,7 +60,7 @@
 // ============================================================
 class InferenceEngine {
 public:
-    using ChatStreamCallback = std::function<bool(const aila::chat::StructuredStreamEvent&)>;
+    using ChatStreamCallback = std::function<bool(const alia::chat::StructuredStreamEvent&)>;
 
     InferenceEngine() = default;
 
@@ -103,18 +103,18 @@ public:
                                 const std::string& prompt_text,
                                 int prompt_tokens) const;
 
-    aila::chat::ChatRequest make_chat_request_from_legacy(
+    alia::chat::ChatRequest make_chat_request_from_legacy(
         const std::vector<Message>& messages,
         const GenerationConfig& config,
-        const aila::chat::ChatRequest* source_request = nullptr) const;
+        const alia::chat::ChatRequest* source_request = nullptr) const;
 
-    aila::chat::ChatFormatInput make_chat_format_input(const aila::chat::ChatRequest& request) const;
+    alia::chat::ChatFormatInput make_chat_format_input(const alia::chat::ChatRequest& request) const;
 
     std::string current_model_family_name() const;
 
-    std::string tool_choice_name(const aila::chat::ChatRequest& request) const;
+    std::string tool_choice_name(const alia::chat::ChatRequest& request) const;
 
-    std::string tool_policy_name(aila::chat::ToolPolicyMode policy) const;
+    std::string tool_policy_name(alia::chat::ToolPolicyMode policy) const;
 
     std::vector<int> thinking_close_token_ids() const;
 
@@ -133,21 +133,21 @@ public:
     std::string generate_messages(const std::vector<Message>& messages,
                                   const GenerationConfig& gen_config = GenerationConfig(),
                                   std::function<void(const std::string&)> token_callback = nullptr,
-                                  const aila::chat::ChatRequest* structured_request = nullptr);
+                                  const alia::chat::ChatRequest* structured_request = nullptr);
 
     std::string generate_chat_request_text(
-        const aila::chat::ChatRequest& request,
+        const alia::chat::ChatRequest& request,
         std::function<void(const std::string&)> token_callback = nullptr);
 
-    aila::chat::AssistantChatResult generate_chat_request_result(
-        const aila::chat::ChatRequest& request,
+    alia::chat::AssistantChatResult generate_chat_request_result(
+        const alia::chat::ChatRequest& request,
         std::function<void(const std::string&)> token_callback = nullptr);
 
-    aila::chat::StructuredStreamEvent make_final_stream_event(
-        const aila::chat::AssistantChatResult& result) const;
+    alia::chat::StructuredStreamEvent make_final_stream_event(
+        const alia::chat::AssistantChatResult& result) const;
 
     int generate_chat_request_stream(
-        const aila::chat::ChatRequest& request,
+        const alia::chat::ChatRequest& request,
         ChatStreamCallback callback);
 
     std::string generate_messages_json(const std::string& messages_json,
@@ -248,12 +248,12 @@ public:
                                  std::vector<float>& embedding);
 
     // Forced alignment: given audio samples + text → word-level timestamps.
-    std::vector<aila::AlignedWord> align(
+    std::vector<alia::AlignedWord> align(
         const std::vector<float>& audio_samples, int sample_rate,
         const std::string& text, const std::string& language);
 
     // Forced alignment with pre-tokenized word list (bypasses built-in tokenizer).
-    std::vector<aila::AlignedWord> align_words(
+    std::vector<alia::AlignedWord> align_words(
         const std::vector<float>& audio_samples, int sample_rate,
         const std::vector<std::string>& word_list);
 
@@ -355,7 +355,7 @@ public:
     const std::string& model_dir() const { return model_dir_; }
 
     // Speaker embedding cache: avoid re-extracting the same reference audio.
-    // Set via AILA_REF_CACHE_DIR env var or --ref-cache-dir CLI argument.
+    // Set via ALIA_REF_CACHE_DIR env var or --ref-cache-dir CLI argument.
     void setRefCacheDir(const std::string& dir) { ref_cache_dir_ = dir; }
     const std::string& refCacheDir() const { return ref_cache_dir_; }
 
@@ -432,18 +432,18 @@ private:
     std::unique_ptr<Qwen4ExpMtpRuntime::State> mtp_state_;
     Tensor token_input_staging_;
     friend struct Qwen4ExpGenerationTestAccess;
-    std::unique_ptr<aila::vision::Yolo26Detector> detector_;
-    std::unique_ptr<aila::vision::IVisionEncoder> vision_encoder_;
-    std::unique_ptr<aila::audio::Qwen3ASRAudioEncoder> audio_encoder_;
-    std::unique_ptr<aila::audio::MimiEncoder> mimi_encoder_;
-    aila::chat::ChatFormatter chat_formatter_;
+    std::unique_ptr<alia::vision::Yolo26Detector> detector_;
+    std::unique_ptr<alia::vision::IVisionEncoder> vision_encoder_;
+    std::unique_ptr<alia::audio::Qwen3ASRAudioEncoder> audio_encoder_;
+    std::unique_ptr<alia::audio::MimiEncoder> mimi_encoder_;
+    alia::chat::ChatFormatter chat_formatter_;
     Tokenizer tokenizer_;
     bool vision_backend_enabled_ = false;
 
     // Multi-turn conversation state
     ChatHistory history_;
     std::vector<Message> mm_history_;
-    aila::chat::ChatSessionState chat_session_;
+    alia::chat::ChatSessionState chat_session_;
     // Exact token IDs currently stored in the KV cache.
     // This is the ground truth for incremental prefill.
     std::vector<int> cached_ids_;

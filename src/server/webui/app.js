@@ -1,14 +1,14 @@
 (() => {
   'use strict';
 
-  const STORAGE_SESSIONS = 'aila.sessions.v1';
-  const STORAGE_ACTIVE = 'aila.activeSessionId.v1';
-  const STORAGE_SETTINGS = 'aila.settings.v1';
-  const STORAGE_THEME = 'aila.theme.v1';
-  const STORAGE_VIEW = 'aila.viewMode.v1';
-  const STORAGE_GRID_COUNT = 'aila.gridCount.v1';
-  const STORAGE_SEND_MODE = 'aila.sendKeyMode.v1';
-  const STORAGE_API_KEY = 'aila.apiKey.v1';
+  const STORAGE_SESSIONS = 'alia.sessions.v1';
+  const STORAGE_ACTIVE = 'alia.activeSessionId.v1';
+  const STORAGE_SETTINGS = 'alia.settings.v1';
+  const STORAGE_THEME = 'alia.theme.v1';
+  const STORAGE_VIEW = 'alia.viewMode.v1';
+  const STORAGE_GRID_COUNT = 'alia.gridCount.v1';
+  const STORAGE_SEND_MODE = 'alia.sendKeyMode.v1';
+  const STORAGE_API_KEY = 'alia.apiKey.v1';
 
   const DEFAULT_SETTINGS = {
     systemPrompt: '',
@@ -23,12 +23,12 @@
   };
 
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => window.AilaMarkdown.escapeHtml(s);
-  const renderMd = (s) => window.AilaMarkdown.render(s);
-  const t = (k, vars) => window.AilaI18n.t(k, vars);
+  const esc = (s) => window.AliaMarkdown.escapeHtml(s);
+  const renderMd = (s) => window.AliaMarkdown.render(s);
+  const t = (k, vars) => window.AliaI18n.t(k, vars);
   const showToast = (msg, kind = 'info', ms = 2400) => {
-    if (window.AilaToast && typeof window.AilaToast.show === 'function') {
-      window.AilaToast.show(msg, kind, ms);
+    if (window.AliaToast && typeof window.AliaToast.show === 'function') {
+      window.AliaToast.show(msg, kind, ms);
     }
   };
 
@@ -158,7 +158,7 @@
     return resp;
   }
 
-  window.AilaAuth = {
+  window.AliaAuth = {
     apiFetch,
     getApiKey: () => state.apiKey,
     isAuthRequired: () => Boolean(state.server.authRequired),
@@ -252,8 +252,8 @@
     $('theme-icon-sun').classList.toggle('hidden', th === 'light');
     $('theme-icon-moon').classList.toggle('hidden', th === 'dark');
     try { localStorage.setItem(STORAGE_THEME, th); } catch { /* ignore */ }
-    if (window.AilaMonitor && typeof window.AilaMonitor.onThemeChange === 'function') {
-      window.AilaMonitor.onThemeChange();
+    if (window.AliaMonitor && typeof window.AliaMonitor.onThemeChange === 'function') {
+      window.AliaMonitor.onThemeChange();
     }
   }
 
@@ -417,7 +417,7 @@
     if (!supported) return;
     const levels = state.server.reasoningEffortLevels;
     const defLvl = state.server.defaultReasoningEffort || levels[levels.length - 1] || 'high';
-    const optKey = levels.join(',') + '|' + defLvl + '|' + ((window.AilaI18n && window.AilaI18n.getLang) ? window.AilaI18n.getLang() : 'en');
+    const optKey = levels.join(',') + '|' + defLvl + '|' + ((window.AliaI18n && window.AliaI18n.getLang) ? window.AliaI18n.getLang() : 'en');
     if (sel._optKey !== optKey) {
       sel._optKey = optKey;
       sel.innerHTML = '';
@@ -678,7 +678,7 @@
       box.remove();
     }
 
-    const lang = (window.AilaI18n && window.AilaI18n.getLang) ? window.AilaI18n.getLang() : 'en';
+    const lang = (window.AliaI18n && window.AliaI18n.getLang) ? window.AliaI18n.getLang() : 'en';
     const contentKey = content ? ('md:' + lang + ':' + content) : (isLive && !reasoning && !showWaitPhase ? 'gen' : 'empty');
     if (contentEl._contentKey !== contentKey) {
       contentEl._contentKey = contentKey;
@@ -700,8 +700,8 @@
       const errKey = lang + ':' + JSON.stringify(msg.errorInfo || msg.error);
       if (errEl._errKey !== errKey) {
         errEl._errKey = errKey;
-        if (window.AilaExtras && typeof window.AilaExtras.renderFriendlyErrorHtml === 'function') {
-          errEl.innerHTML = window.AilaExtras.renderFriendlyErrorHtml(msg.errorInfo || { message: msg.error, context: 'chat' });
+        if (window.AliaExtras && typeof window.AliaExtras.renderFriendlyErrorHtml === 'function') {
+          errEl.innerHTML = window.AliaExtras.renderFriendlyErrorHtml(msg.errorInfo || { message: msg.error, context: 'chat' });
         } else {
           errEl.textContent = msg.error || '';
         }
@@ -870,20 +870,20 @@
 
   function exportActiveSessionMarkdown() {
     const session = getActiveSession();
-    if (!session || !window.AilaExtras) return;
+    if (!session || !window.AliaExtras) return;
     const title = isDefaultTitle(session.title) ? t('newChatSessionTitle') : session.title;
-    const md = window.AilaExtras.buildSessionMarkdown(session, {
+    const md = window.AliaExtras.buildSessionMarkdown(session, {
       title,
       modelId: state.server.modelId,
       getParts: (m) => getMessageParts(m, false),
     });
-    const filename = window.AilaExtras.sanitizeFilename(title, 'aila-session') + '.md';
-    window.AilaExtras.downloadTextFile(filename, md, 'text/markdown;charset=utf-8');
+    const filename = window.AliaExtras.sanitizeFilename(title, 'alia-session') + '.md';
+    window.AliaExtras.downloadTextFile(filename, md, 'text/markdown;charset=utf-8');
     showToast(t('toastExportedMd', { file: filename }), 'ok');
   }
 
   function exportAllSessionsJson() {
-    if (!window.AilaExtras) return;
+    if (!window.AliaExtras) return;
     const payload = {
       version: 1,
       exportedAt: new Date().toISOString(),
@@ -891,8 +891,8 @@
       settings: state.settings,
       sessions: state.sessions,
     };
-    const filename = window.AilaExtras.buildBackupFilename();
-    window.AilaExtras.downloadTextFile(filename, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
+    const filename = window.AliaExtras.buildBackupFilename();
+    window.AliaExtras.downloadTextFile(filename, JSON.stringify(payload, null, 2), 'application/json;charset=utf-8');
     showToast(t('toastExportedJson', { count: state.sessions.length }), 'ok');
   }
 
@@ -1265,8 +1265,8 @@
     } else {
       $('backdrop').classList.add('hidden');
     }
-    if (window.AilaMonitor && typeof window.AilaMonitor.setActive === 'function') {
-      window.AilaMonitor.setActive(next === 'monitor');
+    if (window.AliaMonitor && typeof window.AliaMonitor.setActive === 'function') {
+      window.AliaMonitor.setActive(next === 'monitor');
     }
   }
 
@@ -1497,8 +1497,8 @@
     renderComposerState();
     updateModelUi();
     scheduleHealthPoll();
-    if (window.AilaMonitor && typeof window.AilaMonitor.onStreamingChange === 'function') {
-      window.AilaMonitor.onStreamingChange();
+    if (window.AliaMonitor && typeof window.AliaMonitor.onStreamingChange === 'function') {
+      window.AliaMonitor.onStreamingChange();
     }
     setTimeout(() => refreshHealth(), 150);
 
@@ -1542,8 +1542,8 @@
       });
 
       if (!resp.ok) {
-        if (window.AilaExtras && typeof window.AilaExtras.buildErrorFromResponse === 'function') {
-          throw await window.AilaExtras.buildErrorFromResponse(resp, 'chat');
+        if (window.AliaExtras && typeof window.AliaExtras.buildErrorFromResponse === 'function') {
+          throw await window.AliaExtras.buildErrorFromResponse(resp, 'chat');
         }
         let msg = 'HTTP ' + resp.status;
         try {
@@ -1608,10 +1608,10 @@
     } catch (err) {
       if (err && err.name === 'AbortError') {
         assistantMsg.stopped = true;
-      } else if (window.AilaExtras && typeof window.AilaExtras.errorToInfo === 'function') {
-        const errInfo = window.AilaExtras.errorToInfo(err, 'chat');
+      } else if (window.AliaExtras && typeof window.AliaExtras.errorToInfo === 'function') {
+        const errInfo = window.AliaExtras.errorToInfo(err, 'chat');
         assistantMsg.errorInfo = errInfo;
-        assistantMsg.error = window.AilaExtras.formatFriendlyError(errInfo).summary;
+        assistantMsg.error = window.AliaExtras.formatFriendlyError(errInfo).summary;
       } else {
         assistantMsg.error = (err && err.message) ? err.message : 'Request failed';
       }
@@ -1639,8 +1639,8 @@
       updateModelUi();
       scheduleHealthPoll();
       refreshHealth();
-      if (window.AilaMonitor && typeof window.AilaMonitor.onStreamingChange === 'function') {
-        window.AilaMonitor.onStreamingChange();
+      if (window.AliaMonitor && typeof window.AliaMonitor.onStreamingChange === 'function') {
+        window.AliaMonitor.onStreamingChange();
       }
     }
   }
@@ -1984,8 +1984,8 @@
     const mediaOnly = isMediaOnlyMode();
     box.classList.toggle('hidden', !mediaOnly);
     starterGrid.classList.toggle('hidden', mediaOnly);
-    if (mediaOnly && window.AilaExtras && typeof window.AilaExtras.renderMediaOnlyCardsHtml === 'function') {
-      const rendered = window.AilaExtras.renderMediaOnlyCardsHtml(mods);
+    if (mediaOnly && window.AliaExtras && typeof window.AliaExtras.renderMediaOnlyCardsHtml === 'function') {
+      const rendered = window.AliaExtras.renderMediaOnlyCardsHtml(mods);
       actions.innerHTML = rendered.cardsHtml;
       if (unloadedEl) {
         unloadedEl.textContent = rendered.unloadedText || '';
@@ -2182,9 +2182,9 @@
       if (!resp.ok) return;
       const data = await resp.json();
       const entries = Array.isArray(data.entries) ? data.entries : [];
-      if (window.AilaExtras && typeof window.AilaExtras.renderLogLinesHtml === 'function') {
+      if (window.AliaExtras && typeof window.AliaExtras.renderLogLinesHtml === 'function') {
         box.innerHTML = entries.length
-          ? window.AilaExtras.renderLogLinesHtml(entries)
+          ? window.AliaExtras.renderLogLinesHtml(entries)
           : '<div class="muted" style="padding:8px;">' + esc(t('logsEmpty')) + '</div>';
         box.scrollTop = box.scrollHeight;
       }
@@ -2257,7 +2257,7 @@
       }
       syncReasoningEffortControl();
       updateAuthUi();
-      if (window.AilaExtras) window.AilaExtras.onHealthUpdate(data);
+      if (window.AliaExtras) window.AliaExtras.onHealthUpdate(data);
       if (!state.initUi.restarting) {
         const isInit = data.status === 'initializing' || data.initializing === true;
         if (isInit) {
@@ -2287,8 +2287,8 @@
       if (!state.autoOpenedMediaOnly && !state.initUi.active && !state.initUi.restarting && isMediaOnlyMode()) {
         state.autoOpenedMediaOnly = true;
         const firstTab = ['asr', 'align', 'tts', 'yolo'].find((m) => Boolean(state.modalities[m]));
-        if (firstTab && window.AilaExtras && typeof window.AilaExtras.openMediaTab === 'function') {
-          window.AilaExtras.openMediaTab(firstTab);
+        if (firstTab && window.AliaExtras && typeof window.AliaExtras.openMediaTab === 'function') {
+          window.AliaExtras.openMediaTab(firstTab);
         }
       }
     }
@@ -2407,10 +2407,10 @@
     if (
       kind === 'err' &&
       typeof message === 'object' &&
-      window.AilaExtras &&
-      typeof window.AilaExtras.renderFriendlyErrorHtml === 'function'
+      window.AliaExtras &&
+      typeof window.AliaExtras.renderFriendlyErrorHtml === 'function'
     ) {
-      banner.innerHTML = window.AilaExtras.renderFriendlyErrorHtml(message);
+      banner.innerHTML = window.AliaExtras.renderFriendlyErrorHtml(message);
     } else {
       banner.textContent = String(message);
     }
@@ -2539,8 +2539,8 @@
       cfgInputField('restart_required', 'max_session_host_bytes', 'int', 'cfgMaxSessionHostBytes', t('cfgMaxSessionHostBytesHint'), actRr.max_session_host_bytes, savRr.max_session_host_bytes, { min: 0, step: 1048576 }) +
       '</div></section>';
 
-    if (window.AilaExtras) {
-      html += window.AilaExtras.renderConfigExtraHtml(cfg);
+    if (window.AliaExtras) {
+      html += window.AliaExtras.renderConfigExtraHtml(cfg);
     }
 
     $('config-form-body').innerHTML = html;
@@ -2550,23 +2550,23 @@
     try {
       const resp = await apiFetch('/api/config', { skipAuthPrompt });
       if (!resp.ok) {
-        if (window.AilaExtras && typeof window.AilaExtras.buildErrorFromResponse === 'function') {
-          throw await window.AilaExtras.buildErrorFromResponse(resp, 'config');
+        if (window.AliaExtras && typeof window.AliaExtras.buildErrorFromResponse === 'function') {
+          throw await window.AliaExtras.buildErrorFromResponse(resp, 'config');
         }
         const errData = await resp.json().catch(() => null);
         throw new Error((errData && errData.error && errData.error.message) || ('HTTP ' + resp.status));
       }
       const data = await resp.json();
       applyConfigSnapshot(data);
-      if (window.AilaExtras) window.AilaExtras.onConfigLoaded(data);
+      if (window.AliaExtras) window.AliaExtras.onConfigLoaded(data);
       if (!$('config-modal').classList.contains('hidden')) {
         renderConfigModal();
       }
       return true;
     } catch (err) {
       if (showErrors) {
-        if (window.AilaExtras && typeof window.AilaExtras.errorToInfo === 'function') {
-          showConfigBanner('err', window.AilaExtras.errorToInfo(err, 'config'));
+        if (window.AliaExtras && typeof window.AliaExtras.errorToInfo === 'function') {
+          showConfigBanner('err', window.AliaExtras.errorToInfo(err, 'config'));
         } else {
           showConfigBanner('err', t('configLoadFailed', { err: err.message || String(err) }));
         }
@@ -2619,7 +2619,7 @@
         payload.restart_required.api_key = '';
       }
     }
-    if (window.AilaExtras) window.AilaExtras.collectConfigExtra(payload);
+    if (window.AliaExtras) window.AliaExtras.collectConfigExtra(payload);
     return payload;
   }
 
@@ -2637,15 +2637,15 @@
         body: JSON.stringify(payload),
       });
       if (!resp.ok) {
-        if (window.AilaExtras && typeof window.AilaExtras.buildErrorFromResponse === 'function') {
-          throw await window.AilaExtras.buildErrorFromResponse(resp, 'config');
+        if (window.AliaExtras && typeof window.AliaExtras.buildErrorFromResponse === 'function') {
+          throw await window.AliaExtras.buildErrorFromResponse(resp, 'config');
         }
         const errData = await resp.json().catch(() => null);
         throw new Error((errData && errData.error && errData.error.message) || ('HTTP ' + resp.status));
       }
       const data = await resp.json();
       applyConfigSnapshot(data);
-      if (window.AilaExtras) window.AilaExtras.onConfigLoaded(data);
+      if (window.AliaExtras) window.AliaExtras.onConfigLoaded(data);
       renderConfigModal();
       await refreshHealth();
       showConfigBanner(
@@ -2658,8 +2658,8 @@
         3200
       );
     } catch (err) {
-      if (window.AilaExtras && typeof window.AilaExtras.errorToInfo === 'function') {
-        showConfigBanner('err', window.AilaExtras.errorToInfo(err, 'config'));
+      if (window.AliaExtras && typeof window.AliaExtras.errorToInfo === 'function') {
+        showConfigBanner('err', window.AliaExtras.errorToInfo(err, 'config'));
       } else {
         showConfigBanner('err', t('configSaveFailed', { err: err.message || String(err) }));
       }
@@ -2686,8 +2686,8 @@
         body: JSON.stringify(payload),
       });
       if (!resp.ok) {
-        if (window.AilaExtras && typeof window.AilaExtras.buildErrorFromResponse === 'function') {
-          throw await window.AilaExtras.buildErrorFromResponse(resp, 'config');
+        if (window.AliaExtras && typeof window.AliaExtras.buildErrorFromResponse === 'function') {
+          throw await window.AliaExtras.buildErrorFromResponse(resp, 'config');
         }
         const errData = await resp.json().catch(() => null);
         throw new Error((errData && errData.error && errData.error.message) || ('HTTP ' + resp.status));
@@ -2732,8 +2732,8 @@
       openConfigModal(true);
       showConfigBanner('err', t('restartTimeoutErr', { url: targetUrl }));
     } catch (err) {
-      if (window.AilaExtras && typeof window.AilaExtras.errorToInfo === 'function') {
-        showConfigBanner('err', window.AilaExtras.errorToInfo(err, 'config'));
+      if (window.AliaExtras && typeof window.AliaExtras.errorToInfo === 'function') {
+        showConfigBanner('err', window.AliaExtras.errorToInfo(err, 'config'));
       } else {
         showConfigBanner('err', t('configSaveFailed', { err: err.message || String(err) }));
       }
@@ -2816,7 +2816,7 @@
       'from openai import OpenAI\n\n' +
       'client = OpenAI(\n' +
       '    base_url=' + JSON.stringify(baseUrl + '/v1') + ',\n' +
-      '    api_key=' + JSON.stringify(authReq ? 'YOUR_API_KEY' : 'aila-local') + ',\n' +
+      '    api_key=' + JSON.stringify(authReq ? 'YOUR_API_KEY' : 'alia-local') + ',\n' +
       ')\n\n' +
       'stream = client.chat.completions.create(\n' +
       '    model=' + JSON.stringify(model) + ',\n' +
@@ -2875,7 +2875,7 @@
       '  }\n' +
       '}\n';
 
-    const mm = window.AilaExtras ? window.AilaExtras.buildMultimodalExamples(baseUrl, authReq) : { curl: '', python: '', js: '' };
+    const mm = window.AliaExtras ? window.AliaExtras.buildMultimodalExamples(baseUrl, authReq) : { curl: '', python: '', js: '' };
     return { curl: curlCode + mm.curl, python: pyCode + mm.python, js: jsCode + mm.js };
   }
 
@@ -2887,7 +2887,7 @@
     const host = state.server.host || '127.0.0.1';
     const port = state.server.port || 8080;
     const addr = host + ':' + port;
-    const lang = (window.AilaI18n && window.AilaI18n.getLang) ? window.AilaI18n.getLang() : 'en';
+    const lang = (window.AliaI18n && window.AliaI18n.getLang) ? window.AliaI18n.getLang() : 'en';
     const key = JSON.stringify([
       lang,
       state.apiTab,
@@ -2952,7 +2952,7 @@
       '</div>' +
       '<div class="code-block"><div class="code-header"><span>' + esc(activeLangLabel) +
       '</span><button class="btn btn-ghost btn-xs copy-code-btn" type="button">' + esc(t('copy')) + '</button></div>' +
-      '<pre><code>' + window.AilaMarkdown.highlightCode(activeCode) + '</code></pre></div>' +
+      '<pre><code>' + window.AliaMarkdown.highlightCode(activeCode) + '</code></pre></div>' +
       '</section>';
 
     html += '<section class="api-section">' +
@@ -2978,7 +2978,7 @@
   }
 
   async function toggleChatMic() {
-    if (!window.AilaExtras || typeof window.AilaExtras.createAudioRecorder !== 'function') return;
+    if (!window.AliaExtras || typeof window.AliaExtras.createAudioRecorder !== 'function') return;
     if (state.micBusy) return;
     if (state.micRecorder && state.micRecorder.isRecording()) {
       state.micRecording = false;
@@ -2991,8 +2991,8 @@
           fd.append('file', res.file, res.file.name || 'mic-recording.wav');
           const resp = await apiFetch('/v1/audio/transcriptions', { method: 'POST', body: fd });
           if (!resp.ok) {
-            if (window.AilaExtras && typeof window.AilaExtras.buildErrorFromResponse === 'function') {
-              throw await window.AilaExtras.buildErrorFromResponse(resp, 'asr');
+            if (window.AliaExtras && typeof window.AliaExtras.buildErrorFromResponse === 'function') {
+              throw await window.AliaExtras.buildErrorFromResponse(resp, 'asr');
             }
             const errData = await resp.json().catch(() => null);
             throw new Error((errData && errData.error && errData.error.message) || ('HTTP ' + resp.status));
@@ -3009,8 +3009,8 @@
           }
         }
       } catch (err) {
-        if (window.AilaExtras && typeof window.AilaExtras.formatFriendlyError === 'function') {
-          const f = window.AilaExtras.formatFriendlyError(window.AilaExtras.errorToInfo(err, 'asr'));
+        if (window.AliaExtras && typeof window.AliaExtras.formatFriendlyError === 'function') {
+          const f = window.AliaExtras.formatFriendlyError(window.AliaExtras.errorToInfo(err, 'asr'));
           showToast(f.summary + (f.hint ? ' — ' + f.hint : ''), 'err', 4500);
         } else {
           window.alert(t('micPermissionErr', { err: err.message || String(err) }));
@@ -3022,7 +3022,7 @@
       return;
     }
 
-    state.micRecorder = window.AilaExtras.createAudioRecorder({
+    state.micRecorder = window.AliaExtras.createAudioRecorder({
       onTick(_ms, clockStr) {
         const lbl = $('mic-btn-label');
         if (lbl && state.micRecording) {
@@ -3072,8 +3072,8 @@
         body: JSON.stringify({ input: text, response_format: 'wav' }),
       });
       if (!resp.ok) {
-        if (window.AilaExtras && typeof window.AilaExtras.buildErrorFromResponse === 'function') {
-          throw await window.AilaExtras.buildErrorFromResponse(resp, 'tts');
+        if (window.AliaExtras && typeof window.AliaExtras.buildErrorFromResponse === 'function') {
+          throw await window.AliaExtras.buildErrorFromResponse(resp, 'tts');
         }
         const errData = await resp.json().catch(() => null);
         throw new Error((errData && errData.error && errData.error.message) || ('HTTP ' + resp.status));
@@ -3083,8 +3083,8 @@
       state.ttsRuntime.set(msg.id, { url, loading: false, open: true, error: '' });
     } catch (err) {
       let errText = t('ttsMsgErrorFmt', { err: err.message || String(err) });
-      if (window.AilaExtras && typeof window.AilaExtras.formatFriendlyError === 'function') {
-        const f = window.AilaExtras.formatFriendlyError(window.AilaExtras.errorToInfo(err, 'tts'));
+      if (window.AliaExtras && typeof window.AliaExtras.formatFriendlyError === 'function') {
+        const f = window.AliaExtras.formatFriendlyError(window.AliaExtras.errorToInfo(err, 'tts'));
         errText = f.summary + (f.hint ? ' — ' + f.hint : '');
       }
       state.ttsRuntime.set(msg.id, {
@@ -3157,7 +3157,7 @@
   }
 
   function switchLanguage(nextLang) {
-    window.AilaI18n.setLang(nextLang);
+    window.AliaI18n.setLang(nextLang);
     updateModelUi();
     renderAll();
     if (!$('health-modal').classList.contains('hidden') && state.lastHealth) {
@@ -3169,9 +3169,9 @@
     if (!$('api-modal').classList.contains('hidden')) {
       renderApiModal();
     }
-    if (window.AilaExtras) window.AilaExtras.onLangChange();
-    if (window.AilaMonitor && typeof window.AilaMonitor.onLangChange === 'function') {
-      window.AilaMonitor.onLangChange();
+    if (window.AliaExtras) window.AliaExtras.onLangChange();
+    if (window.AliaMonitor && typeof window.AliaMonitor.onLangChange === 'function') {
+      window.AliaMonitor.onLangChange();
     }
   }
 
@@ -3239,7 +3239,7 @@
     });
 
     $('lang-btn').addEventListener('click', () => {
-      const next = window.AilaI18n.getLang() === 'zh' ? 'en' : 'zh';
+      const next = window.AliaI18n.getLang() === 'zh' ? 'en' : 'zh';
       switchLanguage(next);
     });
 
@@ -3538,8 +3538,8 @@
 
     $('empty-state').addEventListener('click', (e) => {
       const mediaBtn = e.target.closest('.empty-open-media-btn');
-      if (mediaBtn && window.AilaExtras && typeof window.AilaExtras.openMediaTab === 'function') {
-        window.AilaExtras.openMediaTab(mediaBtn.dataset.mediaTab);
+      if (mediaBtn && window.AliaExtras && typeof window.AliaExtras.openMediaTab === 'function') {
+        window.AliaExtras.openMediaTab(mediaBtn.dataset.mediaTab);
         return;
       }
       const chip = e.target.closest('.starter-chip');
@@ -3694,11 +3694,11 @@
         await loadModelInfo(true);
       }
       if (!$('api-modal').classList.contains('hidden')) renderApiModal();
-      if (window.AilaExtras && $('logs-modal') && !$('logs-modal').classList.contains('hidden')) {
-        window.AilaExtras.openLogsModal(true);
+      if (window.AliaExtras && $('logs-modal') && !$('logs-modal').classList.contains('hidden')) {
+        window.AliaExtras.openLogsModal(true);
       }
-      if (window.AilaMonitor && typeof window.AilaMonitor.onAuthUpdated === 'function') {
-        window.AilaMonitor.onAuthUpdated();
+      if (window.AliaMonitor && typeof window.AliaMonitor.onAuthUpdated === 'function') {
+        window.AliaMonitor.onAuthUpdated();
       }
     };
     if ($('auth-save-btn')) $('auth-save-btn').addEventListener('click', submitAuthKey);
@@ -3735,8 +3735,8 @@
       }
       const openModals = [
         { id: 'auth-modal', close: () => openAuthModal(false, { dismissed: true }) },
-        { id: 'media-modal', close: () => window.AilaExtras && window.AilaExtras.openMediaModal(false) },
-        { id: 'logs-modal', close: () => window.AilaExtras && window.AilaExtras.openLogsModal(false) },
+        { id: 'media-modal', close: () => window.AliaExtras && window.AliaExtras.openMediaModal(false) },
+        { id: 'logs-modal', close: () => window.AliaExtras && window.AliaExtras.openLogsModal(false) },
         { id: 'api-modal', close: () => openApiModal(false) },
         { id: 'config-modal', close: () => openConfigModal(false) },
         { id: 'health-modal', close: () => openHealthModal(false) },
@@ -3780,7 +3780,7 @@
 
   async function init() {
     initTheme();
-    window.AilaI18n.applyDomTranslations();
+    window.AliaI18n.applyDomTranslations();
     const savedSessions = loadJson(STORAGE_SESSIONS, []);
     state.sessions = Array.isArray(savedSessions) ? savedSessions : [];
     const savedActive = localStorage.getItem(STORAGE_ACTIVE);
@@ -3802,8 +3802,8 @@
 
     if (!state.sessions.length) createSession(true);
     bindEvents();
-    if (window.AilaExtras) {
-      window.AilaExtras.init({
+    if (window.AliaExtras) {
+      window.AliaExtras.init({
         getConfigData: () => state.configData,
         showConfigBanner,
         apiFetch,
@@ -3835,15 +3835,15 @@
     }
     updateModelUi();
     scheduleHealthPoll();
-    if (window.AilaMonitor && typeof window.AilaMonitor.init === 'function') {
-      window.AilaMonitor.init({
+    if (window.AliaMonitor && typeof window.AliaMonitor.init === 'function') {
+      window.AliaMonitor.init({
         onTelemetryUpdate(data) {
           state.lastTelemetry = data;
           updateHealthPillDisplay();
         },
         openLogsModal(open) {
-          if (window.AilaExtras && typeof window.AilaExtras.openLogsModal === 'function') {
-            window.AilaExtras.openLogsModal(open);
+          if (window.AliaExtras && typeof window.AliaExtras.openLogsModal === 'function') {
+            window.AliaExtras.openLogsModal(open);
           }
         },
         openHealthModal,

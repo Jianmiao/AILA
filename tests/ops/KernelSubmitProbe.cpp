@@ -16,7 +16,7 @@
 
 // Same stubs the other probes provide: these globals live in the engine
 // translation unit, not in the ops implementation.
-namespace aila::env {
+namespace alia::env {
 int g_q35_prefill_step_override = -1;
 bool g_kv_quant_override = false;
 }

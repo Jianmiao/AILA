@@ -14,7 +14,7 @@
 #include <string>
 #include <vector>
 
-namespace aila::runtime {
+namespace alia::runtime {
 
 #ifdef _WIN32
 using WorkerExitCode = DWORD;
@@ -91,4 +91,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-} // namespace aila::runtime
+} // namespace alia::runtime

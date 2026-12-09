@@ -1,20 +1,20 @@
 Set-StrictMode -Version Latest
 
-$script:AilaOneApiInitialized = $false
+$script:AliaOneApiInitialized = $false
 
-function Get-AilaRepoRoot {
+function Get-AliaRepoRoot {
     $perfDir = Split-Path -Parent $PSScriptRoot
     return [System.IO.Path]::GetFullPath($perfDir)
 }
 
-function Get-AilaOneApiStackConfig {
+function Get-AliaOneApiStackConfig {
     param(
         [Parameter(Mandatory = $true)][string]$RepoRoot,
         [string]$Path = 'perf\oneapi-stacks.json'
     )
 
-    $fullPath = Resolve-AilaPath -RepoRoot $RepoRoot -Path $Path
-    $config = Read-AilaJsonFile -Path $fullPath
+    $fullPath = Resolve-AliaPath -RepoRoot $RepoRoot -Path $Path
+    $config = Read-AliaJsonFile -Path $fullPath
     $schemaProperty = if ($null -eq $config) { $null } else { $config.PSObject.Properties['schemaVersion'] }
     if ($null -eq $schemaProperty) {
         throw 'Unsupported oneAPI stack config schema: <missing>'
@@ -27,7 +27,7 @@ function Get-AilaOneApiStackConfig {
     return $config
 }
 
-function Get-AilaOneApiStack {
+function Get-AliaOneApiStack {
     param(
         [Parameter(Mandatory = $true)]$Config,
         [Parameter(Mandatory = $true)][string]$Name
@@ -66,7 +66,7 @@ function Get-AilaOneApiStack {
     return [pscustomobject]$result
 }
 
-function Get-AilaOneApiStackMetadata {
+function Get-AliaOneApiStackMetadata {
     param([Parameter(Mandatory = $true)]$Stack)
 
     $compiler = Join-Path $Stack.compilerRoot 'bin\icx-cl.exe'
@@ -119,7 +119,7 @@ function Get-AilaOneApiStackMetadata {
     }
 }
 
-function Assert-AilaBuildInfoMatchesOneApiStack {
+function Assert-AliaBuildInfoMatchesOneApiStack {
     param(
         [Parameter(Mandatory = $true)][string]$BuildDir,
         [Parameter(Mandatory = $true)]$Stack
@@ -130,7 +130,7 @@ function Assert-AilaBuildInfoMatchesOneApiStack {
         return
     }
 
-    $buildInfo = Read-AilaJsonFile -Path $buildInfoPath
+    $buildInfo = Read-AliaJsonFile -Path $buildInfoPath
     $oneApiProperty = $buildInfo.PSObject.Properties['oneApi']
     if ($null -eq $oneApiProperty -or $null -eq $oneApiProperty.Value) {
         return
@@ -147,7 +147,7 @@ function Assert-AilaBuildInfoMatchesOneApiStack {
     }
 }
 
-function Assert-AilaCMakeCacheMatchesOneApiStack {
+function Assert-AliaCMakeCacheMatchesOneApiStack {
     param(
         [Parameter(Mandatory = $true)][string]$BuildDir,
         [Parameter(Mandatory = $true)]$Stack,
@@ -162,11 +162,11 @@ function Assert-AilaCMakeCacheMatchesOneApiStack {
         return
     }
 
-    $buildMeta = Get-AilaBuildMetadata -BuildDir $BuildDir
+    $buildMeta = Get-AliaBuildMetadata -BuildDir $BuildDir
     $checks = @(
         [pscustomobject]@{ key = 'CMAKE_CXX_COMPILER'; value = $buildMeta.compiler; root = [string]$Stack.compilerRoot; required = $true },
-        [pscustomobject]@{ key = 'dnnl_DIR'; value = Read-AilaCMakeCacheValue -CachePath $cachePath -Key 'dnnl_DIR'; root = [string]$Stack.dnnlRoot; required = $false },
-        [pscustomobject]@{ key = 'TBB_DIR'; value = Read-AilaCMakeCacheValue -CachePath $cachePath -Key 'TBB_DIR'; root = [string]$Stack.tbbRoot; required = $true }
+        [pscustomobject]@{ key = 'dnnl_DIR'; value = Read-AliaCMakeCacheValue -CachePath $cachePath -Key 'dnnl_DIR'; root = [string]$Stack.dnnlRoot; required = $false },
+        [pscustomobject]@{ key = 'TBB_DIR'; value = Read-AliaCMakeCacheValue -CachePath $cachePath -Key 'TBB_DIR'; root = [string]$Stack.tbbRoot; required = $true }
     )
 
     foreach ($check in $checks) {
@@ -178,13 +178,13 @@ function Assert-AilaCMakeCacheMatchesOneApiStack {
             continue
         }
 
-        if (-not (Test-AilaPathWithinRoot -Path $value -Root $check.root)) {
+        if (-not (Test-AliaPathWithinRoot -Path $value -Root $check.root)) {
             throw "Build directory '$BuildDir' has $($check.key) '$value' outside selected oneAPI stack '$($Stack.name)' root '$($check.root)'. Use -Clean or a different BuildDir."
         }
     }
 
-    $legacyKey = 'AILA_ALLOW_LEGACY_ONEAPI_BASELINE'
-    $legacyValue = [string](Read-AilaCMakeCacheValue -CachePath $cachePath -Key $legacyKey)
+    $legacyKey = 'ALIA_ALLOW_LEGACY_ONEAPI_BASELINE'
+    $legacyValue = [string](Read-AliaCMakeCacheValue -CachePath $cachePath -Key $legacyKey)
     if ([string]::IsNullOrWhiteSpace($legacyValue)) {
         if ($RequireValues) {
             throw "Configured build directory '$BuildDir' is missing $legacyKey."
@@ -203,14 +203,14 @@ function Assert-AilaCMakeCacheMatchesOneApiStack {
     }
 }
 
-function Get-AilaWindowsPathKey {
+function Get-AliaWindowsPathKey {
     param([Parameter(Mandatory = $true)][string]$Path)
 
     $cleaned = $Path.Trim().Trim('"').Replace('/', '\')
     return [System.IO.Path]::GetFullPath($cleaned).TrimEnd('\')
 }
 
-function Get-AilaCanonicalWindowsPathKey {
+function Get-AliaCanonicalWindowsPathKey {
     param([Parameter(Mandatory = $true)][string]$Path)
 
     $cleaned = $Path.Trim().Trim('"').Replace('/', '\')
@@ -258,7 +258,7 @@ function Get-AilaCanonicalWindowsPathKey {
     return [System.IO.Path]::TrimEndingDirectorySeparator([System.IO.Path]::GetFullPath($current))
 }
 
-function Test-AilaCanonicalPathKeyWithinRootKey {
+function Test-AliaCanonicalPathKeyWithinRootKey {
     param(
         [Parameter(Mandatory = $true)][string]$PathKey,
         [Parameter(Mandatory = $true)][string]$RootKey
@@ -269,18 +269,18 @@ function Test-AilaCanonicalPathKeyWithinRootKey {
         $PathKey.StartsWith($rootPrefix, [System.StringComparison]::OrdinalIgnoreCase)
 }
 
-function Test-AilaPathWithinRoot {
+function Test-AliaPathWithinRoot {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][string]$Root
     )
 
-    $pathKey = Get-AilaCanonicalWindowsPathKey -Path $Path
-    $rootKey = Get-AilaCanonicalWindowsPathKey -Path $Root
-    return Test-AilaCanonicalPathKeyWithinRootKey -PathKey $pathKey -RootKey $rootKey
+    $pathKey = Get-AliaCanonicalWindowsPathKey -Path $Path
+    $rootKey = Get-AliaCanonicalWindowsPathKey -Path $Root
+    return Test-AliaCanonicalPathKeyWithinRootKey -PathKey $pathKey -RootKey $rootKey
 }
 
-function Get-AilaUniquePathSegments {
+function Get-AliaUniquePathSegments {
     param([Parameter(Mandatory = $true)][string[]]$Segments)
 
     $result = New-Object System.Collections.Generic.List[string]
@@ -291,22 +291,22 @@ function Get-AilaUniquePathSegments {
         }
 
         $trimmed = $segment.Trim()
-        if ($seen.Add((Get-AilaWindowsPathKey -Path $trimmed))) {
+        if ($seen.Add((Get-AliaWindowsPathKey -Path $trimmed))) {
             $result.Add($trimmed)
         }
     }
     return $result.ToArray()
 }
 
-function Get-AilaOneApiPathListVariableNames {
+function Get-AliaOneApiPathListVariableNames {
     return @('PATH', 'LIB', 'INCLUDE', 'CMAKE_PREFIX_PATH', 'PKG_CONFIG_PATH', 'CPATH', 'C_INCLUDE_PATH', 'CPLUS_INCLUDE_PATH')
 }
 
-function Get-AilaOneApiRootVariableNames {
+function Get-AliaOneApiRootVariableNames {
     return @('CMPLR_ROOT', 'DNNLROOT', 'TBBROOT', 'UMF_ROOT', 'ONEAPI_ROOT')
 }
 
-function Remove-AilaManagedOneApiPathSegments {
+function Remove-AliaManagedOneApiPathSegments {
     param(
         [AllowEmptyString()][string]$Value,
         [Parameter(Mandatory = $true)][string]$OneApiRoot
@@ -321,7 +321,7 @@ function Remove-AilaManagedOneApiPathSegments {
     foreach ($segment in ($Value -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
         $isManaged = $false
         foreach ($familyRoot in $familyRoots) {
-            if (Test-AilaPathWithinRoot -Path $segment -Root $familyRoot) {
+            if (Test-AliaPathWithinRoot -Path $segment -Root $familyRoot) {
                 $isManaged = $true
                 break
             }
@@ -334,10 +334,10 @@ function Remove-AilaManagedOneApiPathSegments {
     if ($kept.Count -eq 0) {
         return ''
     }
-    return [string]::Join(';', (Get-AilaUniquePathSegments -Segments $kept.ToArray()))
+    return [string]::Join(';', (Get-AliaUniquePathSegments -Segments $kept.ToArray()))
 }
 
-function Get-AilaBoundedDiagnosticText {
+function Get-AliaBoundedDiagnosticText {
     param(
         [AllowNull()][string]$Text,
         [ValidateRange(64, 65536)][int]$MaxLength = 2048
@@ -356,7 +356,7 @@ function Get-AilaBoundedDiagnosticText {
     return $trimmed.Substring(0, $MaxLength) + "... <truncated $omitted characters>"
 }
 
-function Import-AilaBatchEnvironment {
+function Import-AliaBatchEnvironment {
     param([Parameter(Mandatory = $true)][string[]]$Scripts)
 
     $vsDevCmd = 'C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvarsall.bat'
@@ -390,12 +390,12 @@ function Import-AilaBatchEnvironment {
     $startInfo.RedirectStandardOutput = $true
     $startInfo.RedirectStandardError = $true
     $startInfo.CreateNoWindow = $true
-    foreach ($key in (Get-AilaOneApiPathListVariableNames)) {
+    foreach ($key in (Get-AliaOneApiPathListVariableNames)) {
         if ($startInfo.Environment.ContainsKey($key)) {
-            $startInfo.Environment[$key] = Remove-AilaManagedOneApiPathSegments -Value $startInfo.Environment[$key] -OneApiRoot $oneApiRoot
+            $startInfo.Environment[$key] = Remove-AliaManagedOneApiPathSegments -Value $startInfo.Environment[$key] -OneApiRoot $oneApiRoot
         }
     }
-    foreach ($key in (Get-AilaOneApiRootVariableNames)) {
+    foreach ($key in (Get-AliaOneApiRootVariableNames)) {
         $startInfo.Environment.Remove($key) | Out-Null
     }
     $compoundCommand = $calls -join ' && '
@@ -415,8 +415,8 @@ function Import-AilaBatchEnvironment {
     $exitCode = $process.ExitCode
     if ($exitCode -ne 0) {
         $scriptContext = [string]::Join(', ', @($Scripts | ForEach-Object { "'$_'" }))
-        $outputContext = Get-AilaBoundedDiagnosticText -Text $standardOutput
-        $errorContext = Get-AilaBoundedDiagnosticText -Text $standardError
+        $outputContext = Get-AliaBoundedDiagnosticText -Text $standardOutput
+        $errorContext = Get-AliaBoundedDiagnosticText -Text $standardError
         throw "Batch environment import failed with exit code $exitCode while running cmd.exe /d /s /c for scripts: $scriptContext. stdout: $outputContext. stderr: $errorContext"
     }
 
@@ -433,7 +433,7 @@ function Import-AilaBatchEnvironment {
     return $result
 }
 
-function Get-AilaOneApiStackEnvironment {
+function Get-AliaOneApiStackEnvironment {
     param([Parameter(Mandatory = $true)]$Stack)
 
     $scripts = @(
@@ -442,11 +442,11 @@ function Get-AilaOneApiStackEnvironment {
         (Join-Path $Stack.dnnlRoot 'env\vars.bat'),
         (Join-Path $Stack.compilerRoot 'env\vars.bat')
     )
-    $envMap = Import-AilaBatchEnvironment -Scripts $scripts
+    $envMap = Import-AliaBatchEnvironment -Scripts $scripts
     $umfRoot = [System.IO.Path]::GetFullPath([string]$Stack.umfRoot)
     $umfLatest = Join-Path (Split-Path -Parent $umfRoot) 'latest'
     $umfLatestPattern = [regex]::Escape($umfLatest)
-    foreach ($key in (Get-AilaOneApiPathListVariableNames)) {
+    foreach ($key in (Get-AliaOneApiPathListVariableNames)) {
         if ($envMap.ContainsKey($key)) {
             $normalizedValue = [regex]::Replace(
                 [string]$envMap[$key],
@@ -455,7 +455,7 @@ function Get-AilaOneApiStackEnvironment {
                 [System.Text.RegularExpressions.RegexOptions]::IgnoreCase
             )
             $segments = @($normalizedValue -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
-            $envMap[$key] = if ($segments.Count -eq 0) { '' } else { [string]::Join(';', (Get-AilaUniquePathSegments -Segments $segments)) }
+            $envMap[$key] = if ($segments.Count -eq 0) { '' } else { [string]::Join(';', (Get-AliaUniquePathSegments -Segments $segments)) }
         }
     }
     $envMap['UMF_ROOT'] = $umfRoot
@@ -467,8 +467,8 @@ function Get-AilaOneApiStackEnvironment {
             return $false
         }
 
-        return -not (Test-AilaPathWithinRoot -Path $_ -Root $compilerFamilyRoot) -or
-            (Test-AilaPathWithinRoot -Path $_ -Root $compilerRoot)
+        return -not (Test-AliaPathWithinRoot -Path $_ -Root $compilerFamilyRoot) -or
+            (Test-AliaPathWithinRoot -Path $_ -Root $compilerRoot)
     })
     $pathSegments = @(
         (Join-Path $Stack.compilerRoot 'bin'),
@@ -476,14 +476,14 @@ function Get-AilaOneApiStackEnvironment {
         (Join-Path $Stack.tbbRoot 'bin'),
         (Join-Path $Stack.umfRoot 'bin')
     ) + $inheritedPath
-    $envMap['PATH'] = [string]::Join(';', (Get-AilaUniquePathSegments -Segments $pathSegments))
+    $envMap['PATH'] = [string]::Join(';', (Get-AliaUniquePathSegments -Segments $pathSegments))
     return $envMap
 }
 
-function Set-AilaProcessEnvironment {
+function Set-AliaProcessEnvironment {
     param([Parameter(Mandatory = $true)][hashtable]$Environment)
 
-    foreach ($key in ((Get-AilaOneApiPathListVariableNames) + (Get-AilaOneApiRootVariableNames))) {
+    foreach ($key in ((Get-AliaOneApiPathListVariableNames) + (Get-AliaOneApiRootVariableNames))) {
         if (-not $Environment.ContainsKey($key)) {
             [System.Environment]::SetEnvironmentVariable($key, [System.Management.Automation.Language.NullString]::Value, 'Process')
         }
@@ -493,7 +493,7 @@ function Set-AilaProcessEnvironment {
     }
 }
 
-function Resolve-AilaPath {
+function Resolve-AliaPath {
     param(
         [Parameter(Mandatory = $true)]
         [string]$RepoRoot,
@@ -509,7 +509,7 @@ function Resolve-AilaPath {
     return [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $Path))
 }
 
-function Assert-AilaPathWithinRepo {
+function Assert-AliaPathWithinRepo {
     param(
         [Parameter(Mandatory = $true)]
         [string]$RepoRoot,
@@ -519,18 +519,18 @@ function Assert-AilaPathWithinRepo {
     )
 
     $candidateFull = [System.IO.Path]::GetFullPath($CandidatePath)
-    $repoKey = Get-AilaCanonicalWindowsPathKey -Path $RepoRoot
-    $candidateKey = Get-AilaCanonicalWindowsPathKey -Path $candidateFull
+    $repoKey = Get-AliaCanonicalWindowsPathKey -Path $RepoRoot
+    $candidateKey = Get-AliaCanonicalWindowsPathKey -Path $candidateFull
 
     if ($candidateKey.Equals($repoKey, [System.StringComparison]::OrdinalIgnoreCase) -or
-        -not (Test-AilaCanonicalPathKeyWithinRootKey -PathKey $candidateKey -RootKey $repoKey)) {
+        -not (Test-AliaCanonicalPathKeyWithinRootKey -PathKey $candidateKey -RootKey $repoKey)) {
         throw "Refusing to operate on path outside repo: $candidateFull (resolved: $candidateKey)"
     }
 
     return $candidateFull
 }
 
-function Ensure-AilaDirectory {
+function Ensure-AliaDirectory {
     param(
         [Parameter(Mandatory = $true)]
         [string]$Path
@@ -541,10 +541,10 @@ function Ensure-AilaDirectory {
     }
 }
 
-function Initialize-AilaOneApiEnvironment {
+function Initialize-AliaOneApiEnvironment {
     [System.Environment]::SetEnvironmentVariable('MSYS2_ARG_CONV_EXCL', '*', 'Process')
 
-    if ($script:AilaOneApiInitialized) {
+    if ($script:AliaOneApiInitialized) {
         return
     }
 
@@ -561,11 +561,11 @@ function Initialize-AilaOneApiEnvironment {
             }
         }
 
-    $script:AilaOneApiInitialized = $true
+    $script:AliaOneApiInitialized = $true
     Write-Host ':: oneAPI environment initialized ::' -ForegroundColor Green
 }
 
-function Get-AilaGitInfo {
+function Get-AliaGitInfo {
     param(
         [Parameter(Mandatory = $true)]
         [string]$RepoRoot
@@ -582,7 +582,7 @@ function Get-AilaGitInfo {
     }
 }
 
-function Read-AilaCMakeCacheValue {
+function Read-AliaCMakeCacheValue {
     param(
         [Parameter(Mandatory = $true)]
         [string]$CachePath,
@@ -604,7 +604,7 @@ function Read-AilaCMakeCacheValue {
     return $match.Matches[0].Groups[2].Value
 }
 
-function Read-AilaCMakeScriptValue {
+function Read-AliaCMakeScriptValue {
     param(
         [Parameter(Mandatory = $true)]
         [string]$FilePath,
@@ -626,7 +626,7 @@ function Read-AilaCMakeScriptValue {
     return $match.Matches[0].Groups['value'].Value
 }
 
-function Get-AilaCompilerPathFromBuildDir {
+function Get-AliaCompilerPathFromBuildDir {
     param(
         [Parameter(Mandatory = $true)]
         [string]$BuildDir
@@ -638,31 +638,31 @@ function Get-AilaCompilerPathFromBuildDir {
         return $null
     }
 
-    return Read-AilaCMakeScriptValue -FilePath $compilerFile.FullName -Key 'CMAKE_CXX_COMPILER'
+    return Read-AliaCMakeScriptValue -FilePath $compilerFile.FullName -Key 'CMAKE_CXX_COMPILER'
 }
 
-function Get-AilaBuildMetadata {
+function Get-AliaBuildMetadata {
     param(
         [Parameter(Mandatory = $true)]
         [string]$BuildDir
     )
 
     $cachePath = Join-Path $BuildDir 'CMakeCache.txt'
-    $compiler = Read-AilaCMakeCacheValue -CachePath $cachePath -Key 'CMAKE_CXX_COMPILER'
+    $compiler = Read-AliaCMakeCacheValue -CachePath $cachePath -Key 'CMAKE_CXX_COMPILER'
     if ([string]::IsNullOrWhiteSpace($compiler)) {
-        $compiler = Get-AilaCompilerPathFromBuildDir -BuildDir $BuildDir
+        $compiler = Get-AliaCompilerPathFromBuildDir -BuildDir $BuildDir
     }
 
     return [pscustomobject]@{
         buildDir   = $BuildDir
         cachePath  = $cachePath
-        buildType  = Read-AilaCMakeCacheValue -CachePath $cachePath -Key 'CMAKE_BUILD_TYPE'
+        buildType  = Read-AliaCMakeCacheValue -CachePath $cachePath -Key 'CMAKE_BUILD_TYPE'
         compiler   = $compiler
-        generator  = Read-AilaCMakeCacheValue -CachePath $cachePath -Key 'CMAKE_GENERATOR'
+        generator  = Read-AliaCMakeCacheValue -CachePath $cachePath -Key 'CMAKE_GENERATOR'
     }
 }
 
-function Get-AilaPerfConfig {
+function Get-AliaPerfConfig {
     param(
         [Parameter(Mandatory = $true)]
         [string]$RepoRoot,
@@ -670,7 +670,7 @@ function Get-AilaPerfConfig {
         [string]$PresetsFile = 'perf\presets.json'
     )
 
-    $fullPath = Resolve-AilaPath -RepoRoot $RepoRoot -Path $PresetsFile
+    $fullPath = Resolve-AliaPath -RepoRoot $RepoRoot -Path $PresetsFile
     if (-not (Test-Path -LiteralPath $fullPath)) {
         throw "Perf preset file not found: $fullPath"
     }
@@ -678,7 +678,7 @@ function Get-AilaPerfConfig {
     return Get-Content -LiteralPath $fullPath -Raw -Encoding UTF8 | ConvertFrom-Json
 }
 
-function Get-AilaPreset {
+function Get-AliaPreset {
     param(
         [Parameter(Mandatory = $true)]
         $Config,
@@ -695,7 +695,7 @@ function Get-AilaPreset {
     return $preset
 }
 
-function Get-AilaModelInfo {
+function Get-AliaModelInfo {
     param(
         [Parameter(Mandatory = $true)]
         $Config,
@@ -714,13 +714,13 @@ function Get-AilaModelInfo {
 
     return [pscustomobject]@{
         alias      = $Alias
-        path       = Resolve-AilaPath -RepoRoot $RepoRoot -Path $model.path
+        path       = Resolve-AliaPath -RepoRoot $RepoRoot -Path $model.path
         maxSeqLen  = $model.maxSeqLen
         description = $model.description
     }
 }
 
-function New-AilaOutputDir {
+function New-AliaOutputDir {
     param(
         [Parameter(Mandatory = $true)]
         [string]$RepoRoot,
@@ -735,13 +735,13 @@ function New-AilaOutputDir {
         [string]$ShortCommit
     )
 
-    $root = Resolve-AilaPath -RepoRoot $RepoRoot -Path $OutputRoot
+    $root = Resolve-AliaPath -RepoRoot $RepoRoot -Path $OutputRoot
     $dir = Join-Path (Join-Path $root $Phase) $ShortCommit
-    Ensure-AilaDirectory -Path $dir
+    Ensure-AliaDirectory -Path $dir
     return $dir
 }
 
-function Write-AilaJsonFile {
+function Write-AliaJsonFile {
     param(
         [Parameter(Mandatory = $true)]
         [string]$Path,
@@ -752,12 +752,12 @@ function Write-AilaJsonFile {
 
     $parent = Split-Path -Parent $Path
     if ($parent) {
-        Ensure-AilaDirectory -Path $parent
+        Ensure-AliaDirectory -Path $parent
     }
     $Data | ConvertTo-Json -Depth 16 | Set-Content -LiteralPath $Path -Encoding UTF8
 }
 
-function Read-AilaJsonFile {
+function Read-AliaJsonFile {
     param(
         [Parameter(Mandatory = $true)]
         [string]$Path
@@ -770,7 +770,7 @@ function Read-AilaJsonFile {
     return Get-Content -LiteralPath $Path -Raw -Encoding UTF8 | ConvertFrom-Json
 }
 
-function Invoke-AilaProcess {
+function Invoke-AliaProcess {
     param(
         [Parameter(Mandatory = $true)]
         [string]$Executable,
@@ -798,7 +798,7 @@ function Invoke-AilaProcess {
     if ($LogPath) {
         $parent = Split-Path -Parent $LogPath
         if ($parent) {
-            Ensure-AilaDirectory -Path $parent
+            Ensure-AliaDirectory -Path $parent
         }
         Set-Content -LiteralPath $LogPath -Value '' -Encoding UTF8
         Add-Content -LiteralPath $LogPath -Value ("[{0}] process starting: {1} {2}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Executable, ($ArgumentList -join ' ')) -Encoding UTF8
@@ -815,12 +815,12 @@ function Invoke-AilaProcess {
     try {
         $process = New-Object System.Diagnostics.Process
         $startInfo = New-Object System.Diagnostics.ProcessStartInfo
-        $startInfo.FileName = Resolve-AilaExecutablePath -WorkingDirectory $WorkingDirectory -Executable $Executable
+        $startInfo.FileName = Resolve-AliaExecutablePath -WorkingDirectory $WorkingDirectory -Executable $Executable
         $startInfo.WorkingDirectory = $WorkingDirectory
         $startInfo.UseShellExecute = $false
         $startInfo.RedirectStandardOutput = $true
         $startInfo.RedirectStandardError = $true
-        $startInfo.Arguments = Join-AilaProcessArguments -ArgumentList $ArgumentList
+        $startInfo.Arguments = Join-AliaProcessArguments -ArgumentList $ArgumentList
         $process.StartInfo = $startInfo
         [void]$process.Start()
         $stdoutTask = $process.StandardOutput.ReadToEndAsync()
@@ -881,7 +881,7 @@ function Invoke-AilaProcess {
     }
 }
 
-function Resolve-AilaExecutablePath {
+function Resolve-AliaExecutablePath {
     param(
         [Parameter(Mandatory = $true)]
         [string]$WorkingDirectory,
@@ -897,20 +897,20 @@ function Resolve-AilaExecutablePath {
     return [System.IO.Path]::GetFullPath((Join-Path $WorkingDirectory $Executable))
 }
 
-function Join-AilaProcessArguments {
+function Join-AliaProcessArguments {
     param(
         [Parameter(Mandatory = $true)]
         [string[]]$ArgumentList
     )
 
     $escapedArgs = foreach ($arg in $ArgumentList) {
-        Format-AilaProcessArgument -Value $arg
+        Format-AliaProcessArgument -Value $arg
     }
 
     return [string]::Join(' ', $escapedArgs)
 }
 
-function Format-AilaProcessArgument {
+function Format-AliaProcessArgument {
     param(
         [Parameter(Mandatory = $true)]
         [string]$Value
@@ -925,13 +925,13 @@ function Format-AilaProcessArgument {
     return '"' + $escaped + '"'
 }
 
-function Normalize-AilaText {
+function Normalize-AliaText {
     param([AllowEmptyString()][string]$Text)
 
     return (($Text.ToLowerInvariant() -replace '[\p{P}\p{S}\s]+', ' ').Trim())
 }
 
-function Parse-AilaAsrOutput {
+function Parse-AliaAsrOutput {
     param(
         [Parameter(Mandatory = $true)]
         [string]$OutputText
@@ -940,7 +940,7 @@ function Parse-AilaAsrOutput {
     $metricPattern = '(?m)^\s*\[Audio:\s*(?<audio>\d+(?:\.\d+)?)s,\s*Latency:\s*(?<latency>\d+(?:\.\d+)?)ms,\s*Speed:\s*(?<speed>\d+(?:\.\d+)?)x,\s*(?<tokps>\d+(?:\.\d+)?)\s+tok/s\]\s*$'
     $metricMatch = [regex]::Match($OutputText, $metricPattern)
     if (-not $metricMatch.Success) {
-        throw 'Failed to parse ASR metrics from Aila output.'
+        throw 'Failed to parse ASR metrics from Alia output.'
     }
 
     $culture = [System.Globalization.CultureInfo]::InvariantCulture
@@ -951,7 +951,7 @@ function Parse-AilaAsrOutput {
         $tokensPerSecond = [double]::Parse($metricMatch.Groups['tokps'].Value, $culture)
     }
     catch {
-        throw "Failed to parse ASR metrics from Aila output: $($_.Exception.Message)"
+        throw "Failed to parse ASR metrics from Alia output: $($_.Exception.Message)"
     }
 
     $languageMatch = [regex]::Match($OutputText, '(?m)^\s*\[Language\]\s*(?<language>[^\r\n]*)\s*$')
@@ -973,7 +973,7 @@ function Parse-AilaAsrOutput {
     }
 }
 
-function Parse-AilaAlignmentOutput {
+function Parse-AliaAlignmentOutput {
     param(
         [Parameter(Mandatory = $true)]
         [string]$OutputText
@@ -991,7 +991,7 @@ function Parse-AilaAlignmentOutput {
     return $rows.ToArray()
 }
 
-function Get-AilaWavMetadata {
+function Get-AliaWavMetadata {
     param([Parameter(Mandatory = $true)][string]$Path)
 
     $stream = [System.IO.File]::Open($Path, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
@@ -1086,7 +1086,7 @@ function Get-AilaWavMetadata {
     }
 }
 
-function Parse-AilaBenchmarkOutput {
+function Parse-AliaBenchmarkOutput {
     param(
         [Parameter(Mandatory = $true)]
         [string]$OutputText
@@ -1115,7 +1115,7 @@ function Parse-AilaBenchmarkOutput {
     }
 }
 
-function Get-AilaMedian {
+function Get-AliaMedian {
     param([Parameter(Mandatory = $true)][double[]]$Values)
 
     if ($Values.Count -eq 0) {
@@ -1135,15 +1135,15 @@ function Get-AilaMedian {
     return ([double]$sorted[$middle - 1] + [double]$sorted[$middle]) / 2.0
 }
 
-function Get-AilaMetricComparison {
+function Get-AliaMetricComparison {
     param(
         [Parameter(Mandatory = $true)][double[]]$Baseline,
         [Parameter(Mandatory = $true)][double[]]$Candidate,
         [switch]$HigherIsBetter
     )
 
-    $baselineMedian = Get-AilaMedian -Values $Baseline
-    $candidateMedian = Get-AilaMedian -Values $Candidate
+    $baselineMedian = Get-AliaMedian -Values $Baseline
+    $candidateMedian = Get-AliaMedian -Values $Candidate
     if ($baselineMedian -eq 0.0) {
         throw 'Cannot compare metrics when the baseline median is zero.'
     }
@@ -1156,7 +1156,7 @@ function Get-AilaMetricComparison {
     }
 }
 
-function Parse-AilaDecodeProfiles {
+function Parse-AliaDecodeProfiles {
     param(
         [Parameter(Mandatory = $true)]
         [string]$OutputText
@@ -1183,7 +1183,7 @@ function Parse-AilaDecodeProfiles {
     return $samples.ToArray()
 }
 
-function Get-AilaDecodeProfileSummary {
+function Get-AliaDecodeProfileSummary {
     param(
         [Parameter(Mandatory = $true)]
         [object[]]$Samples
@@ -1222,7 +1222,7 @@ function Get-AilaDecodeProfileSummary {
     }
 }
 
-function Get-AilaResponseText {
+function Get-AliaResponseText {
     param(
         [Parameter(Mandatory = $true)]
         [string[]]$OutputLines

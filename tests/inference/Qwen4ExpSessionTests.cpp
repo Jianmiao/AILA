@@ -7,7 +7,7 @@
 #include <stdexcept>
 
 namespace {
-using namespace aila::inference;
+using namespace alia::inference;
 void expect(bool value, const char* message) {
     if (!value) throw std::runtime_error(message);
 }
@@ -24,13 +24,13 @@ int main(int argc, char** argv) {
         return 77;
     }
     try {
-        using namespace aila::inference;
+        using namespace alia::inference;
         auto runtime = DeviceRuntime::Create();
         ModelOptions options;
         options.maxSequenceLength = 128;
         options.maxSessions = 3;
         options.maxRecurrentSnapshots = 0;
-        const bool mtp = std::getenv("AILA_Q4E_SERVER_MTP") && std::atoi(std::getenv("AILA_Q4E_SERVER_MTP")) != 0;
+        const bool mtp = std::getenv("ALIA_Q4E_SERVER_MTP") && std::atoi(std::getenv("ALIA_Q4E_SERVER_MTP")) != 0;
         const size_t reservation = 121675776 + (mtp ? 128 * 2304 + 32 * 256 + 20480 : 0);
         // Exactly two sessions fit the device reservation budget.
         options.maxSessionCacheBytes = 2 * reservation;

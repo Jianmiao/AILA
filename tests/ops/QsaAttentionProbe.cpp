@@ -16,7 +16,7 @@
 
 // The same stubs the other kernel probes provide: these globals live in the
 // engine translation unit, not in the ops implementation.
-namespace aila::env {
+namespace alia::env {
 int g_q35_prefill_step_override = -1;
 bool g_kv_quant_override = false;
 }
@@ -53,13 +53,13 @@ int run_prefill_probe() {
     constexpr int kStride = kBlockTopK + 4;
 
     Context ctx(nullptr, /*profiling=*/false);
-    auto q = Tensor::allocate(ctx, {kCount, kHeads * kHeadDim}, aila::DType::bf16);
-    auto gate = Tensor::allocate(ctx, {kCount, kHeads * kHeadDim}, aila::DType::bf16);
-    auto k = Tensor::allocate(ctx, {kKvHeads, kMaxSeq, kHeadDim}, aila::DType::bf16);
-    auto v = Tensor::allocate(ctx, {kKvHeads, kMaxSeq, kHeadDim}, aila::DType::bf16);
-    auto active_blocks = Tensor::allocate(ctx, {kCount, kStride}, aila::DType::s32);
-    auto valid_counts = Tensor::allocate(ctx, {kCount, 2}, aila::DType::s32);
-    auto out = Tensor::allocate(ctx, {kCount, kHeads * kHeadDim}, aila::DType::bf16);
+    auto q = Tensor::allocate(ctx, {kCount, kHeads * kHeadDim}, alia::DType::bf16);
+    auto gate = Tensor::allocate(ctx, {kCount, kHeads * kHeadDim}, alia::DType::bf16);
+    auto k = Tensor::allocate(ctx, {kKvHeads, kMaxSeq, kHeadDim}, alia::DType::bf16);
+    auto v = Tensor::allocate(ctx, {kKvHeads, kMaxSeq, kHeadDim}, alia::DType::bf16);
+    auto active_blocks = Tensor::allocate(ctx, {kCount, kStride}, alia::DType::s32);
+    auto valid_counts = Tensor::allocate(ctx, {kCount, 2}, alia::DType::s32);
+    auto out = Tensor::allocate(ctx, {kCount, kHeads * kHeadDim}, alia::DType::bf16);
 
     std::vector<bf16> h_q(size_t(kCount) * kHeads * kHeadDim);
     std::vector<bf16> h_gate(size_t(kCount) * kHeads * kHeadDim);
@@ -95,9 +95,9 @@ int run_prefill_probe() {
     std::vector<bf16> ref_out(h_q.size());
     auto run_mode = [&](const char* mode_val) {
 #ifdef _WIN32
-        _putenv_s("AILA_QSA_HEADS_PER_WG", mode_val);
+        _putenv_s("ALIA_QSA_HEADS_PER_WG", mode_val);
 #else
-        setenv("AILA_QSA_HEADS_PER_WG", mode_val, 1);
+        setenv("ALIA_QSA_HEADS_PER_WG", mode_val, 1);
 #endif
         auto call = [&] {
             ops::attention_prefill_qsa_batched(
@@ -168,15 +168,15 @@ int main(int argc, char **argv) {
 
     Context ctx(nullptr, /*profiling=*/true);
     auto q = Tensor::allocate(ctx, {1, kHeads * kHeadDim},
-                              aila::DType::bf16);
+                              alia::DType::bf16);
     auto k = Tensor::allocate(ctx, {kKvHeads, kCells, kHeadDim},
-                              aila::DType::bf16);
+                              alia::DType::bf16);
     auto v = Tensor::allocate(ctx, {kKvHeads, kCells, kHeadDim},
-                              aila::DType::bf16);
+                              alia::DType::bf16);
     auto out = Tensor::allocate(ctx, {1, kHeads * kHeadDim},
-                                aila::DType::bf16);
+                                alia::DType::bf16);
     auto partials = Tensor::allocate(ctx, {kHeads, kTiles, kStride},
-                                     aila::DType::f32);
+                                     alia::DType::f32);
 
     // Deterministic, small-magnitude inputs. Values only have to be realistic in
     // size; the probe measures time, not accuracy.
@@ -242,15 +242,15 @@ int main(int argc, char **argv) {
     {
         Context plain(nullptr, /*profiling=*/false);
         auto q2 = Tensor::allocate(plain, {1, kHeads * kHeadDim},
-                                   aila::DType::bf16);
+                                   alia::DType::bf16);
         auto k2 = Tensor::allocate(plain, {kKvHeads, kCells, kHeadDim},
-                                   aila::DType::bf16);
+                                   alia::DType::bf16);
         auto v2 = Tensor::allocate(plain, {kKvHeads, kCells, kHeadDim},
-                                   aila::DType::bf16);
+                                   alia::DType::bf16);
         auto o2 = Tensor::allocate(plain, {1, kHeads * kHeadDim},
-                                   aila::DType::bf16);
+                                   alia::DType::bf16);
         auto p2 = Tensor::allocate(plain, {kHeads, kTiles, kStride},
-                                   aila::DType::f32);
+                                   alia::DType::f32);
         plain.memcpy_h2d(q2.data(), host_q.data(), host_q.size() * sizeof(bf16));
         plain.memcpy_h2d(k2.data(), host_kv.data(), host_kv.size() * sizeof(bf16));
         plain.memcpy_h2d(v2.data(), host_kv.data(), host_kv.size() * sizeof(bf16));

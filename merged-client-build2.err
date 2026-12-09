@@ -1,8 +1,8 @@
-Get-AilaCanonicalWindowsPathKey : ·½·¨µ÷ÓÃÊ§°Ü£¬ÒòÎª [System.IO.Path] ²»°üº¬ÃûÎª¡°TrimEndingDirectorySeparator¡±µÄ·½·¨
-¡£
-ËùÔÚÎ»ÖÃ E:\Aila-src\perf\PerfCommon.ps1:522 ×Ö·û: 16
-+     $repoKey = Get-AilaCanonicalWindowsPathKey -Path $RepoRoot
+Get-AliaCanonicalWindowsPathKey : ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ê§ï¿½Ü£ï¿½ï¿½ï¿½Îª [System.IO.Path] ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Îªï¿½ï¿½TrimEndingDirectorySeparatorï¿½ï¿½ï¿½Ä·ï¿½ï¿½ï¿½
+ï¿½ï¿½
+ï¿½ï¿½ï¿½ï¿½Î»ï¿½ï¿½ E:\Alia-src\perf\PerfCommon.ps1:522 ï¿½Ö·ï¿½: 16
++     $repoKey = Get-AliaCanonicalWindowsPathKey -Path $RepoRoot
 +                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : InvalidOperation: (:) [Get-AilaCanonicalWindowsPathKey]£¬RuntimeException
-    + FullyQualifiedErrorId : MethodNotFound,Get-AilaCanonicalWindowsPathKey
+    + CategoryInfo          : InvalidOperation: (:) [Get-AliaCanonicalWindowsPathKey]ï¿½ï¿½RuntimeException
+    + FullyQualifiedErrorId : MethodNotFound,Get-AliaCanonicalWindowsPathKey
  

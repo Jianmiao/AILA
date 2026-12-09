@@ -11,8 +11,8 @@
 - 一个 v2 Worker 拥有一个 `DeviceRuntime` 设备域和一个 `Scheduler`，最多加载一个 Qwen3 NF4、Qwen3.5 Hybrid NF4/BF16 或 Qwen4Exp NF4（`qwen4exp_nf4`）模型；各 Session 独立持有 KV（Qwen3/Qwen3.5 为 BF16 KV；Qwen4Exp 支持 BF16 与 INT8 KV），Hybrid 与 Qwen4Exp 同时隔离递归/卷积状态与 host mirror。默认按完整 prefill/decode 步骤轮转；显式配置后，可将支持合批之同 LoadedModel/固定 adapter 的就绪 decode 行按层聚合，prefill 仍独立轮转，in-order queue 保持原约定。
 - v1 `--ffi-worker`、`WorkerDispatcher`、`CApiWorkerEngine` 继续提供旧命令。新增私有启动模式 `--ffi-worker-v2`；同一进程启动后固定模式，不在已建立的管道上切换协议。
 - v2 使用 `protocol=2`；`abi=1` 仍表示现有公共 C ABI 版本。IPC 版本与公共 ABI 版本分别管理。现有 `kProtocolVersion=1` 不应直接全局改为 2，让旧调用方无意中发送新协议。
-- 新的宿主端内部 C++ API 和独立异步 C ABI 选择 v2；旧公开函数默认继续使用 v1。可通过 `AILA_LEGACY_TEXT_V2=1` 启用 [旧文本适配器](legacy-text-adapter.md)，由宿主处理模板、reasoning、工具解析和历史，再提交 token 请求。媒体驱动仍使用 v1。
-- 旧文本流回调仍在发起旧同步调用的线程执行。ASR/TTS 派生句柄继续强持有 `ProxyEngine` owner；销毁 `AilaEngine` 外壳不等于提前销毁派生句柄的 Worker。既有 TTS 自身的线程约定也不改变。
+- 新的宿主端内部 C++ API 和独立异步 C ABI 选择 v2；旧公开函数默认继续使用 v1。可通过 `ALIA_LEGACY_TEXT_V2=1` 启用 [旧文本适配器](legacy-text-adapter.md)，由宿主处理模板、reasoning、工具解析和历史，再提交 token 请求。媒体驱动仍使用 v1。
+- 旧文本流回调仍在发起旧同步调用的线程执行。ASR/TTS 派生句柄继续强持有 `ProxyEngine` owner；销毁 `AliaEngine` 外壳不等于提前销毁派生句柄的 Worker。既有 TTS 自身的线程约定也不改变。
 - 旧文本适配器只等待自己的请求，在原调用线程消费事件并调用用户回调；IPC reader、sender 和 Scheduler 不执行这些回调。未迁移的旧 Engine 不与新 Scheduler 在同一进程内同时执行。
 
 选择独立启动模式的依据是当前 `WorkerProcess` 严格校验每帧 protocol/ABI，且响应与事件有独立 reader。原地升级还需处理两条管道中遗留 v1 日志的切换屏障，首片没有引入这项复杂度的必要。新宿主遇到不支持 v2 的 Worker 明确返回 `UnsupportedProtocol`，不静默退化为串行推理；现有 build ID、运行目录、可执行文件和 PATH 隔离校验继续执行。
@@ -121,7 +121,7 @@ Scheduler 的 `Read(terminal)` 会归还其调度额度。IPC sender 读到 term
 | `handle.release` | `type: "model"/"session"/"request"`, `id: u64` | `releaseAccepted: true`；Request 可以仍处于内部收尾状态 |
 | `worker.shutdown` | `graceMs: u32`，不得超过配置的关闭上限 | `domainStatus: "closed"`, `lastEventOrdinal`，仅在设备收尾及事件发送屏障后返回 |
 
-`allocation_limits_v1` 扩展 `model.load` 请求与成功响应：未协商该能力或未传入 `allocationLimits` 时省略相关字段；协商后可传三项 `u64`（全零对象表示“启用能力但无额外上限”，`AilaServer` 即使限额全零也会发送），Worker 必须在 `memory.limits` 中精确回显三项上限并返回加载完成时的 `residentDeviceBytes` 与 `sessionHostReservationBytes`，Client 拒绝缺失、篡改或未经请求的回显。
+`allocation_limits_v1` 扩展 `model.load` 请求与成功响应：未协商该能力或未传入 `allocationLimits` 时省略相关字段；协商后可传三项 `u64`（全零对象表示“启用能力但无额外上限”，`AliaServer` 即使限额全零也会发送），Worker 必须在 `memory.limits` 中精确回显三项上限并返回加载完成时的 `residentDeviceBytes` 与 `sessionHostReservationBytes`，Client 拒绝缺失、篡改或未经请求的回显。
 
 `worker_log_control_v1` 只增加独立命令，不改变原日志事件或默认必需能力。级别在 Worker 控制线程应用到共享 logger，0/1/2/3 为 debug/info/warning/error，不提交 GPU 工作；响应前已产生的低级别日志可能仍在有界队列中。设置对所有 Model/Session 生效，超时不撤销已提交命令。Client 在发送前检查能力和输入，并核对响应级别；默认新 Client 通过独立有界队列提供日志读取，丢弃日志仍推进连接 eventOrdinal，不影响关闭屏障或 token credit。
 
@@ -321,7 +321,7 @@ SafeTensors 的逐 tensor 恢复会原样传播 SYCL 上传异常，Qwen3.5 tied
 1. v2 codec/schema、private host connection 和 CPU fake Worker 已实现；验证两个 submit 可同时处于 accepted，在 A 仍生成时 B 能 accepted，cancel/query/release 有独立结果路由。客户端受控 transport 单测已通过；用 gate 控制步骤，不依赖 sleep 猜测交错。
 2. 接入现有 Model/Session/Scheduler，运行同模型 A/B 和 1/2/4 Session token 测试；对照直接进程内请求，保持各请求分块形状、seed 和 penalties 一致。
 3. 使用 `maxNewTokens > tokenWindow + coreRing` 且不会提前命中 stop 的长请求 A，例如默认窗口/ring 下生成 256 token，并确保 Session 容量足够。停住 A 的 token 消费，确认 A 用完窗口和 core ring 后被局部取消；B 持续完成。再 release A，确认 bridge 强持有请求完成私有排空并归还所有对象/传输额度。另测短请求和 Finalizing 保持正常完成，不能用前文 128-token 示例要求必然触发背压。
-4. v1 ABI、日志线程、owner、运行时隔离的兼容门禁已建立；普通 C++ `AilaServer.exe`（支持 Qwen3 / Qwen3.5 Hybrid / Qwen4Exp）与异步 C ABI `AilaInference.dll`（暴露 Qwen3 / Qwen3.5 三个后端，详见 [async-c-api.md](async-c-api.md)）均已落地。
+4. v1 ABI、日志线程、owner、运行时隔离的兼容门禁已建立；普通 C++ `AliaServer.exe`（支持 Qwen3 / Qwen3.5 Hybrid / Qwen4Exp）与异步 C ABI `AliaInference.dll`（暴露 Qwen3 / Qwen3.5 三个后端，详见 [async-c-api.md](async-c-api.md)）均已落地。
 
 ### 不能复用的旧整请求语义
 
@@ -338,14 +338,14 @@ SafeTensors 的逐 tensor 恢复会原样传播 SYCL 上传异常，Qwen3.5 tied
 
 | 测试入口 | 具体通过条件；运行结论以上述快照为准 |
 | --- | --- |
-| `AilaInferenceProtocolTests` | 两种版本独立编解码；长度 prefix 在分配前拒绝；整数/乘法溢出、UTF-8 和转义后字节上限；重复字段和错误附件；未知能力失败 |
-| `AilaInferenceWorkerTests` | 两个 Session submit；同 Session Busy；父先释放仍完成；模型/KV 实际存活数限制；submit 准入失败完整回滚；完成未 ACK 继续占额度 |
-| `AilaInferenceClientTests` | accepted 前先到事件；final/terminal 任意跨 pipe 顺序；A/B 交错；cancel/query 各自响应；重复/跳号/多 terminal/摘要不符必须失败 |
-| `AilaInferenceWorkerTests` / `AilaInferencePipeTests` | A 停 ACK，B 在有界时间完成；整个进程停读引发连接故障；send 部分写/断管；response/event 都不占 GPU 锁；所有队列峰值在限额内 |
+| `AliaInferenceProtocolTests` | 两种版本独立编解码；长度 prefix 在分配前拒绝；整数/乘法溢出、UTF-8 和转义后字节上限；重复字段和错误附件；未知能力失败 |
+| `AliaInferenceWorkerTests` | 两个 Session submit；同 Session Busy；父先释放仍完成；模型/KV 实际存活数限制；submit 准入失败完整回滚；完成未 ACK 继续占额度 |
+| `AliaInferenceClientTests` | accepted 前先到事件；final/terminal 任意跨 pipe 顺序；A/B 交错；cancel/query 各自响应；重复/跳号/多 terminal/摘要不符必须失败 |
+| `AliaInferenceWorkerTests` / `AliaInferencePipeTests` | A 停 ACK，B 在有界时间完成；整个进程停读引发连接故障；send 部分写/断管；response/event 都不占 GPU 锁；所有队列峰值在限额内 |
 | Worker/Client/Pipe 与 v1 owner 门禁 | Model/Session/Request 乱序 release；正在 callback 的旧 owner 生命周期；release 后在途事件私有排空；旧 epoch ID 即便数值相同也不可执行 |
 | Worker/Client/Pipe 关闭用例 | 活动/排队/完成未读流同时关闭；已阻塞 lifecycle 操作；双 Shutdown；用户停止读仍收尾；终态后关闭结果乱序；超时必须全域失败 |
-| `AilaRuntimeFaultTests` / `AilaSchedulerTests` 及 Worker/Pipe 故障用例 | 执行和 Submit 的 typed RuntimeFault 停止域准入并终结 peers；Initialize/LoadNf4 原同步设备异常在后续 drain 成功时仍保留首因并广播；普通参数/准入错误不影响 B；故障后旧输出可排空、新执行失败；Worker crash 不自动重试 |
-| `AilaQwen3IpcSessionTests` | 真实 A/B、1/2/4 会话 token 对照；固定 seed/penalties、续写、取消与长请求停读；重复创建销毁与 KV 准入；与进程内基准的 shape/seed 一致 |
+| `AliaRuntimeFaultTests` / `AliaSchedulerTests` 及 Worker/Pipe 故障用例 | 执行和 Submit 的 typed RuntimeFault 停止域准入并终结 peers；Initialize/LoadNf4 原同步设备异常在后续 drain 成功时仍保留首因并广播；普通参数/准入错误不影响 B；故障后旧输出可排空、新执行失败；Worker crash 不自动重试 |
+| `AliaQwen3IpcSessionTests` | 真实 A/B、1/2/4 会话 token 对照；固定 seed/penalties、续写、取消与长请求停读；重复创建销毁与 KV 准入；与进程内基准的 shape/seed 一致 |
 | 既有回归目标 | IpcProtocol、WorkerDispatcher、RuntimeIsolation、ProxyAbi、ProxyLogging、BuildIdentity；旧 caller-thread 回调、ASR/TTS owner 和 generation 校验全部保留 |
 
 CPU fake transport 使用受控管道与 step gate 验证事件顺序；长期创建/释放仍需检查 handles、host bytes、remote records 的稳定性。GPU 测试和性能测量由主代理串行运行，不能与现有 benchmark 同时占用 Arc。后续测量至少分开记录 submit ACK 延迟、TTFT、token 到达间隔、总吞吐、取消/排空时间及缓冲峰值，不能以 CPU 控制器或 pipe 门禁代替真实 GPU/HTTP 结果。
@@ -358,8 +358,8 @@ CPU fake transport 使用受控管道与 step gate 验证事件顺序；长期�
 | IPC/宿主实现 | `src/ipc/InferenceProtocol.*`、`src/runtime/InferenceClient.*`、`src/runtime/InferencePipeTransport.cpp` | 独立 pending/reader/额度；旧 ProxyEngine 保持 v1 |
 | Worker 实现 | `src/worker/InferenceWorker.*`、`src/worker/InferenceWorkerMain.*`、`src/worker/SharedInferenceEngine.cpp` | 控制器/外壳与真实 Model/Session/Scheduler 适配；CApiWorkerEngine 保持 v1 |
 | 验收实现 | `tests/runtime/FakeInferenceWorkerMain.cpp`、上述 CPU 测试与 `tests/inference/Qwen3IpcSessionTests.cpp` | CPU 工厂复用 Worker 外壳；本轮 CPU/GPU IPC 门禁及最终全量集成回归均已通过 |
-| 后续服务适配 | `AilaServer`、tokenization/chat driver、HTTP/SSE bridge | 依赖 v2 drain/backpressure 门禁；不把 HTTP 探针当作端到端推理验收 |
+| 后续服务适配 | `AliaServer`、tokenization/chat driver、HTTP/SSE bridge | 依赖 v2 drain/backpressure 门禁；不把 HTTP 探针当作端到端推理验收 |
 
 表中的 v2 codec、宿主、Worker 与测试入口已存在；HTTP 服务适配仍为后续工作。各目标的链接边界和宿主 API 示例见 [IPC v2 实现记录](inference-ipc-v2-implementation.md)。实现完成、编译完成与验收通过分别记录；本轮 IPC 和集成回归通过不替代后续服务层验收。
 
-本切片已采用**独立 v2 启动模式**与**仓库内部 C++ host API**。新增公共 C ABI 留待 token/句柄语义验收后另行设计 size/version 约定，现有 `aila_api.h` 布局保持。上文准入值作为首片默认实施，后续性能测量再通过协商配置调整。
+本切片已采用**独立 v2 启动模式**与**仓库内部 C++ host API**。新增公共 C ABI 留待 token/句柄语义验收后另行设计 size/version 约定，现有 `alia_api.h` 布局保持。上文准入值作为首片默认实施，后续性能测量再通过协商配置调整。

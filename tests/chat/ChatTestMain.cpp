@@ -21,7 +21,7 @@ int main() {
     run_structured_stream_parser_tests();
     run_tool_policy_tests();
 
-    const auto& results = aila::chat::test::registry();
-    std::cout << "AilaChatTests: " << results.passed << " passed, " << results.failed << " failed\n";
+    const auto& results = alia::chat::test::registry();
+    std::cout << "AliaChatTests: " << results.passed << " passed, " << results.failed << " failed\n";
     return results.failed == 0 ? 0 : 1;
 }

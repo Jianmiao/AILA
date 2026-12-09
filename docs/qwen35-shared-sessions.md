@@ -26,7 +26,7 @@
 #include "inference/Model.hpp"
 #include "inference/Scheduler.hpp"
 
-using namespace aila::inference;
+using namespace alia::inference;
 
 auto runtime = DeviceRuntime::Create();
 ModelOptions limits;
@@ -69,7 +69,7 @@ Forward 与 Reset/Truncate 的设备执行异常会失效共享设备域。加�
 
 ## 回滚、续写与取消
 
-快照沿用已有时机：多 token prefill 分块结束，以及 decode 长度达到 `AILA_Q35_PREFILL_STEP` 边界（默认 64）。共享会话只保留最近 N 个 checkpoint；旧默认会话保留原有快照策略。
+快照沿用已有时机：多 token prefill 分块结束，以及 decode 长度达到 `ALIA_Q35_PREFILL_STEP` 边界（默认 64）。共享会话只保留最近 N 个 checkpoint；旧默认会话保留原有快照策略。
 
 上述默认 4 个快照用于进程内 API。远端 v2、异步 C ABI 与 HTTP 服务均已支持 `session.reset` / `session.truncate`（通过 `session_context_v1`），且 HTTP 默认开启跨请求 LCP 前缀复用（`--reuse-sessions 1`）；但 Worker 适配器仍固定将远端 Hybrid 的 `maxRecurrentSnapshots` 设为 `0`（仅保留续写所需的 host mirror），因此向前截断无可用 checkpoint 时会返回实际恢复长度 `0`，调用方必须按返回的实际长度重放前缀。
 
@@ -81,24 +81,24 @@ Forward 与 Reset/Truncate 的设备执行异常会失效共享设备域。加�
 
 ## KV 配置与验证入口
 
-Qwen3.5 使用有效 `AILA_VLM_KV_QUANT`，未设置时回退到 `AILA_KV_QUANT`（含现有 engine override）。显式 scoped 值 0 优先于全局值 1。共享模型加载和创建 Session 均检查有效设置，在权重或缓存分配前拒绝量化 KV；不改变旧入口的配置语义。
+Qwen3.5 使用有效 `ALIA_VLM_KV_QUANT`，未设置时回退到 `ALIA_KV_QUANT`（含现有 engine override）。显式 scoped 值 0 优先于全局值 1。共享模型加载和创建 Session 均检查有效设置，在权重或缓存分配前拒绝量化 KV；不改变旧入口的配置语义。
 
 ```powershell
 pwsh -NoProfile -File build.ps1 -BuildDir build-refactor
-ctest --test-dir build-refactor -C Release -R '^AilaSessionMemoryTests$' --output-on-failure
+ctest --test-dir build-refactor -C Release -R '^AliaSessionMemoryTests$' --output-on-failure
 
-$env:AILA_QWEN35_TEST_MODEL = 'E:\RiderProjects\Aila\models\qwen3.5-0.8B-bnb-nf4-offline'
-$env:AILA_KV_QUANT = '0'
-$env:AILA_VLM_KV_QUANT = '0'
-ctest --test-dir build-refactor -C Release -R '^AilaQwen35SessionTests$' --output-on-failure
+$env:ALIA_QWEN35_TEST_MODEL = 'E:\RiderProjects\Alia\models\qwen3.5-0.8B-bnb-nf4-offline'
+$env:ALIA_KV_QUANT = '0'
+$env:ALIA_VLM_KV_QUANT = '0'
+ctest --test-dir build-refactor -C Release -R '^AliaQwen35SessionTests$' --output-on-failure
 
 # 串行验证 4B 的分组 DeltaNet，或单独复现混合形状的 logits 检查。
-$env:AILA_QWEN35_TEST_MODEL = 'E:\RiderProjects\Aila\models\qwen3.5-4B-bnb-nf4-offline'
-ctest --test-dir build-refactor -C Release -R '^AilaQwen35SessionTests$' --output-on-failure
-./build-refactor/AilaQwen35SessionTests.exe --model $env:AILA_QWEN35_TEST_MODEL --case interleaved-logits
+$env:ALIA_QWEN35_TEST_MODEL = 'E:\RiderProjects\Alia\models\qwen3.5-4B-bnb-nf4-offline'
+ctest --test-dir build-refactor -C Release -R '^AliaQwen35SessionTests$' --output-on-failure
+./build-refactor/AliaQwen35SessionTests.exe --model $env:ALIA_QWEN35_TEST_MODEL --case interleaved-logits
 
 # 未量化 BF16 text checkpoint 复用完整会话 fixture。
-./build-refactor/AilaQwen35SessionTests.exe --storage bf16 --model ./models/Qwen3.5-0.8B
+./build-refactor/AliaQwen35SessionTests.exe --storage bf16 --model ./models/Qwen3.5-0.8B
 ```
 
 没有提供真实模型时 GPU fixture 返回 77，CTest 标记跳过。所有 GPU 检查、CLI 对照与 benchmark 应串行运行。fixture 覆盖独立 legacy 有效末行参考、同形状逐步 logits、四会话生成/续写、快照恢复/淘汰/禁用、取消与资源回收、所有权、host/device 预算和 scoped/global KV 配置矩阵。

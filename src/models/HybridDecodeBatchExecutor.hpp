@@ -10,7 +10,7 @@
 #include <cmath>
 #include <stdexcept>
 
-namespace aila::models {
+namespace alia::models {
 
 // Decode-only batch view: each row names an independent session and consumes
 // one token at that session's own position. Projection, normalization, RoPE,
@@ -482,4 +482,4 @@ struct HybridDecodeBatchExecutor {
     }
 };
 
-} // namespace aila::models
+} // namespace alia::models

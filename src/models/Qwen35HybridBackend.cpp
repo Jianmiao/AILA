@@ -5,7 +5,7 @@
 #include "memory/AllocationBudget.hpp"
 #include "memory/SessionMemory.hpp"
 #include "ops/GatedDeltaNetOps.hpp"
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
 #include <level_zero/ze_api.h>
 #endif
 #include "profile/Profiling.hpp"
@@ -22,9 +22,9 @@
 #include <stdexcept>
 
 using bf16 = sycl::ext::oneapi::bfloat16;
-using aila::models::ProfileStage;
-using aila::models::StageProfileTotals;
-using aila::models::StageProfiler;
+using alia::models::ProfileStage;
+using alia::models::StageProfileTotals;
+using alia::models::StageProfiler;
 
 namespace {
 
@@ -125,7 +125,7 @@ void Qwen35HybridBackend::ensure_runtime_buffers(Context& ctx, int seq_len) {
     buf_.up = Tensor::allocate(ctx, {(int64_t)new_cap, (int64_t)projection_capacity});
 
     runtime_seq_capacity_ = new_cap;
-    AILA_LOG_INFO("[Qwen3.5] Runtime buffers resized: seq_cap=%d", runtime_seq_capacity_);
+    ALIA_LOG_INFO("[Qwen3.5] Runtime buffers resized: seq_cap=%d", runtime_seq_capacity_);
 }
 
 void Qwen35HybridBackend::ensure_prefill_scores(Context& ctx, int seq_len) {
@@ -136,9 +136,9 @@ void Qwen35HybridBackend::ensure_prefill_scores(Context& ctx, int seq_len) {
     buf_.scores = Tensor::allocate(
         ctx,
         {(int64_t)max_attn_heads_, (int64_t)new_cap, (int64_t)new_cap},
-        aila::DType::f32);
+        alia::DType::f32);
     prefill_scores_capacity_ = new_cap;
-    AILA_LOG_INFO("[Qwen3.5] Prefill score buffer resized: seq_cap=%d", prefill_scores_capacity_);
+    ALIA_LOG_INFO("[Qwen3.5] Prefill score buffer resized: seq_cap=%d", prefill_scores_capacity_);
 }
 
 void Qwen35HybridBackend::ensure_incr_prefill_scores(Context& ctx, int seq_len, int total_len) {
@@ -153,11 +153,11 @@ void Qwen35HybridBackend::ensure_incr_prefill_scores(Context& ctx, int seq_len, 
     buf_.incr_scores = Tensor::allocate(
         ctx,
         {(int64_t)max_attn_heads_, (int64_t)new_seq_cap, (int64_t)new_total_cap},
-        aila::DType::f32);
+        alia::DType::f32);
 
     incr_prefill_seq_cap_ = new_seq_cap;
     incr_prefill_total_cap_ = new_total_cap;
-    AILA_LOG_INFO("[Qwen3.5] Incremental prefill score buffer resized: seq_cap=%d total_cap=%d",
+    ALIA_LOG_INFO("[Qwen3.5] Incremental prefill score buffer resized: seq_cap=%d total_cap=%d",
                   incr_prefill_seq_cap_, incr_prefill_total_cap_);
 }
 
@@ -451,7 +451,7 @@ void Qwen35HybridBackend::Session::InvalidateDecodeGraph() {
     if (decodeGraph_ && context_) {
         try { context_->synchronize(); } catch (...) {}
     }
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
     if (graphCtrlCmdList_) {
         (void)zeCommandListDestroy(graphCtrlCmdList_);
         graphCtrlCmdList_ = nullptr;
@@ -529,7 +529,7 @@ Qwen35HybridBackend::CreateSessionImpl(
     }
 
     const bool useHostKv = kv_offload_enabled_ && !quantizedKv;
-    const auto reservation = aila::memory::qwen35_session_memory(
+    const auto reservation = alia::memory::qwen35_session_memory(
         cfg_, max_seq_len_, boundedSnapshots ? maxSnapshots : 0, useHostKv);
     // The shared helper checked these dimensions and products before any
     // allocation; use the same reservation as model-level admission.
@@ -546,7 +546,7 @@ Qwen35HybridBackend::CreateSessionImpl(
     session->kvCopyQueue_ = kv_copy_queue_;
     session->layerCaches_.resize(layers_.size());
     const auto kvType = quantizedKv
-        ? aila::DType::f8_e4m3 : aila::DType::bf16;
+        ? alia::DType::f8_e4m3 : alia::DType::bf16;
     for (const auto& plan : decoderPlan_->layers) {
         auto& cache = session->layerCaches_[static_cast<size_t>(plan.cacheIndex)];
         if (plan.kind == LayerKind::DeltaNet) {
@@ -554,12 +554,12 @@ Qwen35HybridBackend::CreateSessionImpl(
                 ctx, {static_cast<int64_t>(linear_kv_heads_),
                       static_cast<int64_t>(linear_head_dim_),
                       static_cast<int64_t>(cfg_.linear_value_head_dim)},
-                aila::DType::f32);
+                alia::DType::f32);
             if (convElements != 0) {
                 cache.linear_conv_state = Tensor::allocate(
                     ctx, {static_cast<int64_t>(linear_conv_kernel_dim_ - 1),
                           static_cast<int64_t>(linear_conv_channels_)},
-                    aila::DType::f32);
+                    alia::DType::f32);
             }
             cache.host_linear_state.assign(recurrentElements, 0.0f);
             cache.host_linear_conv_state.assign(convElements, 0.0f);
@@ -593,7 +593,7 @@ Qwen35HybridBackend::CreateSessionImpl(
             }
         }
         for (const auto* tensor : {&cache.k, &cache.v, &cache.linear_state, &cache.linear_conv_state}) {
-            actualCacheBytes = aila::memory::checked_memory_sum(actualCacheBytes, tensor->size_bytes());
+            actualCacheBytes = alia::memory::checked_memory_sum(actualCacheBytes, tensor->size_bytes());
         }
     }
     session->cacheBytes_ = actualCacheBytes;
@@ -606,14 +606,14 @@ std::unique_ptr<Qwen35HybridBackend::Session>
 Qwen35HybridBackend::CreateSession(Context& ctx, std::size_t maxSnapshots) {
     if (!use_delta_linear_) {
         throw std::invalid_argument(
-            "Qwen3.5 shared sessions require the DeltaNet path; set AILA_Q35_LINEAR_DELTA=1");
+            "Qwen3.5 shared sessions require the DeltaNet path; set ALIA_Q35_LINEAR_DELTA=1");
     }
     const bool kv_quant = policy_.kv_quant ||
-        (!has_explicit_policy_ && aila::env::read_scoped_kv_quant("AILA_VLM_KV_QUANT"));
+        (!has_explicit_policy_ && alia::env::read_scoped_kv_quant("ALIA_VLM_KV_QUANT"));
     if (kv_quant) {
         throw std::invalid_argument(
-            "Qwen3.5 shared sessions require BF16 KV; set AILA_VLM_KV_QUANT=0 "
-            "(or AILA_KV_QUANT=0 when no scoped override is set)");
+            "Qwen3.5 shared sessions require BF16 KV; set ALIA_VLM_KV_QUANT=0 "
+            "(or ALIA_KV_QUANT=0 when no scoped override is set)");
     }
     auto session = CreateSessionImpl(ctx, false, true, maxSnapshots);
     explicitSessionsCreated_ = true;
@@ -644,7 +644,7 @@ void Qwen35HybridBackend::ValidateSession(const Session& session) const {
 
 bool Qwen35HybridBackend::apply_lora(
     Context& ctx,
-    const aila::lora::LoraAdapter& adapter,
+    const alia::lora::LoraAdapter& adapter,
     std::string* error_message) {
     if (explicitSessionsCreated_) {
         if (error_message) {
@@ -682,7 +682,7 @@ bool Qwen35HybridBackend::apply_lora(
         Tensor tensor = Tensor::allocate(
             ctx,
             {static_cast<int64_t>(rows), static_cast<int64_t>(cols)},
-            aila::DType::bf16);
+            alia::DType::bf16);
         ctx.memcpy_h2d(tensor.data(), bf16_data.data(), n * sizeof(bf16));
         return tensor;
     };
@@ -787,7 +787,7 @@ bool Qwen35HybridBackend::apply_lora(
     }
 
     ctx.synchronize();
-    AILA_LOG_INFO("[Qwen3.5 BnB4] LoRA adapter applied: r=%d alpha=%d scaling=%.2f applied=%d skipped=%d",
+    ALIA_LOG_INFO("[Qwen3.5 BnB4] LoRA adapter applied: r=%d alpha=%d scaling=%.2f applied=%d skipped=%d",
                   adapter.config.r, adapter.config.lora_alpha,
                   adapter.config.scaling, applied, skipped);
     if (error_message) {
@@ -826,8 +826,8 @@ bool Qwen35HybridBackend::load(Context& ctx,
     }
     try {
         // Validate dimensions and layer types before replacing a loaded model.
-        (void)aila::memory::qwen35_session_memory(spec.qwen35_text, max_seq_len, 0);
-    } catch (const aila::memory::AllocationLimitExceeded&) {
+        (void)alia::memory::qwen35_session_memory(spec.qwen35_text, max_seq_len, 0);
+    } catch (const alia::memory::AllocationLimitExceeded&) {
         throw;
     } catch (const std::exception& ex) {
         if (error_message) *error_message = ex.what();
@@ -835,11 +835,11 @@ bool Qwen35HybridBackend::load(Context& ctx,
     }
 
     if (!has_explicit_policy_) {
-        policy_ = aila::ExecutionPolicy::Resolve({}, "AILA_VLM_KV_QUANT");
+        policy_ = alia::ExecutionPolicy::Resolve({}, "ALIA_VLM_KV_QUANT");
     }
     const bool requested_delta_linear = policy_.q35_linear_delta;
     if (nf4 && !requested_delta_linear) {
-        if (error_message) *error_message = "Qwen35HybridBackend: AILA_Q35_LINEAR_DELTA=1 is required";
+        if (error_message) *error_message = "Qwen35HybridBackend: ALIA_Q35_LINEAR_DELTA=1 is required";
         return false;
     }
 
@@ -895,7 +895,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
                                   ff_dim_ == kDecodeFfnIntermediate);
     bool is_exact_q35_0p8b_spec = is_exact_qwen35_hybrid_0p8b_spec(cfg_);
     if (!is_nf4_ && !use_delta_linear_ && linear_kv_heads_ > linear_q_heads_ && !allow_unsupported_legacy_linear) {
-        AILA_LOG_WARN("[Qwen3.5] Legacy linear-attn fallback is unsupported when value heads exceed key heads (q_heads=%d kv_heads=%d), forcing delta path. Set AILA_Q35_ALLOW_UNSUPPORTED_LEGACY_LINEAR=1 to override.",
+        ALIA_LOG_WARN("[Qwen3.5] Legacy linear-attn fallback is unsupported when value heads exceed key heads (q_heads=%d kv_heads=%d), forcing delta path. Set ALIA_Q35_ALLOW_UNSUPPORTED_LEGACY_LINEAR=1 to override.",
                       linear_q_heads_, linear_kv_heads_);
         use_delta_linear_ = true;
     }
@@ -943,7 +943,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
     };
     auto plus_one_norm_weight = [&](const std::string& name) -> Tensor* {
         Tensor& src = ensure_weight(name);
-        if (src.dtype() != aila::DType::bf16) {
+        if (src.dtype() != alia::DType::bf16) {
             return &src;
         }
         size_t n = (size_t)src.numel();
@@ -959,10 +959,10 @@ bool Qwen35HybridBackend::load(Context& ctx,
     };
     auto ensure_f32_weight = [&](const std::string& name) -> Tensor* {
         Tensor& src = ensure_weight(name);
-        if (src.dtype() == aila::DType::f32) {
+        if (src.dtype() == alia::DType::f32) {
             return &src;
         }
-        if (src.dtype() != aila::DType::bf16) {
+        if (src.dtype() != alia::DType::bf16) {
             if (error_message) {
                 *error_message = "Qwen35HybridBackend: expected bf16/f32 tensor for " + name;
             }
@@ -975,7 +975,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
         for (size_t i = 0; i < n; ++i) {
             host_f32[i] = static_cast<float>(host_bf16[i]);
         }
-        Tensor dst = Tensor::allocate(ctx, src.shape(), aila::DType::f32);
+        Tensor dst = Tensor::allocate(ctx, src.shape(), alia::DType::f32);
         ctx.memcpy_h2d(dst.data(), host_f32.data(), n * sizeof(float));
         weights.replace(name, std::move(dst));
         return &weights.get(name);
@@ -1035,7 +1035,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
         views.reserve(parts_list.size());
         int64_t rows = 0;
         int64_t total_cols = 0;
-        aila::DType dtype = aila::DType::bf16;
+        alia::DType dtype = alia::DType::bf16;
         for (Tensor* t : parts_list) {
             if (views.empty()) {
                 rows = t->shape(0);
@@ -1105,7 +1105,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
     const std::string embed_name = "model.language_model.embed_tokens.weight";
     const bool large_hybrid_model = (hidden_size_ >= 4096 || cfg_.num_hidden_layers >= 48);
     bool want_host_embed = large_hybrid_model;
-    aila::env::read_flag_if_present("AILA_Q35_HOST_EMBED", &want_host_embed);
+    alia::env::read_flag_if_present("ALIA_Q35_HOST_EMBED", &want_host_embed);
     if (want_host_embed && weights.has_host(embed_name)) {
         const HostTensorView host_view = weights.host_view(embed_name);
         if (host_view.valid() && host_view.dtype == DT_BF16 &&
@@ -1115,7 +1115,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
             if (weights.has(embed_name)) {
                 weights.erase(embed_name);
             }
-            AILA_LOG_INFO("[Qwen3.5] embed_tokens kept on host mmap (%.1f MB VRAM saved)",
+            ALIA_LOG_INFO("[Qwen3.5] embed_tokens kept on host mmap (%.1f MB VRAM saved)",
                           static_cast<double>(host_view.bytes) / (1024.0 * 1024.0));
         }
     }
@@ -1378,7 +1378,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
     }
 
     if (compact_absmax_saved_bytes > 0) {
-        AILA_LOG_INFO("[Qwen3.5] Compacted NF4 absmax scales to BF16 (%.1f MB VRAM saved)",
+        ALIA_LOG_INFO("[Qwen3.5] Compacted NF4 absmax scales to BF16 (%.1f MB VRAM saved)",
                       static_cast<double>(compact_absmax_saved_bytes) / (1024.0 * 1024.0));
     }
 
@@ -1390,11 +1390,11 @@ bool Qwen35HybridBackend::load(Context& ctx,
     const bool lm_head_is_nf4 =
         weights.has("lm_head.weight.quant_state.bitsandbytes__nf4") ||
         weights.has_host("lm_head.weight.quant_state.bitsandbytes__nf4") ||
-        (weights.has("lm_head.weight") && weights.get("lm_head.weight").dtype() == aila::DType::u8) ||
+        (weights.has("lm_head.weight") && weights.get("lm_head.weight").dtype() == alia::DType::u8) ||
         (weights.has_host("lm_head.weight") && weights.host_view("lm_head.weight").dtype == DT_U8);
     if (has_standalone_lm_head && (!is_nf4_ || !lm_head_is_nf4)) {
         bool want_q8_head = large_hybrid_model;
-        aila::env::read_flag_if_present("AILA_Q35_LM_HEAD_Q8", &want_q8_head);
+        alia::env::read_flag_if_present("ALIA_Q35_LM_HEAD_Q8", &want_q8_head);
         const bool can_q8_head =
             want_q8_head && ops::bf16_q8_head_supported(ctx, hidden_size_, cfg_.vocab_size);
         const HostTensorView lm_host =
@@ -1403,17 +1403,17 @@ bool Qwen35HybridBackend::load(Context& ctx,
             ((lm_host.valid() && lm_host.dtype == DT_BF16 && lm_host.shape.size() == 2 &&
               lm_host.shape[0] == cfg_.vocab_size && lm_host.shape[1] == hidden_size_) ||
              (weights.has("lm_head.weight") &&
-              weights.get("lm_head.weight").dtype() == aila::DType::bf16 &&
+              weights.get("lm_head.weight").dtype() == alia::DType::bf16 &&
               weights.get("lm_head.weight").ndim() == 2 &&
               weights.get("lm_head.weight").shape(0) == cfg_.vocab_size &&
               weights.get("lm_head.weight").shape(1) == hidden_size_))) {
-            lm_head_q8_weight_ = Tensor::allocate(ctx, {cfg_.vocab_size, hidden_size_}, aila::DType::s8);
-            lm_head_q8_scale_ = Tensor::allocate(ctx, {cfg_.vocab_size, hidden_size_ / 64}, aila::DType::f32);
+            lm_head_q8_weight_ = Tensor::allocate(ctx, {cfg_.vocab_size, hidden_size_}, alia::DType::s8);
+            lm_head_q8_scale_ = Tensor::allocate(ctx, {cfg_.vocab_size, hidden_size_ / 64}, alia::DType::f32);
             if (!weights.has("lm_head.weight") && lm_host.valid()) {
                 // Stream-quantize in 4096-row chunks (~40 MB staging) to avoid a 2.4 GB BF16 peak.
                 constexpr int kChunkRows = 4096;
                 const int stage_rows = std::min(kChunkRows, cfg_.vocab_size);
-                Tensor stage_bf16 = Tensor::allocate(ctx, {stage_rows, hidden_size_}, aila::DType::bf16);
+                Tensor stage_bf16 = Tensor::allocate(ctx, {stage_rows, hidden_size_}, alia::DType::bf16);
                 const size_t row_bytes = static_cast<size_t>(hidden_size_) * sizeof(bf16);
                 const int scales_per_row = hidden_size_ / 64;
                 for (int row0 = 0; row0 < cfg_.vocab_size; row0 += stage_rows) {
@@ -1421,15 +1421,15 @@ bool Qwen35HybridBackend::load(Context& ctx,
                     ctx.memcpy_h2d(stage_bf16.data(),
                                    lm_host.ptr + static_cast<size_t>(row0) * row_bytes,
                                    static_cast<size_t>(rows) * row_bytes);
-                    Tensor raw_slice = Tensor::view(ctx, stage_bf16.data(), {rows, hidden_size_}, aila::DType::bf16);
+                    Tensor raw_slice = Tensor::view(ctx, stage_bf16.data(), {rows, hidden_size_}, alia::DType::bf16);
                     Tensor q8_slice = Tensor::view(
                         ctx,
                         lm_head_q8_weight_.data_as<int8_t>() + static_cast<size_t>(row0) * static_cast<size_t>(hidden_size_),
-                        {rows, hidden_size_}, aila::DType::s8);
+                        {rows, hidden_size_}, alia::DType::s8);
                     Tensor sc_slice = Tensor::view(
                         ctx,
                         lm_head_q8_scale_.data_as<float>() + static_cast<size_t>(row0) * static_cast<size_t>(scales_per_row),
-                        {rows, scales_per_row}, aila::DType::f32);
+                        {rows, scales_per_row}, alia::DType::f32);
                     ops::quantize_bf16_weights_q8_64(ctx, raw_slice, q8_slice, sc_slice);
                     ctx.synchronize();
                 }
@@ -1443,7 +1443,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
             lm_head_loaded = true;
             const double raw_mb = static_cast<double>(size_t(cfg_.vocab_size) * size_t(hidden_size_) * sizeof(bf16)) / (1024.0 * 1024.0);
             const double q8_mb = static_cast<double>(lm_head_q8_weight_.size_bytes() + lm_head_q8_scale_.size_bytes()) / (1024.0 * 1024.0);
-            AILA_LOG_INFO("[Qwen3.5] lm_head loaded (standalone Q8 block64: %.1f MB vs %.1f MB BF16)",
+            ALIA_LOG_INFO("[Qwen3.5] lm_head loaded (standalone Q8 block64: %.1f MB vs %.1f MB BF16)",
                           q8_mb, raw_mb);
         } else {
             // Keep raw [vocab, hidden] row-major layout directly (preprocessed=false) so Linear uses
@@ -1451,7 +1451,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
             Tensor& raw_lm = ensure_weight("lm_head.weight");
             lm_head_.init(ctx, raw_lm, hidden_size_, cfg_.vocab_size, /*preprocessed=*/false, /*prepare_gemv=*/false);
             lm_head_loaded = true;
-            AILA_LOG_INFO("[Qwen3.5] lm_head loaded (standalone%s direct row-major)", is_nf4_ ? " dense" : "");
+            ALIA_LOG_INFO("[Qwen3.5] lm_head loaded (standalone%s direct row-major)", is_nf4_ ? " dense" : "");
         }
     } else if (!is_nf4_ || cfg_.tie_word_embeddings) {
         if (!embed_weight_) {
@@ -1470,13 +1470,13 @@ bool Qwen35HybridBackend::load(Context& ctx,
                               hidden_size_, cfg_.vocab_size, true);
                 tied_lm_head_ready = true;
                 lm_head_loaded = true;
-                AILA_LOG_INFO("[Qwen3.5] lm_head (tied, preprocessed copy)");
-            } catch (const aila::memory::AllocationLimitExceeded&) {
+                ALIA_LOG_INFO("[Qwen3.5] lm_head (tied, preprocessed copy)");
+            } catch (const alia::memory::AllocationLimitExceeded&) {
                 throw;
             } catch (const sycl::exception&) {
                 throw;
             } catch (const std::exception& e) {
-                AILA_LOG_WARN("[Qwen3.5] Failed to preprocess tied lm_head, falling back to direct embed weight: %s",
+                ALIA_LOG_WARN("[Qwen3.5] Failed to preprocess tied lm_head, falling back to direct embed weight: %s",
                               e.what());
             }
         }
@@ -1484,11 +1484,11 @@ bool Qwen35HybridBackend::load(Context& ctx,
             lm_head_.init(ctx, *embed_weight_, hidden_size_, cfg_.vocab_size, false);
             lm_head_loaded = true;
             if (force_direct_tied_lm_head) {
-                AILA_LOG_INFO("[Qwen3.5] lm_head (tied, direct embed weight forced via AILA_Q35_DIRECT_TIED_LM_HEAD=1)");
+                ALIA_LOG_INFO("[Qwen3.5] lm_head (tied, direct embed weight forced via ALIA_Q35_DIRECT_TIED_LM_HEAD=1)");
             } else if (prefer_preprocessed_tied_lm_head) {
-                AILA_LOG_INFO("[Qwen3.5] lm_head (tied, direct embed weight fallback)");
+                ALIA_LOG_INFO("[Qwen3.5] lm_head (tied, direct embed weight fallback)");
             } else {
-                AILA_LOG_INFO("[Qwen3.5] lm_head (tied, direct embed weight for hybrid spec)");
+                ALIA_LOG_INFO("[Qwen3.5] lm_head (tied, direct embed weight for hybrid spec)");
             }
         }
     }
@@ -1503,7 +1503,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
         int64_t lm_out = lm_ref.logical_out_features();
         int lm_blocksize = lm_ref.quant_state.blocksize;
 
-        Tensor lm_bf16 = Tensor::allocate(ctx, {lm_in, lm_out}, aila::DType::bf16);
+        Tensor lm_bf16 = Tensor::allocate(ctx, {lm_in, lm_out}, alia::DType::bf16);
         aurex::dequant_nf4_bf16(
             ctx.aurex(),
             static_cast<const uint8_t*>(lm_ref.packed_weight->data()),
@@ -1521,7 +1521,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
         weights.put("model.language_model.lm_head.weight_dequantized", std::move(lm_bf16));
         lm_head_.init(ctx, weights.get("model.language_model.lm_head.weight_dequantized"),
                       hidden_size_, cfg_.vocab_size, true);
-        AILA_LOG_INFO("[Qwen3.5] lm_head loaded (standalone, dequantized from NF4)");
+        ALIA_LOG_INFO("[Qwen3.5] lm_head loaded (standalone, dequantized from NF4)");
     }
 
     ctx.synchronize();
@@ -1535,7 +1535,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
     buf_.logits = Tensor::allocate(ctx, {1, (int64_t)cfg_.vocab_size});
     buf_.decode_scores = Tensor::allocate(
         ctx, {(int64_t)max_attn_heads_, (int64_t)max_seq_len_},
-        aila::DType::f32);
+        alia::DType::f32);
     if (full_head_dim_ == 256) {
         constexpr int kDecodeExactTile = 128;
         constexpr int kDecodeExactPartialStride = 272;
@@ -1546,19 +1546,19 @@ bool Qwen35HybridBackend::load(Context& ctx,
             ctx,
             {4, (int64_t)max_attn_heads_, (int64_t)max_tiles,
              (int64_t)kDecodeExactPartialStride},
-            aila::DType::f32);
+            alia::DType::f32);
     }
 
     const char* tag = is_nf4_ ? "[Qwen3.5 BnB4]" : "[Qwen3.5]";
-    AILA_LOG_INFO("%s Hybrid backend loaded: storage=%s layers=%d hidden=%d vocab=%d",
+    ALIA_LOG_INFO("%s Hybrid backend loaded: storage=%s layers=%d hidden=%d vocab=%d",
                   tag, is_nf4_ ? "nf4" : "bf16",
                   cfg_.num_hidden_layers, hidden_size_, cfg_.vocab_size);
-    AILA_LOG_INFO("%s Full attention: q_heads=%d kv_heads=%d head_dim=%d",
+    ALIA_LOG_INFO("%s Full attention: q_heads=%d kv_heads=%d head_dim=%d",
                   tag, full_q_heads_, full_kv_heads_, full_head_dim_);
-    AILA_LOG_INFO("%s Linear attention: q_heads=%d kv_heads=%d key_dim=%d value_dim=%d conv_kernel=%d exact_0p8b=%d",
+    ALIA_LOG_INFO("%s Linear attention: q_heads=%d kv_heads=%d key_dim=%d value_dim=%d conv_kernel=%d exact_0p8b=%d",
                   tag, linear_q_heads_, linear_kv_heads_, linear_head_dim_, cfg_.linear_value_head_dim,
                   linear_conv_kernel_dim_, is_exact_q35_0p8b_spec ? 1 : 0);
-    AILA_LOG_INFO("%s Linear fast path: eligible=%d gqa_group=%d head_dims_match=%d key_dim=%d value_dim=%d kernel=%d conv_rows=%d experimental_gqa=%d default_grouped=%d force_host=%d",
+    ALIA_LOG_INFO("%s Linear fast path: eligible=%d gqa_group=%d head_dims_match=%d key_dim=%d value_dim=%d kernel=%d conv_rows=%d experimental_gqa=%d default_grouped=%d force_host=%d",
                   tag,
                   linear_fastpath_eligible ? 1 : 0,
                   linear_gqa_group_size,
@@ -1577,29 +1577,29 @@ bool Qwen35HybridBackend::load(Context& ctx,
         } else if (use_grouped_linear_gpu_experimental) {
             grouped_backend = "gpu-experimental";
         }
-        AILA_LOG_INFO("%s Grouped linear delta backend: %s", tag, grouped_backend);
+        ALIA_LOG_INFO("%s Grouped linear delta backend: %s", tag, grouped_backend);
         if (force_host_grouped_linear) {
-            AILA_LOG_INFO("%s Grouped linear host fallback forced by AILA_Q35_FORCE_HOST_GROUPED_LINEAR=1", tag);
+            ALIA_LOG_INFO("%s Grouped linear host fallback forced by ALIA_Q35_FORCE_HOST_GROUPED_LINEAR=1", tag);
         } else if (!default_grouped_linear_fastpath) {
-            AILA_LOG_INFO("%s Set AILA_Q35_EXPERIMENTAL_GROUPED_LINEAR_GPU=1 to try the generic grouped GPU path", tag);
+            ALIA_LOG_INFO("%s Set ALIA_Q35_EXPERIMENTAL_GROUPED_LINEAR_GPU=1 to try the generic grouped GPU path", tag);
         }
     }
     if (!is_nf4_) {
-        AILA_LOG_INFO("[Qwen3.5] Decode FFN custom path: enabled=%d (hidden=%d ff=%d)",
+        ALIA_LOG_INFO("[Qwen3.5] Decode FFN custom path: enabled=%d (hidden=%d ff=%d)",
                       decode_ffn_custom_enabled_ ? 1 : 0,
                       hidden_size_,
                       ff_dim_);
         const char* linear_mode = use_delta_linear_
             ? "delta-prefill-gpu-iter/decode-gpu-ring"
             : "legacy-attn";
-        AILA_LOG_INFO("[Qwen3.5] Linear mode: %s", linear_mode);
+        ALIA_LOG_INFO("[Qwen3.5] Linear mode: %s", linear_mode);
         if (linear_kv_heads_ > linear_q_heads_) {
-            AILA_LOG_INFO("[Qwen3.5] Legacy linear-attn fallback is unsupported for grouped linear heads unless AILA_Q35_ALLOW_UNSUPPORTED_LEGACY_LINEAR=1 is set");
+            ALIA_LOG_INFO("[Qwen3.5] Legacy linear-attn fallback is unsupported for grouped linear heads unless ALIA_Q35_ALLOW_UNSUPPORTED_LEGACY_LINEAR=1 is set");
         } else {
-            AILA_LOG_INFO("[Qwen3.5] Set AILA_Q35_LINEAR_DELTA=0 to force legacy-attn fallback");
+            ALIA_LOG_INFO("[Qwen3.5] Set ALIA_Q35_LINEAR_DELTA=0 to force legacy-attn fallback");
         }
     }
-    AILA_LOG_INFO("%s KV Cache config: quantized=%s", tag, legacyQuantizedKv_ ? "true" : "false");
+    ALIA_LOG_INFO("%s KV Cache config: quantized=%s", tag, legacyQuantizedKv_ ? "true" : "false");
     BuildDecoderPlan();
     full_layer_indices_.clear();
     for (int idx = 0; idx < static_cast<int>(decoderPlan_->layers.size()); ++idx) {
@@ -1613,17 +1613,17 @@ bool Qwen35HybridBackend::load(Context& ctx,
     kv_offload_enabled_ = false;
     if (!legacyQuantizedKv_ && full_layer_indices_.size() > 2) {
         bool explicit_kv_offload = false;
-        if (aila::env::read_flag_if_present("AILA_Q35_KV_OFFLOAD", &explicit_kv_offload)) {
+        if (alia::env::read_flag_if_present("ALIA_Q35_KV_OFFLOAD", &explicit_kv_offload)) {
             kv_offload_enabled_ = explicit_kv_offload;
         } else {
-            const auto gpu_res = aila::memory::qwen35_session_memory(cfg_, max_seq_len_, 0, false);
-            const auto offload_res = aila::memory::qwen35_session_memory(cfg_, max_seq_len_, 0, true);
+            const auto gpu_res = alia::memory::qwen35_session_memory(cfg_, max_seq_len_, 0, false);
+            const auto offload_res = alia::memory::qwen35_session_memory(cfg_, max_seq_len_, 0, true);
             const size_t full_kv_bytes = gpu_res.deviceBytes > offload_res.deviceBytes
                 ? (gpu_res.deviceBytes - offload_res.deviceBytes) : 0;
             const size_t stage_bytes = size_t(2) * size_t(2) * static_cast<size_t>(full_kv_heads_) *
                 static_cast<size_t>(max_seq_len_) * static_cast<size_t>(full_head_dim_) * sizeof(bf16);
             size_t avail_vram = 0;
-            const auto dxgi = aila::QueryDxgiLocalVram();
+            const auto dxgi = alia::QueryDxgiLocalVram();
             if (dxgi.valid) {
                 avail_vram = static_cast<size_t>(dxgi.availableBytes);
             }
@@ -1637,7 +1637,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
                 avail_vram = sycl_avail;
             }
             const size_t reserve_mb = static_cast<size_t>(
-                std::max(0, aila::env::read_int("AILA_Q35_VRAM_RESERVE_MB", 1400)));
+                std::max(0, alia::env::read_int("ALIA_Q35_VRAM_RESERVE_MB", 1400)));
             const size_t runtime_scratch_est = large_hybrid_model ? (320ULL << 20) : (128ULL << 20);
             const size_t needed_for_gpu_kv =
                 gpu_res.deviceBytes + runtime_scratch_est + (reserve_mb << 20);
@@ -1655,12 +1655,12 @@ bool Qwen35HybridBackend::load(Context& ctx,
                     ctx, {static_cast<int64_t>(full_kv_heads_),
                           static_cast<int64_t>(max_seq_len_),
                           static_cast<int64_t>(full_head_dim_)},
-                    aila::DType::bf16);
+                    alia::DType::bf16);
                 kv_stage_[s].v = Tensor::allocate(
                     ctx, {static_cast<int64_t>(full_kv_heads_),
                           static_cast<int64_t>(max_seq_len_),
                           static_cast<int64_t>(full_head_dim_)},
-                    aila::DType::bf16);
+                    alia::DType::bf16);
                 kv_stage_[s].prefetch_done = sycl::event{};
                 kv_stage_[s].compute_done = sycl::event{};
                 kv_stage_[s].writeback_done = sycl::event{};
@@ -1669,7 +1669,7 @@ bool Qwen35HybridBackend::load(Context& ctx,
                 kv_stage_[0].k.size_bytes() * 4) / (1024.0 * 1024.0);
             const double full_mb = static_cast<double>(
                 full_layer_indices_.size() * kv_stage_[0].k.size_bytes() * 2) / (1024.0 * 1024.0);
-            AILA_LOG_INFO("%s Host KV Offload: enabled=1 full_layers=%zu max_seq=%d stage_vram_mb=%.1f host_kv_per_session_mb=%.1f",
+            ALIA_LOG_INFO("%s Host KV Offload: enabled=1 full_layers=%zu max_seq=%d stage_vram_mb=%.1f host_kv_per_session_mb=%.1f",
                           tag, full_layer_indices_.size(), max_seq_len_, stage_mb, full_mb);
         }
     }
@@ -1688,12 +1688,12 @@ bool Qwen35HybridBackend::load(Context& ctx,
     return true;
 }
 
-void Qwen35HybridBackend::SetExecutionPolicy(const aila::ExecutionPolicy& policy) {
+void Qwen35HybridBackend::SetExecutionPolicy(const alia::ExecutionPolicy& policy) {
     // Guard P1-3: flipping q35_force_host_grouped_linear after live sessions have
     // started accumulating DeltaNet conv ring state would mix host/GPU ring layouts.
     if (policy_.q35_force_host_grouped_linear != policy.q35_force_host_grouped_linear &&
         (explicitSessionsCreated_ || (defaultSession_ && defaultSession_->CurrentLength() > 0))) {
-        AILA_LOG_WARN("[Qwen3.5] Ignoring runtime change to q35_force_host_grouped_linear while sessions are active");
+        ALIA_LOG_WARN("[Qwen3.5] Ignoring runtime change to q35_force_host_grouped_linear while sessions are active");
     }
     const bool preserve_force_host =
         (explicitSessionsCreated_ || (defaultSession_ && defaultSession_->CurrentLength() > 0));
@@ -1726,14 +1726,14 @@ bool Qwen35HybridBackend::CanUseDecodeGraph(const Session& session) const {
         policy_.q35_debug_linear_compare || policy_.q35_force_host_grouped_linear) {
         return false;
     }
-    if (aila::env::read_int("AILA_ATTN_DECODE_WINDOW", 0) > 0) {
+    if (alia::env::read_int("ALIA_ATTN_DECODE_WINDOW", 0) > 0) {
         return false;
     }
     if (!decoderPlan_ || !use_delta_linear_ || !cfg_.attn_output_gate || legacyQuantizedKv_) {
         return false;
     }
     if (kv_offload_enabled_) {
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
         if (full_layer_indices_.empty() ||
             !kv_stage_[0].k.valid() || !kv_stage_[0].v.valid() ||
             !kv_stage_[1].k.valid() || !kv_stage_[1].v.valid()) {
@@ -1744,7 +1744,7 @@ bool Qwen35HybridBackend::CanUseDecodeGraph(const Session& session) const {
 #endif
     }
     const bool has_embed = embed_host_.valid() ||
-        (embed_weight_ && embed_weight_->valid() && embed_weight_->dtype() == aila::DType::bf16);
+        (embed_weight_ && embed_weight_->valid() && embed_weight_->dtype() == alia::DType::bf16);
     if (!has_embed || !final_norm_weight_ || !final_norm_weight_->valid() || layers_.empty()) {
         return false;
     }
@@ -1769,7 +1769,7 @@ bool Qwen35HybridBackend::CanUseDecodeGraph(const Session& session) const {
         : (lm_head_.enable_bf16_gemv() && (hidden_size_ % 8 == 0) &&
            (lm_head_.gemv_weight().valid() ||
             (!lm_head_.preprocessed() && lm_head_.weight() && lm_head_.weight()->valid() &&
-             lm_head_.weight()->dtype() == aila::DType::bf16 &&
+             lm_head_.weight()->dtype() == alia::DType::bf16 &&
              lm_head_.weight()->shape(0) == cfg_.vocab_size &&
              lm_head_.weight()->shape(1) == hidden_size_)));
     if (!lm_has_gemv) return false;
@@ -1816,7 +1816,7 @@ bool Qwen35HybridBackend::CanUseDecodeGraph(const Session& session) const {
             const bool kv_ok = (kv_offload_enabled_ && cache.kv_on_host)
                 ? (cache.host_k_pinned != nullptr && cache.host_v_pinned != nullptr)
                 : (cache.k.valid() && cache.v.valid() &&
-                   cache.k.dtype() == aila::DType::bf16 && cache.v.dtype() == aila::DType::bf16);
+                   cache.k.dtype() == alia::DType::bf16 && cache.v.dtype() == alia::DType::bf16);
             if (!kv_ok ||
                 !layer.q_norm_weight || !layer.k_norm_weight ||
                 !proj_ok(layer.qkv_proj, layer.qkv_weight_jm) ||
@@ -1846,7 +1846,7 @@ bool Qwen35HybridBackend::EnsureDecodeGraph(Context& ctx, Session& session) {
         session.InvalidateDecodeGraph();
     }
 
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
     const bool use_kv_offload = kv_offload_enabled_;
     if (use_kv_offload &&
         (!aurex_ctx->device_info().has_dedicated_copy_engine ||
@@ -1968,7 +1968,7 @@ bool Qwen35HybridBackend::EnsureDecodeGraph(Context& ctx, Session& session) {
         }
         auto tNormed = gb.rmsnorm_bf16(tHidden, tInitNorm, cfg_.rms_norm_eps);
 
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
         ze_event_pool_handle_t kv_event_pool = nullptr;
         std::vector<ze_event_handle_t> kv_pref_done;
         std::vector<ze_event_handle_t> kv_written;
@@ -2067,7 +2067,7 @@ bool Qwen35HybridBackend::EnsureDecodeGraph(Context& ctx, Session& session) {
                     layer.k_norm_weight->data(), full_head_dim_, aurex::DType::BF16));
 
                 auto tFullQkv = record_proj(layer.qkv_proj, layer.qkv_weight_jm, tNormed);
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
                 if (staged_kv) {
                     ze_event_handle_t wait_ev = kv_pref_done[full_ordinal];
                     gb.custom_l0_node(
@@ -2090,7 +2090,7 @@ bool Qwen35HybridBackend::EnsureDecodeGraph(Context& ctx, Session& session) {
                     cfg_.rope.rope_theta, cfg_.rms_norm_eps);
                 auto tAttn = gb.sdpa_decode_bf16_ctrl(
                     tQ, tKCache, tVCache, full_q_heads_, full_kv_heads_, cap, 0.0f);
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
                 if (staged_kv) {
                     ze_event_handle_t sig_ev = kv_written[full_ordinal];
                     gb.custom_l0_node(
@@ -2164,7 +2164,7 @@ bool Qwen35HybridBackend::EnsureDecodeGraph(Context& ctx, Session& session) {
 
         auto exec = gb.compile(/*enable_fusion=*/true, /*enable_tier3_jit=*/false);
 
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
         ze_command_list_handle_t ctrl_cl = nullptr;
         struct CtrlClGuard {
             ze_command_list_handle_t& cl;
@@ -2209,7 +2209,7 @@ bool Qwen35HybridBackend::EnsureDecodeGraph(Context& ctx, Session& session) {
 #endif
 
         const auto& st = exec.stats();
-        AILA_LOG_INFO("[Qwen3.5] Compiled Aurex decode graph (%s%s%s%s): ops=%zu kernels=%zu arena=%.1fKB compile=%.2fms",
+        ALIA_LOG_INFO("[Qwen3.5] Compiled Aurex decode graph (%s%s%s%s): ops=%zu kernels=%zu arena=%.1fKB compile=%.2fms",
                       is_nf4_ ? "nf4" : "bf16",
                       lm_head_q8_enabled_ ? "+q8head" : "",
                       kv_offload_enabled_ ? "+kvoffload" : "",
@@ -2227,7 +2227,7 @@ bool Qwen35HybridBackend::EnsureDecodeGraph(Context& ctx, Session& session) {
         session.graphNeedsSyclSync_ = true;
         session.graphLogitsPtr_ = buf_.decode_logits.data();
         session.decodeGraph_ = std::make_unique<aurex::ExecutableGraph>(std::move(exec));
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
         session.graphCtrlCmdList_ = ctrl_cl;
         ctrl_cl_guard.active = false;
         session.graphUsesKvOffload_ = use_kv_offload;
@@ -2242,7 +2242,7 @@ bool Qwen35HybridBackend::EnsureDecodeGraph(Context& ctx, Session& session) {
         budget_guard.active = false;
         return true;
     } catch (const std::exception& e) {
-        AILA_LOG_WARN("[Qwen3.5] Aurex decode graph compilation failed; falling back to eager: %s", e.what());
+        ALIA_LOG_WARN("[Qwen3.5] Aurex decode graph compilation failed; falling back to eager: %s", e.what());
         session.InvalidateDecodeGraph();
         return false;
     }
@@ -2310,11 +2310,11 @@ void Qwen35HybridBackend::SetMropePositions(Context& ctx,
     if (pos_t.size() > static_cast<size_t>(std::numeric_limits<int>::max())) {
         throw std::invalid_argument("Qwen35HybridBackend: too many MRoPE positions");
     }
-    const size_t bytes = aila::memory::checked_memory_product(pos_t.size(), sizeof(int));
+    const size_t bytes = alia::memory::checked_memory_product(pos_t.size(), sizeof(int));
     const auto shape = std::vector<int64_t>{static_cast<int64_t>(pos_t.size())};
-    auto newT = Tensor::allocate(ctx, shape, aila::DType::s32);
-    auto newH = Tensor::allocate(ctx, shape, aila::DType::s32);
-    auto newW = Tensor::allocate(ctx, shape, aila::DType::s32);
+    auto newT = Tensor::allocate(ctx, shape, alia::DType::s32);
+    auto newH = Tensor::allocate(ctx, shape, alia::DType::s32);
+    auto newW = Tensor::allocate(ctx, shape, alia::DType::s32);
     ctx.memcpy_h2d(newT.data(), pos_t.data(), bytes);
     ctx.memcpy_h2d(newH.data(), pos_h.data(), bytes);
     ctx.memcpy_h2d(newW.data(), pos_w.data(), bytes);
@@ -2630,7 +2630,7 @@ void Qwen35HybridBackend::debug_compare_linear_delta_decode(Context& ctx, int la
         : max_abs_f32(gpu_conv, cache.host_linear_conv_state,
                       &conv_idx, &gpu_conv_val, &host_conv_val);
 
-    AILA_LOG_INFO(
+    ALIA_LOG_INFO(
         "[Q35LinearCompare] layer=%d out_max=%.6g idx=%zu gpu=%.6g host=%.6g "
         "state_max=%.6g idx=%zu gpu=%.6g host=%.6g conv_max=%.6g idx=%zu gpu=%.6g host=%.6g",
         layer_idx, out_diff, out_idx, gpu_out_val, host_out_val,
@@ -2809,9 +2809,9 @@ struct Qwen35HybridBackend::ProjectionPolicy {
     Qwen35HybridBackend& model;
     ProjectionScratch& scratch;
 
-    template <aila::models::HybridProjectionSlot Slot>
+    template <alia::models::HybridProjectionSlot Slot>
     void Forward(Context& ctx, Layer& layer, Tensor& input, Tensor& output, int count) const {
-        using SlotKind = aila::models::HybridProjectionSlot;
+        using SlotKind = alia::models::HybridProjectionSlot;
         if (!model.is_nf4_) {
             if constexpr (Slot == SlotKind::FfnDown) {
                 if (model.use_decode_ffn_custom_path(count)) {
@@ -2843,12 +2843,12 @@ struct Qwen35HybridBackend::ProjectionPolicy {
                 return;
             }
         }
-        aila::models::ProjectionFor<Slot>(layer).Forward(ctx, scratch, input, output, count);
+        alia::models::ProjectionFor<Slot>(layer).Forward(ctx, scratch, input, output, count);
     }
 
-    template <aila::models::HybridProjectionSlot Slot>
+    template <alia::models::HybridProjectionSlot Slot>
     void ForwardDecodeRows(Context& ctx, Layer& layer, Tensor& input, Tensor& output, int count) const {
-        using SlotKind = aila::models::HybridProjectionSlot;
+        using SlotKind = alia::models::HybridProjectionSlot;
         if (!model.is_nf4_ && model.use_decode_jm_custom_path(1)) {
             if (count == 1) {
                 Forward<Slot>(ctx, layer, input, output, 1);
@@ -2878,7 +2878,7 @@ struct Qwen35HybridBackend::ProjectionPolicy {
                 return;
             }
         }
-        aila::models::ProjectionFor<Slot>(layer).ForwardDecodeRows(ctx, scratch, input, output, count);
+        alia::models::ProjectionFor<Slot>(layer).ForwardDecodeRows(ctx, scratch, input, output, count);
     }
 
     bool TryFusedGateUp(Context& ctx, Layer& layer, Tensor& input, Tensor& output, int width) const {
@@ -2912,12 +2912,12 @@ struct Qwen35HybridBackend::ProjectionPolicy {
 
 void Qwen35HybridBackend::ExecuteLayer(
     const LayerPlan& plan, const LayerExecution& execution) {
-    aila::models::HybridLayerExecutor::Execute(
+    alia::models::HybridLayerExecutor::Execute(
         *this, plan, execution, ProjectionPolicy{*this, execution.projection.scratch});
 }
 
 bool Qwen35HybridBackend::SupportsDecodeBatch() const noexcept {
-    return aila::models::HybridDecodeBatchExecutor::Supported(*this);
+    return alia::models::HybridDecodeBatchExecutor::Supported(*this);
 }
 
 Tensor& Qwen35HybridBackend::ForwardDecodeBatch(
@@ -2929,7 +2929,7 @@ Tensor& Qwen35HybridBackend::ForwardDecodeBatch(
     const bool experimental = policy_.q35_experimental_grouped_linear_gpu;
     const bool forceHost = policy_.q35_force_host_grouped_linear;
     const bool useHost = grouped && (forceHost || (!defaultFastpath && !experimental));
-    return aila::models::HybridDecodeBatchExecutor::Execute(
+    return alia::models::HybridDecodeBatchExecutor::Execute(
         *this, ctx, sessions, tokenIdsDevice, ProjectionPolicy{*this, linear_scratch_}, useHost);
 }
 
@@ -2969,11 +2969,11 @@ Tensor& Qwen35HybridBackend::ForwardImpl(
 
     // On 27B-class models (host-offloaded embed or host KV offload), cap single
     // ForwardImpl prefill slices at 256 tokens (unless explicitly overridden via
-    // AILA_Q35_PREFILL_CHUNK) so runtime + score + GDN scratch stays within 16 GB
+    // ALIA_Q35_PREFILL_CHUNK) so runtime + score + GDN scratch stays within 16 GB
     // physical VRAM and avoids WDDM host-memory eviction cliffs.
     if ((kv_offload_enabled_ || embed_host_.valid()) && seq_len > 256 &&
         (lastTokenOnly || seq_len > 16)) {
-        const int max_slice = std::max(16, aila::env::read_int("AILA_Q35_PREFILL_CHUNK", 256));
+        const int max_slice = std::max(16, alia::env::read_int("ALIA_Q35_PREFILL_CHUNK", 256));
         if (seq_len > max_slice) {
             Tensor* result = nullptr;
             for (int off = 0; off < seq_len; off += max_slice) {
@@ -2998,7 +2998,7 @@ Tensor& Qwen35HybridBackend::ForwardImpl(
         ctrl.step = start_pos;
         ctrl.seq_len = cached_len;
         ctrl.slots[0] = conv_head;
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
         if (session.graphCtrlCmdList_ != nullptr && session.graphHostBlock_ != nullptr) {
             int token_id = 0;
             bool drained_sycl = false;
@@ -3152,7 +3152,7 @@ Tensor& Qwen35HybridBackend::ForwardImpl(
         {
             if (embed_host_.valid()) {
                 Tensor graphHiddenView = Tensor::view(
-                    ctx, session.graphHiddenDev_, {1, static_cast<int64_t>(hidden_size_)}, aila::DType::bf16);
+                    ctx, session.graphHiddenDev_, {1, static_cast<int64_t>(hidden_size_)}, alia::DType::bf16);
                 EmbedTokens(ctx, token_ids_device, 1, graphHiddenView, host_token_ids);
             } else {
                 ctx.queue().memcpy(session.graphTokenIdDev_, token_ids_device, sizeof(int32_t));
@@ -3366,7 +3366,7 @@ Tensor& Qwen35HybridBackend::ForwardImpl(
             double total_ms = 0.0;
             for (double v : totals.stage_ms) total_ms += v;
             if (profile_decode) {
-                AILA_LOG_INFO(
+                ALIA_LOG_INFO(
                     "[Q35DecodeProfile] tokens=%d total=%.3f embed=%.3f linear_proj=%.3f linear_delta=%.3f linear_o=%.3f "
                     "full_qkv=%.3f full_split=%.3f qk_rope=%.3f kv_copy=%.3f attn=%.3f attn_gate=%.3f full_o=%.3f "
                     "post_attn=%.3f ffn_proj=%.3f ffn_act=%.3f down=%.3f post_mlp=%.3f lm_head=%.3f",
@@ -3390,7 +3390,7 @@ Tensor& Qwen35HybridBackend::ForwardImpl(
                     avg(ProfileStage::PostMlpNorm),
                     avg(ProfileStage::LmHead));
             } else {
-                AILA_LOG_INFO(
+                ALIA_LOG_INFO(
                     "[Q35PrefillProfile] calls=%d tokens=%d total=%.3f total_tok=%.6f "
                     "embed=%.6f linear_proj=%.6f linear_delta=%.6f linear_o=%.6f "
                     "full_qkv=%.6f full_split=%.6f qk_rope=%.6f kv_copy=%.6f attn=%.6f attn_gate=%.6f full_o=%.6f "
@@ -3441,11 +3441,11 @@ void Qwen35HybridBackend::CaptureSnapshot(
     }
     int step = policy_.q35_prefill_step;
     if (!has_explicit_policy_) {
-        const int env_step = aila::env::read_int("AILA_Q35_PREFILL_STEP", 0);
+        const int env_step = alia::env::read_int("ALIA_Q35_PREFILL_STEP", 0);
         if (env_step > 0) {
             step = env_step;
-        } else if (aila::env::g_q35_prefill_step_override > 0) {
-            step = aila::env::g_q35_prefill_step_override;
+        } else if (alia::env::g_q35_prefill_step_override > 0) {
+            step = alia::env::g_q35_prefill_step_override;
         }
     }
     if (step <= 0) step = 64;
@@ -3590,7 +3590,7 @@ int Qwen35HybridBackend::Truncate(Session& session, int newLength) {
         if (length <= newLength && length > bestCheckpoint) bestCheckpoint = length;
     }
     if (bestCheckpoint < 0) {
-        AILA_LOG_WARN(
+        ALIA_LOG_WARN(
             "[Qwen35HybridBackend] No suitable checkpoint found for truncate to %d, falling back to full reset",
             newLength);
         Reset(session);
@@ -3631,7 +3631,7 @@ int Qwen35HybridBackend::Truncate(Session& session, int newLength) {
         if (it->first > bestCheckpoint) it = session.snapshots_.erase(it);
         else ++it;
     }
-    AILA_LOG_INFO(
+    ALIA_LOG_INFO(
         "[Qwen35HybridBackend] Restored Mamba recurrent state from checkpoint %d (requested truncate to %d)",
         bestCheckpoint, newLength);
     return bestCheckpoint;

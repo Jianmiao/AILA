@@ -58,7 +58,7 @@ inline float fp8_e4m3fn_to_float(uint8_t val) {
 }
 
 // ============================================================
-// INT8 KV conversions (opt-in: AILA_KV_QUANT=1 AILA_KV_QUANT_FORMAT=int8)
+// INT8 KV conversions (opt-in: ALIA_KV_QUANT=1 ALIA_KV_QUANT_FORMAT=int8)
 // ============================================================
 // Symmetric signed 8-bit codes in [-127, 127] with a per-(layer, kv_head,
 // token) float scale = amax / 127. The per-token scale is required for

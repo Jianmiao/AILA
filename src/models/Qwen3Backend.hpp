@@ -73,7 +73,7 @@ public:
 
     bool load(Context& ctx, ModelWeights& weights, const ModelSpec& spec,
               int max_seq_len, std::string* error_message) override;
-    bool apply_lora(Context& ctx, const aila::lora::LoraAdapter& adapter,
+    bool apply_lora(Context& ctx, const alia::lora::LoraAdapter& adapter,
                     std::string* error_message = nullptr) override;
     Tensor& forward(Context& ctx, const int* token_ids_device, int seq_len) override;
     void reset() override;
@@ -85,7 +85,7 @@ public:
     int vocab_size() const override { return cfg_.vocab_size; }
     ModelFamily family() const override { return ModelFamily::Qwen3Dense; }
 
-    // Explicit sessions require BF16 KV (AILA_KV_QUANT=0).
+    // Explicit sessions require BF16 KV (ALIA_KV_QUANT=0).
     std::unique_ptr<Session> CreateSession(Context& ctx);
     // The returned logits belong to the execution slot and must be consumed
     // before the next forward call (including calls through the legacy API).
@@ -104,8 +104,8 @@ public:
     // Returns the restored length. Invalid lengths leave the Session intact.
     int Truncate(Session& session, int newLength);
 
-    void SetExecutionPolicy(const aila::ExecutionPolicy& policy);
-    const aila::ExecutionPolicy& GetExecutionPolicy() const { return policy_; }
+    void SetExecutionPolicy(const alia::ExecutionPolicy& policy);
+    const alia::ExecutionPolicy& GetExecutionPolicy() const { return policy_; }
 
 private:
     enum class ExecutionPhase { Prefill, Decode };
@@ -176,6 +176,6 @@ private:
     int incr_prefill_seq_cap_ = 0;
     int incr_prefill_total_cap_ = 0;
 
-    aila::ExecutionPolicy policy_{};
+    alia::ExecutionPolicy policy_{};
     bool has_explicit_policy_ = false;
 };

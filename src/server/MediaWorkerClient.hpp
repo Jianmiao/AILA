@@ -15,7 +15,7 @@
 #include <string_view>
 #include <vector>
 
-namespace aila::server {
+namespace alia::server {
 
 class MediaWorkerError : public std::runtime_error {
 public:
@@ -183,4 +183,4 @@ private:
     uint64_t nextRequestId_ = 1;
 };
 
-} // namespace aila::server
+} // namespace alia::server

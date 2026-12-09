@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare Aila and Ultralytics YOLO26 semantics on one image."""
+"""Compare Alia and Ultralytics YOLO26 semantics on one image."""
 
 from __future__ import annotations
 
@@ -21,9 +21,9 @@ def iou(left: list[float], right: list[float]) -> float:
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--aila", type=Path, default=Path("build/Aila.exe"))
+    parser.add_argument("--alia", type=Path, default=Path("build/Alia.exe"))
     parser.add_argument("--source-root", type=Path, default=Path("models/yolo26/source"))
-    parser.add_argument("--model-root", type=Path, default=Path("models/yolo26/aila"))
+    parser.add_argument("--model-root", type=Path, default=Path("models/yolo26/alia"))
     parser.add_argument("--image", type=Path, required=True)
     parser.add_argument("--scales", default="n,s,m,l,x")
     parser.add_argument("--device", default="xpu")
@@ -39,17 +39,17 @@ def main() -> int:
     report: dict[str, object] = {}
     for scale in scales:
         command = [
-            str(args.aila.resolve()), "--model", str((args.model_root / scale).resolve()),
+            str(args.alia.resolve()), "--model", str((args.model_root / scale).resolve()),
             "--detect", str(args.image.resolve()), "--conf", str(args.conf),
             "--max-det", str(args.max_det), "--log-level", "error",
         ]
         completed = subprocess.run(command, check=True, text=True, encoding="utf-8",
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        aila = json.loads(completed.stdout)
-        detections = aila["detections"]
+        alia = json.loads(completed.stdout)
+        detections = alia["detections"]
         scores = [entry["confidence"] for entry in detections]
         if scores != sorted(scores, reverse=True):
-            raise RuntimeError(f"YOLO26{scale}: Aila results are not sorted")
+            raise RuntimeError(f"YOLO26{scale}: Alia results are not sorted")
 
         result = YOLO(str(args.source_root / f"yolo26{scale}.pt")).predict(
             str(args.image), imgsz=640, conf=args.conf, max_det=args.max_det,
@@ -83,7 +83,7 @@ def main() -> int:
             matches.append({"class_id": detection["class_id"], "iou": overlap,
                             "score_error": score_error})
         report[scale] = {
-            "aila_count": len(detections), "reference_count": len(reference),
+            "alia_count": len(detections), "reference_count": len(reference),
             "minimum_matched_iou": min((entry["iou"] for entry in matches), default=1.0),
             "maximum_score_error": max((entry["score_error"] for entry in matches), default=0.0),
         }

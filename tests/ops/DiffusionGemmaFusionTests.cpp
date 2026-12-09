@@ -15,7 +15,7 @@ static bool approx_equal(float a, float b, float tol = 0.05f) {
 }
 
 void test_prefetch_compilation(Context& ctx) {
-    Tensor t = Tensor::allocate(ctx, {1024}, aila::DType::f32);
+    Tensor t = Tensor::allocate(ctx, {1024}, alia::DType::f32);
     ctx.queue().submit([&](sycl::handler& cgh) {
         float* ptr = static_cast<float*>(t.data());
         cgh.parallel_for(sycl::nd_range<1>(256, 256), [=](sycl::nd_item<1> item) {
@@ -59,16 +59,16 @@ void test_fused_qkv_norm_rope(Context& ctx) {
     for (auto& x : k_host) x = bf16(dist(rng));
     for (auto& x : v_host) x = bf16(dist(rng));
 
-    Tensor q_dev = Tensor::allocate(ctx, {seq_len, q_dim}, aila::DType::bf16);
-    Tensor k_dev = Tensor::allocate(ctx, {seq_len, kv_dim}, aila::DType::bf16);
-    Tensor v_dev = Tensor::allocate(ctx, {seq_len, kv_dim}, aila::DType::bf16);
-    Tensor q_ref = Tensor::allocate(ctx, {seq_len, q_dim}, aila::DType::bf16);
-    Tensor k_ref = Tensor::allocate(ctx, {seq_len, kv_dim}, aila::DType::bf16);
-    Tensor v_ref = Tensor::allocate(ctx, {seq_len, kv_dim}, aila::DType::bf16);
+    Tensor q_dev = Tensor::allocate(ctx, {seq_len, q_dim}, alia::DType::bf16);
+    Tensor k_dev = Tensor::allocate(ctx, {seq_len, kv_dim}, alia::DType::bf16);
+    Tensor v_dev = Tensor::allocate(ctx, {seq_len, kv_dim}, alia::DType::bf16);
+    Tensor q_ref = Tensor::allocate(ctx, {seq_len, q_dim}, alia::DType::bf16);
+    Tensor k_ref = Tensor::allocate(ctx, {seq_len, kv_dim}, alia::DType::bf16);
+    Tensor v_ref = Tensor::allocate(ctx, {seq_len, kv_dim}, alia::DType::bf16);
 
-    Tensor q_norm_t = Tensor::allocate(ctx, {head_dim}, aila::DType::bf16);
-    Tensor k_norm_t = Tensor::allocate(ctx, {head_dim}, aila::DType::bf16);
-    Tensor ones_t = Tensor::allocate(ctx, {head_dim}, aila::DType::bf16);
+    Tensor q_norm_t = Tensor::allocate(ctx, {head_dim}, alia::DType::bf16);
+    Tensor k_norm_t = Tensor::allocate(ctx, {head_dim}, alia::DType::bf16);
+    Tensor ones_t = Tensor::allocate(ctx, {head_dim}, alia::DType::bf16);
 
     ctx.memcpy_h2d(q_dev.data(), q_host.data(), q_host.size() * sizeof(bf16));
     ctx.memcpy_h2d(k_dev.data(), k_host.data(), k_host.size() * sizeof(bf16));
@@ -178,12 +178,12 @@ static void test_fused_post_logits(Context& ctx) {
         ref_entropy[r] = max_v + std::log(sum_e) - sum_le * ref_row_inv_sum[r];
     }
 
-    Tensor d_bf16 = Tensor::allocate(ctx, {rows, vocab}, aila::DType::bf16);
-    Tensor d_f32 = Tensor::allocate(ctx, {rows, vocab}, aila::DType::f32);
-    Tensor d_argmax = Tensor::allocate(ctx, {rows}, aila::DType::s32);
-    Tensor d_entropy = Tensor::allocate(ctx, {rows}, aila::DType::f32);
-    Tensor d_row_max = Tensor::allocate(ctx, {rows}, aila::DType::f32);
-    Tensor d_row_inv_sum = Tensor::allocate(ctx, {rows}, aila::DType::f32);
+    Tensor d_bf16 = Tensor::allocate(ctx, {rows, vocab}, alia::DType::bf16);
+    Tensor d_f32 = Tensor::allocate(ctx, {rows, vocab}, alia::DType::f32);
+    Tensor d_argmax = Tensor::allocate(ctx, {rows}, alia::DType::s32);
+    Tensor d_entropy = Tensor::allocate(ctx, {rows}, alia::DType::f32);
+    Tensor d_row_max = Tensor::allocate(ctx, {rows}, alia::DType::f32);
+    Tensor d_row_inv_sum = Tensor::allocate(ctx, {rows}, alia::DType::f32);
 
     ctx.memcpy_h2d(d_bf16.data(), logits_bf16.data(), logits_bf16.size() * sizeof(bf16));
 
@@ -244,9 +244,9 @@ void test_diffusion_accept_renoise(Context& ctx) {
 
     ops::diffusion_accept_mask(entropy.data(), 1, canvas_len, entropy_bound, ref_accept.data());
 
-    Tensor d_ent = Tensor::allocate(ctx, {canvas_len}, aila::DType::f32);
-    Tensor d_den = Tensor::allocate(ctx, {canvas_len}, aila::DType::s32);
-    Tensor d_can = Tensor::allocate(ctx, {canvas_len}, aila::DType::s32);
+    Tensor d_ent = Tensor::allocate(ctx, {canvas_len}, alia::DType::f32);
+    Tensor d_den = Tensor::allocate(ctx, {canvas_len}, alia::DType::s32);
+    Tensor d_can = Tensor::allocate(ctx, {canvas_len}, alia::DType::s32);
 
     ctx.memcpy_h2d(d_ent.data(), entropy.data(), canvas_len * sizeof(float));
     ctx.memcpy_h2d(d_den.data(), denoiser.data(), canvas_len * sizeof(int));
@@ -301,8 +301,8 @@ void run_prefetch_benchmark(Context& ctx) {
     std::cout << "Benchmarking 2D Matrix Streaming (" << (total_bytes / (1024 * 1024))
               << " MB, K=" << K << ", N=" << N << ")..." << std::endl;
 
-    Tensor matrix = Tensor::allocate(ctx, {static_cast<int64_t>(total_elements)}, aila::DType::bf16);
-    Tensor output = Tensor::allocate(ctx, {256, 2816}, aila::DType::bf16);
+    Tensor matrix = Tensor::allocate(ctx, {static_cast<int64_t>(total_elements)}, alia::DType::bf16);
+    Tensor output = Tensor::allocate(ctx, {256, 2816}, alia::DType::bf16);
     ctx.queue().memset(matrix.data(), 0, total_bytes).wait();
 
     const bf16* mat_ptr = matrix.data_as<bf16>();
@@ -444,15 +444,15 @@ static void test_fused_post_attn_hidden_gt_intermediate(Context& ctx) {
         rscale_h[i] = bf16(0.5f + 0.5f * dist(rng));
     }
 
-    Tensor hidden_dev = Tensor::allocate(ctx, {seq_len, hidden_size}, aila::DType::bf16);
-    Tensor attn_o_dev = Tensor::allocate(ctx, {seq_len, hidden_size}, aila::DType::bf16);
-    Tensor post_ln = Tensor::allocate(ctx, {hidden_size}, aila::DType::bf16);
-    Tensor pre_ff = Tensor::allocate(ctx, {hidden_size}, aila::DType::bf16);
-    Tensor pre_ff2 = Tensor::allocate(ctx, {hidden_size}, aila::DType::bf16);
-    Tensor rscale = Tensor::allocate(ctx, {hidden_size}, aila::DType::bf16);
-    Tensor mlp_normed = Tensor::allocate(ctx, {seq_len, hidden_size}, aila::DType::bf16);
-    Tensor moe_normed = Tensor::allocate(ctx, {seq_len, hidden_size}, aila::DType::bf16);
-    Tensor router_in = Tensor::allocate(ctx, {seq_len, hidden_size}, aila::DType::bf16);
+    Tensor hidden_dev = Tensor::allocate(ctx, {seq_len, hidden_size}, alia::DType::bf16);
+    Tensor attn_o_dev = Tensor::allocate(ctx, {seq_len, hidden_size}, alia::DType::bf16);
+    Tensor post_ln = Tensor::allocate(ctx, {hidden_size}, alia::DType::bf16);
+    Tensor pre_ff = Tensor::allocate(ctx, {hidden_size}, alia::DType::bf16);
+    Tensor pre_ff2 = Tensor::allocate(ctx, {hidden_size}, alia::DType::bf16);
+    Tensor rscale = Tensor::allocate(ctx, {hidden_size}, alia::DType::bf16);
+    Tensor mlp_normed = Tensor::allocate(ctx, {seq_len, hidden_size}, alia::DType::bf16);
+    Tensor moe_normed = Tensor::allocate(ctx, {seq_len, hidden_size}, alia::DType::bf16);
+    Tensor router_in = Tensor::allocate(ctx, {seq_len, hidden_size}, alia::DType::bf16);
 
     ctx.memcpy_h2d(hidden_dev.data(), hidden_h.data(), hidden_h.size() * sizeof(bf16));
     ctx.memcpy_h2d(attn_o_dev.data(), attn_o_h.data(), attn_o_h.size() * sizeof(bf16));

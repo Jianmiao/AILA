@@ -21,18 +21,18 @@
 #include <utility>
 #include <vector>
 
-#ifndef AILA_BUILD_ID
-#error "Inference pipe tests require AILA_BUILD_ID"
+#ifndef ALIA_BUILD_ID
+#error "Inference pipe tests require ALIA_BUILD_ID"
 #endif
-#ifndef AILA_FAKE_INFERENCE_WORKER_PATH
+#ifndef ALIA_FAKE_INFERENCE_WORKER_PATH
 #error "Inference pipe tests require the absolute fake inference Worker executable path"
 #endif
 
 namespace {
 
 namespace fs = std::filesystem;
-namespace host = aila::runtime;
-namespace wire = aila::ipc::v2;
+namespace host = alia::runtime;
+namespace wire = alia::ipc::v2;
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 constexpr int32_t CrashPromptToken = 1023;
@@ -176,9 +176,9 @@ public:
         : backend(std::move(selectedBackend)), limits(options.limits),
           modelDirectory(fixtureDirectory.empty() ?
               ((backend == "qwen3_nf4" || backend == "qwen3_bf16") ? "fake-pipe-model" : "fake-pipe-hybrid-model") : std::move(fixtureDirectory)) {
-        const fs::path executable = fs::absolute(fs::path(AILA_FAKE_INFERENCE_WORKER_PATH)).lexically_normal();
+        const fs::path executable = fs::absolute(fs::path(ALIA_FAKE_INFERENCE_WORKER_PATH)).lexically_normal();
         Expect(fs::is_regular_file(executable), "Fake inference Worker executable is missing");
-        client = host::InferenceClient::Start(executable.parent_path(), executable, AILA_BUILD_ID, std::move(options));
+        client = host::InferenceClient::Start(executable.parent_path(), executable, ALIA_BUILD_ID, std::move(options));
         model = Load();
         Expect(model->Info().vocabSize == 2048 && model->Info().maxSequenceLength == SessionCapacity,
                "Fake model metadata changed in transit");

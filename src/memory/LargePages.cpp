@@ -8,7 +8,7 @@
 
 #pragma comment(lib, "advapi32.lib")
 
-namespace aila::memory {
+namespace alia::memory {
 namespace {
 
 void enable_lock_pages() {
@@ -69,7 +69,7 @@ void FreeLargePages(void* ptr, size_t) noexcept {
     if (ptr) VirtualFree(ptr, 0, MEM_RELEASE);
 }
 
-} // namespace aila::memory
+} // namespace alia::memory
 
 #else
 #include <sys/mman.h>
@@ -79,7 +79,7 @@ void FreeLargePages(void* ptr, size_t) noexcept {
 #include <stdexcept>
 #include <system_error>
 
-namespace aila::memory {
+namespace alia::memory {
 size_t LargePageAllocationSize(size_t bytes) {
     constexpr size_t page = 2u << 20;
     if (!bytes || bytes > std::numeric_limits<size_t>::max() - (page - 1))

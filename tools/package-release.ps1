@@ -17,7 +17,7 @@ Set-StrictMode -Version Latest
 
 . (Join-Path $PSScriptRoot '..\perf\PerfCommon.ps1')
 
-$repoRoot = Get-AilaRepoRoot
+$repoRoot = Get-AliaRepoRoot
 if ([string]::IsNullOrWhiteSpace($Version)) {
     $versionFile = Join-Path $repoRoot 'VERSION.txt'
     if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) {
@@ -28,14 +28,14 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
 if ($Version -notmatch '^\d+\.\d+\.\d+$') {
     throw "Invalid release version '$Version'; expected SemVer X.Y.Z"
 }
-$workerBuildPath = Resolve-AilaPath -RepoRoot $repoRoot -Path $WorkerBuildDir
-$serverBuildPath = Resolve-AilaPath -RepoRoot $repoRoot -Path $ServerBuildDir
-$depRootPath = Resolve-AilaPath -RepoRoot $repoRoot -Path $DependencyRoot
+$workerBuildPath = Resolve-AliaPath -RepoRoot $repoRoot -Path $WorkerBuildDir
+$serverBuildPath = Resolve-AliaPath -RepoRoot $repoRoot -Path $ServerBuildDir
+$depRootPath = Resolve-AliaPath -RepoRoot $repoRoot -Path $DependencyRoot
 
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
     $outputPath = Join-Path $workerBuildPath 'Release\dist'
 } else {
-    $outputPath = Resolve-AilaPath -RepoRoot $repoRoot -Path $OutputDir
+    $outputPath = Resolve-AliaPath -RepoRoot $repoRoot -Path $OutputDir
 }
 
 if (-not $SkipBuild) {
@@ -51,7 +51,7 @@ if (-not $SkipBuild) {
         throw "build.ps1 failed with exit code $LASTEXITCODE."
     }
 
-    Write-Host ':: Building AilaServer.exe (MSVC C++17) ::' -ForegroundColor Cyan
+    Write-Host ':: Building AliaServer.exe (MSVC C++17) ::' -ForegroundColor Cyan
     & (Join-Path $repoRoot 'tools\server\build.ps1') `
         -WorkerBuildDir $workerBuildPath `
         -BuildRoot $serverBuildPath `
@@ -62,10 +62,10 @@ if (-not $SkipBuild) {
     }
 }
 
-$stackConfig = Get-AilaOneApiStackConfig -RepoRoot $repoRoot -Path $OneApiStacksFile
-$stack = Get-AilaOneApiStack -Config $stackConfig -Name $OneApiStack
-$stackEnv = Get-AilaOneApiStackEnvironment -Stack $stack
-Set-AilaProcessEnvironment -Environment $stackEnv
+$stackConfig = Get-AliaOneApiStackConfig -RepoRoot $repoRoot -Path $OneApiStacksFile
+$stack = Get-AliaOneApiStack -Config $stackConfig -Name $OneApiStack
+$stackEnv = Get-AliaOneApiStackEnvironment -Stack $stack
+Set-AliaProcessEnvironment -Environment $stackEnv
 
 Write-Host ':: Staging CMake release target ::' -ForegroundColor Cyan
 & cmake --build $workerBuildPath --config Release --target release
@@ -74,13 +74,13 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $stagedBinDir = Join-Path $workerBuildPath 'Release\bin'
-$stagedRuntimeDir = Join-Path $stagedBinDir 'aila_runtime'
-$serverExe = Join-Path $serverBuildPath 'AilaServer.exe'
+$stagedRuntimeDir = Join-Path $stagedBinDir 'alia_runtime'
+$serverExe = Join-Path $serverBuildPath 'AliaServer.exe'
 if (-not (Test-Path -LiteralPath $serverExe -PathType Leaf)) {
-    throw "Missing AilaServer.exe at $serverExe"
+    throw "Missing AliaServer.exe at $serverExe"
 }
 
-Copy-Item -LiteralPath $serverExe -Destination (Join-Path $stagedBinDir 'AilaServer.exe') -Force
+Copy-Item -LiteralPath $serverExe -Destination (Join-Path $stagedBinDir 'AliaServer.exe') -Force
 
 # Verify split-layout isolation invariants
 $forbiddenRootDllPatterns = @('*sycl*.dll', '*dnnl*.dll', '*onednn*.dll', '*ze_loader*.dll', '*ur_*.dll', '*tbb*.dll', '*intelocl*.dll', '*common_clang*.dll')
@@ -94,11 +94,11 @@ if ($rootDllViolations.Count -gt 0) {
 }
 
 foreach ($required in @(
-    (Join-Path $stagedBinDir 'AilaServer.exe'),
-    (Join-Path $stagedBinDir 'AilaShared.dll'),
-    (Join-Path $stagedBinDir 'AilaInference.dll'),
-    (Join-Path $stagedRuntimeDir 'Aila.exe'),
-    (Join-Path $stagedRuntimeDir 'AilaWorker.exe')
+    (Join-Path $stagedBinDir 'AliaServer.exe'),
+    (Join-Path $stagedBinDir 'AliaShared.dll'),
+    (Join-Path $stagedBinDir 'AliaInference.dll'),
+    (Join-Path $stagedRuntimeDir 'Alia.exe'),
+    (Join-Path $stagedRuntimeDir 'AliaWorker.exe')
 )) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "Missing required staged release binary: $required"
@@ -107,15 +107,15 @@ foreach ($required in @(
 
 # Smoke check staged CLI & Server binaries
 Write-Host ':: Smoke checking staged binaries ::' -ForegroundColor Cyan
-$cliVersion = & (Join-Path $stagedRuntimeDir 'Aila.exe') --version
+$cliVersion = & (Join-Path $stagedRuntimeDir 'Alia.exe') --version
 if ($LASTEXITCODE -ne 0) {
-    throw "Staged Aila.exe --version failed with exit code $LASTEXITCODE."
+    throw "Staged Alia.exe --version failed with exit code $LASTEXITCODE."
 }
 Write-Host ("   CLI: {0}" -f ($cliVersion -join ' '))
 
-$null = & (Join-Path $stagedBinDir 'AilaServer.exe') --help
+$null = & (Join-Path $stagedBinDir 'AliaServer.exe') --help
 if ($LASTEXITCODE -ne 0) {
-    throw "Staged AilaServer.exe --help failed with exit code $LASTEXITCODE."
+    throw "Staged AliaServer.exe --help failed with exit code $LASTEXITCODE."
 }
 
 # Prepare final dist directory
@@ -124,18 +124,18 @@ if (Test-Path -LiteralPath $outputPath) {
 }
 New-Item -ItemType Directory -Path $outputPath -Force | Out-Null
 
-$packageFolderName = "Aila-v$Version-win64"
+$packageFolderName = "Alia-v$Version-win64"
 $packageRoot = Join-Path $outputPath $packageFolderName
 New-Item -ItemType Directory -Path $packageRoot -Force | Out-Null
 Copy-Item -Path (Join-Path $stagedBinDir '*') -Destination $packageRoot -Recurse -Force
 
 # Also emit standalone top-level binaries for individual GitHub Release uploads
 foreach ($standalone in @(
-    (Join-Path $stagedBinDir 'AilaServer.exe'),
-    (Join-Path $stagedBinDir 'AilaShared.dll'),
-    (Join-Path $stagedBinDir 'AilaInference.dll'),
-    (Join-Path $stagedRuntimeDir 'Aila.exe'),
-    (Join-Path $stagedRuntimeDir 'AilaWorker.exe')
+    (Join-Path $stagedBinDir 'AliaServer.exe'),
+    (Join-Path $stagedBinDir 'AliaShared.dll'),
+    (Join-Path $stagedBinDir 'AliaInference.dll'),
+    (Join-Path $stagedRuntimeDir 'Alia.exe'),
+    (Join-Path $stagedRuntimeDir 'AliaWorker.exe')
 )) {
     Copy-Item -LiteralPath $standalone -Destination $outputPath -Force
 }

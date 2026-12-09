@@ -52,19 +52,19 @@ Qwen4ExpBnb4Backend::Session::Session(
       linear_conv_channels_(linearConvChannels),
       snapshots_(maxSnapshots) {
     // INT8 KV is opt-in and default-off; both switches must be present.
-    const bool int8_kv = aila::env::read_flag("AILA_KV_QUANT", false) &&
-                         aila::env::kv_quant_format_is_int8();
+    const bool int8_kv = alia::env::read_flag("ALIA_KV_QUANT", false) &&
+                         alia::env::kv_quant_format_is_int8();
     kv_host_int8_ = int8_kv;
-    if (aila::env::read_flag("AILA_KV_QUANT", false)) {
-        AILA_LOG_INFO("[Q4E KV] AILA_KV_QUANT=1 format=%s",
+    if (alia::env::read_flag("ALIA_KV_QUANT", false)) {
+        ALIA_LOG_INFO("[Q4E KV] ALIA_KV_QUANT=1 format=%s",
                       int8_kv ? "int8" : "fp8(ignored: Qwen4Exp keeps bf16 KV)");
     }
-    graph_gdn_state_enabled_ = aila::env::read_flag(
-        "AILA_Q4E_GRAPH_GDN_STATE", false);
+    graph_gdn_state_enabled_ = alia::env::read_flag(
+        "ALIA_Q4E_GRAPH_GDN_STATE", false);
     if (graph_gdn_state_enabled_) {
         gdn_conv_heads_dev_ = Tensor::allocate(
             ctx, {numLayers, ops::delta_net_conv_head_device_slots},
-            aila::DType::s32);
+            alia::DType::s32);
         gdn_conv_heads_host_.assign(static_cast<size_t>(numLayers) * ops::delta_net_conv_head_device_slots, 0);
         ctx.queue().memset(gdn_conv_heads_dev_.data(), 0,
                            gdn_conv_heads_dev_.size_bytes());
@@ -74,11 +74,11 @@ Qwen4ExpBnb4Backend::Session::Session(
         bool is_linear = ((i + 1) % 4 != 0);
         auto& cache = layerCaches_[i];
         if (is_linear) {
-            cache.linear_state = Tensor::allocate(ctx, {linearValueHeads, 128, 128}, aila::DType::f32);
+            cache.linear_state = Tensor::allocate(ctx, {linearValueHeads, 128, 128}, alia::DType::f32);
             ctx.queue().memset(cache.linear_state.data(), 0, cache.linear_state.size_bytes());
             cache.host_linear_state.assign(static_cast<size_t>(linearValueHeads) * 128 * 128, 0.0f);
 
-            cache.linear_conv_state = Tensor::allocate(ctx, {3, linearConvChannels}, aila::DType::f32);
+            cache.linear_conv_state = Tensor::allocate(ctx, {3, linearConvChannels}, alia::DType::f32);
             ctx.queue().memset(cache.linear_conv_state.data(), 0, cache.linear_conv_state.size_bytes());
             cache.host_linear_conv_state.assign(static_cast<size_t>(3) * linearConvChannels, 0.0f);
             cache.linear_conv_head = 0;
@@ -89,9 +89,9 @@ Qwen4ExpBnb4Backend::Session::Session(
                     i * ops::delta_net_conv_head_device_slots;
             }
         } else {
-            const auto kv_dtype = int8_kv ? aila::DType::s8
-                                          : aila::DType::bf16;
-            const auto kv_stream_plan = aila::memory::qwen4exp_kv_stream_plan(
+            const auto kv_dtype = int8_kv ? alia::DType::s8
+                                          : alia::DType::bf16;
+            const auto kv_stream_plan = alia::memory::qwen4exp_kv_stream_plan(
                 capacity, kvStreamResidentTokens, int8_kv ? 1 : 2);
             if (kv_stream_plan.enabled) {
                 cache.kv_stream_enabled = true;
@@ -100,7 +100,7 @@ Qwen4ExpBnb4Backend::Session::Session(
                 cache.k = Tensor::allocate(ctx, {2, slot_tokens, 256}, kv_dtype);
                 cache.v = Tensor::allocate(ctx, {2, slot_tokens, 256}, kv_dtype);
                 int seg_tokens = std::clamp(
-                    aila::env::read_int("AILA_Q4E_KV_HOST_SEGMENT_TOKENS", 16384),
+                    alia::env::read_int("ALIA_Q4E_KV_HOST_SEGMENT_TOKENS", 16384),
                     4096, std::max(4096, capacity));
                 seg_tokens = ((seg_tokens + 3) / 4) * 4;
                 const int min_seg = (((capacity + ops::QsaKvHostSegments::kMaxSegments - 1) /
@@ -112,27 +112,27 @@ Qwen4ExpBnb4Backend::Session::Session(
                 cache.kv_host_total_segments = total_segs;
                 cache.kv_host_last_segment_tokens = capacity - (total_segs - 1) * seg_tokens;
                 if (int8_kv) {
-                    cache.k_scale = Tensor::allocate(ctx, {2, slot_tokens}, aila::DType::f32);
-                    cache.v_scale = Tensor::allocate(ctx, {2, slot_tokens}, aila::DType::f32);
+                    cache.k_scale = Tensor::allocate(ctx, {2, slot_tokens}, alia::DType::f32);
+                    cache.v_scale = Tensor::allocate(ctx, {2, slot_tokens}, alia::DType::f32);
                 }
                 ops::qsa_kv_stream_init_map(ctx, cache.kv_stream_map, capacity, kv_stream_plan.slotCount);
-                if (aila::env::read_flag("AILA_QSA_COMPRESSED_K", true)) {
+                if (alia::env::read_flag("ALIA_QSA_COMPRESSED_K", true)) {
                     cache.indexer_k_tail_only = true;
-                    cache.indexer_k = Tensor::allocate(ctx, {8, 128}, aila::DType::bf16);
+                    cache.indexer_k = Tensor::allocate(ctx, {8, 128}, alia::DType::bf16);
                 } else {
-                    cache.indexer_k = Tensor::allocate_host(ctx, {capacity, 128}, aila::DType::bf16);
+                    cache.indexer_k = Tensor::allocate_host(ctx, {capacity, 128}, alia::DType::bf16);
                 }
             } else {
                 cache.k = Tensor::allocate(ctx, {2, capacity, 256}, kv_dtype);
                 cache.v = Tensor::allocate(ctx, {2, capacity, 256}, kv_dtype);
                 if (int8_kv) {
-                    cache.k_scale = Tensor::allocate(ctx, {2, capacity}, aila::DType::f32);
-                    cache.v_scale = Tensor::allocate(ctx, {2, capacity}, aila::DType::f32);
+                    cache.k_scale = Tensor::allocate(ctx, {2, capacity}, alia::DType::f32);
+                    cache.v_scale = Tensor::allocate(ctx, {2, capacity}, alia::DType::f32);
                 }
-                cache.indexer_k = Tensor::allocate(ctx, {capacity, 128}, aila::DType::bf16);
+                cache.indexer_k = Tensor::allocate(ctx, {capacity, 128}, alia::DType::bf16);
             }
             const int max_blocks = std::max(1, capacity / 4);
-            cache.indexer_compressed_k = Tensor::allocate(ctx, {max_blocks, 128}, aila::DType::bf16);
+            cache.indexer_compressed_k = Tensor::allocate(ctx, {max_blocks, 128}, alia::DType::bf16);
             cache.num_compressed_blocks = 0;
         }
     }
@@ -145,8 +145,8 @@ void Qwen4ExpBnb4Backend::Session::EnsureKvHostCapacity(Context& ctx, int requir
     int max_covered = capacity_;
     for (auto& cache : layerCaches_) {
         if (!cache.kv_stream_enabled) continue;
-        const auto kv_dtype = kv_host_int8_ ? aila::DType::s8
-                                            : aila::DType::bf16;
+        const auto kv_dtype = kv_host_int8_ ? alia::DType::s8
+                                            : alia::DType::bf16;
         const int seg_tokens = cache.kv_host_segment_tokens;
         const int total_segs = cache.kv_host_total_segments;
         const int target_segs = std::min(total_segs, (needed + seg_tokens - 1) / seg_tokens);
@@ -156,8 +156,8 @@ void Qwen4ExpBnb4Backend::Session::EnsureKvHostCapacity(Context& ctx, int requir
             cache.host_k_segs.push_back(Tensor::allocate_host(ctx, {2, rows, 256}, kv_dtype));
             cache.host_v_segs.push_back(Tensor::allocate_host(ctx, {2, rows, 256}, kv_dtype));
             if (kv_host_int8_) {
-                Tensor ks = Tensor::allocate_host(ctx, {2, rows}, aila::DType::f32);
-                Tensor vs = Tensor::allocate_host(ctx, {2, rows}, aila::DType::f32);
+                Tensor ks = Tensor::allocate_host(ctx, {2, rows}, alia::DType::f32);
+                Tensor vs = Tensor::allocate_host(ctx, {2, rows}, alia::DType::f32);
                 std::memset(ks.data(), 0, ks.size_bytes());
                 std::memset(vs.data(), 0, vs.size_bytes());
                 cache.host_k_scale_segs.push_back(std::move(ks));
@@ -335,7 +335,7 @@ void Qwen4ExpBnb4Backend::CaptureSnapshot(
     Context& ctx, Session& session, int nextLength, int tokenCount,
     bool force) {
     if (session.snapshots_.empty()) return;
-    int step = aila::env::read_int("AILA_Q4E_PREFILL_STEP", 64);
+    int step = alia::env::read_int("ALIA_Q4E_PREFILL_STEP", 64);
     if (step <= 0) step = 64;
     if (!force && tokenCount <= 1 && nextLength % step != 0) return;
 
@@ -686,7 +686,7 @@ bool Qwen4ExpBnb4Backend::SuspendSession(Context& ctx, Session& session) {
     const double freed_mb = (before_bytes > after_bytes)
         ? static_cast<double>(before_bytes - after_bytes) / (1024.0 * 1024.0)
         : 0.0;
-    AILA_LOG_INFO("[Q4E SessionOffload] suspend id=%llu len=%d freed_mb=%.1f usm_mb=%.1f",
+    ALIA_LOG_INFO("[Q4E SessionOffload] suspend id=%llu len=%d freed_mb=%.1f usm_mb=%.1f",
                   static_cast<unsigned long long>(session.session_instance_id_),
                   session.currentLength_, freed_mb, after_bytes / (1024.0 * 1024.0));
     return true;
@@ -699,14 +699,14 @@ void Qwen4ExpBnb4Backend::ResumeSession(Context& ctx, Session& session) {
     const int num_layers = static_cast<int>(layers_.size());
     if (session.graph_gdn_state_enabled_) {
         session.gdn_conv_heads_dev_ = Tensor::allocate(
-            ctx, {num_layers, ops::delta_net_conv_head_device_slots}, aila::DType::s32);
+            ctx, {num_layers, ops::delta_net_conv_head_device_slots}, alia::DType::s32);
         ctx.queue().memset(session.gdn_conv_heads_dev_.data(), 0,
                            session.gdn_conv_heads_dev_.size_bytes());
     }
     const bool int8_kv = session.kv_host_int8_;
-    const auto kv_dtype = int8_kv ? aila::DType::s8 : aila::DType::bf16;
+    const auto kv_dtype = int8_kv ? alia::DType::s8 : alia::DType::bf16;
     const int max_blocks = std::max(1, session.capacity_ / 4);
-    const auto kv_stream_plan = aila::memory::qwen4exp_kv_stream_plan(
+    const auto kv_stream_plan = alia::memory::qwen4exp_kv_stream_plan(
         session.capacity_, session.kv_stream_resident_tokens_, int8_kv ? 1 : 2);
     sycl::event last_h2d{};
     bool have_h2d = false;
@@ -714,9 +714,9 @@ void Qwen4ExpBnb4Backend::ResumeSession(Context& ctx, Session& session) {
         auto& cache = session.layerCaches_[static_cast<size_t>(i)];
         if (layers_[static_cast<size_t>(i)].is_linear) {
             cache.linear_state = Tensor::allocate(
-                ctx, {session.linear_value_heads_, 128, 128}, aila::DType::f32);
+                ctx, {session.linear_value_heads_, 128, 128}, alia::DType::f32);
             cache.linear_conv_state = Tensor::allocate(
-                ctx, {3, session.linear_conv_channels_}, aila::DType::f32);
+                ctx, {3, session.linear_conv_channels_}, alia::DType::f32);
             if (session.currentLength_ > 0) {
                 last_h2d = ctx.memcpy_h2d_async(cache.linear_state.data(),
                                                 cache.host_linear_state.data(),
@@ -741,12 +741,12 @@ void Qwen4ExpBnb4Backend::ResumeSession(Context& ctx, Session& session) {
                 cache.k = Tensor::allocate(ctx, {2, slot_tokens, 256}, kv_dtype);
                 cache.v = Tensor::allocate(ctx, {2, slot_tokens, 256}, kv_dtype);
                 if (int8_kv) {
-                    cache.k_scale = Tensor::allocate(ctx, {2, slot_tokens}, aila::DType::f32);
-                    cache.v_scale = Tensor::allocate(ctx, {2, slot_tokens}, aila::DType::f32);
+                    cache.k_scale = Tensor::allocate(ctx, {2, slot_tokens}, alia::DType::f32);
+                    cache.v_scale = Tensor::allocate(ctx, {2, slot_tokens}, alia::DType::f32);
                 }
                 ops::qsa_kv_stream_init_map(ctx, cache.kv_stream_map, session.capacity_, kv_stream_plan.slotCount);
                 if (cache.indexer_k_tail_only) {
-                    cache.indexer_k = Tensor::allocate(ctx, {8, 128}, aila::DType::bf16);
+                    cache.indexer_k = Tensor::allocate(ctx, {8, 128}, alia::DType::bf16);
                     if (!cache.suspended_indexer_k_tail.empty()) {
                         ctx.memcpy_h2d(cache.indexer_k.data(),
                                        cache.suspended_indexer_k_tail.data(),
@@ -759,10 +759,10 @@ void Qwen4ExpBnb4Backend::ResumeSession(Context& ctx, Session& session) {
                 cache.k = Tensor::allocate(ctx, {2, session.capacity_, 256}, kv_dtype);
                 cache.v = Tensor::allocate(ctx, {2, session.capacity_, 256}, kv_dtype);
                 if (int8_kv) {
-                    cache.k_scale = Tensor::allocate(ctx, {2, session.capacity_}, aila::DType::f32);
-                    cache.v_scale = Tensor::allocate(ctx, {2, session.capacity_}, aila::DType::f32);
+                    cache.k_scale = Tensor::allocate(ctx, {2, session.capacity_}, alia::DType::f32);
+                    cache.v_scale = Tensor::allocate(ctx, {2, session.capacity_}, alia::DType::f32);
                 }
-                cache.indexer_k = Tensor::allocate(ctx, {session.capacity_, 128}, aila::DType::bf16);
+                cache.indexer_k = Tensor::allocate(ctx, {session.capacity_, 128}, alia::DType::bf16);
                 const int valid_toks = cache.suspended_kv_tokens;
                 if (valid_toks > 0 && !cache.suspended_k.empty()) {
                     const size_t elem_bytes = int8_kv ? 1u : sizeof(bf16);
@@ -797,7 +797,7 @@ void Qwen4ExpBnb4Backend::ResumeSession(Context& ctx, Session& session) {
                     }
                 }
             }
-            cache.indexer_compressed_k = Tensor::allocate(ctx, {max_blocks, 128}, aila::DType::bf16);
+            cache.indexer_compressed_k = Tensor::allocate(ctx, {max_blocks, 128}, alia::DType::bf16);
             if (!cache.suspended_indexer_compressed_k.empty()) {
                 ctx.memcpy_h2d(cache.indexer_compressed_k.data(),
                                cache.suspended_indexer_compressed_k.data(),
@@ -827,7 +827,7 @@ void Qwen4ExpBnb4Backend::ResumeSession(Context& ctx, Session& session) {
     const double alloc_mb = (after_bytes > before_bytes)
         ? static_cast<double>(after_bytes - before_bytes) / (1024.0 * 1024.0)
         : 0.0;
-    AILA_LOG_INFO("[Q4E SessionOffload] resume id=%llu len=%d alloc_mb=%.1f usm_mb=%.1f",
+    ALIA_LOG_INFO("[Q4E SessionOffload] resume id=%llu len=%d alloc_mb=%.1f usm_mb=%.1f",
                   static_cast<unsigned long long>(session.session_instance_id_),
                   session.currentLength_, alloc_mb, after_bytes / (1024.0 * 1024.0));
 }
@@ -872,17 +872,17 @@ std::unique_ptr<Qwen4ExpBnb4Backend::Session> Qwen4ExpBnb4Backend::CreateSession
                                      &cache.kv_stream_map.miss_block,
                                      &cache.kv_stream_map.miss_slot,
                                      &cache.kv_stream_map.ctl}) {
-            cacheBytes = aila::memory::checked_memory_sum(cacheBytes, tensor->size_bytes());
+            cacheBytes = alia::memory::checked_memory_sum(cacheBytes, tensor->size_bytes());
         }
         if (!cache.kv_stream_enabled || cache.indexer_k_tail_only) {
-            cacheBytes = aila::memory::checked_memory_sum(cacheBytes, cache.indexer_k.size_bytes());
+            cacheBytes = alia::memory::checked_memory_sum(cacheBytes, cache.indexer_k.size_bytes());
         }
     }
-    cacheBytes = aila::memory::checked_memory_sum(
+    cacheBytes = alia::memory::checked_memory_sum(
         cacheBytes, session->gdn_conv_heads_dev_.size_bytes());
-    session->cacheBytes_ = aila::memory::checked_memory_sum(
+    session->cacheBytes_ = alia::memory::checked_memory_sum(
         cacheBytes, session->ple_state_.conv_state.size_bytes());
-    session->cacheBytes_ = aila::memory::checked_memory_sum(
+    session->cacheBytes_ = alia::memory::checked_memory_sum(
         session->cacheBytes_, session->ple_state_.conv_head_dev.size_bytes());
     for (auto& snapshot : session->snapshots_) {
         snapshot.layers.resize(layers_.size());
@@ -900,7 +900,7 @@ std::unique_ptr<Qwen4ExpBnb4Backend::Session> Qwen4ExpBnb4Backend::CreateSession
 
 bool Qwen4ExpBnb4Backend::CanCaptureInteriorCheckpoint(
     const Session& session, int count, int checkpointAfter) const {
-    const bool allow_long = aila::env::read_flag("AILA_Q4E_LONG_INLINE_CHECKPOINT", true) &&
+    const bool allow_long = alia::env::read_flag("ALIA_Q4E_LONG_INLINE_CHECKPOINT", true) &&
                             prefill_attention_tile_ == 0;
     const int max_count = allow_long ? session.Capacity() : 64;
     if (count < 4 || count > max_count || checkpointAfter < 2 || checkpointAfter > count - 2 ||
@@ -915,7 +915,7 @@ bool Qwen4ExpBnb4Backend::CanCaptureInteriorCheckpoint(
 }
 
 bool Qwen4ExpBnb4Backend::supports_interior_checkpoint(int count, int checkpoint_after) const {
-    if (!aila::env::read_flag("AILA_Q4E_INLINE_CHECKPOINT", true)) return false;
+    if (!alia::env::read_flag("ALIA_Q4E_INLINE_CHECKPOINT", true)) return false;
     auto* self = const_cast<Qwen4ExpBnb4Backend*>(this);
     if (!defaultSession_ && context_) {
         self->DefaultSession(*context_);
@@ -985,9 +985,9 @@ void Qwen4ExpBnb4Backend::SetMropePositions(
         ClearMropePositions(session);
         return;
     }
-    Tensor newT = Tensor::allocate(ctx, {static_cast<int64_t>(pos_t.size())}, aila::DType::s32);
-    Tensor newH = Tensor::allocate(ctx, {static_cast<int64_t>(pos_h.size())}, aila::DType::s32);
-    Tensor newW = Tensor::allocate(ctx, {static_cast<int64_t>(pos_w.size())}, aila::DType::s32);
+    Tensor newT = Tensor::allocate(ctx, {static_cast<int64_t>(pos_t.size())}, alia::DType::s32);
+    Tensor newH = Tensor::allocate(ctx, {static_cast<int64_t>(pos_h.size())}, alia::DType::s32);
+    Tensor newW = Tensor::allocate(ctx, {static_cast<int64_t>(pos_w.size())}, alia::DType::s32);
     ctx.memcpy_h2d(newT.data(), pos_t.data(), pos_t.size() * sizeof(int));
     ctx.memcpy_h2d(newH.data(), pos_h.data(), pos_h.size() * sizeof(int));
     ctx.memcpy_h2d(newW.data(), pos_w.data(), pos_w.size() * sizeof(int));

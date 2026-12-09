@@ -1,7 +1,7 @@
 #include "Base64.hpp"
 #include <algorithm>
 
-namespace aila {
+namespace alia {
 namespace utils {
 
 bool is_data_uri(const std::string& str) {
@@ -61,4 +61,4 @@ std::vector<uint8_t> decode_base64(const std::string_view& base64_str) {
 }
 
 } // namespace utils
-} // namespace aila
+} // namespace alia

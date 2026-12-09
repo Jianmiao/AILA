@@ -26,8 +26,8 @@
 // identical to q4e_decode_moe_bench.cpp:48-58. No model files, no GPU, no
 // SYCL context is created; this executable runs standalone on the host.
 //
-// Build:  AilaQwen4ExpCpuMoePrefillBench (CMakeLists.txt)
-// Run:    build-refactor/AilaQwen4ExpCpuMoePrefillBench.exe --arms all
+// Build:  AliaQwen4ExpCpuMoePrefillBench (CMakeLists.txt)
+// Run:    build-refactor/AliaQwen4ExpCpuMoePrefillBench.exe --arms all
 // Gate:   compare us/row against the decode anchor; the coordinator owns the
 //         e2e projection (charter sec 5.3), this tool prints the arithmetic.
 
@@ -202,12 +202,12 @@ std::vector<int> parse_list(const std::string& text) {
 struct BenchConfig {
     ops::cpu::CpuKernelBackend backend = ops::cpu::CpuKernelBackend::Nf4Q8Activation64Avx2;
     std::string backend_name = "a64";
-    int threads = 18;             // production AILA_Q4E_CPU_THREADS
+    int threads = 18;             // production ALIA_Q4E_CPU_THREADS
     size_t pool = 512;            // experts in the synthetic arena (~1.24 GiB)
     int iters = 20, rounds = 5;
-    bool scale_shift = true;      // AILA_Q4E_CPU_SCALE_SHIFT=1
-    bool a64_specialize = true;   // AILA_Q4E_CPU_A64_SPECIALIZE=1
-    bool a64_row2 = true;         // AILA_Q4E_CPU_A64_ROW2=1
+    bool scale_shift = true;      // ALIA_Q4E_CPU_SCALE_SHIFT=1
+    bool a64_specialize = true;   // ALIA_Q4E_CPU_A64_SPECIALIZE=1
+    bool a64_row2 = true;         // ALIA_Q4E_CPU_A64_ROW2=1
     bool verify_scalar = true;
     std::vector<int> grp_rows{16, 32};
     bool arm_decode16 = true, arm_flat40 = true, arm_quad = true;

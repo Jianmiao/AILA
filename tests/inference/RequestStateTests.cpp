@@ -21,7 +21,7 @@
 
 namespace {
 
-using namespace aila::inference;
+using namespace alia::inference;
 using namespace std::chrono_literals;
 
 void Expect(bool value, const std::string& message) {
@@ -289,7 +289,7 @@ void TestPrefillOnlyAndCancelledReplay() {
         if (invalid == 0) bad.generation.max_new_tokens = 1;
         if (invalid == 1) bad.stopTokenIds = {2};
         if (invalid == 2) bad.generation.thinking_budget_tokens = 0;
-        if (invalid == 3) bad.thinkingBudget = aila::generation::ThinkingBudgetOptions{1, 10, 11, true, {11}};
+        if (invalid == 3) bad.thinkingBudget = alia::generation::ThinkingBudgetOptions{1, 10, 11, true, {11}};
         ExpectError(ErrorCode::InvalidArgument, [&] { RequestState::Create(fixture.session, {1}, bad); });
         Expect(!fixture.session->Busy(), "Invalid prefill acquired the Session");
     }
@@ -297,7 +297,7 @@ void TestPrefillOnlyAndCancelledReplay() {
 
 RequestOptions ThinkingOptions(int maximum, uint32_t budget, bool opens = true) {
     auto options = Options(maximum, 2);
-    options.thinkingBudget = aila::generation::ThinkingBudgetOptions{budget, 10, 11, opens, {11, 3}};
+    options.thinkingBudget = alia::generation::ThinkingBudgetOptions{budget, 10, 11, opens, {11, 3}};
     return options;
 }
 
@@ -898,16 +898,16 @@ void TestDeferredLogCallbackRetainsRequest() {
         bool unexpectedException = false;
     } probe{&request, request, fixture.session.get()};
     struct RestoreLogging {
-        aila::LogLevel level = aila::get_log_level();
+        alia::LogLevel level = alia::get_log_level();
         ~RestoreLogging() {
             // The suite otherwise uses the default callback.
-            aila::set_log_callback(nullptr);
-            aila::set_log_level(level);
+            alia::set_log_callback(nullptr);
+            alia::set_log_level(level);
         }
     } restoreLogging;
 
-    aila::set_log_level(aila::LogLevel::Info);
-    aila::set_log_callback([](int, const char* message, void* userData) {
+    alia::set_log_level(alia::LogLevel::Info);
+    alia::set_log_callback([](int, const char* message, void* userData) {
         auto& probe = *static_cast<CallbackProbe*>(userData);
         if (std::strcmp(message, probe.marker) != 0) return;
         ++probe.calls;
@@ -929,7 +929,7 @@ void TestDeferredLogCallbackRetainsRequest() {
         probe.aliveAfterReentry = !probe.weakRequest.expired();
     }, &probe);
     fixture.state->duringForward = [&probe] {
-        AILA_LOG_INFO("%s", probe.marker);
+        ALIA_LOG_INFO("%s", probe.marker);
         probe.forwardFinished = true;
     };
 
@@ -1285,14 +1285,14 @@ void TestDecodeBatchDeferredCallbacksRetainEveryRow() {
         size_t snapshots = 0;
     } probe{&requests, {requests[0], requests[1]}};
     struct RestoreLogging {
-        aila::LogLevel level = aila::get_log_level();
+        alia::LogLevel level = alia::get_log_level();
         ~RestoreLogging() {
-            aila::set_log_callback(nullptr);
-            aila::set_log_level(level);
+            alia::set_log_callback(nullptr);
+            alia::set_log_level(level);
         }
     } restore;
-    aila::set_log_level(aila::LogLevel::Info);
-    aila::set_log_callback([](int, const char* message, void* userData) {
+    alia::set_log_level(alia::LogLevel::Info);
+    alia::set_log_callback([](int, const char* message, void* userData) {
         if (std::strcmp(message, "RequestStateTests deferred batch") != 0) return;
         auto& probe = *static_cast<Probe*>(userData);
         ++probe.calls;
@@ -1306,7 +1306,7 @@ void TestDecodeBatchDeferredCallbacksRetainEveryRow() {
             }
         }
     }, &probe);
-    model->duringBatch = [] { AILA_LOG_INFO("RequestStateTests deferred batch"); };
+    model->duringBatch = [] { ALIA_LOG_INFO("RequestStateTests deferred batch"); };
     const auto result = RequestState::StepDecodeBatch(requests);
     Expect(result.size() == 2 && result[0].tokenId && result[1].tokenId && probe.calls == 1 &&
                probe.retained == 2 && probe.busy == 2 && probe.snapshots == 2 &&
@@ -1436,7 +1436,7 @@ void TestToolCallGuardAndStopTokenId() {
         auto opts = Options(12, 4);
         opts.generation.do_sample = false;
         opts.stopTokenIds = {62, 63};
-        aila::generation::ToolCallGuardOptions guard;
+        alia::generation::ToolCallGuardOptions guard;
         guard.openTokenId = 50;
         guard.closeTokenId = 51;
         guard.thinkOpenTokenId = 48;
@@ -1466,7 +1466,7 @@ void TestToolCallGuardAndStopTokenId() {
         auto opts = Options(10, 4);
         opts.generation.do_sample = false;
         opts.stopTokenIds = {62};
-        aila::generation::ToolCallGuardOptions guard;
+        alia::generation::ToolCallGuardOptions guard;
         guard.openTokenId = 50;
         guard.closeTokenId = 51;
         guard.maxToolTokens = 2;
@@ -1489,7 +1489,7 @@ void TestToolCallGuardAndStopTokenId() {
         auto opts = Options(10, 4);
         opts.generation.do_sample = false;
         opts.stopTokenIds = {62};
-        aila::generation::ToolCallGuardOptions guard;
+        alia::generation::ToolCallGuardOptions guard;
         guard.openTokenId = 50;
         guard.closeTokenId = 51;
         guard.maxToolTokens = 16;
@@ -1553,7 +1553,7 @@ int main() {
             std::cerr << "FAIL: " << test.first << ": " << error.what() << '\n';
         }
     }
-    std::cout << "AilaRequestStateTests: " << tests.size() - static_cast<size_t>(failures)
+    std::cout << "AliaRequestStateTests: " << tests.size() - static_cast<size_t>(failures)
               << " passed, " << failures << " failed\n";
     return failures == 0 ? 0 : 1;
 }

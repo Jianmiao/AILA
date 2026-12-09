@@ -147,7 +147,7 @@ function Assert-PathSegmentsUnique([string]$PathValue, [string]$Message) {
 
 function Assert-PathContainsRoot([string]$PathValue, [string]$ExpectedRoot, [string]$Message) {
     foreach ($segment in ($PathValue -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
-        if (Test-AilaPathWithinRoot -Path $segment -Root $ExpectedRoot) {
+        if (Test-AliaPathWithinRoot -Path $segment -Root $ExpectedRoot) {
             return
         }
     }
@@ -156,7 +156,7 @@ function Assert-PathContainsRoot([string]$PathValue, [string]$ExpectedRoot, [str
 
 function Assert-PathExcludesRoot([string]$PathValue, [string]$ExcludedRoot, [string]$Message) {
     foreach ($segment in ($PathValue -split ';' | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })) {
-        if (Test-AilaPathWithinRoot -Path $segment -Root $ExcludedRoot) {
+        if (Test-AliaPathWithinRoot -Path $segment -Root $ExcludedRoot) {
             throw "$Message contains path from excluded root '$ExcludedRoot': '$segment'"
         }
     }
@@ -183,16 +183,16 @@ function New-VerifierBuildFixture {
     )
 
     New-Item -ItemType Directory -Path $DestinationBuildDir -Force | Out-Null
-    foreach ($fileName in @('Aila.exe', 'build_info.json', 'CMakeCache.txt')) {
+    foreach ($fileName in @('Alia.exe', 'build_info.json', 'CMakeCache.txt')) {
         Copy-Item -LiteralPath (Join-Path $SourceBuildDir $fileName) -Destination (Join-Path $DestinationBuildDir $fileName)
     }
 
     $releaseRoot = Join-Path $DestinationBuildDir 'Release\bin'
-    $runtimeDir = Join-Path $releaseRoot 'aila_runtime'
+    $runtimeDir = Join-Path $releaseRoot 'alia_runtime'
     New-Item -ItemType Directory -Path $runtimeDir -Force | Out-Null
-    Copy-Item -LiteralPath (Join-Path $SourceBuildDir 'Aila.exe') -Destination (Join-Path $runtimeDir 'Aila.exe')
-    $workerPath = Join-Path $runtimeDir 'AilaWorker.exe'
-    Copy-Item -LiteralPath (Join-Path $SourceBuildDir 'Aila.exe') -Destination $workerPath
+    Copy-Item -LiteralPath (Join-Path $SourceBuildDir 'Alia.exe') -Destination (Join-Path $runtimeDir 'Alia.exe')
+    $workerPath = Join-Path $runtimeDir 'AliaWorker.exe'
+    Copy-Item -LiteralPath (Join-Path $SourceBuildDir 'Alia.exe') -Destination $workerPath
     $workerStream = [System.IO.File]::Open($workerPath, [System.IO.FileMode]::Append, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None)
     try {
         $workerStream.WriteByte(0xA1)
@@ -200,7 +200,7 @@ function New-VerifierBuildFixture {
     finally {
         $workerStream.Dispose()
     }
-    Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\kernel32.dll') -Destination (Join-Path $releaseRoot 'AilaShared.dll')
+    Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\kernel32.dll') -Destination (Join-Path $releaseRoot 'AliaShared.dll')
 
     return $DestinationBuildDir
 }
@@ -216,13 +216,13 @@ function New-AccuracyBuildFixture {
         Copy-Item -LiteralPath (Join-Path $SourceBuildDir $fileName) -Destination (Join-Path $DestinationBuildDir $fileName)
     }
 
-    $sourcePath = Join-Path $DestinationBuildDir 'FakeAila.cs'
+    $sourcePath = Join-Path $DestinationBuildDir 'FakeAlia.cs'
     Set-Content -LiteralPath $sourcePath -Encoding UTF8 -Value @'
 using System;
 using System.IO;
 using System.Text;
 
-public static class FakeAila
+public static class FakeAlia
 {
     private static bool Has(string[] args, string value)
     {
@@ -284,25 +284,25 @@ public static class FakeAila
     if (-not (Test-Path -LiteralPath $compiler -PathType Leaf)) {
         throw "C# fixture compiler not found: $compiler"
     }
-    $exePath = Join-Path $DestinationBuildDir 'Aila.exe'
+    $exePath = Join-Path $DestinationBuildDir 'Alia.exe'
     $compilerOutput = (& $compiler /nologo /target:exe "/out:$exePath" $sourcePath 2>&1 | Out-String)
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
-        throw "Failed to compile fake Aila fixture: $compilerOutput"
+        throw "Failed to compile fake Alia fixture: $compilerOutput"
     }
     Remove-Item -LiteralPath $sourcePath -Force
     return $DestinationBuildDir
 }
 
-function New-HangingAilaExecutable {
+function New-HangingAliaExecutable {
     param([Parameter(Mandatory = $true)][string]$Directory)
 
-    $sourcePath = Join-Path $Directory 'HangingAila.cs'
+    $sourcePath = Join-Path $Directory 'HangingAlia.cs'
     Set-Content -LiteralPath $sourcePath -Encoding UTF8 -Value @'
 using System;
 using System.Diagnostics;
 using System.Threading;
 
-public static class HangingAila
+public static class HangingAlia
 {
     public static int Main(string[] args)
     {
@@ -322,10 +322,10 @@ public static class HangingAila
 }
 '@
     $compiler = 'C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-    $exePath = Join-Path $Directory 'HangingAila.exe'
+    $exePath = Join-Path $Directory 'HangingAlia.exe'
     $compilerOutput = (& $compiler /nologo /target:exe "/out:$exePath" $sourcePath 2>&1 | Out-String)
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
-        throw "Failed to compile hanging Aila fixture: $compilerOutput"
+        throw "Failed to compile hanging Alia fixture: $compilerOutput"
     }
     Remove-Item -LiteralPath $sourcePath -Force
     return $exePath
@@ -378,19 +378,19 @@ function New-TestWavFile {
     }
 }
 
-$repoRoot = Get-AilaRepoRoot
+$repoRoot = Get-AliaRepoRoot
 $repoScratch = Join-Path $repoRoot "build-verifier-tests-$([guid]::NewGuid().ToString('N'))"
-if (-not (Test-AilaPathWithinRoot -Path $repoScratch -Root $repoRoot)) {
+if (-not (Test-AliaPathWithinRoot -Path $repoScratch -Root $repoRoot)) {
     throw "Refusing to create verifier test files outside the repository: $repoScratch"
 }
 New-Item -ItemType Directory -Path $repoScratch -Force | Out-Null
 $accuracyScratch = Join-Path $repoRoot "tmp\perf\accuracy-runner-tests-$([guid]::NewGuid().ToString('N'))"
-if (-not (Test-AilaPathWithinRoot -Path $accuracyScratch -Root (Join-Path $repoRoot 'tmp'))) {
+if (-not (Test-AliaPathWithinRoot -Path $accuracyScratch -Root (Join-Path $repoRoot 'tmp'))) {
     throw "Refusing to create accuracy test files outside repository tmp: $accuracyScratch"
 }
 New-Item -ItemType Directory -Path $accuracyScratch -Force | Out-Null
 $tempBase = [System.IO.Path]::GetFullPath([System.IO.Path]::GetTempPath()).TrimEnd('\') + '\'
-$tempRoot = [System.IO.Path]::GetFullPath((Join-Path $tempBase "Aila-PerfCommonTests-$([guid]::NewGuid().ToString('N'))"))
+$tempRoot = [System.IO.Path]::GetFullPath((Join-Path $tempBase "Alia-PerfCommonTests-$([guid]::NewGuid().ToString('N'))"))
 if (-not $tempRoot.StartsWith($tempBase, [System.StringComparison]::OrdinalIgnoreCase)) {
     throw "Refusing to create test files outside the temporary directory: $tempRoot"
 }
@@ -431,7 +431,7 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 . $PerfCommonPath
-$environment = Import-AilaBatchEnvironment -Scripts @($BatchPath)
+$environment = Import-AliaBatchEnvironment -Scripts @($BatchPath)
 if ([string]::IsNullOrWhiteSpace([string]$environment.PATH) -or
     [string]::IsNullOrWhiteSpace([string]$environment.CMPLR_ROOT)) {
     throw 'Saturation import did not return required PATH and CMPLR_ROOT values.'
@@ -454,19 +454,19 @@ Copy-Item -LiteralPath (Join-Path $env:SystemRoot 'System32\where.exe') -Destina
 
 try {
     Invoke-Test 'compares median throughput samples using normalized delta' {
-        $summary = Get-AilaMetricComparison -Baseline @(100, 101, 99, 100, 100) -Candidate @(96, 95, 97, 96, 96) -HigherIsBetter
+        $summary = Get-AliaMetricComparison -Baseline @(100, 101, 99, 100, 100) -Candidate @(96, 95, 97, 96, 96) -HigherIsBetter
         Assert-Equal 100.0 $summary.baselineMedian 'baseline median'
         Assert-Equal 96.0 $summary.candidateMedian 'candidate median'
         Assert-Equal ([double]-4.0) $summary.deltaPercent 'throughput delta'
     }
 
-    Invoke-Test 'normalizes Aila text across punctuation case and whitespace' {
-        Assert-Equal 'hello world 中文 测试' (Normalize-AilaText -Text "  HELLO,`tWorld!  中文—测试。 ") 'normalized text'
-        Assert-Equal '' (Normalize-AilaText -Text '') 'empty normalized text'
+    Invoke-Test 'normalizes Alia text across punctuation case and whitespace' {
+        Assert-Equal 'hello world 中文 测试' (Normalize-AliaText -Text "  HELLO,`tWorld!  中文—测试。 ") 'normalized text'
+        Assert-Equal '' (Normalize-AliaText -Text '') 'empty normalized text'
     }
 
     Invoke-Test 'parses typed ASR transcript and metrics' {
-        $asr = Parse-AilaAsrOutput -OutputText "这是一个测试`n[Language] Chinese`n[Audio: 1.0s, Latency: 500ms, Speed: 2.0x, 8 tok/s]"
+        $asr = Parse-AliaAsrOutput -OutputText "这是一个测试`n[Language] Chinese`n[Audio: 1.0s, Latency: 500ms, Speed: 2.0x, 8 tok/s]"
         Assert-Equal '这是一个测试' $asr.text 'ASR text'
         Assert-Equal 500.0 $asr.latencyMs 'ASR latency'
         Assert-Equal 'Chinese' $asr.language 'ASR language'
@@ -476,29 +476,29 @@ try {
     }
 
     Invoke-Test 'preserves multiline ASR transcript while excluding bracketed diagnostics' {
-        $asr = Parse-AilaAsrOutput -OutputText "First line.`n第二行！`n[Language] Chinese`n[Audio: 2.5s, Latency: 1250.25ms, Speed: 2.0x, 12.5 tok/s]"
+        $asr = Parse-AliaAsrOutput -OutputText "First line.`n第二行！`n[Language] Chinese`n[Audio: 2.5s, Latency: 1250.25ms, Speed: 2.0x, 12.5 tok/s]"
         Assert-Equal "First line.`n第二行！" $asr.text 'multiline ASR text'
         Assert-Equal 1250.25 $asr.latencyMs 'fractional ASR latency'
     }
 
     Invoke-Test 'rejects ASR output with a missing metric line clearly' {
         Assert-Throws {
-            Parse-AilaAsrOutput -OutputText "transcript`n[Language] English"
+            Parse-AliaAsrOutput -OutputText "transcript`n[Language] English"
         } 'Failed to parse ASR metrics' 'missing ASR metrics'
     }
 
     Invoke-Test 'rejects ASR output with invalid metric values clearly' {
         Assert-Throws {
-            Parse-AilaAsrOutput -OutputText "transcript`n[Language] English`n[Audio: 1.0s, Latency: nope, Speed: 2.0x, 8 tok/s]"
+            Parse-AliaAsrOutput -OutputText "transcript`n[Language] English`n[Audio: 1.0s, Latency: nope, Speed: 2.0x, 8 tok/s]"
         } 'Failed to parse ASR metrics' 'invalid ASR metrics'
     }
 
     Invoke-Test 'parses typed alignment rows including escaped and Unicode text' {
-        $aligned = Parse-AilaAlignmentOutput -OutputText '  "这"  0ms - 80ms'
+        $aligned = Parse-AliaAlignmentOutput -OutputText '  "这"  0ms - 80ms'
         Assert-Equal 1 $aligned.Count 'alignment count'
         Assert-Equal 80 $aligned[0].endMs 'alignment end'
 
-        $rows = Parse-AilaAlignmentOutput -OutputText @'
+        $rows = Parse-AliaAlignmentOutput -OutputText @'
   "a \"quoted\" 字"  80ms - 160ms
 "第二行" 160ms - 320ms
 '@
@@ -510,15 +510,15 @@ try {
     }
 
     Invoke-Test 'returns an empty array when alignment output has no matching rows' {
-        $aligned = @(Parse-AilaAlignmentOutput -OutputText "no timestamps here`n[diagnostic]")
+        $aligned = @(Parse-AliaAlignmentOutput -OutputText "no timestamps here`n[diagnostic]")
         Assert-Equal 0 $aligned.Count 'empty alignment count'
     }
 
-    Invoke-Test 'Invoke-AilaProcess times out and kills the entire process tree while draining both streams' {
+    Invoke-Test 'Invoke-AliaProcess times out and kills the entire process tree while draining both streams' {
         $hangingDir = Join-Path $repoScratch 'hanging-process'
         New-Item -ItemType Directory -Path $hangingDir -Force | Out-Null
-        $hangingExe = New-HangingAilaExecutable -Directory $hangingDir
-        $run = Invoke-AilaProcess -Executable $hangingExe -ArgumentList @('--noop') -WorkingDirectory $hangingDir -TimeoutSeconds 1
+        $hangingExe = New-HangingAliaExecutable -Directory $hangingDir
+        $run = Invoke-AliaProcess -Executable $hangingExe -ArgumentList @('--noop') -WorkingDirectory $hangingDir -TimeoutSeconds 1
         Assert-Equal $true $run.timedOut 'process timeout flag'
         Assert-Equal $true ([string]$run.stdoutText -match 'CHILD_PID=\d+') 'timeout stdout drain'
         Assert-Equal $true ([string]$run.stderrText.Contains('HANGING_STDERR')) 'timeout stderr drain'
@@ -544,7 +544,7 @@ try {
     Set-Content -LiteralPath $accuracyInputTwo -Value '{"messages":[{"role":"user","content":"two"}]}' -Encoding UTF8
     Set-Content -LiteralPath $accuracyAudio -Value 'fake-audio' -Encoding ASCII
     $accuracyCasesPath = Join-Path $repoScratch 'accuracy-cases.json'
-    Write-AilaJsonFile -Path $accuracyCasesPath -Data ([ordered]@{
+    Write-AliaJsonFile -Path $accuracyCasesPath -Data ([ordered]@{
         schemaVersion = 1
         cases = @(
             [ordered]@{ name = 'case_one'; kind = 'chat'; model = $accuracyModel; input = $accuracyInputOne; maxTokens = 4; mode = 'greedy'; expectRegex = 'hello' },
@@ -613,7 +613,7 @@ try {
 
     Invoke-Test 'accuracy runner preserves sentinel on missing input preflight failure' {
         $casesPath = Join-Path $repoScratch 'accuracy-missing-input-cases.json'
-        Write-AilaJsonFile -Path $casesPath -Data ([ordered]@{
+        Write-AliaJsonFile -Path $casesPath -Data ([ordered]@{
             schemaVersion = 1
             cases = @([ordered]@{ name = 'missing_input'; kind = 'chat'; model = $accuracyModel; input = (Join-Path $repoScratch 'absent.json'); maxTokens = 4; mode = 'greedy' })
         })
@@ -660,7 +660,7 @@ try {
 
     Invoke-Test 'accuracy runner records expectation failures without failing execution' {
         $casesPath = Join-Path $repoScratch 'accuracy-expectation-cases.json'
-        Write-AilaJsonFile -Path $casesPath -Data ([ordered]@{
+        Write-AliaJsonFile -Path $casesPath -Data ([ordered]@{
             schemaVersion = 1
             cases = @(
                 [ordered]@{ name = 'expect_chat'; kind = 'chat'; model = $accuracyModel; input = $accuracyInputOne; maxTokens = 4; mode = 'greedy'; expectRegex = '^never$' },
@@ -671,14 +671,14 @@ try {
         $result = Invoke-ChildPowerShellWithTimeout -ScriptPath $regressPath -ArgumentList @('-BuildDir', $accuracyBuild, '-OneApiStack', 'oneapi-2025.3', '-CasesFile', $casesPath, '-OutputDir', $outputDir) -TimeoutMs 60000
         Assert-Equal $true $result.completed 'expectation runner completion'
         Assert-Equal 0 $result.exitCode "expectation runner exit stderr='$($result.stderr)'"
-        $combined = Read-AilaJsonFile -Path (Join-Path $outputDir 'accuracy.json')
+        $combined = Read-AliaJsonFile -Path (Join-Path $outputDir 'accuracy.json')
         Assert-Equal 'completed-with-expectation-failures' $combined.status 'combined expectation status'
         Assert-Equal $true $combined.executionPassed 'combined execution passed'
         Assert-Equal $false $combined.expectationPassed 'combined expectation failed'
         Assert-Equal $false $combined.passed 'combined passed'
         Assert-Equal $true $combined.manualReviewRequired 'combined manual review'
         foreach ($name in @('expect_chat', 'expect_asr')) {
-            $caseResult = Read-AilaJsonFile -Path (Join-Path $outputDir "case_results\$name.json")
+            $caseResult = Read-AliaJsonFile -Path (Join-Path $outputDir "case_results\$name.json")
             Assert-Equal $true $caseResult.executionPassed "$name execution passed"
             Assert-Equal $false $caseResult.expectationPassed "$name expectation failed"
             Assert-Equal $false $caseResult.passed "$name passed"
@@ -691,14 +691,14 @@ try {
         $outputDir = Join-Path $accuracyScratch 'weight-manifest'
         $result = Invoke-ChildPowerShellWithTimeout -ScriptPath $regressPath -ArgumentList @('-BuildDir', $accuracyBuild, '-OneApiStack', 'oneapi-2025.3', '-CasesFile', $accuracyCasesPath, '-CaseNames', 'case_one,case_two', '-OutputDir', $outputDir) -TimeoutMs 60000
         Assert-Equal 0 $result.exitCode "weight manifest initial run stderr='$($result.stderr)'"
-        $first = Read-AilaJsonFile -Path (Join-Path $outputDir 'case_results\case_one.json')
+        $first = Read-AliaJsonFile -Path (Join-Path $outputDir 'case_results\case_one.json')
         Assert-Equal 1 $first.model.weightManifest.Count 'weight manifest count'
         Assert-Equal 'weights/fake.safetensors' $first.model.weightManifest[0].relativePath 'weight manifest path'
         $firstHash = $first.model.weightManifest[0].sha256
         Add-Content -LiteralPath (Join-Path $accuracyModel 'weights\fake.safetensors') -Value 'changed' -Encoding ASCII
         $rerun = Invoke-ChildPowerShellWithTimeout -ScriptPath $regressPath -ArgumentList @('-BuildDir', $accuracyBuild, '-OneApiStack', 'oneapi-2025.3', '-CasesFile', $accuracyCasesPath, '-CaseNames', 'case_one', '-OutputDir', $outputDir) -TimeoutMs 60000
         Assert-Equal 0 $rerun.exitCode "weight manifest rerun stderr='$($rerun.stderr)'"
-        $second = Read-AilaJsonFile -Path (Join-Path $outputDir 'case_results\case_one.json')
+        $second = Read-AliaJsonFile -Path (Join-Path $outputDir 'case_results\case_one.json')
         if ($firstHash -eq $second.model.weightManifest[0].sha256) { throw 'Weight manifest hash did not change after weight mutation.' }
     }
 
@@ -730,7 +730,7 @@ try {
 param([Parameter(Mandatory=$true)][string]$PerfCommonPath,[Parameter(Mandatory=$true)][string]$WavPath)
 $ErrorActionPreference = 'Stop'
 . $PerfCommonPath
-$metadata = Get-AilaWavMetadata -Path $WavPath
+$metadata = Get-AliaWavMetadata -Path $WavPath
 $metadata | ConvertTo-Json -Depth 8
 '@
         $validPath = Join-Path $repoScratch 'valid-float.wav'
@@ -787,10 +787,10 @@ $metadata | ConvertTo-Json -Depth 8
     Invoke-Test 'accuracy runner times out a hanging case, kills its tree, and writes diagnostic artifacts' {
         $buildDir = Join-Path $repoScratch 'accuracy-hanging-build'
         New-AccuracyBuildFixture -SourceBuildDir $accuracySourceBuild -DestinationBuildDir $buildDir | Out-Null
-        $hangingExe = New-HangingAilaExecutable -Directory $buildDir
-        Copy-Item -LiteralPath $hangingExe -Destination (Join-Path $buildDir 'Aila.exe') -Force
+        $hangingExe = New-HangingAliaExecutable -Directory $buildDir
+        Copy-Item -LiteralPath $hangingExe -Destination (Join-Path $buildDir 'Alia.exe') -Force
         $casesPath = Join-Path $repoScratch 'accuracy-hanging-cases.json'
-        Write-AilaJsonFile -Path $casesPath -Data ([ordered]@{
+        Write-AliaJsonFile -Path $casesPath -Data ([ordered]@{
             schemaVersion = 1
             cases = @([ordered]@{ name = 'hang_case'; kind = 'chat'; model = $accuracyModel; input = $accuracyInputOne; maxTokens = 4; mode = 'greedy' })
         })
@@ -804,7 +804,7 @@ $metadata | ConvertTo-Json -Depth 8
         Assert-Equal $true (($result.stderr + $result.stdout).Contains('timed out')) 'hanging runner diagnostic'
         Assert-Equal $false (Test-Path -LiteralPath (Join-Path $outputDir 'accuracy.json')) 'hanging runner combined absent'
         Assert-Equal 'keep-timeout' (Get-Content -LiteralPath $unrelatedPath -Raw).Trim() 'hanging runner unrelated output'
-        $caseResult = Read-AilaJsonFile -Path (Join-Path $outputDir 'case_results\hang_case.json')
+        $caseResult = Read-AliaJsonFile -Path (Join-Path $outputDir 'case_results\hang_case.json')
         Assert-Equal 'timed-out' $caseResult.status 'hanging case status'
         Assert-Equal $false $caseResult.executionPassed 'hanging execution status'
         Assert-Equal $true $caseResult.process.timedOut 'hanging process timeout flag'
@@ -833,14 +833,14 @@ $metadata | ConvertTo-Json -Depth 8
         Assert-Equal $parentCompilerRoot ([System.Environment]::GetEnvironmentVariable('CMPLR_ROOT', 'Process')) 'runner child environment isolation'
         Assert-Equal 'keep-me' (Get-Content -LiteralPath $unrelatedPath -Raw).Trim() 'unrelated output preserved after first run'
 
-        $accuracy = Read-AilaJsonFile -Path (Join-Path $outputDir 'accuracy.json')
+        $accuracy = Read-AliaJsonFile -Path (Join-Path $outputDir 'accuracy.json')
         Assert-Equal 1 $accuracy.schemaVersion 'accuracy schema'
         Assert-Equal 'oneapi-2025.3' $accuracy.oneApi.name 'accuracy stack'
         Assert-Equal 2 $accuracy.cases.Count 'accuracy selected case count'
         foreach ($caseName in @('case_one', 'case_two')) {
             $caseResultPath = Join-Path $outputDir "case_results\$caseName.json"
             Assert-Equal $true (Test-Path -LiteralPath $caseResultPath -PathType Leaf) "$caseName result path"
-            $caseResult = Read-AilaJsonFile -Path $caseResultPath
+            $caseResult = Read-AliaJsonFile -Path $caseResultPath
             Assert-Equal 'chat' $caseResult.kind "$caseName result kind"
             Assert-Equal 'hello world' $caseResult.normalizedText "$caseName normalized text"
             Assert-Equal 0 $caseResult.process.exitCode "$caseName exit code"
@@ -858,7 +858,7 @@ $metadata | ConvertTo-Json -Depth 8
         Assert-Equal 0 $rerun.exitCode "rerun exit stderr='$($rerun.stderr)' stdout='$($rerun.stdout)'"
         Assert-Equal 'keep-me' (Get-Content -LiteralPath $unrelatedPath -Raw).Trim() 'unrelated output preserved after rerun'
         Assert-Equal $true (Test-Path -LiteralPath (Join-Path $outputDir 'case_results\case_two.json') -PathType Leaf) 'unselected result preserved after rerun'
-        $rerunAccuracy = Read-AilaJsonFile -Path (Join-Path $outputDir 'accuracy.json')
+        $rerunAccuracy = Read-AliaJsonFile -Path (Join-Path $outputDir 'accuracy.json')
         Assert-Equal 1 $rerunAccuracy.cases.Count 'rerun selected case count'
         Assert-Equal 'case_one' $rerunAccuracy.cases[0].name 'rerun selected case name'
     }
@@ -901,8 +901,8 @@ $metadata | ConvertTo-Json -Depth 8
         $sourceBuildDir = Join-Path $repoRoot 'build'
         $buildDir = New-VerifierBuildFixture -SourceBuildDir $sourceBuildDir -DestinationBuildDir (Join-Path $repoScratch 'proxy-oneapi-import')
         $releaseRoot = Join-Path $buildDir 'Release\bin'
-        $proxyPath = Join-Path $releaseRoot 'AilaShared.dll'
-        Copy-Item -LiteralPath (Join-Path $sourceBuildDir 'Aila.exe') -Destination $proxyPath -Force
+        $proxyPath = Join-Path $releaseRoot 'AliaShared.dll'
+        Copy-Item -LiteralPath (Join-Path $sourceBuildDir 'Alia.exe') -Destination $proxyPath -Force
         $verifierPath = Join-Path $repoRoot 'verify_oneapi_build.ps1'
         Assert-Throws {
             $result = Invoke-ChildPowerShellWithTimeout `
@@ -961,9 +961,9 @@ $metadata | ConvertTo-Json -Depth 8
     Invoke-Test 'verifier rejects a different requested stack without writing output' {
         $buildDir = New-VerifierBuildFixture -SourceBuildDir (Join-Path $repoRoot 'build') -DestinationBuildDir (Join-Path $repoScratch 'wrong-stack')
         $buildInfoPath = Join-Path $buildDir 'build_info.json'
-        $buildInfo = Read-AilaJsonFile -Path $buildInfoPath
+        $buildInfo = Read-AliaJsonFile -Path $buildInfoPath
         $buildInfo.oneApi.name = 'oneapi-2025.3'
-        Write-AilaJsonFile -Path $buildInfoPath -Data $buildInfo
+        Write-AliaJsonFile -Path $buildInfoPath -Data $buildInfo
         if (-not (Test-Path -LiteralPath $buildDir -PathType Container)) {
             throw "Required verifier fixture build directory not found: $buildDir"
         }
@@ -1083,7 +1083,7 @@ $metadata | ConvertTo-Json -Depth 8
             -TimeoutMs 30000
         Assert-Equal $true $result.completed 'owned subdirectory verifier completion'
         Assert-Equal 0 $result.exitCode "owned subdirectory verifier exit stderr='$($result.stderr)'"
-        $verification = Read-AilaJsonFile -Path $outputPath
+        $verification = Read-AliaJsonFile -Path $outputPath
         Assert-Equal 1 $verification.schemaVersion 'owned subdirectory schema'
         Assert-Equal 'oneapi-2026.1' $verification.stack.name 'owned subdirectory stack'
         Assert-Equal 'sycl9.dll' $verification.dependencies[0] 'owned subdirectory dependency'
@@ -1133,9 +1133,9 @@ $metadata | ConvertTo-Json -Depth 8
         $sourceBuildDir = Join-Path $repoRoot 'build'
         $buildDir = New-VerifierBuildFixture -SourceBuildDir $sourceBuildDir -DestinationBuildDir (Join-Path $repoScratch 'missing-role')
         $buildInfoPath = Join-Path $buildDir 'build_info.json'
-        $buildInfo = Read-AilaJsonFile -Path $buildInfoPath
+        $buildInfo = Read-AliaJsonFile -Path $buildInfoPath
         $buildInfo.oneApi.PSObject.Properties.Remove('role')
-        Write-AilaJsonFile -Path $buildInfoPath -Data $buildInfo
+        Write-AliaJsonFile -Path $buildInfoPath -Data $buildInfo
         $outputPath = Join-Path $buildDir 'oneapi_verification.json'
         Set-Content -LiteralPath $outputPath -Value '{"stale":true}' -Encoding UTF8
 
@@ -1159,9 +1159,9 @@ $metadata | ConvertTo-Json -Depth 8
         $sourceBuildDir = Join-Path $repoRoot 'build'
         $buildDir = New-VerifierBuildFixture -SourceBuildDir $sourceBuildDir -DestinationBuildDir (Join-Path $repoScratch 'wrong-role')
         $buildInfoPath = Join-Path $buildDir 'build_info.json'
-        $buildInfo = Read-AilaJsonFile -Path $buildInfoPath
+        $buildInfo = Read-AliaJsonFile -Path $buildInfoPath
         $buildInfo.oneApi.role = 'baseline'
-        Write-AilaJsonFile -Path $buildInfoPath -Data $buildInfo
+        Write-AliaJsonFile -Path $buildInfoPath -Data $buildInfo
         $outputPath = Join-Path $buildDir 'oneapi_verification.json'
         Set-Content -LiteralPath $outputPath -Value '{"stale":true}' -Encoding UTF8
 
@@ -1200,19 +1200,19 @@ $metadata | ConvertTo-Json -Depth 8
         Assert-Equal $true $result.completed 'atomic verifier completion'
         Assert-Equal 0 $result.exitCode "atomic verifier exit stderr='$($result.stderr)'"
 
-        $verification = Read-AilaJsonFile -Path $outputPath
+        $verification = Read-AliaJsonFile -Path $outputPath
         Assert-Equal 1 $verification.schemaVersion 'atomic verification schema'
         Assert-Equal 'oneapi-2026.1' $verification.stack.name 'atomic verification stack'
         Assert-Equal 1 @($verification.dependencies).Count 'atomic verification dependency count'
         Assert-Equal 'sycl9.dll' $verification.dependencies[0] 'atomic verification dependency'
-        Assert-Equal (Get-FileHash -LiteralPath (Join-Path $buildDir 'Aila.exe') -Algorithm SHA256).Hash $verification.executableSha256 'atomic verification hash'
+        Assert-Equal (Get-FileHash -LiteralPath (Join-Path $buildDir 'Alia.exe') -Algorithm SHA256).Hash $verification.executableSha256 'atomic verification hash'
         $workerVerification = @($verification.artifacts | Where-Object { $_.role -eq 'worker' })
         Assert-Equal 1 $workerVerification.Count 'atomic worker verification count'
-        Assert-Equal 'aila_runtime/AilaWorker.exe' $workerVerification[0].relativePath 'atomic worker relative path'
+        Assert-Equal 'alia_runtime/AliaWorker.exe' $workerVerification[0].relativePath 'atomic worker relative path'
         Assert-Equal 'sycl9.dll' $workerVerification[0].dependencies[0] 'atomic worker dependency'
         $proxyVerification = @($verification.artifacts | Where-Object { $_.role -eq 'proxy' })
         Assert-Equal 1 $proxyVerification.Count 'atomic proxy verification count'
-        Assert-Equal 'AilaShared.dll' $proxyVerification[0].relativePath 'atomic proxy relative path'
+        Assert-Equal 'AliaShared.dll' $proxyVerification[0].relativePath 'atomic proxy relative path'
         Assert-Equal 0 @($proxyVerification[0].dependencies).Count 'atomic proxy oneAPI dependency count'
         $tempFiles = @(Get-ChildItem -LiteralPath $outputDir -Filter '.oneapi_verification.json.*.tmp' -Force)
         Assert-Equal 0 $tempFiles.Count 'atomic verification temp cleanup'
@@ -1250,7 +1250,7 @@ $inspector = {
     [System.IO.File]::AppendAllText($Executable, 'identity-change')
     return "    sycl9.dll`r`n"
 }
-Invoke-AilaOneApiBuildVerification `
+Invoke-AliaOneApiBuildVerification `
     -BuildDir $BuildDir `
     -OneApiStack 'oneapi-2026.1' `
     -OutputPath $OutputPath `
@@ -1278,9 +1278,9 @@ Invoke-AilaOneApiBuildVerification `
     }
 
     Invoke-Test 'loads the complete real stack contract' {
-        $config = Get-AilaOneApiStackConfig -RepoRoot $repoRoot
-        $baseline = Get-AilaOneApiStack -Config $config -Name 'oneapi-2025.3'
-        $candidate = Get-AilaOneApiStack -Config $config -Name 'oneapi-2026.1'
+        $config = Get-AliaOneApiStackConfig -RepoRoot $repoRoot
+        $baseline = Get-AliaOneApiStack -Config $config -Name 'oneapi-2025.3'
+        $candidate = Get-AliaOneApiStack -Config $config -Name 'oneapi-2026.1'
 
         Assert-Equal 'baseline' $baseline.role 'baseline role'
         Assert-Equal 'C:/Program Files (x86)/Intel/oneAPI/compiler/2025.3' $baseline.compilerRoot 'baseline compiler root'
@@ -1302,7 +1302,7 @@ Invoke-AilaOneApiBuildVerification `
         Assert-Equal 'sycl9.dll' $candidate.expectedSyclDll 'candidate SYCL ABI'
         Assert-Equal $false $candidate.allowLegacyCompiler 'candidate legacy compiler policy'
 
-        $baselineMeta = Get-AilaOneApiStackMetadata -Stack $baseline
+        $baselineMeta = Get-AliaOneApiStackMetadata -Stack $baseline
         Assert-Equal 'oneapi-2025.3' $baselineMeta.name 'baseline metadata name'
         Assert-Equal 'baseline' $baselineMeta.role 'baseline metadata role'
         Assert-Equal (Join-Path $baseline.compilerRoot 'bin\icx-cl.exe') $baselineMeta.compilerPath 'baseline compiler path'
@@ -1315,7 +1315,7 @@ Invoke-AilaOneApiBuildVerification `
         Assert-Equal 'sycl8.dll' $baselineMeta.expectedSyclDll 'baseline SYCL DLL'
         Assert-Equal $true $baselineMeta.allowLegacyCompiler 'baseline legacy flag'
 
-        $candidateMeta = Get-AilaOneApiStackMetadata -Stack $candidate
+        $candidateMeta = Get-AliaOneApiStackMetadata -Stack $candidate
         Assert-Equal 'oneapi-2026.1' $candidateMeta.name 'candidate metadata name'
         Assert-Equal 'candidate' $candidateMeta.role 'candidate metadata role'
         Assert-Equal (Join-Path $candidate.compilerRoot 'bin\icx-cl.exe') $candidateMeta.compilerPath 'candidate compiler path'
@@ -1332,7 +1332,7 @@ Invoke-AilaOneApiBuildVerification `
     Invoke-Test 'rejects a missing compiler metadata executable' {
         $stack = New-TestStack -Root $validRoot
         Assert-Throws {
-            Get-AilaOneApiStackMetadata -Stack $stack
+            Get-AliaOneApiStackMetadata -Stack $stack
         } 'Compiler executable not found:' 'missing compiler executable'
     }
 
@@ -1340,43 +1340,43 @@ Invoke-AilaOneApiBuildVerification `
         $stack = New-TestStack -Root $validRoot
         $stack.compilerRoot = $failingCompilerRoot
         Assert-Throws {
-            Get-AilaOneApiStackMetadata -Stack $stack
+            Get-AliaOneApiStackMetadata -Stack $stack
         } 'Compiler version query failed' 'failed compiler query'
     }
 
     Invoke-Test 'rejects a missing oneDNN metadata version file' {
-        $config = Get-AilaOneApiStackConfig -RepoRoot $repoRoot
-        $candidate = Get-AilaOneApiStack -Config $config -Name 'oneapi-2026.1'
+        $config = Get-AliaOneApiStackConfig -RepoRoot $repoRoot
+        $candidate = Get-AliaOneApiStack -Config $config -Name 'oneapi-2026.1'
         $candidate.dnnlRoot = $validRoot
         Assert-Throws {
-            Get-AilaOneApiStackMetadata -Stack $candidate
+            Get-AliaOneApiStackMetadata -Stack $candidate
         } 'oneDNN version file not found:' 'missing oneDNN version file'
     }
 
     Invoke-Test 'rejects an invalid oneDNN metadata version file' {
-        $config = Get-AilaOneApiStackConfig -RepoRoot $repoRoot
-        $candidate = Get-AilaOneApiStack -Config $config -Name 'oneapi-2026.1'
+        $config = Get-AliaOneApiStackConfig -RepoRoot $repoRoot
+        $candidate = Get-AliaOneApiStack -Config $config -Name 'oneapi-2026.1'
         $candidate.dnnlRoot = $invalidDnnlRoot
         Assert-Throws {
-            Get-AilaOneApiStackMetadata -Stack $candidate
+            Get-AliaOneApiStackMetadata -Stack $candidate
         } 'Unable to parse oneDNN version from' 'invalid oneDNN version file'
     }
 
     Invoke-Test 'rejects an installed compiler version that does not match the stack' {
-        $config = Get-AilaOneApiStackConfig -RepoRoot $repoRoot
-        $candidate = Get-AilaOneApiStack -Config $config -Name 'oneapi-2026.1'
+        $config = Get-AliaOneApiStackConfig -RepoRoot $repoRoot
+        $candidate = Get-AliaOneApiStack -Config $config -Name 'oneapi-2026.1'
         $candidate.expectedCompilerVersion = '0.0.0'
         Assert-Throws {
-            Get-AilaOneApiStackMetadata -Stack $candidate
+            Get-AliaOneApiStackMetadata -Stack $candidate
         } "Compiler version mismatch for oneAPI stack 'oneapi-2026.1'" 'compiler version mismatch'
     }
 
     Invoke-Test 'rejects an installed oneDNN version that does not match the stack' {
-        $config = Get-AilaOneApiStackConfig -RepoRoot $repoRoot
-        $candidate = Get-AilaOneApiStack -Config $config -Name 'oneapi-2026.1'
+        $config = Get-AliaOneApiStackConfig -RepoRoot $repoRoot
+        $candidate = Get-AliaOneApiStack -Config $config -Name 'oneapi-2026.1'
         $candidate.expectedDnnlVersion = '0.0.0'
         Assert-Throws {
-            Get-AilaOneApiStackMetadata -Stack $candidate
+            Get-AliaOneApiStackMetadata -Stack $candidate
         } "oneDNN version mismatch for oneAPI stack 'oneapi-2026.1'" 'oneDNN version mismatch'
     }
 
@@ -1385,25 +1385,25 @@ Invoke-AilaOneApiBuildVerification `
             stacks = [pscustomobject]@{ 'synthetic.1' = (New-TestStack -Root $validRoot) }
         }
         Assert-Throws {
-            Get-AilaOneApiStack -Config $config -Name 'missing.9'
+            Get-AliaOneApiStack -Config $config -Name 'missing.9'
         } "oneAPI stack 'missing.9' not found." 'unknown stack'
     }
 
     Invoke-Test 'rejects a missing stacks collection explicitly' {
         Assert-Throws {
-            Get-AilaOneApiStack -Config ([pscustomobject]@{}) -Name 'missing.9'
+            Get-AliaOneApiStack -Config ([pscustomobject]@{}) -Name 'missing.9'
         } "oneAPI stack 'missing.9' not found." 'missing stacks collection'
     }
 
     Invoke-Test 'rejects an unsupported schema explicitly' {
         Assert-Throws {
-            Get-AilaOneApiStackConfig -RepoRoot $repoRoot -Path $unsupportedSchemaPath
+            Get-AliaOneApiStackConfig -RepoRoot $repoRoot -Path $unsupportedSchemaPath
         } 'Unsupported oneAPI stack config schema: 2' 'unsupported schema'
     }
 
     Invoke-Test 'rejects a missing schema explicitly' {
         Assert-Throws {
-            Get-AilaOneApiStackConfig -RepoRoot $repoRoot -Path $missingSchemaPath
+            Get-AliaOneApiStackConfig -RepoRoot $repoRoot -Path $missingSchemaPath
         } 'Unsupported oneAPI stack config schema: <missing>' 'missing schema'
     }
 
@@ -1415,7 +1415,7 @@ Invoke-AilaOneApiBuildVerification `
         }
         $config = [pscustomobject]@{ stacks = [pscustomobject]@{ 'synthetic.1' = $stack } }
         Assert-Throws {
-            Get-AilaOneApiStack -Config $config -Name 'synthetic.1'
+            Get-AliaOneApiStack -Config $config -Name 'synthetic.1'
         } "missing required root property 'compilerRoot'" 'missing root property'
     }
 
@@ -1424,7 +1424,7 @@ Invoke-AilaOneApiBuildVerification `
         $stack.compilerRoot = '   '
         $config = [pscustomobject]@{ stacks = [pscustomobject]@{ 'synthetic.1' = $stack } }
         Assert-Throws {
-            Get-AilaOneApiStack -Config $config -Name 'synthetic.1'
+            Get-AliaOneApiStack -Config $config -Name 'synthetic.1'
         } 'has blank compilerRoot' 'blank root'
     }
 
@@ -1433,14 +1433,14 @@ Invoke-AilaOneApiBuildVerification `
         $stack.compilerRoot = $ordinaryFile
         $config = [pscustomobject]@{ stacks = [pscustomobject]@{ 'synthetic.1' = $stack } }
         Assert-Throws {
-            Get-AilaOneApiStack -Config $config -Name 'synthetic.1'
+            Get-AliaOneApiStack -Config $config -Name 'synthetic.1'
         } 'compilerRoot is not a directory' 'file root'
     }
 
     Invoke-Test 'does not mutate the source stack object' {
         $sourceStack = New-TestStack -Root $validRoot
         $config = [pscustomobject]@{ stacks = [pscustomobject]@{ 'synthetic.1' = $sourceStack } }
-        $result = Get-AilaOneApiStack -Config $config -Name 'synthetic.1'
+        $result = Get-AliaOneApiStack -Config $config -Name 'synthetic.1'
 
         Assert-Equal 'synthetic.1' $result.name 'returned stack name'
         if ($null -ne $sourceStack.PSObject.Properties['name']) {
@@ -1451,27 +1451,27 @@ Invoke-AilaOneApiBuildVerification `
     Invoke-Test 'rejects build metadata from a different oneAPI stack' {
         $buildDir = Join-Path $tempRoot 'build-info-mismatch'
         New-Item -ItemType Directory -Path $buildDir -Force | Out-Null
-        Write-AilaJsonFile -Path (Join-Path $buildDir 'build_info.json') -Data ([ordered]@{
+        Write-AliaJsonFile -Path (Join-Path $buildDir 'build_info.json') -Data ([ordered]@{
             schemaVersion = 2
             oneApi = [ordered]@{ name = 'oneapi-2025.3' }
         })
         $stack = [pscustomobject]@{ name = 'oneapi-2026.1' }
 
         Assert-Throws {
-            Assert-AilaBuildInfoMatchesOneApiStack -BuildDir $buildDir -Stack $stack
+            Assert-AliaBuildInfoMatchesOneApiStack -BuildDir $buildDir -Stack $stack
         } "contains oneAPI stack 'oneapi-2025.3'" 'build info stack mismatch'
     }
 
     Invoke-Test 'accepts build metadata for the selected oneAPI stack' {
         $buildDir = Join-Path $tempRoot 'build-info-match'
         New-Item -ItemType Directory -Path $buildDir -Force | Out-Null
-        Write-AilaJsonFile -Path (Join-Path $buildDir 'build_info.json') -Data ([ordered]@{
+        Write-AliaJsonFile -Path (Join-Path $buildDir 'build_info.json') -Data ([ordered]@{
             schemaVersion = 2
             oneApi = [ordered]@{ name = 'oneapi-2026.1' }
         })
         $stack = [pscustomobject]@{ name = 'oneapi-2026.1' }
 
-        Assert-AilaBuildInfoMatchesOneApiStack -BuildDir $buildDir -Stack $stack
+        Assert-AliaBuildInfoMatchesOneApiStack -BuildDir $buildDir -Stack $stack
     }
 
     Invoke-Test 'rejects a cached compiler outside the selected stack' {
@@ -1493,7 +1493,7 @@ Invoke-AilaOneApiBuildVerification `
         )
 
         Assert-Throws {
-            Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack
+            Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack
         } 'CMAKE_CXX_COMPILER' 'cached compiler mismatch'
     }
 
@@ -1516,7 +1516,7 @@ Invoke-AilaOneApiBuildVerification `
         )
 
         Assert-Throws {
-            Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack
+            Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack
         } 'dnnl_DIR' 'cached oneDNN mismatch'
     }
 
@@ -1539,7 +1539,7 @@ Invoke-AilaOneApiBuildVerification `
         )
 
         Assert-Throws {
-            Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack
+            Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack
         } 'TBB_DIR' 'cached TBB mismatch'
     }
 
@@ -1560,7 +1560,7 @@ Invoke-AilaOneApiBuildVerification `
         )
 
         Assert-Throws {
-            Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack -RequireValues
+            Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack -RequireValues
         } 'missing TBB_DIR' 'missing configured TBB value'
     }
 
@@ -1579,12 +1579,12 @@ Invoke-AilaOneApiBuildVerification `
             "CMAKE_CXX_COMPILER:FILEPATH=$(Join-Path $stack.compilerRoot 'bin\icx-cl.exe')"
             "dnnl_DIR:PATH=$(Join-Path $stack.dnnlRoot 'lib\cmake\dnnl')"
             "TBB_DIR:PATH=$(Join-Path $stack.tbbRoot 'lib\cmake\tbb')"
-            'AILA_ALLOW_LEGACY_ONEAPI_BASELINE:BOOL=ON'
+            'ALIA_ALLOW_LEGACY_ONEAPI_BASELINE:BOOL=ON'
         )
 
         Assert-Throws {
-            Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack
-        } 'AILA_ALLOW_LEGACY_ONEAPI_BASELINE' 'candidate cached legacy mode'
+            Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack
+        } 'ALIA_ALLOW_LEGACY_ONEAPI_BASELINE' 'candidate cached legacy mode'
     }
 
     Invoke-Test 'rejects baseline cache with legacy baseline mode disabled' {
@@ -1602,12 +1602,12 @@ Invoke-AilaOneApiBuildVerification `
             "CMAKE_CXX_COMPILER:FILEPATH=$(Join-Path $stack.compilerRoot 'bin\icx-cl.exe')"
             "dnnl_DIR:PATH=$(Join-Path $stack.dnnlRoot 'lib\cmake\dnnl')"
             "TBB_DIR:PATH=$(Join-Path $stack.tbbRoot 'lib\cmake\tbb')"
-            'AILA_ALLOW_LEGACY_ONEAPI_BASELINE:BOOL=OFF'
+            'ALIA_ALLOW_LEGACY_ONEAPI_BASELINE:BOOL=OFF'
         )
 
         Assert-Throws {
-            Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack
-        } 'AILA_ALLOW_LEGACY_ONEAPI_BASELINE' 'baseline cached legacy mode'
+            Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack
+        } 'ALIA_ALLOW_LEGACY_ONEAPI_BASELINE' 'baseline cached legacy mode'
     }
 
     Invoke-Test 'requires the legacy baseline cache option after configure' {
@@ -1628,14 +1628,14 @@ Invoke-AilaOneApiBuildVerification `
         )
 
         Assert-Throws {
-            Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack -RequireValues
-        } 'missing AILA_ALLOW_LEGACY_ONEAPI_BASELINE' 'missing cached legacy option'
+            Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDir -Stack $stack -RequireValues
+        } 'missing ALIA_ALLOW_LEGACY_ONEAPI_BASELINE' 'missing cached legacy option'
     }
 
     Invoke-Test 'imports an isolated baseline oneAPI environment' {
-        $config = Get-AilaOneApiStackConfig -RepoRoot $repoRoot
-        $baseline = Get-AilaOneApiStack -Config $config -Name 'oneapi-2025.3'
-        $envMap = Get-AilaOneApiStackEnvironment -Stack $baseline
+        $config = Get-AliaOneApiStackConfig -RepoRoot $repoRoot
+        $baseline = Get-AliaOneApiStack -Config $config -Name 'oneapi-2025.3'
+        $envMap = Get-AliaOneApiStackEnvironment -Stack $baseline
 
         Assert-Equal '2025.3' (Split-Path $envMap.CMPLR_ROOT -Leaf) 'baseline compiler root'
         if ($envMap.PATH -notmatch [regex]::Escape('compiler\2025.3\bin')) {
@@ -1659,9 +1659,9 @@ Invoke-AilaOneApiBuildVerification `
     }
 
     Invoke-Test 'imports an isolated candidate oneAPI environment' {
-        $config = Get-AilaOneApiStackConfig -RepoRoot $repoRoot
-        $candidate = Get-AilaOneApiStack -Config $config -Name 'oneapi-2026.1'
-        $envMap = Get-AilaOneApiStackEnvironment -Stack $candidate
+        $config = Get-AliaOneApiStackConfig -RepoRoot $repoRoot
+        $candidate = Get-AliaOneApiStack -Config $config -Name 'oneapi-2026.1'
+        $envMap = Get-AliaOneApiStackEnvironment -Stack $candidate
 
         Assert-Equal '2026.1' (Split-Path $envMap.CMPLR_ROOT -Leaf) 'candidate compiler root'
         if ($envMap.PATH -notmatch [regex]::Escape('compiler\2026.1\bin')) {
@@ -1686,14 +1686,14 @@ Invoke-AilaOneApiBuildVerification `
 
     Invoke-Test 'propagates a failing batch script exit code' {
         Assert-Throws {
-            Import-AilaBatchEnvironment -Scripts @($failingBatchPath)
+            Import-AliaBatchEnvironment -Scripts @($failingBatchPath)
         } 'exit code 37' 'failing batch script'
     }
 
     Invoke-Test 'reports stderr and script context for a failing batch import' {
         $caught = $null
         try {
-            Import-AilaBatchEnvironment -Scripts @($diagnosticBatchPath)
+            Import-AliaBatchEnvironment -Scripts @($diagnosticBatchPath)
         }
         catch {
             $caught = $_
@@ -1714,7 +1714,7 @@ Invoke-AilaOneApiBuildVerification `
     }
 
     Invoke-Test 'bounds native diagnostic text before adding it to errors' {
-        $bounded = Get-AilaBoundedDiagnosticText -Text ('x' * 5000) -MaxLength 256
+        $bounded = Get-AliaBoundedDiagnosticText -Text ('x' * 5000) -MaxLength 256
         if ($bounded.Length -gt 400) {
             throw "bounded diagnostic remained too large: length=$($bounded.Length)"
         }
@@ -1745,20 +1745,20 @@ Invoke-AilaOneApiBuildVerification `
 
     Invoke-Test 'rejects a partial batch environment' {
         Assert-Throws {
-            Import-AilaBatchEnvironment -Scripts @($partialBatchPath)
+            Import-AliaBatchEnvironment -Scripts @($partialBatchPath)
         } 'missing required variable: CMPLR_ROOT' 'partial batch environment'
     }
 
     Invoke-Test 'rejects a batch environment without PATH' {
         Assert-Throws {
-            Import-AilaBatchEnvironment -Scripts @($missingPathBatchPath)
+            Import-AliaBatchEnvironment -Scripts @($missingPathBatchPath)
         } 'missing required variable: PATH' 'missing PATH batch environment'
     }
 
     Invoke-Test 'recognizes selected compiler paths in a custom installation root' {
         $selectedRoot = 'D:\oneAPI\compiler\2026.1'
-        Assert-Equal $true (Test-AilaPathWithinRoot -Path 'D:\oneAPI\compiler\2026.1\lib\ocloc' -Root $selectedRoot) 'selected custom compiler path'
-        Assert-Equal $false (Test-AilaPathWithinRoot -Path 'D:\oneAPI\compiler\2025.3\bin' -Root $selectedRoot) 'other custom compiler path'
+        Assert-Equal $true (Test-AliaPathWithinRoot -Path 'D:\oneAPI\compiler\2026.1\lib\ocloc' -Root $selectedRoot) 'selected custom compiler path'
+        Assert-Equal $false (Test-AliaPathWithinRoot -Path 'D:\oneAPI\compiler\2025.3\bin' -Root $selectedRoot) 'other custom compiler path'
     }
 
     Invoke-Test 'rejects a lexical child that traverses a junction outside the selected root' {
@@ -1777,9 +1777,9 @@ Invoke-AilaOneApiBuildVerification `
                 return
             }
 
-            Assert-Equal $true (Test-AilaPathWithinRoot -Path $realChild -Root $selectedRoot) 'real selected-root child'
+            Assert-Equal $true (Test-AliaPathWithinRoot -Path $realChild -Root $selectedRoot) 'real selected-root child'
             $escapedPath = Join-Path $junctionPath 'nonexistent-tail'
-            Assert-Equal $false (Test-AilaPathWithinRoot -Path $escapedPath -Root $selectedRoot) 'junction escape path'
+            Assert-Equal $false (Test-AliaPathWithinRoot -Path $escapedPath -Root $selectedRoot) 'junction escape path'
         }
         finally {
             if (Test-Path -LiteralPath $junctionPath) {
@@ -1793,7 +1793,7 @@ Invoke-AilaOneApiBuildVerification `
         New-Item -ItemType Directory -Path $outsideBuildRoot -Force | Out-Null
         $sentinelPath = Join-Path $outsideBuildRoot 'must-survive.txt'
         Set-Content -LiteralPath $sentinelPath -Value 'keep' -Encoding UTF8
-        $junctionPath = Join-Path $repoRoot ('.aila-build-junction-test-' + [guid]::NewGuid().ToString('N'))
+        $junctionPath = Join-Path $repoRoot ('.alia-build-junction-test-' + [guid]::NewGuid().ToString('N'))
 
         try {
             try {
@@ -1806,7 +1806,7 @@ Invoke-AilaOneApiBuildVerification `
 
             $caught = $null
             try {
-                Assert-AilaPathWithinRepo -RepoRoot $repoRoot -CandidatePath $junctionPath
+                Assert-AliaPathWithinRepo -RepoRoot $repoRoot -CandidatePath $junctionPath
             }
             catch {
                 $caught = $_
@@ -1833,7 +1833,7 @@ Invoke-AilaOneApiBuildVerification `
         $systemPath = Join-Path $tempRoot 'system-bin'
         $tcmPath = Join-Path $oneApiRoot 'tcm\latest\lib'
         $unrelatedPath = Join-Path $oneApiRoot 'mkl\latest\lib'
-        $filtered = Remove-AilaManagedOneApiPathSegments -Value ([string]::Join(';', @($systemPath, $tcmPath, $unrelatedPath))) -OneApiRoot $oneApiRoot
+        $filtered = Remove-AliaManagedOneApiPathSegments -Value ([string]::Join(';', @($systemPath, $tcmPath, $unrelatedPath))) -OneApiRoot $oneApiRoot
 
         Assert-PathContainsSegment $filtered $systemPath 'oneAPI path filter system path'
         Assert-PathContainsSegment $filtered $unrelatedPath 'oneAPI path filter unrelated component'
@@ -1841,11 +1841,11 @@ Invoke-AilaOneApiBuildVerification `
     }
 
     Invoke-Test 'sets process environment entries without leaking test state' {
-        $variableName = "AILA_PERF_COMMON_TEST_$([guid]::NewGuid().ToString('N'))"
+        $variableName = "ALIA_PERF_COMMON_TEST_$([guid]::NewGuid().ToString('N'))"
         $environmentSnapshot = Get-ProcessEnvironmentSnapshot
         try {
             [System.Environment]::SetEnvironmentVariable($variableName, 'before', 'Process')
-            Set-AilaProcessEnvironment -Environment @{ $variableName = 'after' }
+            Set-AliaProcessEnvironment -Environment @{ $variableName = 'after' }
             Assert-Equal 'after' ([System.Environment]::GetEnvironmentVariable($variableName, 'Process')) 'process environment value'
         }
         finally {
@@ -1856,8 +1856,8 @@ Invoke-AilaOneApiBuildVerification `
     Invoke-Test 'clears a previously managed environment key when the next stack omits it' {
         $environmentSnapshot = Get-ProcessEnvironmentSnapshot
         try {
-            Set-AilaProcessEnvironment -Environment @{ PATH = $env:PATH; DNNLROOT = 'stale-dnnl-root' }
-            Set-AilaProcessEnvironment -Environment @{ PATH = $env:PATH }
+            Set-AliaProcessEnvironment -Environment @{ PATH = $env:PATH; DNNLROOT = 'stale-dnnl-root' }
+            Set-AliaProcessEnvironment -Environment @{ PATH = $env:PATH }
             Assert-IsNull -Actual ([System.Environment]::GetEnvironmentVariable('DNNLROOT', 'Process')) -Message 'cleared managed DNNLROOT'
         }
         finally {
@@ -1867,12 +1867,12 @@ Invoke-AilaOneApiBuildVerification `
 
     Invoke-Test 'clears omitted managed keys after PerfCommon is dot-sourced again' {
         $environmentSnapshot = Get-ProcessEnvironmentSnapshot
-        $sentinelName = "AILA_UNRELATED_SENTINEL_$([guid]::NewGuid().ToString('N'))"
+        $sentinelName = "ALIA_UNRELATED_SENTINEL_$([guid]::NewGuid().ToString('N'))"
         try {
             [System.Environment]::SetEnvironmentVariable($sentinelName, 'keep-me', 'Process')
-            Set-AilaProcessEnvironment -Environment @{ PATH = $env:PATH; DNNLROOT = 'stale-after-redot' }
+            Set-AliaProcessEnvironment -Environment @{ PATH = $env:PATH; DNNLROOT = 'stale-after-redot' }
             . (Join-Path $repoRoot 'perf\PerfCommon.ps1')
-            Set-AilaProcessEnvironment -Environment @{ PATH = $env:PATH }
+            Set-AliaProcessEnvironment -Environment @{ PATH = $env:PATH }
 
             Assert-IsNull -Actual ([System.Environment]::GetEnvironmentVariable('DNNLROOT', 'Process')) -Message 're-dot-source cleared managed DNNLROOT'
             Assert-Equal 'keep-me' ([System.Environment]::GetEnvironmentVariable($sentinelName, 'Process')) 're-dot-source preserves unrelated sentinel'
@@ -1923,21 +1923,21 @@ Invoke-AilaOneApiBuildVerification `
         }
 
         try {
-            $config = Get-AilaOneApiStackConfig -RepoRoot $repoRoot
-            $baseline = Get-AilaOneApiStack -Config $config -Name 'oneapi-2025.3'
-            $candidate = Get-AilaOneApiStack -Config $config -Name 'oneapi-2026.1'
+            $config = Get-AliaOneApiStackConfig -RepoRoot $repoRoot
+            $baseline = Get-AliaOneApiStack -Config $config -Name 'oneapi-2025.3'
+            $candidate = Get-AliaOneApiStack -Config $config -Name 'oneapi-2026.1'
 
-            Set-AilaProcessEnvironment -Environment (Get-AilaOneApiStackEnvironment -Stack $baseline)
+            Set-AliaProcessEnvironment -Environment (Get-AliaOneApiStackEnvironment -Stack $baseline)
             & $assertSelectedStack $baseline $candidate 'baseline first switch'
             $baselineFirst = @{}
             foreach ($variable in ($pathVariables + $rootVariables)) {
                 $baselineFirst[$variable] = [System.Environment]::GetEnvironmentVariable($variable, 'Process')
             }
 
-            Set-AilaProcessEnvironment -Environment (Get-AilaOneApiStackEnvironment -Stack $candidate)
+            Set-AliaProcessEnvironment -Environment (Get-AliaOneApiStackEnvironment -Stack $candidate)
             & $assertSelectedStack $candidate $baseline 'candidate switch'
 
-            Set-AilaProcessEnvironment -Environment (Get-AilaOneApiStackEnvironment -Stack $baseline)
+            Set-AliaProcessEnvironment -Environment (Get-AliaOneApiStackEnvironment -Stack $baseline)
             & $assertSelectedStack $baseline $candidate 'baseline second switch'
             foreach ($variable in ($pathVariables + $rootVariables)) {
                 Assert-Equal $baselineFirst[$variable] ([System.Environment]::GetEnvironmentVariable($variable, 'Process')) "stable repeated baseline $variable"

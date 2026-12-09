@@ -25,7 +25,7 @@
 #include <wincodec.h>
 #endif
 
-namespace aila {
+namespace alia {
 namespace vision {
 
 namespace {
@@ -36,7 +36,7 @@ void set_error(std::string* err, const std::string& msg) {
 
 int vision_cpu_threads() {
     static int threads = []() {
-        int n = aila::env::read_int_raw("AILA_Q35_VISION_THREADS", 0);
+        int n = alia::env::read_int_raw("ALIA_Q35_VISION_THREADS", 0);
         if (n <= 0) n = static_cast<int>(std::thread::hardware_concurrency());
         return std::max(1, n);
     }();
@@ -44,17 +44,17 @@ int vision_cpu_threads() {
 }
 
 int vision_split_qkv_bias_fused() {
-    static int mode = aila::env::read_int_raw("AILA_Q35_VISION_SPLIT_QKV_BIAS_FUSED", 0);
+    static int mode = alia::env::read_int_raw("ALIA_Q35_VISION_SPLIT_QKV_BIAS_FUSED", 0);
     return mode;
 }
 
 int vision_linear_bias_fused() {
-    static int mode = aila::env::read_int_raw("AILA_Q35_VISION_LINEAR_BIAS_FUSED", 0);
+    static int mode = alia::env::read_int_raw("ALIA_Q35_VISION_LINEAR_BIAS_FUSED", 0);
     return mode;
 }
 
 int vision_fc1_gelu_fused() {
-    static int mode = aila::env::read_int_raw("AILA_Q35_VISION_FC1_GELU_FUSED", 0);
+    static int mode = alia::env::read_int_raw("ALIA_Q35_VISION_FC1_GELU_FUSED", 0);
     return mode;
 }
 
@@ -192,15 +192,15 @@ Tensor* Qwen35VisionEncoder::ensure_bf16_weight(Context& ctx,
                                                 bool required) {
     Tensor* src = get_tensor(weights, name, error_message, required);
     if (!src) return nullptr;
-    if (src->dtype() == aila::DType::bf16) {
+    if (src->dtype() == alia::DType::bf16) {
         return src;
     }
-    if (src->dtype() != aila::DType::f32) {
+    if (src->dtype() != alia::DType::f32) {
         set_error(error_message, "Unsupported tensor dtype for " + name + ": expected bf16/f32");
         return nullptr;
     }
 
-    owned_weights_.emplace_back(Tensor::allocate(ctx, src->shape(), aila::DType::bf16));
+    owned_weights_.emplace_back(Tensor::allocate(ctx, src->shape(), alia::DType::bf16));
     Tensor& dst = owned_weights_.back();
     const int64_t n = src->numel();
     if (n > 0) {
@@ -233,26 +233,26 @@ bool Qwen35VisionEncoder::prepare_patch_weight(Context& ctx,
     }
 
     if (numel == expect_spatial2d) {
-        patch_weight_ = (src->dtype() == aila::DType::bf16)
+        patch_weight_ = (src->dtype() == alia::DType::bf16)
                             ? src
                             : ensure_bf16_weight(ctx, weights, kName, error_message);
         return patch_weight_ != nullptr;
     }
 
-    if (src->dtype() != aila::DType::bf16 &&
-        src->dtype() != aila::DType::f32) {
+    if (src->dtype() != alia::DType::bf16 &&
+        src->dtype() != alia::DType::f32) {
         set_error(error_message, "Unsupported patch_embed.proj.weight dtype: expected bf16/f32");
         return false;
     }
 
     owned_weights_.emplace_back(Tensor::allocate(ctx,
                                                  {hidden_size_, patch_dim},
-                                                 aila::DType::bf16));
+                                                 alia::DType::bf16));
     Tensor& fused = owned_weights_.back();
     bf16* dst_ptr = static_cast<bf16*>(fused.data());
     const int total = hidden_size_ * patch_dim;
 
-    if (src->dtype() == aila::DType::f32) {
+    if (src->dtype() == alia::DType::f32) {
         const float* src_ptr = static_cast<const float*>(src->data());
         ctx.queue().parallel_for(sycl::range<1>(static_cast<size_t>(total)), [=](sycl::id<1> idx) {
             const int flat = static_cast<int>(idx[0]);
@@ -285,7 +285,7 @@ bool Qwen35VisionEncoder::prepare_patch_weight(Context& ctx,
         ctx.synchronize();
         const size_t source_bytes = src->size_bytes();
         weights.erase(kName);
-        AILA_LOG_INFO("[Vision] Erased temporal patch source GPU weight after 2D fuse: %.2f MB freed",
+        ALIA_LOG_INFO("[Vision] Erased temporal patch source GPU weight after 2D fuse: %.2f MB freed",
                       static_cast<double>(source_bytes) / (1024.0 * 1024.0));
     }
     return true;
@@ -340,12 +340,12 @@ bool Qwen35VisionEncoder::read_preprocessor(const std::string& model_dir, std::s
         }
     }
 
-    min_tokens_ = aila::env::read_int_raw("AILA_Q35_VISION_MIN_TOKENS", min_tokens_);
-    max_tokens_ = aila::env::read_int_raw("AILA_Q35_VISION_MAX_TOKENS", max_tokens_);
-    min_pixels_ = aila::env::read_int_raw("AILA_Q35_VISION_MIN_PIXELS", min_pixels_);
-    max_pixels_ = aila::env::read_int_raw("AILA_Q35_VISION_MAX_PIXELS", max_pixels_);
-    patch_size_ = std::max(1, aila::env::read_int_raw("AILA_Q35_VISION_PATCH", patch_size_));
-    merge_size_ = std::max(1, aila::env::read_int_raw("AILA_Q35_VISION_MERGE", merge_size_));
+    min_tokens_ = alia::env::read_int_raw("ALIA_Q35_VISION_MIN_TOKENS", min_tokens_);
+    max_tokens_ = alia::env::read_int_raw("ALIA_Q35_VISION_MAX_TOKENS", max_tokens_);
+    min_pixels_ = alia::env::read_int_raw("ALIA_Q35_VISION_MIN_PIXELS", min_pixels_);
+    max_pixels_ = alia::env::read_int_raw("ALIA_Q35_VISION_MAX_PIXELS", max_pixels_);
+    patch_size_ = std::max(1, alia::env::read_int_raw("ALIA_Q35_VISION_PATCH", patch_size_));
+    merge_size_ = std::max(1, alia::env::read_int_raw("ALIA_Q35_VISION_MERGE", merge_size_));
 
     if (min_tokens_ < 1) min_tokens_ = 1;
     if (max_tokens_ < min_tokens_) max_tokens_ = min_tokens_;
@@ -412,13 +412,13 @@ bool Qwen35VisionEncoder::load(Context& ctx,
     std::string pp_warn;
     read_preprocessor(model_dir, &pp_warn);
     if (!pp_warn.empty()) {
-        AILA_LOG_WARN("[Vision] %s", pp_warn.c_str());
+        ALIA_LOG_WARN("[Vision] %s", pp_warn.c_str());
     }
 
     auto require_floatish = [&](Tensor* t, const std::string& name) -> bool {
         if (!t) return false;
-        if (t->dtype() != aila::DType::bf16 &&
-            t->dtype() != aila::DType::f32) {
+        if (t->dtype() != alia::DType::bf16 &&
+            t->dtype() != alia::DType::f32) {
             set_error(error_message, "Unsupported tensor dtype for " + name + ": expected bf16/f32");
             return false;
         }
@@ -452,7 +452,7 @@ bool Qwen35VisionEncoder::load(Context& ctx,
     auto is_nf4_weight = [&](const std::string& name) -> bool {
         const std::string qstate = name + ".quant_state.bitsandbytes__nf4";
         if (weights.has(qstate) || weights.has_host(qstate)) return true;
-        if (weights.has(name) && weights.get(name).dtype() == aila::DType::u8) return true;
+        if (weights.has(name) && weights.get(name).dtype() == alia::DType::u8) return true;
         if (weights.has_host(name) && weights.host_view(name).dtype == DT_U8) return true;
         return false;
     };
@@ -640,7 +640,7 @@ bool Qwen35VisionEncoder::load(Context& ctx,
         }
     }
     if (nf4_vision_layers > 0 || merger_fc1_.is_nf4 || merger_fc2_.is_nf4) {
-        AILA_LOG_INFO("[Vision] %s NF4 vision weights enabled (nf4_blocks=%d/%d merger_nf4=%d)",
+        ALIA_LOG_INFO("[Vision] %s NF4 vision weights enabled (nf4_blocks=%d/%d merger_nf4=%d)",
                       spec.family == ModelFamily::Qwen4Exp ? "Qwen4Exp" : "Qwen3.5",
                       nf4_vision_layers, depth_, (merger_fc1_.is_nf4 || merger_fc2_.is_nf4) ? 1 : 0);
     }
@@ -655,29 +655,29 @@ void Qwen35VisionEncoder::ensure_runtime_buffers(int image_bytes,
     if (!ctx_) return;
 
     if (image_bytes > image_bytes_capacity_) {
-        buf_.image_rgb = Tensor::allocate(*ctx_, {image_bytes}, aila::DType::u8);
+        buf_.image_rgb = Tensor::allocate(*ctx_, {image_bytes}, alia::DType::u8);
         image_bytes_capacity_ = image_bytes;
     }
 
     if (num_patches > patch_capacity_) {
         const int patch_dim = 3 * patch_size_ * patch_size_;
-        buf_.patch_rows = Tensor::allocate(*ctx_, {num_patches, patch_dim}, aila::DType::bf16);
-        buf_.hidden_a = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-        buf_.hidden_b = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-        buf_.normed = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-        buf_.qkv = Tensor::allocate(*ctx_, {num_patches, 3 * hidden_size_}, aila::DType::bf16);
-        buf_.q = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-        buf_.k = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-        buf_.v = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-        buf_.attn_out = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-        buf_.ffn = Tensor::allocate(*ctx_, {num_patches, intermediate_size_}, aila::DType::bf16);
+        buf_.patch_rows = Tensor::allocate(*ctx_, {num_patches, patch_dim}, alia::DType::bf16);
+        buf_.hidden_a = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+        buf_.hidden_b = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+        buf_.normed = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+        buf_.qkv = Tensor::allocate(*ctx_, {num_patches, 3 * hidden_size_}, alia::DType::bf16);
+        buf_.q = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+        buf_.k = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+        buf_.v = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+        buf_.attn_out = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+        buf_.ffn = Tensor::allocate(*ctx_, {num_patches, intermediate_size_}, alia::DType::bf16);
         patch_capacity_ = num_patches;
     }
 
     if (out_tokens > out_token_capacity_) {
-        buf_.merger_normed = Tensor::allocate(*ctx_, {out_tokens, merger_in_dim}, aila::DType::bf16);
-        buf_.merger_hidden = Tensor::allocate(*ctx_, {out_tokens, merger_fc1_out_}, aila::DType::bf16);
-        buf_.merger_out = Tensor::allocate(*ctx_, {out_tokens, out_hidden_size_}, aila::DType::bf16);
+        buf_.merger_normed = Tensor::allocate(*ctx_, {out_tokens, merger_in_dim}, alia::DType::bf16);
+        buf_.merger_hidden = Tensor::allocate(*ctx_, {out_tokens, merger_fc1_out_}, alia::DType::bf16);
+        buf_.merger_out = Tensor::allocate(*ctx_, {out_tokens, out_hidden_size_}, alia::DType::bf16);
         out_token_capacity_ = out_tokens;
     }
 }
@@ -990,8 +990,8 @@ bool Qwen35VisionEncoder::encode_rgb_image(const std::string& uri,
     using clock = std::chrono::high_resolution_clock;
     auto t_total_start = clock::now();
     auto stage_start = t_total_start;
-    const bool profile_blocks = profile && aila::env::read_flag("AILA_Q35_VISION_PROFILE_BLOCKS", false);
-    const bool profile_prep = profile && aila::env::read_flag("AILA_Q35_VISION_PROFILE_PREP", false);
+    const bool profile_blocks = profile && alia::env::read_flag("ALIA_Q35_VISION_PROFILE_BLOCKS", false);
+    const bool profile_prep = profile && alia::env::read_flag("ALIA_Q35_VISION_PROFILE_PREP", false);
     auto stage_ms = [&](clock::time_point from) -> double {
         return std::chrono::duration<double, std::milli>(clock::now() - from).count();
     };
@@ -1082,20 +1082,20 @@ bool Qwen35VisionEncoder::encode_rgb_image(const std::string& uri,
     ensure_runtime_buffers(image_bytes, num_patches, out_tokens, merger_in_dim);
     ensure_position_buffers(num_patches);
 
-    Tensor image_rgb = Tensor::view(*ctx_, buf_.image_rgb.data(), {image_bytes}, aila::DType::u8);
-    Tensor patch_rows = Tensor::view(*ctx_, buf_.patch_rows.data(), {num_patches, patch_dim}, aila::DType::bf16);
-    Tensor tokens_a = Tensor::view(*ctx_, buf_.hidden_a.data(), {num_patches, hidden_size_}, aila::DType::bf16);
-    Tensor tokens_b = Tensor::view(*ctx_, buf_.hidden_b.data(), {num_patches, hidden_size_}, aila::DType::bf16);
-    Tensor normed = Tensor::view(*ctx_, buf_.normed.data(), {num_patches, hidden_size_}, aila::DType::bf16);
-    Tensor qkv = Tensor::view(*ctx_, buf_.qkv.data(), {num_patches, 3 * hidden_size_}, aila::DType::bf16);
-    Tensor q = Tensor::view(*ctx_, buf_.q.data(), {num_patches, hidden_size_}, aila::DType::bf16);
-    Tensor k = Tensor::view(*ctx_, buf_.k.data(), {num_patches, hidden_size_}, aila::DType::bf16);
-    Tensor v = Tensor::view(*ctx_, buf_.v.data(), {num_patches, hidden_size_}, aila::DType::bf16);
-    Tensor attn_out = Tensor::view(*ctx_, buf_.attn_out.data(), {num_patches, hidden_size_}, aila::DType::bf16);
-    Tensor ffn = Tensor::view(*ctx_, buf_.ffn.data(), {num_patches, intermediate_size_}, aila::DType::bf16);
-    Tensor merger_normed = Tensor::view(*ctx_, buf_.merger_normed.data(), {out_tokens, merger_in_dim}, aila::DType::bf16);
-    Tensor merger_hidden = Tensor::view(*ctx_, buf_.merger_hidden.data(), {out_tokens, merger_fc1_out_}, aila::DType::bf16);
-    Tensor merger_out = Tensor::view(*ctx_, buf_.merger_out.data(), {out_tokens, out_hidden_size_}, aila::DType::bf16);
+    Tensor image_rgb = Tensor::view(*ctx_, buf_.image_rgb.data(), {image_bytes}, alia::DType::u8);
+    Tensor patch_rows = Tensor::view(*ctx_, buf_.patch_rows.data(), {num_patches, patch_dim}, alia::DType::bf16);
+    Tensor tokens_a = Tensor::view(*ctx_, buf_.hidden_a.data(), {num_patches, hidden_size_}, alia::DType::bf16);
+    Tensor tokens_b = Tensor::view(*ctx_, buf_.hidden_b.data(), {num_patches, hidden_size_}, alia::DType::bf16);
+    Tensor normed = Tensor::view(*ctx_, buf_.normed.data(), {num_patches, hidden_size_}, alia::DType::bf16);
+    Tensor qkv = Tensor::view(*ctx_, buf_.qkv.data(), {num_patches, 3 * hidden_size_}, alia::DType::bf16);
+    Tensor q = Tensor::view(*ctx_, buf_.q.data(), {num_patches, hidden_size_}, alia::DType::bf16);
+    Tensor k = Tensor::view(*ctx_, buf_.k.data(), {num_patches, hidden_size_}, alia::DType::bf16);
+    Tensor v = Tensor::view(*ctx_, buf_.v.data(), {num_patches, hidden_size_}, alia::DType::bf16);
+    Tensor attn_out = Tensor::view(*ctx_, buf_.attn_out.data(), {num_patches, hidden_size_}, alia::DType::bf16);
+    Tensor ffn = Tensor::view(*ctx_, buf_.ffn.data(), {num_patches, intermediate_size_}, alia::DType::bf16);
+    Tensor merger_normed = Tensor::view(*ctx_, buf_.merger_normed.data(), {out_tokens, merger_in_dim}, alia::DType::bf16);
+    Tensor merger_hidden = Tensor::view(*ctx_, buf_.merger_hidden.data(), {out_tokens, merger_fc1_out_}, alia::DType::bf16);
+    Tensor merger_out = Tensor::view(*ctx_, buf_.merger_out.data(), {out_tokens, out_hidden_size_}, alia::DType::bf16);
 
     stage_start = clock::now();
     ctx_->memcpy_h2d(image_rgb.data(), resized_rgb.data(), static_cast<size_t>(image_bytes));
@@ -1246,7 +1246,7 @@ bool Qwen35VisionEncoder::encode_rgb_image(const std::string& uri,
 
     Tensor merged_input = Tensor::view(*ctx_, merged_source_tokens->data(),
                                        {out_tokens, merger_in_dim},
-                                       aila::DType::bf16);
+                                       alia::DType::bf16);
     Tensor* merger_src = &merged_input;
     if (merger_norm_weight_ && merger_norm_weight_->numel() == merger_in_dim) {
         ops::layer_norm(*ctx_, merged_input, *merger_norm_weight_, *merger_norm_bias_,
@@ -1297,7 +1297,7 @@ bool Qwen35VisionEncoder::encode_rgb_image(const std::string& uri,
 
     if (profile) {
         const double total_ms = stage_ms(t_total_start);
-        AILA_LOG_INFO(
+        ALIA_LOG_INFO(
             "[VisionProfile] file=%s src=%dx%d target=%dx%d patch=%dx%d merged=%dx%d llm=%dx%dx%d tokens=%d "
             "decode=%.2fms resize=%.2fms prep=%.2fms patch=%.2fms pos=%.2fms blocks=%.2fms merger=%.2fms total=%.2fms",
             uri.c_str(), src_w, src_h, target_w, target_h,
@@ -1306,7 +1306,7 @@ bool Qwen35VisionEncoder::encode_rgb_image(const std::string& uri,
             decode_ms, resize_ms, prep_ms, patch_proj_ms, pos_embed_ms, blocks_ms, merger_ms, total_ms);
 
         if (profile_prep) {
-            AILA_LOG_INFO(
+            ALIA_LOG_INFO(
                 "[VisionPrepProfile] file=%s bytes=%d target=%dx%d patches=%d h2d=%.2fms patchify=%.2fms sum=%.2fms",
                 uri.c_str(), image_bytes, target_w, target_h, num_patches,
                 prep_h2d_ms, prep_patchify_ms, prep_ms);
@@ -1320,7 +1320,7 @@ bool Qwen35VisionEncoder::encode_rgb_image(const std::string& uri,
                                         block_fc2_ms + block_resid2_ms;
             const double block_sum_ms = attn_stack_ms + mlp_stack_ms;
             const double avg_block_ms = depth_ > 0 ? (block_sum_ms / static_cast<double>(depth_)) : 0.0;
-            AILA_LOG_INFO(
+            ALIA_LOG_INFO(
                 "[VisionBlocksProfile] file=%s layers=%d tokens=%d heads=%d head_dim=%d "
                 "ln1=%.2fms qkv=%.2fms split=%.2fms rope_q=%.2fms rope_k=%.2fms attn=%.2fms "
                 "proj=%.2fms resid1=%.2fms ln2=%.2fms fc1=%.2fms gelu=%.2fms fc2=%.2fms resid2=%.2fms "
@@ -1348,7 +1348,7 @@ bool Qwen35VisionEncoder::encode_image(const std::string& uri,
     }
 
     const double decode_ms = std::chrono::duration<double, std::milli>(clock::now() - decode_start).count();
-    const bool profile = aila::env::read_flag("AILA_Q35_VISION_PROFILE", false);
+    const bool profile = alia::env::read_flag("ALIA_Q35_VISION_PROFILE", false);
     return encode_rgb_image(uri, src_w, src_h, src_rgb, decode_ms, profile, out, error_message);
 }
 
@@ -1374,7 +1374,7 @@ bool Qwen35VisionEncoder::encode_image(const ContentPart& part,
     }
 
     const double decode_ms = std::chrono::duration<double, std::milli>(clock::now() - decode_start).count();
-    const bool profile = aila::env::read_flag("AILA_Q35_VISION_PROFILE", false);
+    const bool profile = alia::env::read_flag("ALIA_Q35_VISION_PROFILE", false);
     return encode_rgb_image(part.uri.empty() ? "<base64_image>" : part.uri,
                             src_w, src_h, src_rgb, decode_ms, profile, out, error_message);
 }
@@ -1543,4 +1543,4 @@ bool Qwen35VisionEncoder::warmup(std::string* error_message) {
 }
 
 } // namespace vision
-} // namespace aila
+} // namespace alia

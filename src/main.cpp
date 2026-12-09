@@ -93,12 +93,12 @@ void convert_args_to_utf8(int& argc, char**& argv) {
 #endif
 
 int main(int argc, char** argv) {
-    aila::env::configure_sycl_runtime_defaults();
-    if (aila::env::disable_persistent_sycl_cache()) {
+    alia::env::configure_sycl_runtime_defaults();
+    if (alia::env::disable_persistent_sycl_cache()) {
         std::fprintf(
             stderr,
-            "[Aila] SYCL_CACHE_PERSISTENT was inherited enabled; forcing 0 "
-            "(known runtime crash; set AILA_KEEP_SYCL_CACHE_PERSISTENT=1 to keep)\n");
+            "[Alia] SYCL_CACHE_PERSISTENT was inherited enabled; forcing 0 "
+            "(known runtime crash; set ALIA_KEEP_SYCL_CACHE_PERSISTENT=1 to keep)\n");
     }
 #ifdef _WIN32
     // 如果 stdin/stdout/stderr 被重定向（非交互模式），设置为二进制模式，
@@ -139,13 +139,13 @@ int main(int argc, char** argv) {
     // Validate model directory
     if (opts.model_dir.empty()) {
         std::cerr << "Error: Model directory is required." << std::endl;
-        std::cerr << "Use -m <path> or set AILA_MODEL_DIR environment variable." << std::endl;
+        std::cerr << "Use -m <path> or set ALIA_MODEL_DIR environment variable." << std::endl;
         std::cerr << "Use --help for usage information." << std::endl;
         return 1;
     }
 
     // Apply log level from CLI / environment
-    aila::set_log_level(opts.log_level);
+    alia::set_log_level(opts.log_level);
 
     auto set_process_env = [](const char* name, const std::string& value) {
 #ifdef _WIN32
@@ -155,41 +155,41 @@ int main(int argc, char** argv) {
 #endif
     };
     if (opts.kv_type == "int8") {
-        set_process_env("AILA_KV_QUANT", "1");
-        set_process_env("AILA_KV_QUANT_FORMAT", "int8");
+        set_process_env("ALIA_KV_QUANT", "1");
+        set_process_env("ALIA_KV_QUANT_FORMAT", "int8");
     } else if (opts.kv_type == "bf16" && !opts.kv_quant) {
-        set_process_env("AILA_KV_QUANT", "0");
+        set_process_env("ALIA_KV_QUANT", "0");
     }
     if (opts.prefill_chunk_size > 0) {
-        set_process_env("AILA_Q35_PREFILL_CHUNK", std::to_string(opts.prefill_chunk_size));
+        set_process_env("ALIA_Q35_PREFILL_CHUNK", std::to_string(opts.prefill_chunk_size));
     }
     if (opts.mtp_mode == 1) {
-        set_process_env("AILA_Q4E_MTP_DRAFT", "1");
+        set_process_env("ALIA_Q4E_MTP_DRAFT", "1");
     } else if (opts.mtp_mode == 0) {
-        set_process_env("AILA_Q4E_MTP_DRAFT", "0");
-        set_process_env("AILA_Q4E_SERVER_MTP", "0");
+        set_process_env("ALIA_Q4E_MTP_DRAFT", "0");
+        set_process_env("ALIA_Q4E_SERVER_MTP", "0");
     }
     if (opts.mtp_max_context > 0) {
-        set_process_env("AILA_Q4E_MTP_MAX_CONTEXT", std::to_string(opts.mtp_max_context));
+        set_process_env("ALIA_Q4E_MTP_MAX_CONTEXT", std::to_string(opts.mtp_max_context));
     }
     if (opts.cpu_threads > 0) {
-        set_process_env("AILA_Q4E_CPU_THREADS", std::to_string(opts.cpu_threads));
+        set_process_env("ALIA_Q4E_CPU_THREADS", std::to_string(opts.cpu_threads));
     }
     if (opts.ple_host_ram == 1) {
-        set_process_env("AILA_Q4E_PLE_HOST_RAM", "1");
+        set_process_env("ALIA_Q4E_PLE_HOST_RAM", "1");
     } else if (opts.ple_host_ram == 0) {
-        set_process_env("AILA_Q4E_PLE_HOST_RAM", "0");
+        set_process_env("ALIA_Q4E_PLE_HOST_RAM", "0");
     }
 
     // Check GPU device
     CheckDevice();
-    AILA_LOG_INFO("[Config] log_level=%s max_seq_len=%d",
-                  aila::log_level_name(opts.log_level), opts.max_seq_len);
+    ALIA_LOG_INFO("[Config] log_level=%s max_seq_len=%d",
+                  alia::log_level_name(opts.log_level), opts.max_seq_len);
 
     // Initialize engine
     InferenceEngine engine;
     if (!engine.init(opts.model_dir, opts.max_seq_len, opts.lora_dir)) {
-        AILA_LOG_ERROR("Failed to initialize inference engine");
+        ALIA_LOG_ERROR("Failed to initialize inference engine");
         return 1;
     }
 
@@ -197,7 +197,7 @@ int main(int argc, char** argv) {
     {
         std::string cache_dir = opts.tts_ref_cache_dir;
         if (cache_dir.empty()) {
-            cache_dir = aila::env::read_string("AILA_REF_CACHE_DIR", "");
+            cache_dir = alia::env::read_string("ALIA_REF_CACHE_DIR", "");
         }
         if (!cache_dir.empty()) {
             engine.setRefCacheDir(cache_dir);
@@ -219,7 +219,7 @@ int main(int argc, char** argv) {
             detections = engine.detect_file(opts.detect_path, detection_config);
             const auto end = std::chrono::steady_clock::now();
             if (engine.last_error_code() != EngineErrorCode::Ok) {
-                AILA_LOG_ERROR("Object detection failed: %s", engine.last_error_message().c_str());
+                ALIA_LOG_ERROR("Object detection failed: %s", engine.last_error_message().c_str());
                 return 2;
             }
             if (iteration >= 0) {
@@ -231,9 +231,9 @@ int main(int argc, char** argv) {
         }
         if (!opts.detection_output.empty()) {
             std::string render_error;
-            if (!aila::vision::save_detection_png(
+            if (!alia::vision::save_detection_png(
                     opts.detect_path, opts.detection_output, detections, &render_error)) {
-                AILA_LOG_ERROR("Failed to save detection image: %s", render_error.c_str());
+                ALIA_LOG_ERROR("Failed to save detection image: %s", render_error.c_str());
                 return 2;
             }
         }
@@ -324,19 +324,19 @@ int main(int argc, char** argv) {
         } else {
             std::ifstream in(opts.messages_json_path, std::ios::binary);
             if (!in.is_open()) {
-                AILA_LOG_ERROR("Failed to open messages JSON file: %s", opts.messages_json_path.c_str());
+                ALIA_LOG_ERROR("Failed to open messages JSON file: %s", opts.messages_json_path.c_str());
                 return 1;
             }
             messages_json.assign(std::istreambuf_iterator<char>(in),
                                  std::istreambuf_iterator<char>());
         }
         if (messages_json.empty()) {
-            AILA_LOG_ERROR("Messages JSON input is empty");
+            ALIA_LOG_ERROR("Messages JSON input is empty");
             return 1;
         }
 
         if (opts.chat_output_json && opts.chat_stream_jsonl) {
-            AILA_LOG_ERROR("--chat-output-json and --chat-stream-jsonl cannot be used together");
+            ALIA_LOG_ERROR("--chat-output-json and --chat-stream-jsonl cannot be used together");
             return 1;
         }
 
@@ -349,42 +349,42 @@ int main(int argc, char** argv) {
         }
 
         if (opts.chat_stream_jsonl) {
-            aila::chat::ChatRequest request;
+            alia::chat::ChatRequest request;
             std::string parse_error;
-            if (!aila::chat::parse_chat_request_json(messages_json, gen_config, request, &parse_error)) {
-                AILA_LOG_ERROR("messages-json parse failed: %s", parse_error.c_str());
+            if (!alia::chat::parse_chat_request_json(messages_json, gen_config, request, &parse_error)) {
+                ALIA_LOG_ERROR("messages-json parse failed: %s", parse_error.c_str());
                 return 1;
             }
             int rc = engine.generate_chat_request_stream(
                 request,
-                [](const aila::chat::StructuredStreamEvent& event) {
-                    std::cout << aila::chat::stream_event_to_json(event) << std::endl;
+                [](const alia::chat::StructuredStreamEvent& event) {
+                    std::cout << alia::chat::stream_event_to_json(event) << std::endl;
                     return true;
                 });
             if (rc != 0) {
-                AILA_LOG_ERROR("messages-json structured stream failed: %s",
+                ALIA_LOG_ERROR("messages-json structured stream failed: %s",
                                engine.last_error_message().c_str());
                 return 1;
             }
         } else if (opts.chat_output_json) {
             if (opts.stream_output) {
-                AILA_LOG_WARN("--chat-output-json disables token streaming so stdout remains valid JSON");
+                ALIA_LOG_WARN("--chat-output-json disables token streaming so stdout remains valid JSON");
             }
             std::string out = engine.generate_chat_json(messages_json, gen_config, nullptr);
             if (engine.last_error_code() != EngineErrorCode::Ok) {
-                AILA_LOG_ERROR("chat JSON generation failed: %s",
+                ALIA_LOG_ERROR("chat JSON generation failed: %s",
                                engine.last_error_message().c_str());
                 return 2;
             }
             std::cout << out << std::endl;
         } else if (opts.stream_output) {
-            std::cout << "\nAila: ";
+            std::cout << "\nAlia: ";
             engine.generate_messages_json(messages_json, gen_config,
                 [](const std::string& token_text) {
                     std::cout << token_text << std::flush;
                 });
             if (engine.last_error_code() != EngineErrorCode::Ok) {
-                AILA_LOG_ERROR("messages-json generation failed: %s",
+                ALIA_LOG_ERROR("messages-json generation failed: %s",
                                engine.last_error_message().c_str());
                 return 2;
             }
@@ -392,7 +392,7 @@ int main(int argc, char** argv) {
         } else {
             std::string out = engine.generate_messages_json(messages_json, gen_config, nullptr);
             if (engine.last_error_code() != EngineErrorCode::Ok) {
-                AILA_LOG_ERROR("messages-json generation failed: %s",
+                ALIA_LOG_ERROR("messages-json generation failed: %s",
                                engine.last_error_message().c_str());
                 return 2;
             }
@@ -426,7 +426,7 @@ int main(int argc, char** argv) {
         );
 
         if (engine.last_error_code() != EngineErrorCode::Ok) {
-            AILA_LOG_ERROR("Transcription failed: %s", engine.last_error_message().c_str());
+            ALIA_LOG_ERROR("Transcription failed: %s", engine.last_error_message().c_str());
             return 2;
         }
 
@@ -457,13 +457,13 @@ int main(int argc, char** argv) {
     // TTS synthesis mode
     if (!opts.tts_text.empty()) {
         if (engine.model_spec().family != ModelFamily::Qwen3TTS) {
-            AILA_LOG_ERROR("The loaded model does not support TTS! Please load a Qwen3-TTS model.");
+            ALIA_LOG_ERROR("The loaded model does not support TTS! Please load a Qwen3-TTS model.");
             return 2;
         }
 
         std::string input_text = trim(normalize_input_for_model(opts.tts_text));
         if (input_text.empty()) {
-            AILA_LOG_ERROR("TTS synthesis failed: input text is empty after normalization");
+            ALIA_LOG_ERROR("TTS synthesis failed: input text is empty after normalization");
             return 2;
         }
 
@@ -474,19 +474,19 @@ int main(int argc, char** argv) {
         if (opts.tts_stream) {
             // Streaming mode: output raw PCM float chunks to stdout
             // Redirect logs to stderr so PCM stays clean on stdout
-            aila::set_log_callback([](int /*level*/, const char* msg, void*) {
+            alia::set_log_callback([](int /*level*/, const char* msg, void*) {
                 fputs(msg, stderr);
                 fputc('\n', stderr);
                 fflush(stderr);
             }, nullptr);
-            AILA_LOG_INFO("Streaming TTS: \"%s\" (raw PCM to stdout)", input_text.c_str());
+            ALIA_LOG_INFO("Streaming TTS: \"%s\" (raw PCM to stdout)", input_text.c_str());
 #ifdef _WIN32
             _setmode(_fileno(stdout), _O_BINARY);
 #endif
-            // Batch size: CLI > env AILA_TTS_STREAM_BATCH > default 4
+            // Batch size: CLI > env ALIA_TTS_STREAM_BATCH > default 4
             int batch = opts.tts_stream_batch;
             if (batch <= 1) {
-                batch = aila::env::read_int_raw("AILA_TTS_STREAM_BATCH", 4);
+                batch = alia::env::read_int_raw("ALIA_TTS_STREAM_BATCH", 4);
                 if (batch <= 1) batch = 4;
             }
             // Accumulate samples for optional WAV output
@@ -513,20 +513,20 @@ int main(int argc, char** argv) {
             std::string output_path = opts.tts_output_path;
             if (!output_path.empty() && !all_samples.empty()) {
                 if (!save_wav(output_path, all_samples, 24000)) {
-                    AILA_LOG_ERROR("Failed to write WAV file to: %s", output_path.c_str());
+                    ALIA_LOG_ERROR("Failed to write WAV file to: %s", output_path.c_str());
                     return 2;
                 }
-                AILA_LOG_INFO("Streaming audio saved to: %s (%.2fs)",
+                ALIA_LOG_INFO("Streaming audio saved to: %s (%.2fs)",
                               output_path.c_str(),
                               static_cast<double>(all_samples.size()) / 24000.0);
             }
-            AILA_LOG_INFO("TTS streaming complete");
+            ALIA_LOG_INFO("TTS streaming complete");
             return 0;
         }
 
         // Blocking mode: write to WAV file
         std::string output_path = opts.tts_output_path.empty() ? "output.wav" : opts.tts_output_path;
-        AILA_LOG_INFO("Synthesizing text: \"%s\"", input_text.c_str());
+        ALIA_LOG_INFO("Synthesizing text: \"%s\"", input_text.c_str());
 
         std::vector<float> samples;
         VoiceCloneMode clone_mode = VoiceCloneMode::Auto;
@@ -539,16 +539,16 @@ int main(int argc, char** argv) {
             opts.tts_ref_text, clone_mode);
 
         if (!ok) {
-            AILA_LOG_ERROR("TTS synthesis failed: %s", engine.last_error_message().c_str());
+            ALIA_LOG_ERROR("TTS synthesis failed: %s", engine.last_error_message().c_str());
             return 2;
         }
 
         if (!save_wav(output_path, samples, 24000)) {
-            AILA_LOG_ERROR("Failed to write WAV file to: %s", output_path.c_str());
+            ALIA_LOG_ERROR("Failed to write WAV file to: %s", output_path.c_str());
             return 2;
         }
 
-        AILA_LOG_INFO("TTS synthesis succeeded! Output saved to: %s (Samples: %zu, Duration: %.2fs)",
+        ALIA_LOG_INFO("TTS synthesis succeeded! Output saved to: %s (Samples: %zu, Duration: %.2fs)",
                       output_path.c_str(), samples.size(), static_cast<double>(samples.size()) / 24000.0);
         return 0;
     }
@@ -556,11 +556,11 @@ int main(int argc, char** argv) {
     // ForceAligner mode
     if (!opts.align_audio.empty()) {
         if (engine.model_spec().family != ModelFamily::Qwen3ForceAligner) {
-            AILA_LOG_ERROR("The loaded model does not support forced alignment! Please load a Qwen3-ForceAligner model.");
+            ALIA_LOG_ERROR("The loaded model does not support forced alignment! Please load a Qwen3-ForceAligner model.");
             return 2;
         }
         if (opts.align_text.empty()) {
-            AILA_LOG_ERROR("--align-text is required for forced alignment mode");
+            ALIA_LOG_ERROR("--align-text is required for forced alignment mode");
             return 2;
         }
 
@@ -568,7 +568,7 @@ int main(int argc, char** argv) {
         AudioBuffer audio;
         std::string load_err;
         if (!load_audio(opts.align_audio, audio, &load_err)) {
-            AILA_LOG_ERROR("Failed to load alignment audio: %s", load_err.c_str());
+            ALIA_LOG_ERROR("Failed to load alignment audio: %s", load_err.c_str());
             return 2;
         }
 
@@ -589,7 +589,7 @@ int main(int argc, char** argv) {
                                    opts.align_text, opts.align_language);
 
         if (engine.last_error_code() != EngineErrorCode::Ok) {
-            AILA_LOG_ERROR("Alignment failed: %s", engine.last_error_message().c_str());
+            ALIA_LOG_ERROR("Alignment failed: %s", engine.last_error_message().c_str());
             return 2;
         }
 

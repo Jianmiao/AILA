@@ -25,7 +25,7 @@
 #include <unordered_set>
 #include <utility>
 
-namespace aila::server {
+namespace alia::server {
 namespace {
 namespace wire = ipc::v2;
 
@@ -600,7 +600,7 @@ std::optional<wire::ThinkingBudgetOptions> BuildThinkingBudget(
     budget.closeTokenIds.push_back(budget.closeTokenId);
     const auto suffix = tokenizer.encode("\n\n");
     budget.closeTokenIds.insert(budget.closeTokenIds.end(), suffix.begin(), suffix.end());
-    if (aila::generation::ValidateThinkingBudget(budget, static_cast<uint32_t>(tokenizer.vocab_size()),
+    if (alia::generation::ValidateThinkingBudget(budget, static_cast<uint32_t>(tokenizer.vocab_size()),
                                                  stopTokenIds) != nullptr) {
         return std::nullopt;
     }
@@ -667,11 +667,11 @@ chat::ChatToolCall ParseToolEvent(
         }
         return call;
     } catch (const ApiError& error) {
-        static const bool diagnostics = aila::env::read_int_raw("AILA_SERVER_TOOL_DIAGNOSTICS", 0) != 0;
+        static const bool diagnostics = alia::env::read_int_raw("ALIA_SERVER_TOOL_DIAGNOSTICS", 0) != 0;
         const size_t cap = diagnostics ? 4096u : 256u;
         const auto tailSrc = event.text.size() > cap ? event.text.substr(event.text.size() - cap) : event.text;
         const auto block = SafeDiagnostic(JsonText(Json::Value(tailSrc)), cap);
-        AILA_LOG_WARN("[HTTP tools] request=%s reason=%s block_bytes=%zu tail=%s",
+        ALIA_LOG_WARN("[HTTP tools] request=%s reason=%s block_bytes=%zu tail=%s",
                       requestId.c_str(), error.what(), event.text.size(), block.c_str());
         throw ApiError(502, "invalid_tool_call", "Model tool output is invalid: " + SafeDiagnostic(error.what(), 256));
     }
@@ -1047,7 +1047,7 @@ ParsedChatCore PrepareChatCore(std::string_view body, const ChatSettings& settin
     core.thinking = thinking;
 
     if (!core.extracted.images.empty()) {
-        core.sentinelPrefix = "<<AILA_VISION_IMG_";
+        core.sentinelPrefix = "<<ALIA_VISION_IMG_";
         while (body.find(core.sentinelPrefix) != std::string_view::npos) {
             core.sentinelPrefix.push_back('_');
         }
@@ -1322,7 +1322,7 @@ PreparedChat PrepareChat(std::string_view body, const Tokenizer& tokenizer, cons
         }
         prepared.options.thinkingBudget = std::move(*built);
     } else if (!core.budgetField && core.thinking && generation.maxNewTokens >= 4096 &&
-               aila::env::read_int_raw("AILA_SERVER_AUTO_THINKING_RESERVE", 1) != 0) {
+               alia::env::read_int_raw("ALIA_SERVER_AUTO_THINKING_RESERVE", 1) != 0) {
         const uint32_t reserve = std::clamp<uint32_t>(generation.maxNewTokens / 4, 1024u, 8192u);
         auto built = BuildThinkingBudget(generation.maxNewTokens - reserve, prepared.startsInReasoning,
                                          tokenizer, prepared.options.stopTokenIds);
@@ -1335,7 +1335,7 @@ PreparedChat PrepareChat(std::string_view body, const Tokenizer& tokenizer, cons
     }
     if (!prepared.chatRequest.tools.empty() &&
         prepared.chatRequest.tool_choice != chat::ToolChoice::None &&
-        aila::env::read_int_raw("AILA_SERVER_TOOL_EOS_GUARD", 1) != 0) {
+        alia::env::read_int_raw("ALIA_SERVER_TOOL_EOS_GUARD", 1) != 0) {
         const int toolOpenId = tokenizer.special_token_id("<tool_call>");
         const int toolCloseId = tokenizer.special_token_id("</tool_call>");
         if (toolOpenId >= 0 && toolCloseId >= 0 && toolOpenId != toolCloseId) {
@@ -1343,7 +1343,7 @@ PreparedChat PrepareChat(std::string_view body, const Tokenizer& tokenizer, cons
             guard.openTokenId = toolOpenId;
             guard.closeTokenId = toolCloseId;
             guard.promptOpensThink = prepared.startsInReasoning;
-            const int maxGuardTokens = aila::env::read_int_raw("AILA_SERVER_TOOL_EOS_GUARD_MAX_TOKENS", 32768);
+            const int maxGuardTokens = alia::env::read_int_raw("ALIA_SERVER_TOOL_EOS_GUARD_MAX_TOKENS", 32768);
             guard.maxToolTokens = maxGuardTokens > 0 ? static_cast<uint32_t>(maxGuardTokens) : 0u;
             const int thinkOpenId = tokenizer.special_token_id("<think>");
             const int thinkCloseId = tokenizer.special_token_id("</think>");
@@ -1357,7 +1357,7 @@ PreparedChat PrepareChat(std::string_view body, const Tokenizer& tokenizer, cons
                 guard.thinkOpenTokenId = thinkOpenId;
                 guard.thinkCloseTokenId = thinkCloseId;
             }
-            if (aila::generation::ValidateToolCallGuard(
+            if (alia::generation::ValidateToolCallGuard(
                     guard, static_cast<uint32_t>(tokenizer.vocab_size()), prepared.options.stopTokenIds) == nullptr) {
                 prepared.options.toolCallGuard = guard;
             }
@@ -2617,7 +2617,7 @@ struct ChatOutput::State {
                                         const std::string tailRaw = event.text.size() > 256
                                             ? event.text.substr(event.text.size() - 256)
                                             : event.text;
-                                        AILA_LOG_WARN(
+                                        ALIA_LOG_WARN(
                                             "[HTTP tools] request=%s reason=Incomplete tool block mode=0 stop_token_id=%d block_bytes=%zu degraded=content tail=%s",
                                             identity.id.c_str(),
                                             summary.stopTokenId.value_or(-1),
@@ -2723,7 +2723,7 @@ struct ChatOutput::State {
                                     const bool degradeOnStop = !requireTool && summary.endReason == wire::EndReason::StopToken;
                                     const char* degradeMode = !degradeOnStop ? "error"
                                         : (!activeTool.emittedInitialDelta ? "content" : "stop");
-                                    AILA_LOG_WARN(
+                                    ALIA_LOG_WARN(
                                         "[HTTP tools] request=%s reason=Incomplete tool block mode=%d xml_state=%d func=%s emitted_initial=%d stop_token_id=%d buf_bytes=%zu args_bytes=%zu degraded=%s tail=%s",
                                         identity.id.c_str(),
                                         static_cast<int>(activeTool.mode),
@@ -2883,4 +2883,4 @@ bool ChatOutput::StopSequenceMatched() const noexcept { return state_ && state_-
 ChatCompletion ChatOutput::Finish(const wire::Summary& summary, bool localFailure) { return state_->Finish(summary, localFailure); }
 ChatCompletion ChatOutput::Fail(const ApiError& error) { return state_->Fail(error); }
 
-} // namespace aila::server
+} // namespace alia::server

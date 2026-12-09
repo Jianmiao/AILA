@@ -4,7 +4,7 @@
 
 #include <cstddef>
 
-namespace aila::chat {
+namespace alia::chat {
 
 class ChatSessionState {
 public:
@@ -24,4 +24,4 @@ private:
     std::vector<ChatMessage> messages_;
 };
 
-} // namespace aila::chat
+} // namespace alia::chat

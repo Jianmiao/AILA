@@ -3,7 +3,7 @@
 #include "engine/Types.hpp"
 #include <string>
 
-namespace aila {
+namespace alia {
 namespace modelspec {
 
 // Parse model config.json into a unified ModelSpec.
@@ -13,5 +13,5 @@ bool load_from_dir(const std::string& model_dir,
                    std::string* error_message = nullptr);
 
 } // namespace modelspec
-} // namespace aila
+} // namespace alia
 

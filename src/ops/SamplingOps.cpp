@@ -456,7 +456,7 @@ bool can_use_device_sampling(int vocab_size, const GenerationConfig& gen_config)
     }
 
     static const int device_sampling_mode =
-        aila::env::read_int_raw("AILA_DEVICE_SAMPLING", 1);
+        alia::env::read_int_raw("ALIA_DEVICE_SAMPLING", 1);
     if (device_sampling_mode == 0) {
         return false;
     }

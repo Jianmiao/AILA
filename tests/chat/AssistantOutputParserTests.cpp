@@ -3,34 +3,34 @@
 
 #include <string>
 
-namespace aila::chat::test {
+namespace alia::chat::test {
 
 void run_assistant_output_parser_tests() {
     {
         const auto result = parse_assistant_output("hello");
-        AILA_CHAT_EXPECT_EQ(result.raw_text, std::string("hello"));
-        AILA_CHAT_EXPECT_EQ(result.content, std::string("hello"));
-        AILA_CHAT_EXPECT_EQ(result.reasoning_content, std::string(""));
-        AILA_CHAT_EXPECT_TRUE(result.tool_calls.empty());
-        AILA_CHAT_EXPECT_TRUE(result.warnings.empty());
+        ALIA_CHAT_EXPECT_EQ(result.raw_text, std::string("hello"));
+        ALIA_CHAT_EXPECT_EQ(result.content, std::string("hello"));
+        ALIA_CHAT_EXPECT_EQ(result.reasoning_content, std::string(""));
+        ALIA_CHAT_EXPECT_TRUE(result.tool_calls.empty());
+        ALIA_CHAT_EXPECT_TRUE(result.warnings.empty());
     }
 
     {
         const auto result = parse_assistant_output("<think>\nplan\n</think>\n\nanswer");
-        AILA_CHAT_EXPECT_EQ(result.raw_text, std::string("<think>\nplan\n</think>\n\nanswer"));
-        AILA_CHAT_EXPECT_EQ(result.reasoning_content, std::string("plan"));
-        AILA_CHAT_EXPECT_EQ(result.content, std::string("answer"));
-        AILA_CHAT_EXPECT_TRUE(result.tool_calls.empty());
-        AILA_CHAT_EXPECT_TRUE(result.warnings.empty());
+        ALIA_CHAT_EXPECT_EQ(result.raw_text, std::string("<think>\nplan\n</think>\n\nanswer"));
+        ALIA_CHAT_EXPECT_EQ(result.reasoning_content, std::string("plan"));
+        ALIA_CHAT_EXPECT_EQ(result.content, std::string("answer"));
+        ALIA_CHAT_EXPECT_TRUE(result.tool_calls.empty());
+        ALIA_CHAT_EXPECT_TRUE(result.warnings.empty());
     }
 
     {
         const auto result = parse_assistant_output("\n</think>\n\nHello!");
-        AILA_CHAT_EXPECT_EQ(result.raw_text, std::string("\n</think>\n\nHello!"));
-        AILA_CHAT_EXPECT_EQ(result.reasoning_content, std::string(""));
-        AILA_CHAT_EXPECT_EQ(result.content, std::string("Hello!"));
-        AILA_CHAT_EXPECT_TRUE(result.tool_calls.empty());
-        AILA_CHAT_EXPECT_TRUE(result.warnings.empty());
+        ALIA_CHAT_EXPECT_EQ(result.raw_text, std::string("\n</think>\n\nHello!"));
+        ALIA_CHAT_EXPECT_EQ(result.reasoning_content, std::string(""));
+        ALIA_CHAT_EXPECT_EQ(result.content, std::string("Hello!"));
+        ALIA_CHAT_EXPECT_TRUE(result.tool_calls.empty());
+        ALIA_CHAT_EXPECT_TRUE(result.warnings.empty());
     }
 
     {
@@ -39,17 +39,17 @@ void run_assistant_output_parser_tests() {
             "I should answer directly.\n"
             "</think>\n\n"
             "Hello there.");
-        AILA_CHAT_EXPECT_EQ(result.reasoning_content,
+        ALIA_CHAT_EXPECT_EQ(result.reasoning_content,
                             std::string("The user wants a short English sentence.\nI should answer directly."));
-        AILA_CHAT_EXPECT_EQ(result.content, std::string("Hello there."));
-        AILA_CHAT_EXPECT_TRUE(result.tool_calls.empty());
+        ALIA_CHAT_EXPECT_EQ(result.content, std::string("Hello there."));
+        ALIA_CHAT_EXPECT_TRUE(result.tool_calls.empty());
     }
 
     {
         const auto result = parse_assistant_output("\nHello!\n</think>\n\nHello!");
-        AILA_CHAT_EXPECT_EQ(result.reasoning_content, std::string(""));
-        AILA_CHAT_EXPECT_EQ(result.content, std::string("Hello!"));
-        AILA_CHAT_EXPECT_TRUE(result.tool_calls.empty());
+        ALIA_CHAT_EXPECT_EQ(result.reasoning_content, std::string(""));
+        ALIA_CHAT_EXPECT_EQ(result.content, std::string("Hello!"));
+        ALIA_CHAT_EXPECT_TRUE(result.tool_calls.empty());
     }
 
     {
@@ -60,24 +60,24 @@ void run_assistant_output_parser_tests() {
             "<parameter=query>cats</parameter>\n"
             "</function>\n"
             "</tool_call>");
-        AILA_CHAT_EXPECT_EQ(result.reasoning_content, std::string("plan"));
-        AILA_CHAT_EXPECT_EQ(result.content, std::string(""));
-        AILA_CHAT_EXPECT_EQ(static_cast<int>(result.tool_calls.size()), 1);
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[0].id, std::string("call_0"));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[0].type, std::string("function"));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[0].function.name, std::string("search"));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[0].function.arguments_json, std::string(R"({"query":"cats"})"));
-        AILA_CHAT_EXPECT_TRUE(result.warnings.empty());
+        ALIA_CHAT_EXPECT_EQ(result.reasoning_content, std::string("plan"));
+        ALIA_CHAT_EXPECT_EQ(result.content, std::string(""));
+        ALIA_CHAT_EXPECT_EQ(static_cast<int>(result.tool_calls.size()), 1);
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[0].id, std::string("call_0"));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[0].type, std::string("function"));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[0].function.name, std::string("search"));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[0].function.arguments_json, std::string(R"({"query":"cats"})"));
+        ALIA_CHAT_EXPECT_TRUE(result.warnings.empty());
     }
 
     {
         ChatToolCall call;
-        AILA_CHAT_EXPECT_TRUE(parse_tool_call_content(
+        ALIA_CHAT_EXPECT_TRUE(parse_tool_call_content(
             "<function=search>\n<parameter=query>cats</parameter>\n</function>",
             call));
-        AILA_CHAT_EXPECT_EQ(call.type, std::string("function"));
-        AILA_CHAT_EXPECT_EQ(call.function.name, std::string("search"));
-        AILA_CHAT_EXPECT_EQ(call.function.arguments_json, std::string(R"({"query":"cats"})"));
+        ALIA_CHAT_EXPECT_EQ(call.type, std::string("function"));
+        ALIA_CHAT_EXPECT_EQ(call.function.name, std::string("search"));
+        ALIA_CHAT_EXPECT_EQ(call.function.arguments_json, std::string(R"({"query":"cats"})"));
     }
 
     {
@@ -92,24 +92,24 @@ void run_assistant_output_parser_tests() {
             "<function=ping>\n"
             "</function>\n"
             "</tool_call>");
-        AILA_CHAT_EXPECT_EQ(result.content, std::string(""));
-        AILA_CHAT_EXPECT_EQ(static_cast<int>(result.tool_calls.size()), 2);
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[0].id, std::string("call_0"));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[0].function.name, std::string("add"));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[0].function.arguments_json, std::string(R"({"a":1,"b":{"x":2}})"));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[1].id, std::string("call_1"));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[1].function.name, std::string("ping"));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[1].function.arguments_json, std::string("{}"));
-        AILA_CHAT_EXPECT_TRUE(result.warnings.empty());
+        ALIA_CHAT_EXPECT_EQ(result.content, std::string(""));
+        ALIA_CHAT_EXPECT_EQ(static_cast<int>(result.tool_calls.size()), 2);
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[0].id, std::string("call_0"));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[0].function.name, std::string("add"));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[0].function.arguments_json, std::string(R"({"a":1,"b":{"x":2}})"));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[1].id, std::string("call_1"));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[1].function.name, std::string("ping"));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[1].function.arguments_json, std::string("{}"));
+        ALIA_CHAT_EXPECT_TRUE(result.warnings.empty());
     }
 
     {
         const std::string raw = "<tool_call>\nnot xml\n</tool_call>";
         const auto result = parse_assistant_output(raw);
-        AILA_CHAT_EXPECT_EQ(result.raw_text, raw);
-        AILA_CHAT_EXPECT_EQ(result.content, raw);
-        AILA_CHAT_EXPECT_TRUE(result.tool_calls.empty());
-        AILA_CHAT_EXPECT_TRUE(!result.warnings.empty());
+        ALIA_CHAT_EXPECT_EQ(result.raw_text, raw);
+        ALIA_CHAT_EXPECT_EQ(result.content, raw);
+        ALIA_CHAT_EXPECT_TRUE(result.tool_calls.empty());
+        ALIA_CHAT_EXPECT_TRUE(!result.warnings.empty());
     }
 
     {
@@ -118,11 +118,11 @@ void run_assistant_output_parser_tests() {
             "<function=search>\n"
             "<parameter=query>\nhello\n</parameter>\n"
             "</function>\n");
-        AILA_CHAT_EXPECT_EQ(result.content, std::string(""));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls.size(), static_cast<size_t>(1));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[0].function.name, std::string("search"));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[0].function.arguments_json, std::string(R"({"query":"hello"})"));
-        AILA_CHAT_EXPECT_TRUE(!result.warnings.empty());
+        ALIA_CHAT_EXPECT_EQ(result.content, std::string(""));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls.size(), static_cast<size_t>(1));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[0].function.name, std::string("search"));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[0].function.arguments_json, std::string(R"({"query":"hello"})"));
+        ALIA_CHAT_EXPECT_TRUE(!result.warnings.empty());
     }
 
     {
@@ -130,11 +130,11 @@ void run_assistant_output_parser_tests() {
             "\n<tool_call>\n"
             "<search query=\"hello\">\n"
             "</search>\n");
-        AILA_CHAT_EXPECT_EQ(result.content, std::string(""));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls.size(), static_cast<size_t>(1));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[0].function.name, std::string("search"));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[0].function.arguments_json, std::string(R"({"query":"hello"})"));
-        AILA_CHAT_EXPECT_TRUE(!result.warnings.empty());
+        ALIA_CHAT_EXPECT_EQ(result.content, std::string(""));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls.size(), static_cast<size_t>(1));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[0].function.name, std::string("search"));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[0].function.arguments_json, std::string(R"({"query":"hello"})"));
+        ALIA_CHAT_EXPECT_TRUE(!result.warnings.empty());
     }
 
     {
@@ -144,29 +144,29 @@ void run_assistant_output_parser_tests() {
             "<parameter=query>{not json}</parameter>\n"
             "</function>\n"
             "</tool_call>");
-        AILA_CHAT_EXPECT_EQ(result.tool_calls.size(), static_cast<size_t>(1));
-        AILA_CHAT_EXPECT_EQ(result.tool_calls[0].function.arguments_json, std::string(R"({"query":"{not json}"})"));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls.size(), static_cast<size_t>(1));
+        ALIA_CHAT_EXPECT_EQ(result.tool_calls[0].function.arguments_json, std::string(R"({"query":"{not json}"})"));
     }
 
     {
         const std::string text = "<think>\nStep 1: plan\n</think>\nHello, world!";
-        AILA_CHAT_EXPECT_EQ(strip_thinking_blocks(text), std::string("Hello, world!"));
+        ALIA_CHAT_EXPECT_EQ(strip_thinking_blocks(text), std::string("Hello, world!"));
     }
 
     {
         const std::string text = "Pre-text\n<think>inner reasoning</think>\nPost-text";
-        AILA_CHAT_EXPECT_EQ(strip_thinking_blocks(text), std::string("Pre-text\n\nPost-text"));
+        ALIA_CHAT_EXPECT_EQ(strip_thinking_blocks(text), std::string("Pre-text\n\nPost-text"));
     }
 
     {
         const std::string text = "</think>\n\nDirect answer without open tag";
-        AILA_CHAT_EXPECT_EQ(strip_thinking_blocks(text), std::string("Direct answer without open tag"));
+        ALIA_CHAT_EXPECT_EQ(strip_thinking_blocks(text), std::string("Direct answer without open tag"));
     }
 
     // P0-5a: RFC 8259 numbers, code indentation preservation, and schema-aware string preservation.
     {
         ChatToolCall call;
-        AILA_CHAT_EXPECT_TRUE(parse_tool_call_content(
+        ALIA_CHAT_EXPECT_TRUE(parse_tool_call_content(
             "<function=math>\n"
             "<parameter=i>\n42\n</parameter>\n"
             "<parameter=neg>-1</parameter>\n"
@@ -178,20 +178,20 @@ void run_assistant_output_parser_tests() {
             "<parameter=overflow>1e999</parameter>\n"
             "</function>",
             call));
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             call.function.arguments_json,
             std::string(R"({"i":42,"neg":-1,"flt":3.14,"sci":1.5e-3,"zero":0,"leading_zero":"007","plus":"+1","overflow":"1e999"})"));
     }
 
     {
         ChatToolCall call;
-        AILA_CHAT_EXPECT_TRUE(parse_tool_call_content(
+        ALIA_CHAT_EXPECT_TRUE(parse_tool_call_content(
             "<function=write_file>\n"
             "<parameter=code>\n    def foo():\n        return 42\n\n</parameter>\n"
             "<parameter=crlf>\r\n  indented\r\n</parameter>\n"
             "</function>",
             call));
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             call.function.arguments_json,
             std::string(R"({"code":"    def foo():\n        return 42\n","crlf":"  indented"})"));
     }
@@ -199,7 +199,7 @@ void run_assistant_output_parser_tests() {
     {
         ChatToolCall call;
         const std::unordered_set<std::string> string_params = {"text_num", "text_bool", "text_null", "text_json"};
-        AILA_CHAT_EXPECT_TRUE(parse_tool_call_content(
+        ALIA_CHAT_EXPECT_TRUE(parse_tool_call_content(
             "<function=edit>\n"
             "<parameter=text_num>\n42\n</parameter>\n"
             "<parameter=text_bool>\ntrue\n</parameter>\n"
@@ -209,14 +209,14 @@ void run_assistant_output_parser_tests() {
             "</function>",
             call,
             string_params));
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             call.function.arguments_json,
             std::string(R"({"text_num":"42","text_bool":"true","text_null":"null","text_json":"{\"k\":1}","line":42})"));
     }
 }
 
-} // namespace aila::chat::test
+} // namespace alia::chat::test
 
 void run_assistant_output_parser_tests() {
-    aila::chat::test::run_assistant_output_parser_tests();
+    alia::chat::test::run_assistant_output_parser_tests();
 }

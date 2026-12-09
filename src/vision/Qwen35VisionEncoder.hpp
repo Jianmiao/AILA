@@ -12,7 +12,7 @@
 
 class Context;
 
-namespace aila {
+namespace alia {
 namespace vision {
 
 class Qwen35VisionEncoder : public IVisionEncoder {
@@ -239,4 +239,4 @@ private:
 };
 
 } // namespace vision
-} // namespace aila
+} // namespace alia

@@ -5,7 +5,7 @@
 #include <string>
 
 namespace {
-using namespace aila::inference;
+using namespace alia::inference;
 
 void Expect(bool value, const char* message) {
     if (!value) throw std::runtime_error(message);

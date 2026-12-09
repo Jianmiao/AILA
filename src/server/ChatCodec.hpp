@@ -15,7 +15,7 @@
 
 class Tokenizer;
 
-namespace aila::server {
+namespace alia::server {
 
 class ApiError : public std::runtime_error {
 public:
@@ -176,4 +176,4 @@ private:
     std::unique_ptr<State> state_;
 };
 
-} // namespace aila::server
+} // namespace alia::server

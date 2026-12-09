@@ -1,4 +1,4 @@
-"""Real HTTP/1.1 socket acceptance for AilaServer; Python standard library only.
+"""Real HTTP/1.1 socket acceptance for AliaServer; Python standard library only.
 
 This runner owns each Popen handle and a unique shutdown file. It first requests
 server shutdown, waits a bounded interval, and only then kills that exact child.
@@ -184,7 +184,7 @@ def write_fake_tokenizer(directory, backend, tools=False):
         "model_type": "qwen3" if backend in ("qwen3_nf4", "qwen3_bf16") else "qwen3_5", "vocab_size": 2048,
     })
     manifest = {
-        "kind": "AilaFakeInferenceWorker HTTP tool fixture" if tools else "AilaFakeInferenceWorker byte-BPE HTTP fixture",
+        "kind": "AliaFakeInferenceWorker HTTP tool fixture" if tools else "AliaFakeInferenceWorker byte-BPE HTTP fixture",
         "backend": backend,
         "vocab_size": 2048,
         "output_token_ids": [0, 999],
@@ -1522,8 +1522,8 @@ def worker_fault_case(args, directory, model):
 
 def parse_arguments():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--server", type=Path, required=True, help="Ordinary MSVC AilaServer executable")
-    parser.add_argument("--worker", type=Path, required=True, help="AilaWorker or AilaFakeInferenceWorker executable")
+    parser.add_argument("--server", type=Path, required=True, help="Ordinary MSVC AliaServer executable")
+    parser.add_argument("--worker", type=Path, required=True, help="AliaWorker or AliaFakeInferenceWorker executable")
     parser.add_argument("--model", type=Path, help="GPU checkpoint directory; fake mode always generates its own fixture")
     parser.add_argument("--mode", choices=("fake", "gpu"), required=True)
     parser.add_argument("--backend", choices=tuple(MODEL_IDS), default="qwen3_nf4")

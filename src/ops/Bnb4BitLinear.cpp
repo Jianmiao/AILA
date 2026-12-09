@@ -479,19 +479,19 @@ void Bnb4BitLinearScratch::ensure(Context& ctx, int seq_len, int in_features,
     if (realloc_input) {
         input_bf16 = Tensor::allocate(ctx,
                                      {(int64_t)new_input_seq_cap, (int64_t)new_input_dim_cap},
-                                     aila::DType::bf16);
+                                     alia::DType::bf16);
     }
 
     if (realloc_output) {
         output_bf16 = Tensor::allocate(ctx,
                                       {(int64_t)new_output_seq_cap, (int64_t)new_output_dim_cap},
-                                      aila::DType::bf16);
+                                      alia::DType::bf16);
     }
 
     if (grow_weight) {
         weight_bf16 = Tensor::allocate(ctx,
                                       {(int64_t)in_features, (int64_t)out_features},
-                                      aila::DType::bf16);
+                                      alia::DType::bf16);
         weight_in_capacity = in_features;
         weight_out_capacity = out_features;
     }
@@ -512,7 +512,7 @@ bool Bnb4BitLinear::init(Context& ctx, const Bnb4BitWeightRef& weight, std::stri
     owned_packed_weight_ = Tensor();
     absmax_bf16_ = Tensor();
     weight_ = weight;
-    apply_policy(aila::ExecutionPolicy::Resolve());
+    apply_policy(alia::ExecutionPolicy::Resolve());
     in_features_ = static_cast<int>(weight.logical_in_features());
     out_features_ = static_cast<int>(weight.logical_out_features());
     if (in_features_ <= 0 || out_features_ <= 0) {
@@ -542,11 +542,11 @@ bool Bnb4BitLinear::init(Context& ctx, const Bnb4BitWeightRef& weight, std::stri
     } else {
         ctx.memcpy_d2h(host_absmax.data(), weight.absmax->data(), host_absmax.size() * sizeof(float));
     }
-    absmax_f32_ = Tensor::allocate(ctx, {(int64_t)block_count}, aila::DType::f32);
+    absmax_f32_ = Tensor::allocate(ctx, {(int64_t)block_count}, alia::DType::f32);
     ctx.memcpy_h2d(absmax_f32_.data(), host_absmax.data(), host_absmax.size() * sizeof(float));
     is_standard_nf4_qmap_ = false;
     if (weight.quant_map && weight.quant_map->valid() &&
-        weight.quant_map->dtype() == aila::DType::f32 &&
+        weight.quant_map->dtype() == alia::DType::f32 &&
         weight.quant_map->numel() == 16) {
         float host_qmap[16] = {};
         ctx.memcpy_d2h(host_qmap, weight.quant_map->data(), sizeof(host_qmap));
@@ -651,8 +651,8 @@ bool Bnb4BitLinear::init_fused_rows_impl(Context& ctx,
     }
     fused_name += ")";
 
-    owned_packed_weight_ = Tensor::allocate(ctx, {total_packed_bytes}, aila::DType::u8);
-    absmax_f32_ = Tensor::allocate(ctx, {total_absmax_values}, aila::DType::f32);
+    owned_packed_weight_ = Tensor::allocate(ctx, {total_packed_bytes}, alia::DType::u8);
+    absmax_f32_ = Tensor::allocate(ctx, {total_absmax_values}, alia::DType::f32);
     absmax_bf16_ = Tensor();
 
     size_t packed_offset = 0;
@@ -701,7 +701,7 @@ bool Bnb4BitLinear::init_fused_rows_impl(Context& ctx,
             const auto drain_failure = std::current_exception();
             // Keep an original device failure; otherwise a failed drain must
             // escape as a device error, not a recoverable host/quota rejection.
-            aila::device_failure::RecoverNonDeviceExceptions<sycl::exception, aurex::AurexException>(
+            alia::device_failure::RecoverNonDeviceExceptions<sycl::exception, aurex::AurexException>(
                 [&] { std::rethrow_exception(failure); },
                 [&](const std::exception&) { std::rethrow_exception(drain_failure); });
         }
@@ -718,7 +718,7 @@ bool Bnb4BitLinear::compact_absmax_to_bf16(Context& ctx) {
     }
     const int64_t n = absmax_f32_.numel();
     if (n <= 0) return false;
-    Tensor compact = Tensor::allocate(ctx, {n}, aila::DType::bf16);
+    Tensor compact = Tensor::allocate(ctx, {n}, alia::DType::bf16);
     aurex::cast_tensor(
         ctx.aurex(),
         aurex::TensorView::make_1d(absmax_f32_.data(), n, aurex::DType::F32),
@@ -760,9 +760,9 @@ bool Bnb4BitLinear::SupportsDecodeQ8() const {
         weight_.quant_state.blocksize != 64 || weight_.quant_state.quant_type != "nf4" ||
         !lora_attachments_.empty() || !weight_.packed_weight || !weight_.packed_weight->valid() ||
         !weight_.quant_map || !weight_.quant_map->valid() || !absmax_f32_.valid()) return false;
-    if (weight_.packed_weight->dtype() != aila::DType::u8 ||
-        weight_.quant_map->dtype() != aila::DType::f32 ||
-        absmax_f32_.dtype() != aila::DType::f32 || weight_.quant_map->numel() < 16) return false;
+    if (weight_.packed_weight->dtype() != alia::DType::u8 ||
+        weight_.quant_map->dtype() != alia::DType::f32 ||
+        absmax_f32_.dtype() != alia::DType::f32 || weight_.quant_map->numel() < 16) return false;
     const int64_t elements = int64_t(in_features_) * out_features_;
     return weight_.packed_weight->numel() >= elements / 2 && absmax_f32_.numel() >= elements / 64;
 }
@@ -789,8 +789,8 @@ bool Bnb4BitLinear::try_forward_decode_gate_up_swiglu(Context& ctx,
     // every adapter before the existing SwiGLU fallback instead.
     if (rows < 1 || rows > 4) return false;
     if (fused_gate_up.has_lora()) return false;
-    if (input.dtype() != aila::DType::bf16 ||
-        output.dtype() != aila::DType::bf16) return false;
+    if (input.dtype() != alia::DType::bf16 ||
+        output.dtype() != alia::DType::bf16) return false;
     if (input.ndim() != 2) return false;
 
     const auto& w = fused_gate_up.weight_;
@@ -845,7 +845,7 @@ bool Bnb4BitLinear::try_forward_prefill_gate_up_swiglu(Context& ctx,
     if (fused_gate_up.fused_prefill_mode_ == 0) return false;
     if (!fused_gate_up.lora_attachments_.empty()) return false;
     if (!fused_gate_up.is_standard_nf4_qmap_) return false;
-    if (input.dtype() != aila::DType::bf16 || output.dtype() != aila::DType::bf16) return false;
+    if (input.dtype() != alia::DType::bf16 || output.dtype() != alia::DType::bf16) return false;
 
     const auto& w = fused_gate_up.weight_;
     if (!w.packed_weight || !w.packed_weight->valid()) return false;
@@ -893,7 +893,7 @@ bool Bnb4BitLinear::try_forward_prefill_gate_up_swiglu(Context& ctx,
 float* Bnb4BitLinear::ensure_lora_scratch(Context& ctx, size_t count) {
     if (!lora_scratch_.valid() || static_cast<size_t>(lora_scratch_.numel()) < count) {
         ctx.synchronize();
-        lora_scratch_ = Tensor::allocate(ctx, {static_cast<int64_t>(count)}, aila::DType::f32);
+        lora_scratch_ = Tensor::allocate(ctx, {static_cast<int64_t>(count)}, alia::DType::f32);
     }
     return lora_scratch_.data_as<float>();
 }
@@ -1000,7 +1000,7 @@ void Bnb4BitLinear::ForwardDecodeRows(Context& ctx,
     }
     const auto validate = [&](const Tensor& tensor, int features, const char* name) {
         if (!tensor.valid() || tensor.context() != &ctx ||
-            tensor.dtype() != aila::DType::bf16 || tensor.ndim() != 2 ||
+            tensor.dtype() != alia::DType::bf16 || tensor.ndim() != 2 ||
             tensor.shape(0) <= 0 || tensor.shape(1) <= 0) {
             throw std::invalid_argument(std::string("Bnb4BitLinear::ForwardDecodeRows: ") +
                                         name + " must be a valid BF16 matrix in this context");
@@ -1026,10 +1026,10 @@ void Bnb4BitLinear::ForwardDecodeRows(Context& ctx,
         for (int row = 0; row < rows; ++row) {
             auto row_input = Tensor::view(ctx,
                 input.data_as<bf16>() + static_cast<size_t>(row) * in_features_,
-                {1, in_features_}, aila::DType::bf16);
+                {1, in_features_}, alia::DType::bf16);
             auto row_output = Tensor::view(ctx,
                 output.data_as<bf16>() + static_cast<size_t>(row) * out_features_,
-                {1, out_features_}, aila::DType::bf16);
+                {1, out_features_}, alia::DType::bf16);
             forward(ctx, scratch, row_input, row_output, 1);
         }
         return;
@@ -1056,10 +1056,10 @@ void Bnb4BitLinear::ForwardDecodeRows(Context& ctx,
         for (int row = 0; row < rows; ++row) {
             auto row_input = Tensor::view(ctx,
                 input.data_as<bf16>() + static_cast<size_t>(row) * in_features_,
-                {1, in_features_}, aila::DType::bf16);
+                {1, in_features_}, alia::DType::bf16);
             auto row_output = Tensor::view(ctx,
                 output.data_as<bf16>() + static_cast<size_t>(row) * out_features_,
-                {1, out_features_}, aila::DType::bf16);
+                {1, out_features_}, alia::DType::bf16);
             apply_lora_decode(ctx, row_input, row_output);
         }
     }
@@ -1077,7 +1077,7 @@ bool Bnb4BitLinear::TryForwardDecodeCommitHistory(Context& ctx, Tensor& input, T
         has_lora() || in_features_ < 512 || !historyInput || !history || channels <= 0 || ringRow < 0 ||
         rows < 1 || rows > 4 || historyRows <= 0 ||
         !input.valid() || !output.valid() || input.context() != &ctx || output.context() != &ctx ||
-        input.dtype() != aila::DType::bf16 || output.dtype() != aila::DType::bf16 ||
+        input.dtype() != alia::DType::bf16 || output.dtype() != alia::DType::bf16 ||
         input.numel() < static_cast<int64_t>(rows) * in_features_ ||
         output.numel() < static_cast<int64_t>(rows) * out_features_) return false;
     if (rows == 1 && saveFirstRowOut == nullptr) {
@@ -1106,7 +1106,7 @@ bool Bnb4BitLinear::TryForwardDecodeCommitHistory(Context& ctx, Tensor& input, T
     if (!absmax_f32_.valid()) {
         return false;
     }
-    static const int verify_reuse = aila::env::read_int_raw("AILA_Q4E_VERIFY_LINEAR_REUSE", 3);
+    static const int verify_reuse = alia::env::read_int_raw("ALIA_Q4E_VERIFY_LINEAR_REUSE", 3);
     const bool reuse_enabled = verify_reuse > 0;
     if (rows == 2 && reuse_enabled) {
         packed_nf4_decode_rows_bf16<2>(ctx, weight_, absmax_f32_, input, output,
@@ -1133,8 +1133,8 @@ void Bnb4BitLinear::forward(Context& ctx,
                             Tensor& input,
                             Tensor& output,
                             int seq_len) {
-    if (input.dtype() != aila::DType::bf16 ||
-        output.dtype() != aila::DType::bf16) {
+    if (input.dtype() != alia::DType::bf16 ||
+        output.dtype() != alia::DType::bf16) {
         throw std::runtime_error("Bnb4BitLinear expects bf16 input/output tensors");
     }
     if (seq_len <= 0) {
@@ -1220,7 +1220,7 @@ void Bnb4BitLinear::forward(Context& ctx,
             if (!disjoint) {
                 Tensor staged_in = Tensor::view(
                     ctx, scratch.input_bf16.data(),
-                    {seq_len, static_cast<int64_t>(in_features_)}, aila::DType::bf16);
+                    {seq_len, static_cast<int64_t>(in_features_)}, alia::DType::bf16);
                 apply_lora_prefill(ctx, staged_in, output, seq_len);
             } else {
                 apply_lora_prefill(ctx, input, output, seq_len);
@@ -1310,10 +1310,10 @@ void Bnb4BitLinear::forward(Context& ctx,
         scratch.ensure(ctx, seq_len, in_features_, out_features_, false);
         Tensor fused_input = Tensor::view(
             ctx, scratch.input_bf16.data(), {seq_len, (int64_t)in_features_},
-            aila::DType::bf16);
+            alia::DType::bf16);
         Tensor fused_output = Tensor::view(
             ctx, scratch.output_bf16.data(), {seq_len, (int64_t)out_features_},
-            aila::DType::bf16);
+            alia::DType::bf16);
         ctx.queue().memcpy(fused_input.data(), input.data(), input_bytes);
         packed_nf4_gemm_bf16(ctx,
                              static_cast<const uint8_t*>(weight_.packed_weight->data()),
@@ -1354,7 +1354,7 @@ void Bnb4BitLinear::forward(Context& ctx,
         if (direct_io) g_prefill_dispatch_stats.direct_io.fetch_add(1, std::memory_order_relaxed);
         Tensor input_bf16 = Tensor::view(ctx, direct_io ? input.data() : scratch.input_bf16.data(),
                                          {seq_len, (int64_t)in_features_},
-                                         aila::DType::bf16);
+                                         alia::DType::bf16);
         if (!direct_io) ctx.queue().memcpy(input_bf16.data(), input.data(), input_bytes);
 
         const auto a_view = aurex::TensorView::make_2d(
@@ -1368,7 +1368,7 @@ void Bnb4BitLinear::forward(Context& ctx,
             const int tn = std::min(tile_n, out_features_ - n0);
             Tensor weight_tile = Tensor::view(ctx, scratch.weight_bf16.data(),
                                               {(int64_t)in_features_, (int64_t)tn},
-                                              aila::DType::bf16);
+                                              alia::DType::bf16);
             dequantize_weight_rows(ctx, weight_tile, n0, tn);
             if (!allow_async_dequant_) {
                 ctx.synchronize();
@@ -1418,13 +1418,13 @@ void Bnb4BitLinear::forward(Context& ctx,
     if (direct_io) g_prefill_dispatch_stats.direct_io.fetch_add(1, std::memory_order_relaxed);
     Tensor input_bf16 = Tensor::view(ctx, direct_io ? input.data() : scratch.input_bf16.data(),
                                     {seq_len, (int64_t)in_features_},
-                                    aila::DType::bf16);
+                                    alia::DType::bf16);
     Tensor output_bf16 = Tensor::view(ctx, direct_io ? output.data() : scratch.output_bf16.data(),
                                      {seq_len, (int64_t)out_features_},
-                                     aila::DType::bf16);
+                                     alia::DType::bf16);
     Tensor weight_bf16 = Tensor::view(ctx, scratch.weight_bf16.data(),
                                       {(int64_t)in_features_, (int64_t)out_features_},
-                                      aila::DType::bf16);
+                                      alia::DType::bf16);
 
     if (!direct_io) ctx.queue().memcpy(input_bf16.data(), input.data(), input_bytes);
 
@@ -1461,8 +1461,8 @@ namespace ops {
 namespace {
 
 bool bf16_head_tensor_matches(Context& ctx, const Tensor& tensor,
-    aila::DType dtype, int64_t elements) {
-    const uintptr_t alignment = dtype == aila::DType::bf16 ? 2u : 4u;
+    alia::DType dtype, int64_t elements) {
+    const uintptr_t alignment = dtype == alia::DType::bf16 ? 2u : 4u;
     return tensor.valid() && tensor.context() == &ctx && tensor.dtype() == dtype && elements > 0 &&
         tensor.numel() >= elements && reinterpret_cast<uintptr_t>(tensor.data()) % alignment == 0;
 }
@@ -1499,9 +1499,9 @@ sycl::event quantize_bf16_weights_q8_64(Context& ctx, Tensor& raw,
     if (raw.ndim() != 2 || raw.shape(0) > std::numeric_limits<int>::max() ||
         raw.shape(1) > std::numeric_limits<int>::max() ||
         !bf16_q8_head_supported(ctx, static_cast<int>(raw.shape(1)), static_cast<int>(raw.shape(0))) ||
-        !bf16_head_tensor_matches(ctx, raw, aila::DType::bf16, raw.numel()) ||
-        !bf16_head_tensor_matches(ctx, q8, aila::DType::s8, raw.numel()) ||
-        !bf16_head_tensor_matches(ctx, scales, aila::DType::f32, raw.numel() / 64) ||
+        !bf16_head_tensor_matches(ctx, raw, alia::DType::bf16, raw.numel()) ||
+        !bf16_head_tensor_matches(ctx, q8, alia::DType::s8, raw.numel()) ||
+        !bf16_head_tensor_matches(ctx, scales, alia::DType::f32, raw.numel() / 64) ||
         bf16_head_tensors_overlap(raw, q8) || bf16_head_tensors_overlap(raw, scales) || bf16_head_tensors_overlap(q8, scales))
         throw std::invalid_argument("quantize_bf16_weights_q8_64: unsupported Context, shape or tensors");
     return aurex::quantize_q8_64_bf16(
@@ -1615,27 +1615,27 @@ void Bnb4GroupedMoE::ensure_scratch(Context& ctx, int rows) {
         s.moe_intermediate = moe_intermediate_;
         s.gate_up_w = Tensor::allocate(
             ctx, {gate_up_in_features_, 2 * moe_intermediate_},
-            aila::DType::bf16);
+            alia::DType::bf16);
         s.down_w = Tensor::allocate(
             ctx, {down_in_features_, hidden_},
-            aila::DType::bf16);
+            alia::DType::bf16);
         s.scratch_rows = 0;
     }
     if (rows > s.scratch_rows) {
         s.scratch_rows = rows;
         s.src = Tensor::allocate(ctx, {s.scratch_rows, hidden_},
-                                 aila::DType::bf16);
+                                 alia::DType::bf16);
         s.gate_up_out = Tensor::allocate(
             ctx, {s.scratch_rows, 2 * moe_intermediate_},
-            aila::DType::bf16);
+            alia::DType::bf16);
         s.proj = Tensor::allocate(ctx, {s.scratch_rows, moe_intermediate_},
-                                  aila::DType::bf16);
+                                  alia::DType::bf16);
         s.down_out = Tensor::allocate(ctx, {s.scratch_rows, hidden_},
-                                      aila::DType::bf16);
+                                      alia::DType::bf16);
         s.tokens_dev = Tensor::allocate(ctx, {s.scratch_rows},
-                                        aila::DType::s32);
+                                        alia::DType::s32);
         s.weights_dev = Tensor::allocate(ctx, {s.scratch_rows},
-                                         aila::DType::f32);
+                                         alia::DType::f32);
     }
 }
 
@@ -1758,7 +1758,7 @@ void Bnb4GroupedMoE::forward(Context& ctx,
                              int tokens, int top_k) {
     // Previous invocation's queue work was drained by its blocking d2h;
     // release the oneDNN memory handles from that run.
-    static const bool diag = aila::env::read_flag("AILA_DG_MOE_DIAG", false);
+    static const bool diag = alia::env::read_flag("ALIA_DG_MOE_DIAG", false);
     double diag_dequant_ms = 0.0;
     double diag_matmul_ms = 0.0;
     double diag_memcpy_ms = 0.0;
@@ -1991,10 +1991,10 @@ void Bnb4GroupedMoE::forward_batched_gpu(
             const int offset = route_offsets_[static_cast<size_t>(expert)];
             Tensor src_view = Tensor::view(
                 ctx, transfer_ptr + static_cast<size_t>(offset) * hidden_,
-                {count, hidden_}, aila::DType::bf16);
+                {count, hidden_}, alia::DType::bf16);
             Tensor dst_view = Tensor::view(
                 ctx, transfer_ptr + static_cast<size_t>(offset) * hidden_,
-                {count, hidden_}, aila::DType::bf16);
+                {count, hidden_}, alia::DType::bf16);
 
             dequant_subset(ctx, gate_up_, expert, gate_up_rows_per_expert_,
                            s.gate_up_w);
@@ -2030,7 +2030,7 @@ void Bnb4GroupedMoE::forward_batched_gpu(
             s.accumulate_scratch_rows = total_rows;
             s.transfer_weights_dev = Tensor::allocate(
                 ctx, {s.accumulate_scratch_rows},
-                aila::DType::f32);
+                alia::DType::f32);
         }
         ctx.memcpy_h2d(token_ids_dev.data(), token_transfer_indices.data(),
                        static_cast<size_t>(total_rows) * sizeof(int));
@@ -2051,10 +2051,10 @@ void Bnb4GroupedMoE::forward_batched_impl(
     const std::vector<float>& expert_weights, std::vector<bf16>& output,
     int tokens, int top_k) {
     static const bool moe_gpu =
-        aila::env::read_flag("AILA_DG_MOE_GPU", false);
+        alia::env::read_flag("ALIA_DG_MOE_GPU", false);
     if (moe_gpu) {
         Tensor dev_out = Tensor::allocate(ctx, {tokens, hidden_},
-                                          aila::DType::bf16);
+                                          alia::DType::bf16);
         forward_batched_gpu(ctx, input, transfer, token_ids_dev, dev_out,
                             expert_ids, expert_weights, tokens, top_k);
         output.resize(static_cast<size_t>(tokens) * hidden_);
@@ -2094,10 +2094,10 @@ void Bnb4GroupedMoE::forward_batched_impl(
         const int offset = route_offsets_[static_cast<size_t>(expert)];
         Tensor src_view = Tensor::view(
             ctx, transfer_ptr + static_cast<size_t>(offset) * hidden_,
-            {count, hidden_}, aila::DType::bf16);
+            {count, hidden_}, alia::DType::bf16);
         Tensor dst_view = Tensor::view(
             ctx, transfer_ptr + static_cast<size_t>(offset) * hidden_,
-            {count, hidden_}, aila::DType::bf16);
+            {count, hidden_}, alia::DType::bf16);
 
         dequant_subset(ctx, gate_up_, expert, gate_up_rows_per_expert_,
                        s.gate_up_w);

@@ -14,7 +14,7 @@
 
 class Context;
 
-namespace aila {
+namespace alia {
 namespace vision {
 
 class Gemma4VisionEncoder : public IVisionEncoder {
@@ -140,4 +140,4 @@ private:
 };
 
 } // namespace vision
-} // namespace aila
+} // namespace alia

@@ -11,7 +11,7 @@
 
 class Context;
 
-namespace aila {
+namespace alia {
 namespace audio {
 
 using bf16 = sycl::ext::oneapi::bfloat16;
@@ -101,4 +101,4 @@ private:
 };
 
 } // namespace audio
-} // namespace aila
+} // namespace alia

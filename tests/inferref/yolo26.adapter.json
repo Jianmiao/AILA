@@ -1,7 +1,7 @@
 {
   "format": "inferref-engine-adapter",
   "format_version": "0.2",
-  "name": "aila-yolo26-regions",
+  "name": "alia-yolo26-regions",
   "target_device": "xpu",
   "capabilities": {
     "device_types": ["xpu"],

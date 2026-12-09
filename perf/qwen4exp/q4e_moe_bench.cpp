@@ -255,7 +255,7 @@ int main(int argc, char** argv) {
         auto down = [&](int layer) { return down_mode(layer, false, h, out); };
 
         // CPU reference for the uniform input and real slot geometry. The
-        // randomized indexing test remains AilaQwen4ExpKernelTests.
+        // randomized indexing test remains AliaQwen4ExpKernelTests.
         gate(0);
         down(0);
         ctx.synchronize();

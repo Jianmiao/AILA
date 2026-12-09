@@ -8,28 +8,28 @@
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
-#define AILA_IPC_UNDEFINE_WIN32_LEAN_AND_MEAN
+#define ALIA_IPC_UNDEFINE_WIN32_LEAN_AND_MEAN
 #endif
 
 #ifndef NOMINMAX
 #define NOMINMAX
-#define AILA_IPC_UNDEFINE_NOMINMAX
+#define ALIA_IPC_UNDEFINE_NOMINMAX
 #endif
 
 #include <Windows.h>
 
-#ifdef AILA_IPC_UNDEFINE_NOMINMAX
+#ifdef ALIA_IPC_UNDEFINE_NOMINMAX
 #undef NOMINMAX
-#undef AILA_IPC_UNDEFINE_NOMINMAX
+#undef ALIA_IPC_UNDEFINE_NOMINMAX
 #endif
 
-#ifdef AILA_IPC_UNDEFINE_WIN32_LEAN_AND_MEAN
+#ifdef ALIA_IPC_UNDEFINE_WIN32_LEAN_AND_MEAN
 #undef WIN32_LEAN_AND_MEAN
-#undef AILA_IPC_UNDEFINE_WIN32_LEAN_AND_MEAN
+#undef ALIA_IPC_UNDEFINE_WIN32_LEAN_AND_MEAN
 #endif
 #endif // _WIN32
 
-namespace aila::ipc {
+namespace alia::ipc {
 
 #ifdef _WIN32
 using PipeHandle = HANDLE;
@@ -51,4 +51,4 @@ bool read_frame(PipeHandle handle, Frame& frame, std::string& error);
 bool write_all(PipeHandle handle, const void* data, size_t size, std::string& error);
 bool read_exact(PipeHandle handle, void* data, size_t size, std::string& error);
 
-} // namespace aila::ipc
+} // namespace alia::ipc

@@ -11,7 +11,7 @@ void InferenceEngine::reset_context() {
             mtp_state_->length = 0;
             mtp_state_->valid = true;
         }
-        AILA_LOG_INFO("[Context] Conversation reset");
+        ALIA_LOG_INFO("[Context] Conversation reset");
     }
 
 int InferenceEngine::max_context_length() const { return backend_ ? backend_->max_seq_len() : 0; }
@@ -48,8 +48,8 @@ size_t InferenceEngine::active_history_turn_count() const {
     }
 
 int InferenceEngine::conversation_context_length() const {
-        auto render_chat_request_len = [&](const aila::chat::ChatRequest& request) -> int {
-            aila::chat::ChatFormatTextResult rendered;
+        auto render_chat_request_len = [&](const alia::chat::ChatRequest& request) -> int {
+            alia::chat::ChatFormatTextResult rendered;
             std::string error;
             if (!chat_formatter_.render_text(make_chat_format_input(request), false, rendered, &error)) {
                 return -1;
@@ -58,7 +58,7 @@ int InferenceEngine::conversation_context_length() const {
         };
 
         if (chat_session_.message_count_without_system() > 0) {
-            aila::chat::ChatRequest request = chat_session_.to_request_without_reasoning();
+            alia::chat::ChatRequest request = chat_session_.to_request_without_reasoning();
             int len = render_chat_request_len(request);
             if (len >= 0) {
                 return len;
@@ -66,7 +66,7 @@ int InferenceEngine::conversation_context_length() const {
             return context_length();
         }
         if (!mm_history_.empty()) {
-            aila::chat::ChatRequest request =
+            alia::chat::ChatRequest request =
                 make_chat_request_from_legacy(mm_history_, GenerationConfig{});
             int len = render_chat_request_len(request);
             if (len >= 0) {

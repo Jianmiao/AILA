@@ -90,7 +90,7 @@ def main():
              if len(names) == 2 else None)
 
     receipt = {
-        "schema": "aila-bench-receipt/1",
+        "schema": "alia-bench-receipt/1",
         "metric": args.metric,
         "label": args.label,
         "higher_is_better": bool(args.higher_is_better),

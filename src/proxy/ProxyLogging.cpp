@@ -12,7 +12,7 @@
 #include <thread>
 #include <utility>
 
-namespace aila::proxy::logging {
+namespace alia::proxy::logging {
 
 struct SourceState {
     std::mutex mutex;
@@ -84,7 +84,7 @@ public:
         if (thread_.joinable()) thread_.join();
     }
 
-    void set_callback(AilaLogCallback callback, void* user_data) noexcept {
+    void set_callback(AliaLogCallback callback, void* user_data) noexcept {
         try {
             std::unique_lock<std::mutex> lock(mutex_);
             callback_ = callback;
@@ -126,7 +126,7 @@ private:
     void run() noexcept {
         for (;;) {
             Entry entry;
-            AilaLogCallback callback = nullptr;
+            AliaLogCallback callback = nullptr;
             void* user_data = nullptr;
             {
                 std::unique_lock<std::mutex> lock(mutex_);
@@ -169,7 +169,7 @@ private:
     std::condition_variable condition_;
     std::condition_variable callback_condition_;
     std::deque<Entry> queue_;
-    AilaLogCallback callback_ = nullptr;
+    AliaLogCallback callback_ = nullptr;
     void* user_data_ = nullptr;
     size_t callbacks_in_flight_ = 0;
     std::atomic_int level_{1};
@@ -231,7 +231,7 @@ void deactivate(const Source& source) noexcept {
     await_quiescent(source);
 }
 
-void set_callback(AilaLogCallback callback, void* user_data) noexcept {
+void set_callback(AliaLogCallback callback, void* user_data) noexcept {
     dispatcher().set_callback(callback, user_data);
 }
 
@@ -242,4 +242,4 @@ void enqueue(const Source& source, int message_level, std::string_view message) 
     dispatcher().enqueue(source, message_level, message);
 }
 
-} // namespace aila::proxy::logging
+} // namespace alia::proxy::logging

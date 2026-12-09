@@ -1,4 +1,4 @@
-"""Offline reader for Aila execution trace schema 1; never starts a workload.
+"""Offline reader for Alia execution trace schema 1; never starts a workload.
 
 Every physical record, including its LF (or CRLF), is limited to 1536 bytes.
 Files are read incrementally, with a 64 MiB limit. The original evidence is

@@ -2,18 +2,18 @@
 
 ## Scope and current state
 
-DiffusionGemma generation is supported on Aila `main` with a validated NF4
+DiffusionGemma generation is supported on Alia `main` with a validated NF4
 checkpoint (replace `$ModelDir` below with your local `true14g` export directory;
 note that `validate_checkpoint.py` checks quant state and layer scalar ranges):
 
 ```powershell
-$ModelDir = 'E:\RiderProjects\Aila\models\diffusiongemma-26B-A4B-it-bnb-nf4-true14g'
+$ModelDir = 'E:\RiderProjects\Alia\models\diffusiongemma-26B-A4B-it-bnb-nf4-true14g'
 ```
 
 Do not use older broken NF4 exports whose quantization state was invalid.
 
 > [!NOTE]
-> **Active vs. Historical Flags**: The chronological optimization log below (2026-08-26 – 2026-08-28, oneAPI 2026.1 / driver `32.0.101.8860`) is retained as historical context. On current `main`, `AILA_DG_GPU_SAMPLING` and `AILA_DG_FUSED_GATE_UP` default to `0` (`false`); `AILA_DG_PARALLEL_CANVASES` takes a positive integer (defaulting to model config); `AILA_DIFFUSION_STEPS` is an upper bound (early stopping via confidence/stability thresholds applies on both CPU and GPU sampling unless disabled with `AILA_DG_CONFIDENCE_THRESHOLD=0`); and retired experiment flags (`AILA_DG_FUSED_ATTN`, `AILA_DG_SOFT_EMBED_XMX`, `AILA_DG_MOE_GROUPED_XMX`, `AILA_DG_MOE_PACE`, `AILA_DG_MOE_ROUTE_HIST`, `AILA_DG_REUSE_LAYER_SCRATCH`, `AILA_DG_SOFTMAX_INPLACE`, `AILA_DG_SOFTMAX_DUMP_DIR`, `AILA_BNB4_GEMM_V2*`, `AILA_BNB4_GEOM_BENCH`) have no runtime readers. See [Environment_Variables.md](Environment_Variables.md#diffusiongemma) for the active `AILA_DG_*` switches.
+> **Active vs. Historical Flags**: The chronological optimization log below (2026-08-26 – 2026-08-28, oneAPI 2026.1 / driver `32.0.101.8860`) is retained as historical context. On current `main`, `ALIA_DG_GPU_SAMPLING` and `ALIA_DG_FUSED_GATE_UP` default to `0` (`false`); `ALIA_DG_PARALLEL_CANVASES` takes a positive integer (defaulting to model config); `ALIA_DIFFUSION_STEPS` is an upper bound (early stopping via confidence/stability thresholds applies on both CPU and GPU sampling unless disabled with `ALIA_DG_CONFIDENCE_THRESHOLD=0`); and retired experiment flags (`ALIA_DG_FUSED_ATTN`, `ALIA_DG_SOFT_EMBED_XMX`, `ALIA_DG_MOE_GROUPED_XMX`, `ALIA_DG_MOE_PACE`, `ALIA_DG_MOE_ROUTE_HIST`, `ALIA_DG_REUSE_LAYER_SCRATCH`, `ALIA_DG_SOFTMAX_INPLACE`, `ALIA_DG_SOFTMAX_DUMP_DIR`, `ALIA_BNB4_GEMM_V2*`, `ALIA_BNB4_GEOM_BENCH`) have no runtime readers. See [Environment_Variables.md](Environment_Variables.md#diffusiongemma) for the active `ALIA_DG_*` switches.
 
 The trusted MI300X export/reference notebook is:
 
@@ -27,10 +27,10 @@ suitable remote hardware.
 
 Important environment distinction:
 
-- Aila does **not** need `UR_L0_ENABLE_RELAXED_ALLOCATION_LIMITS=1`.
+- Alia does **not** need `UR_L0_ENABLE_RELAXED_ALLOCATION_LIMITS=1`.
 - Set that variable only for the Python/Transformers reconstruction or
   reference workflow when its individual allocations exceed 4 GiB.
-- Aila's commands below intentionally omit it.
+- Alia's commands below intentionally omit it.
 
 ## Implemented commits
 
@@ -64,19 +64,19 @@ have been configured with a different compiler stack.
 pwsh build.ps1 -BuildDir build-diffusiongemma -Jobs 36
 ```
 
-Minimal 25-step Aila run, without the Python-only relaxed-allocation variable.
+Minimal 25-step Alia run, without the Python-only relaxed-allocation variable.
 The engine runs a vLLM-style warmup at init by default (one dummy 256-token
 canvas pass) so a fresh process pays the one-time SYCL JIT/oneDNN primitive
-cost before `generate()` starts; `AILA_INIT_WARMUP=0` below selects the
+cost before `generate()` starts; `ALIA_INIT_WARMUP=0` below selects the
 cold-start measurement used for the benchmark records in this document.
 
 ```powershell
-$env:AILA_INIT_WARMUP = "0"
-$env:AILA_DIFFUSION_STEPS = "25"
-# Optional: set AILA_DG_CONFIDENCE_THRESHOLD="0" to disable early stopping for fixed 25-step benchmarks
+$env:ALIA_INIT_WARMUP = "0"
+$env:ALIA_DIFFUSION_STEPS = "25"
+# Optional: set ALIA_DG_CONFIDENCE_THRESHOLD="0" to disable early stopping for fixed 25-step benchmarks
 
 $request = '{"messages":[{"role":"user","content":"你好！请用条理清晰的中文，列出 3 个离散扩散语言模型在文本生成上的潜在技术优势。"}]}'
-$request | .\build-diffusiongemma\Aila.exe `
+$request | .\build-diffusiongemma\Alia.exe `
   -m $ModelDir `
   --max-tokens 256 --messages-json - --seed 42 --no-stream `
   --log-level info
@@ -180,7 +180,7 @@ With BK64, the corresponding decoder plus logits pass was about 8.99 s:
 - dense MLP: 2.20 s
 - MoE: 2.43 s
 
-Use `AILA_PROFILE_DG=1` only for relative phase diagnosis. It calls
+Use `ALIA_PROFILE_DG=1` only for relative phase diagnosis. It calls
 `ctx.synchronize()` at phase boundaries and is not a valid absolute performance
 measurement.
 
@@ -216,7 +216,7 @@ token gate. Suggested order:
    isolated process with a 15-second watchdog.
 3. Investigate host sampling and soft self-conditioning only after refreshing
    the unsynchronized wall breakdown; do not infer absolute costs from
-   `AILA_PROFILE_DG`.
+   `ALIA_PROFILE_DG`.
 4. Keep the merge gates: all 256 tokens exact, three-run 25-step median at least
    5% faster, runtime peak no more than 256 MiB above baseline, and no
    OOM/TDR/device-lost.
@@ -256,9 +256,9 @@ last-ulp results (visible only on real weights, not synthetic fixtures).
 DPC++ device codegen for these kernels; the geometry gate is the only
 reliable protection.
 
-`AILA_BNB4_GEMM_V2=0` selects the original scalar geometry for A/B.
-`AILA_BNB4_GEOM_BENCH=1` sweeps geometries with bitwise validation, and
-`AILA_BNB4_ROUND_PROBE=1` probes device bf16 conversion/multiply edge cases
+`ALIA_BNB4_GEMM_V2=0` selects the original scalar geometry for A/B.
+`ALIA_BNB4_GEOM_BENCH=1` sweeps geometries with bitwise validation, and
+`ALIA_BNB4_ROUND_PROBE=1` probes device bf16 conversion/multiply edge cases
 (the probe documents that a fused bf16-load `*` float multiply on this device
 rounds one float ulp below the IEEE host multiply; widen bf16 through
 `bf16_to_f32_raw` before multiplying when bitwise host parity is required).
@@ -267,18 +267,18 @@ rounds one float ulp below the IEEE host multiply; widen bf16 through
 
 `Bnb4GroupedMoE::forward_gpu` moves the per-expert gather and the final bf16
 accumulation to the GPU while keeping the dequant and oneDNN matmul steps
-unchanged. `AILA_DG_MOE_HARNESS=1` runs the committed host path and the GPU
+unchanged. `ALIA_DG_MOE_HARNESS=1` runs the committed host path and the GPU
 path for every layer and compares bitwise: with the `bf16_to_f32_raw` widen
 fix, all layers/passes matched with zero mismatches. This satisfies the
 handoff's "isolated MoE region harness" prerequisite.
 
-It is NOT the production default (`AILA_DG_MOE_GPU` defaults to 0) because:
+It is NOT the production default (`ALIA_DG_MOE_GPU` defaults to 0) because:
 
 1. Per-group wall time dropped from ~50-90 ms to ~42 ms per layer, but the
    extra gather/accumulate submissions cost more than the removed
    h2d/d2h transfers; the 25-step median was ~151 s vs ~141 s for the host
    path with the v2 GEMM.
-2. `AILA_PROFILE_DG=1` together with the GPU path crashes with
+2. `ALIA_PROFILE_DG=1` together with the GPU path crashes with
    `0xC0000005` (RIP=0) after the first MoE layer, while production mode
    completes with the exact token hash. Treat the GPU path as WIP; a batched
    (single-kernel) gather/accumulate or fused dequant+matmul is required
@@ -299,12 +299,12 @@ Fresh-process 25-step medians (seed 42, canvas 256, 25 steps):
 
 | Mode | Warmup median (ms) | Generate median (ms) |
 |------|--------------------|----------------------|
-| Cold (`AILA_INIT_WARMUP=0`) | 0 | 149913 (4 runs) |
+| Cold (`ALIA_INIT_WARMUP=0`) | 0 | 149913 (4 runs) |
 | Default warmup (1 pass) | 17903 (3 runs) | 129230 (3 runs) |
 
 Warmup cuts median `generate()` wall time by 13.8% (149.91 s -> 129.23 s) and
 keeps total init+warmup+generate neutral-to-better; all runs preserved
-SHA256 `A4F674A0...`. `AILA_DG_WARMUP_PASSES` and `AILA_DG_WARMUP_CANVAS`
+SHA256 `A4F674A0...`. `ALIA_DG_WARMUP_PASSES` and `ALIA_DG_WARMUP_CANVAS`
 override the dummy pass count/canvas length (a smaller canvas only saves
 compute; JIT cost is shape-independent).
 
@@ -312,7 +312,7 @@ compute; JIT cost is shape-independent).
 
 The host MoE path's ~60 blocking h2d/d2h pairs per layer measured ~51 ms/layer
 of transfer/sync overhead. `Bnb4GroupedMoE::forward_batched` (default on,
-`AILA_DG_MOE_BATCHED=0` restores the per-group path) gathers every group into
+`ALIA_DG_MOE_BATCHED=0` restores the per-group path) gathers every group into
 one shared device buffer with a single flat gather kernel and copies all
 per-expert outputs back with one d2h. Each expert's oneDNN matmul runs on an
 offset view of the same buffer, so kernels, values, and accumulation order are
@@ -331,19 +331,19 @@ a 93.2-94.5 s spread; runtime peak 14733.99 MiB (+28.6 MiB vs the BK64
 record); all runs preserved SHA256 `A4F674A0...`.
 
 Historical note (superseded by the 2026-08-28 repair below): the GPU-resident
-MoE WIP (`AILA_DG_MOE_GPU=1`) became flaky after the
+MoE WIP (`ALIA_DG_MOE_GPU=1`) became flaky after the
 shared transfer buffers were added (bitwise mismatches in the harness even in
-isolation, plus the earlier `AILA_PROFILE_DG` access violation). It remains
+isolation, plus the earlier `ALIA_PROFILE_DG` access violation). It remains
 disabled and should be re-validated from scratch before any further work.
 
-Driver-hang root cause (2026-08-27): the `AILA_PROFILE_DG` crash was a
+Driver-hang root cause (2026-08-27): the `ALIA_PROFILE_DG` crash was a
 Level-Zero driver deadlock, not a host bug. With the batched MoE path, all
 threads park in ntdll waits inside `ze_intel_gpu64.dll` when a large burst of
 oneDNN matmul submissions is followed by the profile mode's per-phase syncs
 (first manifests at layer 5's linear-attention sync in a cold run). Draining
 the queue after every expert group avoids it entirely. Production (no
 profile) is stable with the default drain every 8 groups; the batched path
-auto-drains every group under `AILA_PROFILE_DG`, and `AILA_DG_MOE_PACE`
+auto-drains every group under `ALIA_PROFILE_DG`, and `ALIA_DG_MOE_PACE`
 overrides the interval. The oneDNN memory handles from `run_matmul` are also
 retained until the queue drains (`pending_memories_`) as defensive hygiene.
 
@@ -361,7 +361,7 @@ warmup 16.70 s, generate 94.98 s (94.23/94.98/95.05 s), runtime peak
 
 Updated three-run 25-step medians with warmup (seed 42): generate 88.45 s
 (87.96/88.45/88.63 s), warmup 16.75 s, runtime peak 14733.99 MiB; all runs
-preserve SHA256 `A4F674A0...`. `AILA_DG_STEP_TIMING=1` gives the unprofiled
+preserve SHA256 `A4F674A0...`. `ALIA_DG_STEP_TIMING=1` gives the unprofiled
 per-step breakdown (decode ~2.47 s, logits transfer ~0.18 s, host ~0.16 s,
 soft ~0.51 s per step at the 94.98 s state).
 
@@ -379,32 +379,32 @@ Measured negative results this session:
 
 The next-round candidates are implemented behind explicit A/B switches:
 
-- `AILA_DG_REUSE_LAYER_SCRATCH=1` (default) allocates one persistent raw arena
+- `ALIA_DG_REUSE_LAYER_SCRATCH=1` (default) allocates one persistent raw arena
   for Q/K/V, attention output, full K/V, mask, and scores. Each layer uses a
   compact view with its exact current shape, preserving the full/sliding
-  attention layouts. `AILA_DG_REUSE_LAYER_SYNC=0` (default) removes the layer
+  attention layouts. `ALIA_DG_REUSE_LAYER_SYNC=0` (default) removes the layer
   tail drain after the reuse-only gate; `=1` retains the staged drain.
-- `AILA_DG_SOFTMAX_INPLACE=1` (default) rounds logits to bf16, computes max and
+- `ALIA_DG_SOFTMAX_INPLACE=1` (default) rounds logits to bf16, computes max and
   exp in parallel, sums exp in canonical ascending column order, and writes
   bf16 probabilities back through a dead f32 logits workspace. The oneDNN
   soft-embedding `ab` path is unchanged. The old row-serial path remains at
   `=0`.
-- `AILA_DG_MOE_ROUTE_HIST=1` reports the fixed 128-expert stable counting
+- `ALIA_DG_MOE_ROUTE_HIST=1` reports the fixed 128-expert stable counting
   layout's M histogram. Host, batched, and GPU route consumers now share this
   layout; expert IDs remain ascending and token/top-k insertion order remains
   stable, with no per-call `std::map` tree.
-- `AILA_BNB4_GEMM_V2_SWIZZLE=1` selects the B SLM K-chunk-major experiment.
+- `ALIA_BNB4_GEMM_V2_SWIZZLE=1` selects the B SLM K-chunk-major experiment.
   It stays opt-in because the four-shape 20-sample sweep only moved by
   sub-percent amounts (well below the required 8% weighted improvement); the
   real-weight bitwise gate passes for both layouts.
-- `AILA_DG_TOKEN_DUMP=<file>` writes only committed int32 tokens, so a full
+- `ALIA_DG_TOKEN_DUMP=<file>` writes only committed int32 tokens, so a full
   hash check does not enable tensor dumps or their extra synchronization.
-- `AILA_DG_SOFTMAX_DUMP_DIR=<dir>` is a debug-only row-0 dump of original
+- `ALIA_DG_SOFTMAX_DUMP_DIR=<dir>` is a debug-only row-0 dump of original
   logits, bf16 probabilities, and soft embedding; it adds an explicit sync but
   does not enable the decoder/layer dump path.
 
 Fresh production-shaped 25-step samples (A770, seed 42, canvas 256, warmup,
-no `AILA_PROFILE_DG`, no tensor dump) were interleaved after the driver
+no `ALIA_PROFILE_DG`, no tensor dump) were interleaved after the driver
 recovery:
 
 | Path | Samples (s) | Median (s) | Peak MiB |
@@ -418,20 +418,20 @@ The candidate is 4.9% below this fresh fallback and 16.7% below the previous
 run. The measured resident-memory delta is about 17 MiB, well below the
 256 MiB gate.
 
-The real MoE harness (`AILA_DG_MOE_HARNESS=1`) completed host-vs-batched
+The real MoE harness (`ALIA_DG_MOE_HARNESS=1`) completed host-vs-batched
 comparisons with no mismatch while logging M distributions. For 256-token
 passes, most experts receive M=1--5 rows and a few receive roughly 120--255
 rows. This supports a future grouped-NF4 small-M kernel, but no such kernel is
 merged yet because it has not passed the real-weight bytewise gate.
 
-`AILA_DG_STEP_TIMING=1` now separates input H2D, decoder submission, logits D2H
+`ALIA_DG_STEP_TIMING=1` now separates input H2D, decoder submission, logits D2H
 wait, argmax, entropy, gumbel, accept/renoise, host total, softmax submission,
 soft-embedding submission, soft-embed D2H wait, and total. Submission windows
 do not add a queue synchronization; D2H waits account for the asynchronous
 GPU work. InferRef's generated NF4 GEMM testcase reports 4096/4096 exact
 bf16 elements with zero NaN/Inf.
 
-The synchronized `AILA_PROFILE_DG` path still hits the known
+The synchronized `ALIA_PROFILE_DG` path still hits the known
 `UR_RESULT_ERROR_DEVICE_LOST` on warmup, and decoder tensor dump mode can hit
 the existing `0xC0000005` diagnostic fault. These are tracked as independent
 stability issues and are not used for production performance decisions.
@@ -471,13 +471,13 @@ resolved all prior numerical abnormalities (NaN, corrupt tokens, and unaligned l
 
 #### Historical Performance & Bitwise Modes (2026-08-28 Snapshot)
 
-> Note: `AILA_DG_FUSED_ATTN` and `AILA_DG_SOFT_EMBED_XMX` in the historical table below have since been retired on `main`; see [Environment_Variables.md](Environment_Variables.md#diffusiongemma) for active flags. Also note that `AILA_DG_MOE_HARNESS=1` logs `abs(float(a) - float(b)) > 0` differences only (does not fail process exit code), and when both `AILA_DG_MOE_GPU=1` and `AILA_DG_MOE_BATCHED=1` are set, the GPU path takes precedence.
+> Note: `ALIA_DG_FUSED_ATTN` and `ALIA_DG_SOFT_EMBED_XMX` in the historical table below have since been retired on `main`; see [Environment_Variables.md](Environment_Variables.md#diffusiongemma) for active flags. Also note that `ALIA_DG_MOE_HARNESS=1` logs `abs(float(a) - float(b)) > 0` differences only (does not fail process exit code), and when both `ALIA_DG_MOE_GPU=1` and `ALIA_DG_MOE_BATCHED=1` are set, the GPU path takes precedence.
 
 | Mode | Historical Env Flags | 25-Step Time | Quality | Token SHA256 |
 |---|---|---|---|---|
-| **Trusted Baseline (Exact)** | Default (`AILA_DG_FUSED_ATTN=1`) | 98.9 s | Fluent Chinese | `A4F674A0...` (100% Bitwise Exact Match) |
-| **Dense XMX Accelerated** | `AILA_BNB4_GEMM_XMX=1` | 66.6 s | Fluent Chinese | High Quality (DPAS 1-ULP variation) |
-| **All XMX Full Acceleration** | `AILA_BNB4_GEMM_XMX=1`<br>`AILA_DG_MOE_GPU=1`<br>`AILA_DG_FUSED_ATTN=1`<br>`AILA_DG_SOFT_EMBED_XMX=1` | **44.6 s (2.19x Speedup)** | **Fluent, highly coherent, structured Chinese** | High Quality (DPAS 1-ULP variation) |
+| **Trusted Baseline (Exact)** | Default (`ALIA_DG_FUSED_ATTN=1`) | 98.9 s | Fluent Chinese | `A4F674A0...` (100% Bitwise Exact Match) |
+| **Dense XMX Accelerated** | `ALIA_BNB4_GEMM_XMX=1` | 66.6 s | Fluent Chinese | High Quality (DPAS 1-ULP variation) |
+| **All XMX Full Acceleration** | `ALIA_BNB4_GEMM_XMX=1`<br>`ALIA_DG_MOE_GPU=1`<br>`ALIA_DG_FUSED_ATTN=1`<br>`ALIA_DG_SOFT_EMBED_XMX=1` | **44.6 s (2.19x Speedup)** | **Fluent, highly coherent, structured Chinese** | High Quality (DPAS 1-ULP variation) |
 
 ## Important files
 
@@ -508,16 +508,16 @@ DiffusionGemma multimodal reasoning is fully integrated via `Gemma4VisionEncoder
    - Standardized using `std_bias` / `std_scale`, unweighted pre-projection RMSNorm, and XMX-accelerated NF4 projection ($1152 \to 2816$).
 4. **End-to-End Image-Text Reasoning & HTTP/SSE Serving**:
    - Injected into prompt token positions with prompt-wide attention mask; both file paths and in-memory `ContentPart::binary_data` decode via shared `encode_rgb()`.
-   - **VL `UR_RESULT_ERROR_DEVICE_LOST` Fix (Fused Decoder)**: `DiffusionGemmaBnb4Backend::Buffers` now allocates a dedicated `router_in` tensor (`{max_q, hidden_size=2816}`) instead of aliasing `sc_gate` (`{max_q, intermediate_size=2112}`), eliminating per-layer out-of-bounds writes in `ops::fused_post_attn_residual_norms` under default `AILA_DG_FUSED_DECODER=1`. Covered by `test_fused_post_attn_hidden_gt_intermediate` in `AilaDiffusionGemmaFusionTests`.
+   - **VL `UR_RESULT_ERROR_DEVICE_LOST` Fix (Fused Decoder)**: `DiffusionGemmaBnb4Backend::Buffers` now allocates a dedicated `router_in` tensor (`{max_q, hidden_size=2816}`) instead of aliasing `sc_gate` (`{max_q, intermediate_size=2112}`), eliminating per-layer out-of-bounds writes in `ops::fused_post_attn_residual_norms` under default `ALIA_DG_FUSED_DECODER=1`. Covered by `test_fused_post_attn_hidden_gt_intermediate` in `AliaDiffusionGemmaFusionTests`.
    - **A770 16 GiB VRAM Reduction (~786 MB Peak Savings)**:
-     - Shared single `Bnb4GroupedMoEScratch` across all 30 sequential MoE layers (via `Bnb4GroupedMoE::set_shared_scratch`), plus on-demand `moe_gpu_ref` allocation (`AILA_DG_MOE_HARNESS=1` only).
+     - Shared single `Bnb4GroupedMoEScratch` across all 30 sequential MoE layers (via `Bnb4GroupedMoE::set_shared_scratch`), plus on-demand `moe_gpu_ref` allocation (`ALIA_DG_MOE_HARNESS=1` only).
      - Removed unused `Gemma4VisionEncoder::RuntimeBuffers::scores` (`{16, 2304, 2304}` F32 = 340 MB) and `hidden_b` (~5 MB).
-     - Measured on Arc A770 (15932 MB physical VRAM, `max_seq=2048`, default `AILA_DG_FUSED_DECODER=1`, `bus.jpg` VL prompt):
+     - Measured on Arc A770 (15932 MB physical VRAM, `max_seq=2048`, default `ALIA_DG_FUSED_DECODER=1`, `bus.jpg` VL prompt):
        - After model load: `14371.68 MB` (weights unchanged)
        - After warmup: `15549.69 MB` → **`15119.33 MB`** (`-430.36 MB`)
        - CLI VL peak: `16039.36 MB` (exceeded physical VRAM) → **`15253.70 MB`** (`-785.66 MB`, `678 MB` physical headroom)
-       - `AilaServer` multi-request Text + SSE + VL peak: **`15315.68 MB`**
-   - **`AilaServer` & WebUI Integration**:
-     - Auto-detected as `backend=diffusion_gemma_nf4` (default `model_id=diffusion-gemma`, `max_seq` capped at `2048`), hosted via isolated IPC v1 `AilaWorker.exe` (`MediaWorkerClient::GenerateMessagesStream`) while keeping `AilaServer.exe` pure MSVC C++17.
-     - Supports `/v1/chat/completions` (Text + base64 data-URI VL, JSON + SSE streaming, SSRF guard) and exposes `AILA_DIFFUSION_STEPS`, `AILA_DG_RELEASE_VISION`, `AILA_DG_MOE_BATCHED`, and `AILA_DG_MOE_GPU` in `/api/config` (`EnvCatalog`) and WebUI.
+       - `AliaServer` multi-request Text + SSE + VL peak: **`15315.68 MB`**
+   - **`AliaServer` & WebUI Integration**:
+     - Auto-detected as `backend=diffusion_gemma_nf4` (default `model_id=diffusion-gemma`, `max_seq` capped at `2048`), hosted via isolated IPC v1 `AliaWorker.exe` (`MediaWorkerClient::GenerateMessagesStream`) while keeping `AliaServer.exe` pure MSVC C++17.
+     - Supports `/v1/chat/completions` (Text + base64 data-URI VL, JSON + SSE streaming, SSRF guard) and exposes `ALIA_DIFFUSION_STEPS`, `ALIA_DG_RELEASE_VISION`, `ALIA_DG_MOE_BATCHED`, and `ALIA_DG_MOE_GPU` in `/api/config` (`EnvCatalog`) and WebUI.
 

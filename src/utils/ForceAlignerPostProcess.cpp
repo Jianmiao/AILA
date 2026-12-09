@@ -4,7 +4,7 @@
 #include <cctype>
 #include <sstream>
 
-namespace aila {
+namespace alia {
 
 static bool is_cjk_char(uint32_t cp) {
     return (cp >= 0x4E00 && cp <= 0x9FFF)    // CJK Unified Ideographs
@@ -254,4 +254,4 @@ std::vector<AlignedWord> ForceAlignerPostProcess::build_output(
     return output;
 }
 
-} // namespace aila
+} // namespace alia

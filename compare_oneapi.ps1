@@ -35,7 +35,7 @@ function Invoke-CheckedPwsh {
     }
 }
 
-function Test-AilaGate {
+function Test-AliaGate {
     param(
         [Parameter(Mandatory = $true)]$Comparison,
         [Parameter(Mandatory = $true)][double]$MinimumDeltaPercent
@@ -43,13 +43,13 @@ function Test-AilaGate {
     return [double]$Comparison.deltaPercent -ge $MinimumDeltaPercent
 }
 
-function Test-AilaExpansionRequired {
+function Test-AliaExpansionRequired {
     param([Parameter(Mandatory = $true)]$Comparison)
     $delta = [double]$Comparison.deltaPercent
     return $delta -ge -5.0 -and $delta -le -3.0
 }
 
-function Get-AilaInitClassification {
+function Get-AliaInitClassification {
     param(
         [AllowNull()]$BaselineMs,
         [AllowNull()]$CandidateMs
@@ -92,7 +92,7 @@ function Get-AilaInitClassification {
     }
 }
 
-function Get-AilaTask10Status {
+function Get-AliaTask10Status {
     param(
         [Parameter(Mandatory = $true)][bool]$AutomaticPassed,
         [Parameter(Mandatory = $true)][bool]$ManualReviewRequired,
@@ -108,24 +108,24 @@ function Get-AilaTask10Status {
     return 'pass'
 }
 
-function Get-AilaOwnedReportRoot {
+function Get-AliaOwnedReportRoot {
     param([Parameter(Mandatory = $true)][string]$Requested)
 
-    $resolved = Resolve-AilaPath -RepoRoot $script:RepoRoot -Path $Requested
+    $resolved = Resolve-AliaPath -RepoRoot $script:RepoRoot -Path $Requested
     $tmpRoot = Join-Path $script:RepoRoot 'tmp'
-    if (-not (Test-AilaPathWithinRoot -Path $resolved -Root $tmpRoot)) {
+    if (-not (Test-AliaPathWithinRoot -Path $resolved -Root $tmpRoot)) {
         throw "ReportRoot must be inside repository tmp: $resolved"
     }
     return $resolved
 }
 
-function Write-AilaAtomicText {
+function Write-AliaAtomicText {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][AllowEmptyString()][string]$Text
     )
 
-    Ensure-AilaDirectory -Path (Split-Path -Parent $Path)
+    Ensure-AliaDirectory -Path (Split-Path -Parent $Path)
     $temporaryPath = "$Path.tmp-$([guid]::NewGuid().ToString('N'))"
     try {
         [System.IO.File]::WriteAllText($temporaryPath, $Text, [System.Text.UTF8Encoding]::new($false))
@@ -136,12 +136,12 @@ function Write-AilaAtomicText {
     }
 }
 
-function Reset-AilaOwnedReports {
+function Reset-AliaOwnedReports {
     param([Parameter(Mandatory = $true)][string]$Root)
     Remove-Item -LiteralPath (Join-Path $Root 'report.json'), (Join-Path $Root 'report.md') -Force -ErrorAction SilentlyContinue
 }
 
-function Get-AilaBenchmarkRawSamples {
+function Get-AliaBenchmarkRawSamples {
     param(
         [Parameter(Mandatory = $true)][string]$LogPath,
         [Parameter(Mandatory = $true)][string]$Stack,
@@ -169,7 +169,7 @@ function Get-AilaBenchmarkRawSamples {
     return $samples
 }
 
-function Get-AilaWarmupSamples {
+function Get-AliaWarmupSamples {
     param([Parameter(Mandatory = $true)][string[]]$LogPaths)
 
     return @(
@@ -183,7 +183,7 @@ function Get-AilaWarmupSamples {
     )
 }
 
-function Get-AilaTtsObservation {
+function Get-AliaTtsObservation {
     param(
         [Parameter(Mandatory = $true)][string]$AccuracyDir,
         [Parameter(Mandatory = $true)][string]$Stack
@@ -193,7 +193,7 @@ function Get-AilaTtsObservation {
     if (-not (Test-Path -LiteralPath $resultPath -PathType Leaf)) {
         return [pscustomobject]@{ stack = $Stack; samples = @(); sampleCount = 0; source = 'unavailable'; resultPath = $resultPath }
     }
-    $result = Read-AilaJsonFile -Path $resultPath
+    $result = Read-AliaJsonFile -Path $resultPath
     $stderrPath = [string]$result.logs.stderr.path
     $rtf = $null
     $source = 'unavailable'
@@ -220,7 +220,7 @@ function Get-AilaTtsObservation {
     }
 }
 
-function ConvertTo-AilaTask10Markdown {
+function ConvertTo-AliaTask10Markdown {
     param([Parameter(Mandatory = $true)]$Report)
 
     $lines = [System.Collections.Generic.List[string]]::new()
@@ -279,7 +279,7 @@ function ConvertTo-AilaTask10Markdown {
     return [string]::Join([Environment]::NewLine, $lines) + [Environment]::NewLine
 }
 
-function Write-AilaTask10Report {
+function Write-AliaTask10Report {
     param(
         [Parameter(Mandatory = $true)][string]$Root,
         [Parameter(Mandatory = $true)]$Report
@@ -287,12 +287,12 @@ function Write-AilaTask10Report {
 
     $jsonPath = Join-Path $Root 'report.json'
     $markdownPath = Join-Path $Root 'report.md'
-    Write-AilaAtomicText -Path $jsonPath -Text ($Report | ConvertTo-Json -Depth 24)
-    Write-AilaAtomicText -Path $markdownPath -Text (ConvertTo-AilaTask10Markdown -Report $Report)
+    Write-AliaAtomicText -Path $jsonPath -Text ($Report | ConvertTo-Json -Depth 24)
+    Write-AliaAtomicText -Path $markdownPath -Text (ConvertTo-AliaTask10Markdown -Report $Report)
     return [pscustomobject]@{ jsonPath = $jsonPath; markdownPath = $markdownPath }
 }
 
-function Invoke-AilaBenchmarkRun {
+function Invoke-AliaBenchmarkRun {
     param(
         [Parameter(Mandatory = $true)][string]$BuildDir,
         [Parameter(Mandatory = $true)][string]$Stack,
@@ -329,22 +329,22 @@ function Invoke-AilaBenchmarkRun {
         outputDir = $OutputDir
         benchJsonPath = Join-Path $OutputDir 'bench.json'
         logPath = $logPath
-        samples = @(Get-AilaBenchmarkRawSamples -LogPath $logPath -Stack $Stack -OrderTag $OrderTag)
+        samples = @(Get-AliaBenchmarkRawSamples -LogPath $logPath -Stack $Stack -OrderTag $OrderTag)
     }
 }
 
-function Invoke-AilaFullComparison {
+function Invoke-AliaFullComparison {
     $startedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
-    $root = Get-AilaOwnedReportRoot -Requested $ReportRoot
-    Ensure-AilaDirectory -Path $root
-    Reset-AilaOwnedReports -Root $root
+    $root = Get-AliaOwnedReportRoot -Requested $ReportRoot
+    Ensure-AliaDirectory -Path $root
+    Reset-AliaOwnedReports -Root $root
 
     if ($PerformanceCases.Count -ne 1) {
         throw 'This representative migration comparison currently requires exactly one performance case.'
     }
 
-    $baselineBuildPath = Resolve-AilaPath -RepoRoot $script:RepoRoot -Path $BaselineBuildDir
-    $candidateBuildPath = Resolve-AilaPath -RepoRoot $script:RepoRoot -Path $CandidateBuildDir
+    $baselineBuildPath = Resolve-AliaPath -RepoRoot $script:RepoRoot -Path $BaselineBuildDir
+    $candidateBuildPath = Resolve-AliaPath -RepoRoot $script:RepoRoot -Path $CandidateBuildDir
     if (-not $SkipBuild) {
         Invoke-CheckedPwsh -Arguments @('-File', (Join-Path $script:RepoRoot 'build.ps1'), '-BuildDir', $BaselineBuildDir, '-OneApiStack', $BaselineStack, '-Clean')
     }
@@ -384,7 +384,7 @@ function Invoke-AilaFullComparison {
     if (-not (Test-Path -LiteralPath $accuracyComparisonPath -PathType Leaf)) {
         throw "Accuracy comparison not found: $accuracyComparisonPath"
     }
-    $accuracy = Read-AilaJsonFile -Path $accuracyComparisonPath
+    $accuracy = Read-AliaJsonFile -Path $accuracyComparisonPath
     $manualLinks = @($accuracy.cases | Where-Object manualReviewRequired | ForEach-Object {
         if ($null -ne $_.candidate.output.path) { [string]$_.candidate.output.path } else { "$($_.name): $($_.reasons -join '; ')" }
     })
@@ -399,16 +399,16 @@ function Invoke-AilaFullComparison {
         reliability = 'not-isolated'
         baselineSamplesMs = @()
         candidateSamplesMs = @()
-        classification = Get-AilaInitClassification -BaselineMs $null -CandidateMs $null
+        classification = Get-AliaInitClassification -BaselineMs $null -CandidateMs $null
     }
 
     if ([bool]$accuracy.automaticPassed) {
         $performanceRoot = Join-Path $root 'performance'
         Remove-Item -LiteralPath $performanceRoot -Recurse -Force -ErrorAction SilentlyContinue
-        Ensure-AilaDirectory -Path $performanceRoot
-        $perfConfig = Get-AilaPerfConfig -RepoRoot $script:RepoRoot -PresetsFile 'perf\presets.json'
-        $preset = Get-AilaPreset -Config $perfConfig -PresetName $PerformancePreset
-        $model = Get-AilaModelInfo -Config $perfConfig -Alias ([string]$preset.anchorModel) -RepoRoot $script:RepoRoot
+        Ensure-AliaDirectory -Path $performanceRoot
+        $perfConfig = Get-AliaPerfConfig -RepoRoot $script:RepoRoot -PresetsFile 'perf\presets.json'
+        $preset = Get-AliaPreset -Config $perfConfig -PresetName $PerformancePreset
+        $model = Get-AliaModelInfo -Config $perfConfig -Alias ([string]$preset.anchorModel) -RepoRoot $script:RepoRoot
         $allRuns = [System.Collections.Generic.List[object]]::new()
         $rawSamples = [System.Collections.Generic.List[object]]::new()
         $sequence = @(
@@ -422,7 +422,7 @@ function Invoke-AilaFullComparison {
             if ($null -eq $benchmarkCase) { throw "Performance case '$caseName' not found in preset '$PerformancePreset'." }
             foreach ($item in $sequence) {
                 $output = Join-Path $performanceRoot (Join-Path $item.tag $item.stack)
-                $run = Invoke-AilaBenchmarkRun -BuildDir $item.build -Stack $item.stack -BenchmarkCase $benchmarkCase -Model $model -OutputDir $output -OrderTag "$caseName/$($item.tag)" -Iterations 3
+                $run = Invoke-AliaBenchmarkRun -BuildDir $item.build -Stack $item.stack -BenchmarkCase $benchmarkCase -Model $model -OutputDir $output -OrderTag "$caseName/$($item.tag)" -Iterations 3
                 $allRuns.Add($run)
                 foreach ($sample in $run.samples) { $rawSamples.Add($sample) }
             }
@@ -431,15 +431,15 @@ function Invoke-AilaFullComparison {
             $candidatePp = @($rawSamples | Where-Object { $_.stack -eq $CandidateStack -and $_.metric -eq 'pp' } | ForEach-Object tokPerSec)
             $baseTg = @($rawSamples | Where-Object { $_.stack -eq $BaselineStack -and $_.metric -eq 'tg' } | ForEach-Object tokPerSec)
             $candidateTg = @($rawSamples | Where-Object { $_.stack -eq $CandidateStack -and $_.metric -eq 'tg' } | ForEach-Object tokPerSec)
-            $ppComparison = Get-AilaMetricComparison -Baseline $basePp -Candidate $candidatePp -HigherIsBetter
-            $tgComparison = Get-AilaMetricComparison -Baseline $baseTg -Candidate $candidateTg -HigherIsBetter
-            if ((Test-AilaExpansionRequired $ppComparison) -or (Test-AilaExpansionRequired $tgComparison)) {
+            $ppComparison = Get-AliaMetricComparison -Baseline $basePp -Candidate $candidatePp -HigherIsBetter
+            $tgComparison = Get-AliaMetricComparison -Baseline $baseTg -Candidate $candidateTg -HigherIsBetter
+            if ((Test-AliaExpansionRequired $ppComparison) -or (Test-AliaExpansionRequired $tgComparison)) {
                 foreach ($item in @(
                     [pscustomobject]@{ tag = '05-expand-baseline'; stack = $BaselineStack; build = $BaselineBuildDir },
                     [pscustomobject]@{ tag = '06-expand-candidate'; stack = $CandidateStack; build = $CandidateBuildDir }
                 )) {
                     $output = Join-Path $performanceRoot (Join-Path $item.tag $item.stack)
-                    $run = Invoke-AilaBenchmarkRun -BuildDir $item.build -Stack $item.stack -BenchmarkCase $benchmarkCase -Model $model -OutputDir $output -OrderTag "$caseName/$($item.tag)" -Iterations 1
+                    $run = Invoke-AliaBenchmarkRun -BuildDir $item.build -Stack $item.stack -BenchmarkCase $benchmarkCase -Model $model -OutputDir $output -OrderTag "$caseName/$($item.tag)" -Iterations 1
                     $allRuns.Add($run)
                     foreach ($sample in $run.samples) { $rawSamples.Add($sample) }
                 }
@@ -447,12 +447,12 @@ function Invoke-AilaFullComparison {
                 $candidatePp = @($rawSamples | Where-Object { $_.stack -eq $CandidateStack -and $_.metric -eq 'pp' } | ForEach-Object tokPerSec)
                 $baseTg = @($rawSamples | Where-Object { $_.stack -eq $BaselineStack -and $_.metric -eq 'tg' } | ForEach-Object tokPerSec)
                 $candidateTg = @($rawSamples | Where-Object { $_.stack -eq $CandidateStack -and $_.metric -eq 'tg' } | ForEach-Object tokPerSec)
-                $ppComparison = Get-AilaMetricComparison -Baseline $basePp -Candidate $candidatePp -HigherIsBetter
-                $tgComparison = Get-AilaMetricComparison -Baseline $baseTg -Candidate $candidateTg -HigherIsBetter
+                $ppComparison = Get-AliaMetricComparison -Baseline $basePp -Candidate $candidatePp -HigherIsBetter
+                $tgComparison = Get-AliaMetricComparison -Baseline $baseTg -Candidate $candidateTg -HigherIsBetter
             }
         }
-        $ppPassed = Test-AilaGate -Comparison $ppComparison -MinimumDeltaPercent -5.0
-        $tgPassed = Test-AilaGate -Comparison $tgComparison -MinimumDeltaPercent -5.0
+        $ppPassed = Test-AliaGate -Comparison $ppComparison -MinimumDeltaPercent -5.0
+        $tgPassed = Test-AliaGate -Comparison $tgComparison -MinimumDeltaPercent -5.0
         $performancePassed = $ppPassed -and $tgPassed
         if (-not $ppPassed) { $unresolved.Add('Prefill throughput regression exceeds 5%.') }
         if (-not $tgPassed) { $unresolved.Add('Decode throughput regression exceeds 5%.') }
@@ -470,30 +470,30 @@ function Invoke-AilaFullComparison {
         }
         $baselineLogs = @($allRuns | Where-Object stack -eq $BaselineStack | ForEach-Object logPath)
         $candidateLogs = @($allRuns | Where-Object stack -eq $CandidateStack | ForEach-Object logPath)
-        $baselineWarmups = @(Get-AilaWarmupSamples -LogPaths $baselineLogs)
-        $candidateWarmups = @(Get-AilaWarmupSamples -LogPaths $candidateLogs)
+        $baselineWarmups = @(Get-AliaWarmupSamples -LogPaths $baselineLogs)
+        $candidateWarmups = @(Get-AliaWarmupSamples -LogPaths $candidateLogs)
         if ($baselineWarmups.Count -gt 0 -and $candidateWarmups.Count -gt 0) {
-            $initComparison = Get-AilaInitClassification -BaselineMs (Get-AilaMedian $baselineWarmups) -CandidateMs (Get-AilaMedian $candidateWarmups)
+            $initComparison = Get-AliaInitClassification -BaselineMs (Get-AliaMedian $baselineWarmups) -CandidateMs (Get-AliaMedian $candidateWarmups)
             $init = [pscustomobject]@{ metric = 'engine-warmup'; reliability = 'partial-phase-only'; baselineSamplesMs = $baselineWarmups; candidateSamplesMs = $candidateWarmups; classification = $initComparison }
             if ($initComparison.blocking) { $performancePassed = $false; $unresolved.Add('Engine warmup initialization is at least 2x baseline.') }
         }
     }
 
-    $ttsBaseline = Get-AilaTtsObservation -AccuracyDir $baselineAccuracyDir -Stack $BaselineStack
-    $ttsCandidate = Get-AilaTtsObservation -AccuracyDir $candidateAccuracyDir -Stack $CandidateStack
+    $ttsBaseline = Get-AliaTtsObservation -AccuracyDir $baselineAccuracyDir -Stack $BaselineStack
+    $ttsCandidate = Get-AliaTtsObservation -AccuracyDir $candidateAccuracyDir -Stack $CandidateStack
     $ttsComparison = $null
     $ttsGatePassed = $false
     if ($ttsBaseline.samples.Count -gt 0 -and $ttsCandidate.samples.Count -gt 0) {
-        $ttsComparison = Get-AilaMetricComparison -Baseline $ttsBaseline.samples -Candidate $ttsCandidate.samples
-        $ttsGatePassed = Test-AilaGate -Comparison $ttsComparison -MinimumDeltaPercent -7.0
+        $ttsComparison = Get-AliaMetricComparison -Baseline $ttsBaseline.samples -Candidate $ttsCandidate.samples
+        $ttsGatePassed = Test-AliaGate -Comparison $ttsComparison -MinimumDeltaPercent -7.0
         if (-not $ttsGatePassed) { $performancePassed = $false; $unresolved.Add('TTS RTF regression exceeds 7%.') }
     }
     else {
         $unresolved.Add('TTS RTF was unavailable for one or both stacks.')
         if ($null -ne $performancePassed) { $performancePassed = $false }
     }
-    $status = Get-AilaTask10Status -AutomaticPassed ([bool]$accuracy.automaticPassed) -ManualReviewRequired ([bool]$accuracy.manualReviewRequired) -PerformancePassed $performancePassed
-    $git = Get-AilaGitInfo -RepoRoot $script:RepoRoot
+    $status = Get-AliaTask10Status -AutomaticPassed ([bool]$accuracy.automaticPassed) -ManualReviewRequired ([bool]$accuracy.manualReviewRequired) -PerformancePassed $performancePassed
+    $git = Get-AliaGitInfo -RepoRoot $script:RepoRoot
     $report = [ordered]@{
         schemaVersion = $script:ReportSchemaVersion
         startedAtUtc = $startedAtUtc
@@ -501,8 +501,8 @@ function Invoke-AilaFullComparison {
         status = $status
         git = $git
         environment = [ordered]@{
-            baseline = [ordered]@{ buildInfo = Read-AilaJsonFile (Join-Path $baselineBuildPath 'build_info.json'); verification = Read-AilaJsonFile (Join-Path $baselineBuildPath 'oneapi_verification.json') }
-            candidate = [ordered]@{ buildInfo = Read-AilaJsonFile (Join-Path $candidateBuildPath 'build_info.json'); verification = Read-AilaJsonFile (Join-Path $candidateBuildPath 'oneapi_verification.json') }
+            baseline = [ordered]@{ buildInfo = Read-AliaJsonFile (Join-Path $baselineBuildPath 'build_info.json'); verification = Read-AliaJsonFile (Join-Path $baselineBuildPath 'oneapi_verification.json') }
+            candidate = [ordered]@{ buildInfo = Read-AliaJsonFile (Join-Path $candidateBuildPath 'build_info.json'); verification = Read-AliaJsonFile (Join-Path $candidateBuildPath 'oneapi_verification.json') }
         }
         accuracy = [ordered]@{ automaticPassed = [bool]$accuracy.automaticPassed; manualReviewRequired = [bool]$accuracy.manualReviewRequired; status = [string]$accuracy.status; comparisonPath = $accuracyComparisonPath; selectedCases = $AccuracyCases }
         manualLinks = $manualLinks
@@ -511,7 +511,7 @@ function Invoke-AilaFullComparison {
         initialization = $init
         unresolvedIssues = @($unresolved)
     }
-    $paths = Write-AilaTask10Report -Root $root -Report $report
+    $paths = Write-AliaTask10Report -Root $root -Report $report
     Write-Host "oneAPI comparison report: $($paths.jsonPath)" -ForegroundColor Green
     if ($status -eq 'failed') { return 1 }
     return 0
@@ -524,24 +524,24 @@ function Invoke-SelfTest {
     $childOutput = @(Invoke-CheckedPwsh -Arguments @('-Command', "'child-output'"))
     Check ($childOutput.Count -eq 0) 'child PowerShell output does not pollute function return values'
 
-    $throughput = Get-AilaMetricComparison -Baseline @(100, 101, 99, 100, 100) -Candidate @(96, 95, 97, 96, 96) -HigherIsBetter
-    Check ($throughput.deltaPercent -eq -4.0 -and (Test-AilaGate $throughput -MinimumDeltaPercent -5.0)) 'median -4 throughput pass'
-    Check (-not (Test-AilaGate (Get-AilaMetricComparison @(100) @(94) -HigherIsBetter) -MinimumDeltaPercent -5.0)) 'throughput below -5 fails'
-    Check ((Get-AilaMetricComparison @(1.0) @(1.06)).deltaPercent -eq -6.0) 'RTF direction normalized'
-    Check (Test-AilaGate (Get-AilaMetricComparison @(1.0) @(1.06)) -MinimumDeltaPercent -7.0) 'RTF -6 passes'
-    Check (-not (Test-AilaGate (Get-AilaMetricComparison @(1.0) @(1.08)) -MinimumDeltaPercent -7.0)) 'RTF below -7 fails'
-    Check ((Get-AilaInitClassification 1000 1150).status -eq 'observe') 'init observe'
-    Check ((Get-AilaInitClassification 1000 1300).status -eq 'repeat-and-profile') 'init repeat profile'
-    Check ((Get-AilaInitClassification 1000 2100).status -eq 'blocking') 'init 2x blocking'
-    Check ((Get-AilaTask10Status $true $true $true) -eq 'manual-review-required') 'manual is not pass'
-    Check ((Get-AilaTask10Status $false $false $null) -eq 'failed') 'automatic accuracy failure skips performance and fails'
-    Check (Test-AilaExpansionRequired $throughput) 'borderline delta expands'
+    $throughput = Get-AliaMetricComparison -Baseline @(100, 101, 99, 100, 100) -Candidate @(96, 95, 97, 96, 96) -HigherIsBetter
+    Check ($throughput.deltaPercent -eq -4.0 -and (Test-AliaGate $throughput -MinimumDeltaPercent -5.0)) 'median -4 throughput pass'
+    Check (-not (Test-AliaGate (Get-AliaMetricComparison @(100) @(94) -HigherIsBetter) -MinimumDeltaPercent -5.0)) 'throughput below -5 fails'
+    Check ((Get-AliaMetricComparison @(1.0) @(1.06)).deltaPercent -eq -6.0) 'RTF direction normalized'
+    Check (Test-AliaGate (Get-AliaMetricComparison @(1.0) @(1.06)) -MinimumDeltaPercent -7.0) 'RTF -6 passes'
+    Check (-not (Test-AliaGate (Get-AliaMetricComparison @(1.0) @(1.08)) -MinimumDeltaPercent -7.0)) 'RTF below -7 fails'
+    Check ((Get-AliaInitClassification 1000 1150).status -eq 'observe') 'init observe'
+    Check ((Get-AliaInitClassification 1000 1300).status -eq 'repeat-and-profile') 'init repeat profile'
+    Check ((Get-AliaInitClassification 1000 2100).status -eq 'blocking') 'init 2x blocking'
+    Check ((Get-AliaTask10Status $true $true $true) -eq 'manual-review-required') 'manual is not pass'
+    Check ((Get-AliaTask10Status $false $false $null) -eq 'failed') 'automatic accuracy failure skips performance and fails'
+    Check (Test-AliaExpansionRequired $throughput) 'borderline delta expands'
 
-    $selfRoot = Join-Path (Get-AilaOwnedReportRoot $ReportRoot) 'selftest'
+    $selfRoot = Join-Path (Get-AliaOwnedReportRoot $ReportRoot) 'selftest'
     Remove-Item -LiteralPath $selfRoot -Recurse -Force -ErrorAction SilentlyContinue
-    Ensure-AilaDirectory $selfRoot
+    Ensure-AliaDirectory $selfRoot
     $ttsCaseDir = Join-Path $selfRoot 'tts-fixture\case_results'
-    Ensure-AilaDirectory $ttsCaseDir
+    Ensure-AliaDirectory $ttsCaseDir
     $ttsLogPath = Join-Path $selfRoot 'tts-fixture\tts.stderr.log'
     Set-Content -LiteralPath $ttsLogPath -Value '[TTS] Synthesis complete: 800 ms, 1.00 s audio, RTF=0.800' -Encoding UTF8
     [pscustomobject]@{
@@ -549,11 +549,11 @@ function Invoke-SelfTest {
         process = [pscustomobject]@{ durationMs = 800 }
         wav = [pscustomobject]@{ durationSeconds = 1.0 }
     } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $ttsCaseDir 'qwen3_tts_06_base.json') -Encoding UTF8
-    $ttsFixture = Get-AilaTtsObservation -AccuracyDir (Join-Path $selfRoot 'tts-fixture') -Stack 'fixture'
+    $ttsFixture = Get-AliaTtsObservation -AccuracyDir (Join-Path $selfRoot 'tts-fixture') -Stack 'fixture'
     Check ($ttsFixture.samples -is [object[]] -and $ttsFixture.samples.Count -eq 1) 'single TTS RTF remains an array under strict mode'
     Set-Content -LiteralPath (Join-Path $selfRoot 'report.json') -Value '{"status":"stale-pass"}' -Encoding UTF8
     Set-Content -LiteralPath (Join-Path $selfRoot 'report.md') -Value 'stale pass' -Encoding UTF8
-    Reset-AilaOwnedReports -Root $selfRoot
+    Reset-AliaOwnedReports -Root $selfRoot
     Check (-not (Test-Path -LiteralPath (Join-Path $selfRoot 'report.json'))) 'stale JSON report invalidated'
     Check (-not (Test-Path -LiteralPath (Join-Path $selfRoot 'report.md'))) 'stale Markdown report invalidated'
     $abba = @('01-baseline', '02-candidate', '03-candidate', '04-baseline')
@@ -580,11 +580,11 @@ function Invoke-SelfTest {
                 tg = [pscustomobject]@{ baselineMedian = $throughput.baselineMedian; candidateMedian = $throughput.candidateMedian; deltaPercent = $throughput.deltaPercent; gatePassed = $true }
             }
         }
-        ttsRtf = [pscustomobject]@{ baseline = [pscustomobject]@{ samples = @(1.0); sampleCount = 1; source = 'synthetic' }; candidate = [pscustomobject]@{ samples = @(1.06); sampleCount = 1; source = 'synthetic' }; comparison = Get-AilaMetricComparison @(1.0) @(1.06); gatePassed = $true }
-        initialization = [pscustomobject]@{ metric = 'engine-warmup'; reliability = 'synthetic'; classification = Get-AilaInitClassification 1000 1150 }
+        ttsRtf = [pscustomobject]@{ baseline = [pscustomobject]@{ samples = @(1.0); sampleCount = 1; source = 'synthetic' }; candidate = [pscustomobject]@{ samples = @(1.06); sampleCount = 1; source = 'synthetic' }; comparison = Get-AliaMetricComparison @(1.0) @(1.06); gatePassed = $true }
+        initialization = [pscustomobject]@{ metric = 'engine-warmup'; reliability = 'synthetic'; classification = Get-AliaInitClassification 1000 1150 }
         manualLinks = @('manual.wav'); unresolvedIssues = @('manual review')
     }
-    $paths = Write-AilaTask10Report -Root $selfRoot -Report $syntheticReport
+    $paths = Write-AliaTask10Report -Root $selfRoot -Report $syntheticReport
     $parsed = Get-Content -LiteralPath $paths.jsonPath -Raw | ConvertFrom-Json
     $markdown = Get-Content -LiteralPath $paths.markdownPath -Raw
     Check ($parsed.status -eq 'manual-review-required') 'report JSON parses'
@@ -599,22 +599,22 @@ if ($SelfTest) {
 }
 
 try {
-    exit (Invoke-AilaFullComparison)
+    exit (Invoke-AliaFullComparison)
 }
 catch {
     $message = $_.Exception.Message
     try {
-        $root = Get-AilaOwnedReportRoot -Requested $ReportRoot
-        $git = Get-AilaGitInfo -RepoRoot $script:RepoRoot
+        $root = Get-AliaOwnedReportRoot -Requested $ReportRoot
+        $git = Get-AliaGitInfo -RepoRoot $script:RepoRoot
         $failed = [pscustomobject]@{
             schemaVersion = $script:ReportSchemaVersion; startedAtUtc = $null; completedAtUtc = (Get-Date).ToUniversalTime().ToString('o'); status = 'failed'; git = $git
             environment = [pscustomobject]@{}; accuracy = [pscustomobject]@{ automaticPassed = $false; manualReviewRequired = $false; comparisonPath = $null }
             manualLinks = @(); performance = [pscustomobject]@{ skipped = $true; reason = $message; rawSamples = @(); metrics = $null }
             ttsRtf = [pscustomobject]@{ baseline = [pscustomobject]@{ samples = @(); sampleCount = 0; source = 'unavailable' }; candidate = [pscustomobject]@{ samples = @(); sampleCount = 0; source = 'unavailable' }; comparison = $null; gatePassed = $false }
-            initialization = [pscustomobject]@{ metric = 'none'; reliability = 'not-isolated'; classification = Get-AilaInitClassification $null $null }
+            initialization = [pscustomobject]@{ metric = 'none'; reliability = 'not-isolated'; classification = Get-AliaInitClassification $null $null }
             unresolvedIssues = @($message)
         }
-        Write-AilaTask10Report -Root $root -Report $failed | Out-Null
+        Write-AliaTask10Report -Root $root -Report $failed | Out-Null
     }
     catch { }
     Write-Error $message

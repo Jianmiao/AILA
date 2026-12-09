@@ -22,8 +22,8 @@
 namespace {
 
 using bf16 = sycl::ext::oneapi::bfloat16;
-using DataType = aila::DType;
-using LimitExceeded = aila::memory::AllocationLimitExceeded;
+using DataType = alia::DType;
+using LimitExceeded = alia::memory::AllocationLimitExceeded;
 
 void Expect(bool condition, const std::string& message) {
     if (!condition) throw std::runtime_error(message);
@@ -169,7 +169,7 @@ void TestContextBudgetAndOrder() {
 
 void TestUncachedHostAllocation() {
     Context context;
-#if !defined(AILA_HAS_LEVEL_ZERO)
+#if !defined(ALIA_HAS_LEVEL_ZERO)
     ExpectThrows<std::runtime_error>(
         [&] { context.alloc_host_uncached(64); },
         "Uncached host allocation without Level Zero SDK support");
@@ -550,7 +550,7 @@ void TestMaskedAttentionCache() {
             context.memcpy_h2d(v.data(), hv.data(), hv.size() * sizeof(bf16));
             context.memcpy_h2d(mask.data(), hm.data(), hm.size() * sizeof(float));
             // This small head configuration always selects the fallback,
-            // independently of AILA_DG_FUSED_ATTN.
+            // independently of ALIA_DG_FUSED_ATTN.
             ops::attention_prefill_masked(context, q, k, v, mask, output, scores,
                                           rows, kvLength, heads, kvHeads, headSize);
             context.synchronize();
@@ -626,7 +626,7 @@ void TestMaskedAttentionCache() {
 }
 
 void TestRuntimeMemorySnapshot() {
-    using aila::inference::DeviceRuntime;
+    using alia::inference::DeviceRuntime;
     auto runtime = DeviceRuntime::Create();
     auto shared = DeviceRuntime::Create();
     const auto empty = runtime->Memory();
@@ -652,10 +652,10 @@ void TestAurexContextBridge() {
         context.queue().get_context());
     const auto native_dev = sycl::get_native<sycl::backend::ext_oneapi_level_zero>(
         context.queue().get_device());
-    Expect(ac.ze_context() == native_ctx, "Aurex bridge must share Aila ze_context");
-    Expect(ac.ze_device() == native_dev, "Aurex bridge must share Aila ze_device");
+    Expect(ac.ze_context() == native_ctx, "Aurex bridge must share Alia ze_context");
+    Expect(ac.ze_device() == native_dev, "Aurex bridge must share Alia ze_device");
     Expect(ac.sycl_context() == context.queue().get_context(),
-           "Aurex bridge must share Aila sycl::context");
+           "Aurex bridge must share Alia sycl::context");
 
     {
         DrainQueue drain{context};
@@ -665,9 +665,9 @@ void TestAurexContextBridge() {
         context.queue().fill<bf16>(a.data_as<bf16>(), bf16(1.0f), 256);
         context.queue().fill<bf16>(b.data_as<bf16>(), bf16(1.0f), 256);
         aurex::gemm_bf16(ac,
-                         aila::aurex_bridge::to_tensor_view(a),
-                         aila::aurex_bridge::to_tensor_view(b),
-                         aila::aurex_bridge::to_tensor_view(c));
+                         alia::aurex_bridge::to_tensor_view(a),
+                         alia::aurex_bridge::to_tensor_view(b),
+                         alia::aurex_bridge::to_tensor_view(c));
         context.synchronize();
         std::vector<bf16> host_c(256);
         context.memcpy_d2h(host_c.data(), c.data(), host_c.size() * sizeof(bf16));
@@ -675,7 +675,7 @@ void TestAurexContextBridge() {
         const size_t before_bytes = context.current_allocated_bytes();
         void* scratch = ac.scratch_buffer(4096);
         Expect(scratch != nullptr && context.current_allocated_bytes() > before_bytes,
-               "Aurex scratch_buffer must be tracked in Aila device budget");
+               "Aurex scratch_buffer must be tracked in Alia device budget");
     }
     context.release_execution_resources();
     Expect(!context.has_aurex(), "release_execution_resources must reset Aurex sub-context");
@@ -689,9 +689,9 @@ int main() {
         // This executable owns its environment and runs GPU work serially.
         // Set before can_use_device_sampling's first cached environment read.
 #ifdef _WIN32
-        Expect(_putenv_s("AILA_DEVICE_SAMPLING", "1") == 0, "Cannot enable device sampling fixture");
+        Expect(_putenv_s("ALIA_DEVICE_SAMPLING", "1") == 0, "Cannot enable device sampling fixture");
 #else
-        Expect(setenv("AILA_DEVICE_SAMPLING", "1", 1) == 0, "Cannot enable device sampling fixture");
+        Expect(setenv("ALIA_DEVICE_SAMPLING", "1", 1) == 0, "Cannot enable device sampling fixture");
 #endif
         const struct { const char* name; void (*run)(); } cases[] = {
             {"context-budget-and-order", TestContextBudgetAndOrder},

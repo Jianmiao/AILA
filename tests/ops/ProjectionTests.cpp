@@ -38,8 +38,8 @@ void test_bf16_projection(Context& ctx) {
         }
     }
 
-    Tensor w_nk = Tensor::allocate(ctx, {N, K}, aila::DType::bf16);
-    Tensor w_kn = Tensor::allocate(ctx, {K, N}, aila::DType::bf16);
+    Tensor w_nk = Tensor::allocate(ctx, {N, K}, alia::DType::bf16);
+    Tensor w_kn = Tensor::allocate(ctx, {K, N}, alia::DType::bf16);
     ctx.memcpy_h2d(w_nk.data(), h_w_nk.data(), h_w_nk.size() * sizeof(bf16));
     ctx.memcpy_h2d(w_kn.data(), h_w_kn.data(), h_w_kn.size() * sizeof(bf16));
 
@@ -62,9 +62,9 @@ void test_bf16_projection(Context& ctx) {
                 bf16(0.05f * static_cast<float>(((r * 13 + k * 3) % 19) - 9));
         }
     }
-    Tensor x_dev = Tensor::allocate(ctx, {kMaxRows, K}, aila::DType::bf16);
-    Tensor y_kn = Tensor::allocate(ctx, {kMaxRows, N}, aila::DType::bf16);
-    Tensor y_nk = Tensor::allocate(ctx, {kMaxRows, N}, aila::DType::bf16);
+    Tensor x_dev = Tensor::allocate(ctx, {kMaxRows, K}, alia::DType::bf16);
+    Tensor y_kn = Tensor::allocate(ctx, {kMaxRows, N}, alia::DType::bf16);
+    Tensor y_nk = Tensor::allocate(ctx, {kMaxRows, N}, alia::DType::bf16);
     ctx.memcpy_h2d(x_dev.data(), h_x.data(), h_x.size() * sizeof(bf16));
 
     auto check_mat = [&](const std::vector<bf16>& got, int rows, const char* tag) {
@@ -116,7 +116,7 @@ void test_bf16_projection(Context& ctx) {
                 bf16(0.025f * static_cast<float>(((k * 11 + n * 7) % 21) - 10));
         }
     }
-    Tensor w_gu = Tensor::allocate(ctx, {K, 2 * FF}, aila::DType::bf16);
+    Tensor w_gu = Tensor::allocate(ctx, {K, 2 * FF}, alia::DType::bf16);
     ctx.memcpy_h2d(w_gu.data(), h_gu_kn.data(), h_gu_kn.size() * sizeof(bf16));
     Projection gu_proj;
     expect(gu_proj.InitBf16(ctx, w_gu, K, 2 * FF, /*preprocessed=*/true, /*prepare_gemv=*/false),
@@ -127,8 +127,8 @@ void test_bf16_projection(Context& ctx) {
     for (size_t i = 0; i < h_xs.size(); ++i) {
         h_xs[i] = bf16(0.04f * static_cast<float>(static_cast<int>(i % 25) - 12));
     }
-    Tensor xs_dev = Tensor::allocate(ctx, {kSwigluRows, K}, aila::DType::bf16);
-    Tensor out_sw = Tensor::allocate(ctx, {kSwigluRows, FF}, aila::DType::bf16);
+    Tensor xs_dev = Tensor::allocate(ctx, {kSwigluRows, K}, alia::DType::bf16);
+    Tensor out_sw = Tensor::allocate(ctx, {kSwigluRows, FF}, alia::DType::bf16);
     ctx.memcpy_h2d(xs_dev.data(), h_xs.data(), h_xs.size() * sizeof(bf16));
 
     expect(!gu_proj.TryForwardSwiGLU(ctx, xs_dev, out_sw, FF, 16),
@@ -189,9 +189,9 @@ void test_nf4_projection(Context& ctx) {
                     0.5f + 0.04f * static_cast<float>((n + b + seed) % 9);
             }
         }
-        packed_dev = Tensor::allocate(ctx, {static_cast<int64_t>(packed_out.size())}, aila::DType::u8);
-        absmax_dev = Tensor::allocate(ctx, {static_cast<int64_t>(absmax_out.size())}, aila::DType::f32);
-        qmap_dev = Tensor::allocate(ctx, {16}, aila::DType::f32);
+        packed_dev = Tensor::allocate(ctx, {static_cast<int64_t>(packed_out.size())}, alia::DType::u8);
+        absmax_dev = Tensor::allocate(ctx, {static_cast<int64_t>(absmax_out.size())}, alia::DType::f32);
+        qmap_dev = Tensor::allocate(ctx, {16}, alia::DType::f32);
         ctx.memcpy_h2d(packed_dev.data(), packed_out.data(), packed_out.size());
         ctx.memcpy_h2d(absmax_dev.data(), absmax_out.data(), absmax_out.size() * sizeof(float));
         ctx.memcpy_h2d(qmap_dev.data(), qmap.data(), qmap.size() * sizeof(float));
@@ -242,8 +242,8 @@ void test_nf4_projection(Context& ctx) {
                 bf16(0.03f * static_cast<float>(((r * 9 + k * 7) % 17) - 8));
         }
     }
-    Tensor x_dev = Tensor::allocate(ctx, {kRows, K}, aila::DType::bf16);
-    Tensor y_dev = Tensor::allocate(ctx, {kRows, N}, aila::DType::bf16);
+    Tensor x_dev = Tensor::allocate(ctx, {kRows, K}, alia::DType::bf16);
+    Tensor y_dev = Tensor::allocate(ctx, {kRows, N}, alia::DType::bf16);
     ctx.memcpy_h2d(x_dev.data(), h_x.data(), h_x.size() * sizeof(bf16));
 
     ProjectionScratch scratch;
@@ -338,7 +338,7 @@ int main() {
         expect(after_bytes == before_bytes,
                "USM leak detected: before=" + std::to_string(before_bytes) +
                    " after=" + std::to_string(after_bytes));
-        std::cout << "AilaProjectionTests: passed (teardown USM zero)\n";
+        std::cout << "AliaProjectionTests: passed (teardown USM zero)\n";
         return 0;
     } catch (const std::exception& ex) {
         std::cerr << ex.what() << "\n";

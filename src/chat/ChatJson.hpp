@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace aila::chat {
+namespace alia::chat {
 
 bool parse_chat_request_json(const std::string& request_json,
                              const GenerationConfig& defaults,
@@ -19,4 +19,4 @@ std::string tool_calls_to_json(const std::vector<ChatToolCall>& calls);
 
 std::string json_escape_string(const std::string& value);
 
-} // namespace aila::chat
+} // namespace alia::chat

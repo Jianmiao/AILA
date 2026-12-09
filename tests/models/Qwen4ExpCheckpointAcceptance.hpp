@@ -65,20 +65,20 @@ void test_checkpoint_acceptance(const std::string& directory) {
     expect(tokenizer.load(directory), "Cannot load X2 tokenizer");
     GenerationConfig config;
     config.do_sample = false; config.thinking_budget_tokens = 0; config.max_new_tokens = 48;
-    aila::chat::ChatRequest request;
+    alia::chat::ChatRequest request;
     std::string error;
-    expect(aila::chat::parse_chat_request_json(
+    expect(alia::chat::parse_chat_request_json(
         R"([{"role":"user","content":"Write a short paragraph (about 80 words) describing a sunrise over the ocean."}])",
         config, request, &error), "Cannot parse X2 prompt");
-    aila::chat::ChatFormatTextResult rendered;
-    aila::chat::ChatFormatter formatter;
+    alia::chat::ChatFormatTextResult rendered;
+    alia::chat::ChatFormatter formatter;
     expect(formatter.render_text(engine.make_chat_format_input(request), true, rendered, &error), "Cannot format X2 prompt");
     const auto ids = tokenizer.encode(rendered.text);
     expect(ids.size() == 30, "X2 story must contain exactly 30 tokens");
     auto targets = tokenizer.encode("The horizon ignites with a soft, amber glow, piercing the lingering indigo of the pre-dawn sky. Gentle waves ripple beneath the emerging light, their crests catching the first golden rays like scattered diamonds. As the sun breaches the horizon, the sea shines.");
     expect(targets.size() >= 48, "X2 continuation needs 48 target tokens");
     targets.resize(48);
-    Tensor tokens = Tensor::allocate(ctx, {512}, aila::DType::s32);
+    Tensor tokens = Tensor::allocate(ctx, {512}, alia::DType::s32);
     auto upload = [&](const std::vector<int>& values) {
         ctx.memcpy_h2d(tokens.data(), values.data(), values.size() * sizeof(int));
     };
@@ -138,7 +138,7 @@ void test_checkpoint_acceptance(const std::string& directory) {
         for (int pair = 0; pair < 3; ++pair) {
             for (int order = 0; order < 2; ++order) {
                 const bool interior = ((pair + order) % 2) != 0;
-                aila::test::set_env("AILA_Q4E_INLINE_CHECKPOINT", interior ? "" : "0");
+                alia::test::set_env("ALIA_Q4E_INLINE_CHECKPOINT", interior ? "" : "0");
                 engine.reset_context();
                 expect(backend.supports_interior_checkpoint(30, 26) == interior, "Engine dispatch default/opt-out mismatch");
                 double ttft = 0;
@@ -235,7 +235,7 @@ void test_checkpoint_acceptance(const std::string& directory) {
     std::vector<float> long_ref;
     for (bool enabled : {false, true}) {
         engine.reset_context();
-        aila::test::set_env("AILA_Q4E_INLINE_CHECKPOINT", enabled ? "1" : "0");
+        alia::test::set_env("ALIA_Q4E_INLINE_CHECKPOINT", enabled ? "1" : "0");
         expect(!backend.supports_interior_checkpoint(256, 252), "Long prefill must keep split fallback");
         const auto start = Clock::now();
         auto* output = engine.forward_prompt_tokens(long_ids, 0, 256, 252);
@@ -246,14 +246,14 @@ void test_checkpoint_acceptance(const std::string& directory) {
         std::cout << "[X2 LONG] tokens=256 inline_optin=" << enabled << " fallback=252+4 ms="
                   << std::chrono::duration<double, std::milli>(Clock::now() - start).count() << '\n';
     }
-    aila::test::set_env("AILA_Q4E_INLINE_CHECKPOINT", "");
+    alia::test::set_env("ALIA_Q4E_INLINE_CHECKPOINT", "");
     std::cout << "[X2 PASS] State semantics verified; numerical warnings above are canary observations, not general quality certification\n";
 }
 
 void test_prefill_memory(const std::string& directory) {
     std::cout << std::unitbuf;
-    const int count = aila::env::read_int("AILA_Q4E_MEMORY_CANARY_TOKENS", 256);
-    const int tailCount = aila::env::read_int_raw("AILA_Q4E_MEMORY_CANARY_TAIL", 0);
+    const int count = alia::env::read_int("ALIA_Q4E_MEMORY_CANARY_TOKENS", 256);
+    const int tailCount = alia::env::read_int_raw("ALIA_Q4E_MEMORY_CANARY_TAIL", 0);
     expect(count == 256 || count == 512 || count == 1024 || count == 2052, "Unsupported memory canary token count");
     expect(tailCount == 0 || tailCount == 8, "Unsupported memory canary tail");
     InferenceEngine engine;
@@ -274,12 +274,12 @@ void test_prefill_memory(const std::string& directory) {
     const auto all = tokenizer.encode(text);
     Tensor tailIds;
     if(tailCount) {
-        tailIds=Tensor::allocate(ctx,{tailCount},aila::DType::s32);
+        tailIds=Tensor::allocate(ctx,{tailCount},alia::DType::s32);
         ctx.memcpy_h2d(tailIds.data(),all.data(),tailCount*sizeof(int));
     }
     // Extra identical passes let the profiling harness retain a complete warm
     // interval even when the collector loses trailing events at process exit.
-    const int repeats = std::clamp(aila::env::read_int("AILA_Q4E_MEMORY_CANARY_REPEATS", 2), 2, 8);
+    const int repeats = std::clamp(alia::env::read_int("ALIA_Q4E_MEMORY_CANARY_REPEATS", 2), 2, 8);
     uint64_t expected_hash = 0;
     std::vector<uint64_t> expectedTail;
     for (int pass = 0; pass < repeats; ++pass) {

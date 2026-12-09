@@ -15,7 +15,7 @@
 #include <string_view>
 #include <utility>
 
-namespace aila::runtime {
+namespace alia::runtime {
 namespace {
 namespace fs = std::filesystem;
 using namespace std::chrono_literals;
@@ -408,7 +408,7 @@ std::shared_ptr<InferenceTransport> StartInferencePipeTransport(
     if (ResumeThread(thread.Get()) == std::numeric_limits<DWORD>::max()) throw std::runtime_error(win_error("ResumeThread"));
     return transport;
 }
-} // namespace aila::runtime
+} // namespace alia::runtime
 
 #else // POSIX
 
@@ -436,7 +436,7 @@ std::shared_ptr<InferenceTransport> StartInferencePipeTransport(
 
 extern char** environ;
 
-namespace aila::runtime {
+namespace alia::runtime {
 namespace {
 namespace fs = std::filesystem;
 using namespace std::chrono_literals;
@@ -515,7 +515,7 @@ LaunchPaths validate_paths(const fs::path& runtime, const fs::path& executable) 
 // mirroring ChildEnvironment's Windows scrub list and passthrough variable.
 std::vector<std::string> isolated_environment(std::string& path) {
     std::vector<std::string> passthrough;
-    if (const char* configured = std::getenv("AILA_WORKER_ENV_PASSTHROUGH")) {
+    if (const char* configured = std::getenv("ALIA_WORKER_ENV_PASSTHROUGH")) {
         std::string_view value(configured);
         while (!value.empty()) {
             const size_t separator = value.find_first_of(";:");
@@ -811,7 +811,7 @@ std::shared_ptr<InferenceTransport> StartInferencePipeTransport(
 
     pid_t pid = -1;
     const int spawned = posix_spawn(&pid, worker.c_str(), &actions.value, &attributes.value, argv.data(), envp.data());
-    if (spawned != 0) throw std::runtime_error(errno_text("posix_spawn(AilaWorker)", spawned));
+    if (spawned != 0) throw std::runtime_error(errno_text("posix_spawn(AliaWorker)", spawned));
     transport->pid = pid;
     commandRead.Reset();
     responseWrite.Reset();
@@ -823,6 +823,6 @@ std::shared_ptr<InferenceTransport> StartInferencePipeTransport(
     expected.path = path;
     return transport;
 }
-} // namespace aila::runtime
+} // namespace alia::runtime
 
 #endif

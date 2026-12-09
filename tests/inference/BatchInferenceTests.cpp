@@ -19,7 +19,7 @@
 
 namespace {
 
-using namespace aila::inference;
+using namespace alia::inference;
 using Tokens = std::vector<int>;
 
 constexpr int Capacity = 128;
@@ -268,7 +268,7 @@ int Functional(const Arguments& arguments) {
     PrintMemory(runtime->Memory(), "functional-ready-after-replays");
     model.reset();
     ExpectEmpty(runtime, "functional-final");
-    std::cout << "[PASS] AilaBatchInferenceTests functional backend=" << arguments.backend << '\n';
+    std::cout << "[PASS] AliaBatchInferenceTests functional backend=" << arguments.backend << '\n';
     return 0;
 }
 
@@ -408,7 +408,7 @@ int PolicyRejection(const Arguments& arguments) {
         options.forceHostSampling = row == 1;
         // Explicit synthetic marker metadata postpones the first sample until
         // decode. The fixture does not depend on the checkpoint tokenizer.
-        aila::generation::ThinkingBudgetOptions budget;
+        alia::generation::ThinkingBudgetOptions budget;
         budget.maxTokens = 0;
         budget.openTokenId = OpenToken;
         budget.closeTokenId = CloseToken;
@@ -510,7 +510,7 @@ int PolicyRejection(const Arguments& arguments) {
     ExpectEmpty(runtime, "policy-final");
     PrintPolicyMemory(runtime->Memory(), "final");
     std::cout << "[POLICY] {\"event\":\"cleanup\",\"active_sessions\":0,\"runtime_fault\":false}\n";
-    std::cout << "[PASS] AilaBatchInferenceTests policy-rejection backend=" << arguments.backend << '\n';
+    std::cout << "[PASS] AliaBatchInferenceTests policy-rejection backend=" << arguments.backend << '\n';
     return 0;
 }
 
@@ -538,7 +538,7 @@ int main(int argc, char** argv) {
             }
         }
         if (incomplete || arguments.backend.empty() || arguments.model.empty()) {
-            std::cout << "[SKIP] Usage: AilaBatchInferenceTests --backend qwen3_nf4|qwen35_nf4|qwen35_bf16"
+            std::cout << "[SKIP] Usage: AliaBatchInferenceTests --backend qwen3_nf4|qwen35_nf4|qwen35_bf16"
                          " --model <directory> [--policy-rejection]\n";
             return 77;
         }
@@ -546,10 +546,10 @@ int main(int argc, char** argv) {
                    arguments.backend == "qwen35_bf16", "Unsupported backend: " + arguments.backend);
         Expect(std::filesystem::is_directory(std::filesystem::path(arguments.model)),
                "Model directory does not exist: " + arguments.model);
-        aila::set_log_level(aila::LogLevel::Info);
+        alia::set_log_level(alia::LogLevel::Info);
         return arguments.policyRejection ? PolicyRejection(arguments) : Functional(arguments);
     } catch (const std::exception& error) {
-        std::cerr << "[FAIL] AilaBatchInferenceTests: " << error.what() << '\n';
+        std::cerr << "[FAIL] AliaBatchInferenceTests: " << error.what() << '\n';
         return 1;
     }
 }

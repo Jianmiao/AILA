@@ -86,7 +86,7 @@ public:
     bool CompactAbsmaxToBf16(Context& ctx);
 
     // Apply model-scoped execution policy to the active BF16/NF4 adapter.
-    void ApplyPolicy(const aila::ExecutionPolicy& policy);
+    void ApplyPolicy(const alia::ExecutionPolicy& policy);
 
     bool Valid() const { return !std::holds_alternative<std::monostate>(impl_); }
     bool IsBf16() const { return std::holds_alternative<Linear>(impl_); }

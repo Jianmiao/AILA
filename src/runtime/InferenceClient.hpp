@@ -11,9 +11,9 @@
 #include <string>
 #include <vector>
 
-namespace aila::runtime {
+namespace alia::runtime {
 
-namespace wire = aila::ipc::v2;
+namespace wire = alia::ipc::v2;
 namespace detail {
 struct InferenceConnection;
 struct InferenceRoute;
@@ -308,4 +308,4 @@ private:
     std::atomic<bool> released_{false};
 };
 
-} // namespace aila::runtime
+} // namespace alia::runtime

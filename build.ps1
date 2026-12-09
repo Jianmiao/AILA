@@ -57,18 +57,18 @@ switch ($Profile) {
 
 . (Join-Path $PSScriptRoot 'perf\PerfCommon.ps1')
 
-$repoRoot = Get-AilaRepoRoot
+$repoRoot = Get-AliaRepoRoot
 $versionFile = Join-Path $repoRoot 'VERSION.txt'
 if (-not (Test-Path -LiteralPath $versionFile -PathType Leaf)) {
     throw "Missing VERSION.txt file: $versionFile"
 }
-$ailaVersion = ([IO.File]::ReadAllText($versionFile)).Trim()
-if ($ailaVersion -notmatch '^\d+\.\d+\.\d+$') {
-    throw "Invalid VERSION.txt file contents: '$ailaVersion'"
+$aliaVersion = ([IO.File]::ReadAllText($versionFile)).Trim()
+if ($aliaVersion -notmatch '^\d+\.\d+\.\d+$') {
+    throw "Invalid VERSION.txt file contents: '$aliaVersion'"
 }
-$buildDirPath = Resolve-AilaPath -RepoRoot $repoRoot -Path $BuildDir
-$buildDirPath = Assert-AilaPathWithinRepo -RepoRoot $repoRoot -CandidatePath $buildDirPath
-$gitInfo = Get-AilaGitInfo -RepoRoot $repoRoot
+$buildDirPath = Resolve-AliaPath -RepoRoot $repoRoot -Path $BuildDir
+$buildDirPath = Assert-AliaPathWithinRepo -RepoRoot $repoRoot -CandidatePath $buildDirPath
+$gitInfo = Get-AliaGitInfo -RepoRoot $repoRoot
 
 if ($Clean -and (Test-Path -LiteralPath $buildDirPath)) {
     if ($buildDirPath -eq $repoRoot) {
@@ -77,13 +77,13 @@ if ($Clean -and (Test-Path -LiteralPath $buildDirPath)) {
     Remove-Item -LiteralPath $buildDirPath -Recurse -Force
 }
 
-Ensure-AilaDirectory -Path $buildDirPath
-$stackConfig = Get-AilaOneApiStackConfig -RepoRoot $repoRoot -Path $OneApiStacksFile
-$stack = Get-AilaOneApiStack -Config $stackConfig -Name $OneApiStack
-Assert-AilaBuildInfoMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack
-Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack
-$stackEnv = Get-AilaOneApiStackEnvironment -Stack $stack
-Set-AilaProcessEnvironment -Environment $stackEnv
+Ensure-AliaDirectory -Path $buildDirPath
+$stackConfig = Get-AliaOneApiStackConfig -RepoRoot $repoRoot -Path $OneApiStacksFile
+$stack = Get-AliaOneApiStack -Config $stackConfig -Name $OneApiStack
+Assert-AliaBuildInfoMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack
+Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack
+$stackEnv = Get-AliaOneApiStackEnvironment -Stack $stack
+Set-AliaProcessEnvironment -Environment $stackEnv
 $oneApiParent = Split-Path -Parent (Split-Path -Parent $stack.compilerRoot)
 $compilerVerName = Split-Path -Leaf $stack.compilerRoot
 $oclocBinCandidates = @(
@@ -97,7 +97,7 @@ if ($oclocBin) {
 } elseif ($AotDg2) {
     throw "DG2 AOT build (-AotDg2) requested, but ocloc.exe was not found under '$oneApiParent'."
 }
-$stackMeta = Get-AilaOneApiStackMetadata -Stack $stack
+$stackMeta = Get-AliaOneApiStackMetadata -Stack $stack
 $stackCompilerPath = Join-Path $stack.compilerRoot 'bin\icx-cl.exe'
 $stackTbbCMakeDir = Join-Path $stack.tbbRoot 'lib\cmake\tbb'
 $stackLegacyOption = if ($stack.allowLegacyCompiler) { 'ON' } else { 'OFF' }
@@ -113,22 +113,22 @@ try {
         "-DCMAKE_BUILD_TYPE=$Config",
         "-DCMAKE_CXX_COMPILER=$stackCompilerPath",
         "-DTBB_DIR=$stackTbbCMakeDir",
-        "-DAILA_ALLOW_LEGACY_ONEAPI_BASELINE=$stackLegacyOption",
-        "-DAILA_SYCL_AOT_DG2=$aotDg2Option",
-        "-DAILA_SYCL_NO_RDC=$noRdcOption",
-        "-DAILA_SYCL_DEVICE_CODE_SPLIT=$DeviceCodeSplit",
-        "-DAILA_SYCL_MAX_PARALLEL_LINK_JOBS=$ParallelLinkJobs"
+        "-DALIA_ALLOW_LEGACY_ONEAPI_BASELINE=$stackLegacyOption",
+        "-DALIA_SYCL_AOT_DG2=$aotDg2Option",
+        "-DALIA_SYCL_NO_RDC=$noRdcOption",
+        "-DALIA_SYCL_DEVICE_CODE_SPLIT=$DeviceCodeSplit",
+        "-DALIA_SYCL_MAX_PARALLEL_LINK_JOBS=$ParallelLinkJobs"
     )
     if (-not [string]::IsNullOrWhiteSpace($AurexDir)) {
-        $cmakeArgs += "-DAILA_AUREX_DIR=$AurexDir"
+        $cmakeArgs += "-DALIA_AUREX_DIR=$AurexDir"
     }
     & cmake @cmakeArgs
     if ($LASTEXITCODE -ne 0) {
         throw "CMake configure failed with exit code $LASTEXITCODE."
     }
 
-    Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack -RequireValues
-    $buildMeta = Get-AilaBuildMetadata -BuildDir $buildDirPath
+    Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack -RequireValues
+    $buildMeta = Get-AliaBuildMetadata -BuildDir $buildDirPath
 
     Write-Host ":: build info ::" -ForegroundColor Cyan
     Write-Host ("   repo root    : {0}" -f $repoRoot)
@@ -151,17 +151,17 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "CMake build failed with exit code $LASTEXITCODE."
     }
-    Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack -RequireValues
+    Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack -RequireValues
 }
 finally {
     Pop-Location
 }
 
 $buildInfoPath = Join-Path $buildDirPath 'build_info.json'
-$buildId = "aila-$ailaVersion-abi1-$($gitInfo.fullCommit.ToLowerInvariant())"
-Write-AilaJsonFile -Path $buildInfoPath -Data ([ordered]@{
+$buildId = "alia-$aliaVersion-abi1-$($gitInfo.fullCommit.ToLowerInvariant())"
+Write-AliaJsonFile -Path $buildInfoPath -Data ([ordered]@{
     schemaVersion  = 2
-    version        = $ailaVersion
+    version        = $aliaVersion
     buildId        = $buildId
     generatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
     git            = [ordered]@{

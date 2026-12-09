@@ -1,16 +1,16 @@
 # 执行阶段持久记录
 
-`AILA_EXECUTION_TRACE_DIR` 提供共享推理执行域的持久化阶段诊断记录（JSONL），用于收窄设备故障或超时发生的阶段边界。开关默认关闭，不影响正常推理路径。
+`ALIA_EXECUTION_TRACE_DIR` 提供共享推理执行域的持久化阶段诊断记录（JSONL），用于收窄设备故障或超时发生的阶段边界。开关默认关闭，不影响正常推理路径。
 
 ## 覆盖范围
 
-`AILA_EXECUTION_TRACE_DIR` 非空时，共享推理 `DeviceRuntime` 在创建 SYCL Context 前创建记录器，直到 Context 的 stream/queue 全部析构后才关闭记录器。每个设备执行域独占创建一份 `execution-<PID>-<UTC ns>-<序号>.jsonl`，不会追加到旧文件。开关在进程内只读取一次，应在创建运行时前设置。
+`ALIA_EXECUTION_TRACE_DIR` 非空时，共享推理 `DeviceRuntime` 在创建 SYCL Context 前创建记录器，直到 Context 的 stream/queue 全部析构后才关闭记录器。每个设备执行域独占创建一份 `execution-<PID>-<UTC ns>-<序号>.jsonl`，不会追加到旧文件。开关在进程内只读取一次，应在创建运行时前设置。
 
 记录覆盖共享 Model/Session API 下的 Qwen3 NF4、Qwen3.5 Hybrid NF4/BF16，包括使用这些 API 的 IPC Worker 和 HTTP 服务。旧 CLI/旧 ABI 自行创建的 Context 默认没有记录器；不能用没有记录的旧路径代替本诊断入口。尚未增加每一层/每一个 kernel 的标记。
 
-默认不创建记录器或文件。启用后使用独立 CPU 文件写入，不经过可延迟的 AILA 日志回调；Windows 使用独占新文件、write-through 和逐条 `FlushFileBuffers`，允许其他工具只读查看。没有增加 GPU 同步点、修改内核或改变数值计算。但写盘会延缓主机提交，诊断运行不能作为性能数据，也不能用“不再复现”单独证明故障已消除。
+默认不创建记录器或文件。启用后使用独立 CPU 文件写入，不经过可延迟的 ALIA 日志回调；Windows 使用独占新文件、write-through 和逐条 `FlushFileBuffers`，允许其他工具只读查看。没有增加 GPU 同步点、修改内核或改变数值计算。但写盘会延缓主机提交，诊断运行不能作为性能数据，也不能用“不再复现”单独证明故障已消除。
 
-每个记录器有固定64MiB上限；到达上限也属于记录失败，会阻止新设备工作，并使Worker关闭返回失败。长期创建释放测试应与短功能诊断拆成独立Worker：短阶段保留完整trace，长循环在启动前移除 `AILA_EXECUTION_TRACE_DIR`，继续保留请求结果、USM/进程采样、机器守卫和Job/watchdog。不能让trace耗尽冒充设备计算故障，也不能通过无限扩大记录上限来维持长稳运行。
+每个记录器有固定64MiB上限；到达上限也属于记录失败，会阻止新设备工作，并使Worker关闭返回失败。长期创建释放测试应与短功能诊断拆成独立Worker：短阶段保留完整trace，长循环在启动前移除 `ALIA_EXECUTION_TRACE_DIR`，继续保留请求结果、USM/进程采样、机器守卫和Job/watchdog。不能让trace耗尽冒充设备计算故障，也不能通过无限扩大记录上限来维持长稳运行。
 
 ## 记录的含义
 
@@ -44,7 +44,7 @@
 
 失败同时保存在进程级原子标记中，直到进程结束都不清除。最终 `trace_close` 有可能整行可读，但其 flush 返回失败；此时仅解析文件无法辨别。IPC Worker 在 `Stop()` 释放运行时、Context 和记录器之后检查该标记，以非零退出码报告失败；宿主已有的进程退出检查将其传播为关闭失败。不能只凭文件完整或关闭响应成功验收，也不从析构抛异常。
 
-HTTP runner 的 `--execution-trace` 只允许与短 `--mode probe` 一起使用（probe 固定 `sessions=1`、`concurrency=[1]`，因此不能通过该入口产生 2–4 行 `decode_batch` 证据；验证多行 `decode_batch` trace 需使用 `tests/server/batching_gpu_tests.py` 或独立启动带 `AILA_EXECUTION_TRACE_DIR` 的并发 Server）。它在本次新 run 目录创建 `execution-trace` 子目录并设置 Worker 环境；未指定该选项时移除父进程继承的 `AILA_EXECUTION_TRACE_DIR`（注意：若 `AilaServer.exe` 同目录存在 `aila-server.json`，其配置仍可能重新注入环境变量，基准运行应确保无意外同目录配置或显式指定受控 `--config`）。
+HTTP runner 的 `--execution-trace` 只允许与短 `--mode probe` 一起使用（probe 固定 `sessions=1`、`concurrency=[1]`，因此不能通过该入口产生 2–4 行 `decode_batch` 证据；验证多行 `decode_batch` trace 需使用 `tests/server/batching_gpu_tests.py` 或独立启动带 `ALIA_EXECUTION_TRACE_DIR` 的并发 Server）。它在本次新 run 目录创建 `execution-trace` 子目录并设置 Worker 环境；未指定该选项时移除父进程继承的 `ALIA_EXECUTION_TRACE_DIR`（注意：若 `AliaServer.exe` 同目录存在 `alia-server.json`，其配置仍可能重新注入环境变量，基准运行应确保无意外同目录配置或显式指定受控 `--config`）。
 
 `--probe-cancel` 进一步要求 `--mode probe --execution-trace`，固定执行三个串行步骤：完整独立参考、首个内容事件后断连、创建新 Session 并对照原参考。普通 probe 仍只执行两次完整请求。取消目标默认最多 16 个生成 token，必须满足 `new-tokens < cancel-new-tokens <= 16`；会话数仍为 1、context 不超过 512、整轮 watchdog 不超过 60 秒。此入口复用 batch 的取消计数、具体请求 retirement、idle 与参考一致性检查，不进入至少 257 次请求的 lifecycle 循环。目标提前完成、被超时取消或复用输出改变都算失败。
 
@@ -54,4 +54,4 @@ runner 先清理 owned Job，再读取 trace，最后才可提交 guard 成功�
 
 ## 验证入口
 
-`tools/diagnostics/execution_trace.py` 与 C++ writer/parser 单测（`ctest -L 'cpu|abi'`）覆盖正常退出、中断未关闭 scope、`trace_close` flush 失败及进程非零退出检测。启用 `AILA_EXECUTION_TRACE_DIR` 会引入逐条写盘开销，诊断运行结果不作为性能基准数据。
+`tools/diagnostics/execution_trace.py` 与 C++ writer/parser 单测（`ctest -L 'cpu|abi'`）覆盖正常退出、中断未关闭 scope、`trace_close` flush 失败及进程非零退出检测。启用 `ALIA_EXECUTION_TRACE_DIR` 会引入逐条写盘开销，诊断运行结果不作为性能基准数据。

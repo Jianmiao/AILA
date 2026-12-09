@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace aila::chat::test {
+namespace alia::chat::test {
 
 namespace {
 
@@ -26,15 +26,15 @@ void run_structured_stream_parser_tests() {
         StructuredStreamParser parser;
         std::vector<StructuredStreamEvent> events;
         parser.push("<think>\nplan", events);
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ReasoningDelta),
             std::string("plan"));
 
         parser.push("\n</think>\nanswer", events);
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ReasoningDelta),
             std::string("plan"));
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ContentDelta),
             std::string("answer"));
     }
@@ -43,18 +43,18 @@ void run_structured_stream_parser_tests() {
         StructuredStreamParser parser;
         std::vector<StructuredStreamEvent> events;
         parser.push("<think>\nfirst sentence. second", events);
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ReasoningDelta),
             std::string("first sentence. second"));
 
         events.clear();
         parser.push(" sentence.</thi", events);
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ReasoningDelta),
             std::string(" sentence."));
 
         parser.push("nk>\nanswer", events);
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ContentDelta),
             std::string("answer"));
     }
@@ -63,15 +63,15 @@ void run_structured_stream_parser_tests() {
         StructuredStreamParser parser;
         std::vector<StructuredStreamEvent> events;
         parser.push("hello <thi", events);
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ContentDelta),
             std::string("hello "));
 
         parser.push("nk>\nsecret\n</think>\nworld", events);
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ReasoningDelta),
             std::string("secret"));
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ContentDelta),
             std::string("hello world"));
     }
@@ -80,10 +80,10 @@ void run_structured_stream_parser_tests() {
         StructuredStreamParser parser;
         std::vector<StructuredStreamEvent> events;
         parser.push("\nThe model already thought.\n</think>\n\nHello!", events);
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ReasoningDelta),
             std::string("The model already thought."));
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ContentDelta),
             std::string("Hello!"));
     }
@@ -92,20 +92,20 @@ void run_structured_stream_parser_tests() {
         StructuredStreamParser parser;
         std::vector<StructuredStreamEvent> events;
         parser.push("<tool_call>\n<function=search>\n", events);
-        AILA_CHAT_EXPECT_TRUE(events.empty());
+        ALIA_CHAT_EXPECT_TRUE(events.empty());
 
         parser.push("<parameter=query>hello</parameter>\n</function>\n</tool_call>", events);
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ToolCallDelta),
             std::string("<tool_call>\n<function=search>\n<parameter=query>hello</parameter>\n</function>\n</tool_call>"));
-        AILA_CHAT_EXPECT_EQ(events.size(), static_cast<size_t>(1));
-        AILA_CHAT_EXPECT_EQ(events[0].tool_call_id, std::string("call_0"));
-        AILA_CHAT_EXPECT_EQ(events[0].tool_name, std::string("search"));
-        AILA_CHAT_EXPECT_EQ(events[0].arguments_delta, std::string(R"({"query":"hello"})"));
-        AILA_CHAT_EXPECT_EQ(events[0].tool_calls.size(), static_cast<size_t>(1));
-        AILA_CHAT_EXPECT_EQ(events[0].tool_calls[0].id, std::string("call_0"));
-        AILA_CHAT_EXPECT_EQ(events[0].tool_calls[0].function.name, std::string("search"));
-        AILA_CHAT_EXPECT_EQ(events[0].tool_calls[0].function.arguments_json, std::string(R"({"query":"hello"})"));
+        ALIA_CHAT_EXPECT_EQ(events.size(), static_cast<size_t>(1));
+        ALIA_CHAT_EXPECT_EQ(events[0].tool_call_id, std::string("call_0"));
+        ALIA_CHAT_EXPECT_EQ(events[0].tool_name, std::string("search"));
+        ALIA_CHAT_EXPECT_EQ(events[0].arguments_delta, std::string(R"({"query":"hello"})"));
+        ALIA_CHAT_EXPECT_EQ(events[0].tool_calls.size(), static_cast<size_t>(1));
+        ALIA_CHAT_EXPECT_EQ(events[0].tool_calls[0].id, std::string("call_0"));
+        ALIA_CHAT_EXPECT_EQ(events[0].tool_calls[0].function.name, std::string("search"));
+        ALIA_CHAT_EXPECT_EQ(events[0].tool_calls[0].function.arguments_json, std::string(R"({"query":"hello"})"));
     }
 
     {
@@ -116,11 +116,11 @@ void run_structured_stream_parser_tests() {
             "<tool_call>\n<function=lookup>\n<parameter=id>42</parameter>\n</function>\n</tool_call>",
             events);
 
-        AILA_CHAT_EXPECT_EQ(events.size(), static_cast<size_t>(2));
-        AILA_CHAT_EXPECT_EQ(events[0].tool_call_id, std::string("call_0"));
-        AILA_CHAT_EXPECT_EQ(events[1].tool_call_id, std::string("call_1"));
-        AILA_CHAT_EXPECT_EQ(events[1].tool_name, std::string("lookup"));
-        AILA_CHAT_EXPECT_EQ(events[1].arguments_delta, std::string(R"({"id":42})"));
+        ALIA_CHAT_EXPECT_EQ(events.size(), static_cast<size_t>(2));
+        ALIA_CHAT_EXPECT_EQ(events[0].tool_call_id, std::string("call_0"));
+        ALIA_CHAT_EXPECT_EQ(events[1].tool_call_id, std::string("call_1"));
+        ALIA_CHAT_EXPECT_EQ(events[1].tool_name, std::string("lookup"));
+        ALIA_CHAT_EXPECT_EQ(events[1].arguments_delta, std::string(R"({"id":42})"));
     }
 
     {
@@ -128,10 +128,10 @@ void run_structured_stream_parser_tests() {
         std::vector<StructuredStreamEvent> events;
         parser.push("answer", events);
         parser.finish(events);
-        AILA_CHAT_EXPECT_EQ(
+        ALIA_CHAT_EXPECT_EQ(
             collect_text(events, StructuredStreamEventType::ContentDelta),
             std::string("answer"));
-        AILA_CHAT_EXPECT_TRUE(!parser.in_reasoning());
+        ALIA_CHAT_EXPECT_TRUE(!parser.in_reasoning());
     }
 
     // P0-2: Cross-chunk </tool_call> marker split & linear-time large tool_call parsing.
@@ -139,11 +139,11 @@ void run_structured_stream_parser_tests() {
         StructuredStreamParser parser;
         std::vector<StructuredStreamEvent> events;
         parser.push("<think>\nstill thinking", events);
-        AILA_CHAT_EXPECT_TRUE(parser.in_reasoning());
+        ALIA_CHAT_EXPECT_TRUE(parser.in_reasoning());
         parser.push("</thi", events);
-        AILA_CHAT_EXPECT_TRUE(parser.in_reasoning());
+        ALIA_CHAT_EXPECT_TRUE(parser.in_reasoning());
         parser.push("nk>\n", events);
-        AILA_CHAT_EXPECT_TRUE(!parser.in_reasoning());
+        ALIA_CHAT_EXPECT_TRUE(!parser.in_reasoning());
 
         events.clear();
         const std::string body(256 * 1024, 'a');
@@ -155,16 +155,16 @@ void run_structured_stream_parser_tests() {
         // Also test exact split inside </tool_call>
         const std::string second = "<tool_call><function=ping></function></tool";
         parser.push(second, events);
-        AILA_CHAT_EXPECT_EQ(events.size(), static_cast<size_t>(1));
+        ALIA_CHAT_EXPECT_EQ(events.size(), static_cast<size_t>(1));
         parser.push("_call>", events);
         parser.finish(events);
 
-        AILA_CHAT_EXPECT_EQ(events.size(), static_cast<size_t>(2));
-        AILA_CHAT_EXPECT_TRUE(events[0].type == StructuredStreamEventType::ToolCallDelta);
-        AILA_CHAT_EXPECT_EQ(events[0].tool_name, std::string("write"));
-        AILA_CHAT_EXPECT_EQ(events[0].text.size(), full.size());
-        AILA_CHAT_EXPECT_TRUE(events[1].type == StructuredStreamEventType::ToolCallDelta);
-        AILA_CHAT_EXPECT_EQ(events[1].tool_name, std::string("ping"));
+        ALIA_CHAT_EXPECT_EQ(events.size(), static_cast<size_t>(2));
+        ALIA_CHAT_EXPECT_TRUE(events[0].type == StructuredStreamEventType::ToolCallDelta);
+        ALIA_CHAT_EXPECT_EQ(events[0].tool_name, std::string("write"));
+        ALIA_CHAT_EXPECT_EQ(events[0].text.size(), full.size());
+        ALIA_CHAT_EXPECT_TRUE(events[1].type == StructuredStreamEventType::ToolCallDelta);
+        ALIA_CHAT_EXPECT_EQ(events[1].tool_name, std::string("ping"));
     }
 
     // B3-2: Fenced code block (``` / ~~~) and quoted </think> protection in State::Reasoning.
@@ -187,13 +187,13 @@ void run_structured_stream_parser_tests() {
                 parser.push(fencedText.substr(off, step), events);
             }
             parser.finish(events);
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ReasoningDelta),
                 std::string("Example:\n```html\n</think>\n```\nDone."));
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ContentDelta),
                 std::string("Final answer"));
-            AILA_CHAT_EXPECT_TRUE(!parser.in_reasoning());
+            ALIA_CHAT_EXPECT_TRUE(!parser.in_reasoning());
         }
 
         // Also verify newline-padded <think>\n...\n</think>\n in standard tag-aligned chunks.
@@ -202,10 +202,10 @@ void run_structured_stream_parser_tests() {
             std::vector<StructuredStreamEvent> events;
             parser.push("<think>\n```html\n</think>\n```\nDone.\n</think>\nFinal answer", events);
             parser.finish(events);
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ReasoningDelta),
                 std::string("```html\n</think>\n```\nDone."));
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ContentDelta),
                 std::string("Final answer"));
         }
@@ -231,10 +231,10 @@ void run_structured_stream_parser_tests() {
                 parser.push(nestedFence.substr(off, step), events);
             }
             parser.finish(events);
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ReasoningDelta),
                 std::string("~~~~markdown\n```\n</think>\n```\n~~~~\n   ~~~\r\n</think>\r\n   ~~~\r\nDone."));
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ContentDelta),
                 std::string("Visible"));
         }
@@ -245,10 +245,10 @@ void run_structured_stream_parser_tests() {
             std::vector<StructuredStreamEvent> events;
             parser.push("<think>\n```</think>``` is inline.\n</think>\nAfter", events);
             parser.finish(events);
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ReasoningDelta),
                 std::string("```</think>``` is inline."));
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ContentDelta),
                 std::string("After"));
         }
@@ -266,10 +266,10 @@ void run_structured_stream_parser_tests() {
                 parser.push(quotedText.substr(off, step), events);
             }
             parser.finish(events);
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ReasoningDelta),
                 std::string("Mention `</think>`, \"</think>\", and '</think>' safely."));
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ContentDelta),
                 std::string("Out"));
         }
@@ -280,13 +280,13 @@ void run_structured_stream_parser_tests() {
             std::vector<StructuredStreamEvent> events;
             parser.push("<think>\nUse `", events);
             parser.push("</think>", events);
-            AILA_CHAT_EXPECT_TRUE(parser.in_reasoning());
+            ALIA_CHAT_EXPECT_TRUE(parser.in_reasoning());
             parser.push("` to finish\n</think>\nAnswer", events);
             parser.finish(events);
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ReasoningDelta),
                 std::string("Use `</think>` to finish"));
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ContentDelta),
                 std::string("Answer"));
         }
@@ -294,13 +294,13 @@ void run_structured_stream_parser_tests() {
             StructuredStreamParser parser;
             std::vector<StructuredStreamEvent> events;
             parser.push("<think>\nUse \"</think>", events);
-            AILA_CHAT_EXPECT_TRUE(parser.in_reasoning());
+            ALIA_CHAT_EXPECT_TRUE(parser.in_reasoning());
             parser.push("\" next\n</think>\nAnswer", events);
             parser.finish(events);
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ReasoningDelta),
                 std::string("Use \"</think>\" next"));
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ContentDelta),
                 std::string("Answer"));
         }
@@ -311,22 +311,22 @@ void run_structured_stream_parser_tests() {
             std::vector<StructuredStreamEvent> events;
             parser.push("<think>\nHe said \"Reply only.\"", events);
             parser.push("</think>", events);
-            AILA_CHAT_EXPECT_TRUE(parser.in_reasoning());
+            ALIA_CHAT_EXPECT_TRUE(parser.in_reasoning());
             parser.push("\n42", events);
             parser.finish(events);
-            AILA_CHAT_EXPECT_TRUE(!parser.in_reasoning());
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_TRUE(!parser.in_reasoning());
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ReasoningDelta),
                 std::string("He said \"Reply only.\""));
-            AILA_CHAT_EXPECT_EQ(
+            ALIA_CHAT_EXPECT_EQ(
                 collect_text(events, StructuredStreamEventType::ContentDelta),
                 std::string("42"));
         }
     }
 }
 
-} // namespace aila::chat::test
+} // namespace alia::chat::test
 
 void run_structured_stream_parser_tests() {
-    aila::chat::test::run_structured_stream_parser_tests();
+    alia::chat::test::run_structured_stream_parser_tests();
 }

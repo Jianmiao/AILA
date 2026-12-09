@@ -11,8 +11,8 @@
 #include <utility>
 #include <vector>
 
-namespace wire = aila::ipc::v2;
-using aila::ipc::Frame;
+namespace wire = alia::ipc::v2;
+using alia::ipc::Frame;
 
 namespace {
 
@@ -40,14 +40,14 @@ void NumberField(std::string& text, const char* key, const char* value) {
 }
 std::vector<std::byte> RawFrame(const std::string& header, const std::vector<std::byte>& attachment = {}) {
     std::vector<std::byte> bytes(8 + header.size() + attachment.size());
-    aila::ipc::write_u32_le(bytes.data(), static_cast<uint32_t>(header.size()));
-    aila::ipc::write_u32_le(bytes.data() + 4, static_cast<uint32_t>(attachment.size()));
+    alia::ipc::write_u32_le(bytes.data(), static_cast<uint32_t>(header.size()));
+    alia::ipc::write_u32_le(bytes.data() + 4, static_cast<uint32_t>(attachment.size()));
     std::memcpy(bytes.data() + 8, header.data(), header.size());
     if (!attachment.empty()) std::memcpy(bytes.data() + 8 + header.size(), attachment.data(), attachment.size());
     return bytes;
 }
 std::string Header(const std::vector<std::byte>& bytes) {
-    return {reinterpret_cast<const char*>(bytes.data() + 8), aila::ipc::read_u32_le(bytes.data())};
+    return {reinterpret_cast<const char*>(bytes.data() + 8), alia::ipc::read_u32_le(bytes.data())};
 }
 wire::Command Command(wire::Method method) {
     wire::Command command;
@@ -117,7 +117,7 @@ void RejectCommand(const Frame& frame) {
 }
 
 void TestVersionsAndNames() {
-    static_assert(aila::ipc::kProtocolVersion == 1);
+    static_assert(alia::ipc::kProtocolVersion == 1);
     static_assert(wire::kProtocolVersion == 2 && wire::kPublicAbiVersion == 1);
     Expect(wire::to_string(wire::EndReason::OutputBackpressure) == "output_backpressure", "Unstable end reason spelling");
     Expect(wire::to_string(wire::ErrorCode::RuntimeFault) == "RuntimeFault", "Unstable error spelling");
@@ -133,10 +133,10 @@ void TestVersionsAndNames() {
     legacy.header.request_id = 1;
     legacy.header.kind = "request";
     legacy.header.method = "engine.init";
-    const auto bytes = aila::ipc::encode_frame(legacy);
+    const auto bytes = alia::ipc::encode_frame(legacy);
     Frame decoded;
     std::string legacyError;
-    Expect(aila::ipc::decode_frame(bytes, decoded, legacyError), "Existing v1 codec stopped working");
+    Expect(alia::ipc::decode_frame(bytes, decoded, legacyError), "Existing v1 codec stopped working");
     wire::ValidationError error;
     Expect(!wire::decode_frame(bytes, decoded, error) && error.code == wire::ErrorCode::UnsupportedProtocol,
            "v2 silently accepted a v1 frame");
@@ -194,16 +194,16 @@ void TestLimitsAndNegotiation() {
 void TestPrefixAndEnvelope() {
     wire::ValidationError error;
     std::array<std::byte, 8> prefix{};
-    aila::ipc::write_u32_le(prefix.data(), 65537);
+    alia::ipc::write_u32_le(prefix.data(), 65537);
     wire::FrameSizes sizes;
     sizes.totalBytes = 999;
     Expect(!wire::inspect_prefix(prefix.data(), prefix.size(), sizes, error), "Oversized header prefix accepted");
     Expect(sizes.totalBytes == 999, "Prefix failure changed output");
-    aila::ipc::write_u32_le(prefix.data(), 10);
-    aila::ipc::write_u32_le(prefix.data() + 4, 16385);
+    alia::ipc::write_u32_le(prefix.data(), 10);
+    alia::ipc::write_u32_le(prefix.data() + 4, 16385);
     Expect(!wire::inspect_prefix(prefix.data(), prefix.size(), sizes, error), "Oversized attachment prefix accepted");
     Expect(!wire::inspect_prefix(prefix.data(), 7, sizes, error), "Partial prefix accepted");
-    aila::ipc::write_u32_le(prefix.data() + 4, 4);
+    alia::ipc::write_u32_le(prefix.data() + 4, 4);
     Expect(!wire::inspect_prefix(prefix.data(), prefix.size(), sizes, error, wire::frame_bounds(wire::Channel::Response)),
            "Response pipe accepted attachment bytes");
 
@@ -811,7 +811,7 @@ void TestResponsesAndHandshake() {
     wire::Hello hello;
     hello.epoch = Epoch;
     hello.buildId = "test-build";
-    hello.executable = "C:\\runtime\\AilaWorker.exe";
+    hello.executable = "C:\\runtime\\AliaWorker.exe";
     hello.runtimeDirectory = "C:\\runtime";
     hello.currentDirectory = "C:\\runtime";
     hello.path = "C:\\runtime;C:\\Windows\\System32";

@@ -22,7 +22,7 @@
 #include <thread>
 #include <utility>
 
-namespace aila::worker {
+namespace alia::worker {
 namespace {
 
 namespace wire = ipc::v2;
@@ -83,8 +83,8 @@ void LogCallback(int level, const char* message, void* userData) noexcept {
 }
 
 struct LogRegistration {
-    explicit LogRegistration(InferenceWorker& worker) { aila::set_log_callback(LogCallback, &worker); }
-    ~LogRegistration() { aila::set_log_callback(nullptr, nullptr); }
+    explicit LogRegistration(InferenceWorker& worker) { alia::set_log_callback(LogCallback, &worker); }
+    ~LogRegistration() { alia::set_log_callback(nullptr, nullptr); }
 };
 
 void CancelIo(std::thread& thread) noexcept {
@@ -195,14 +195,14 @@ int RunInferenceWorker(ipc::PipeHandle commandRead, ipc::PipeHandle responseWrit
     if (responseSender.joinable()) responseSender.join();
     if (eventSender.joinable()) eventSender.join();
     const bool success = worker.Closed();
-    if (!success) std::fprintf(stderr, "[Aila IPC v2] %s\n", worker.FailureMessage().c_str());
+    if (!success) std::fprintf(stderr, "[Alia IPC v2] %s\n", worker.FailureMessage().c_str());
     worker.Stop();
     // Stop destroys the runtime and its trace writer. A fully written close
     // line can still fail to flush; only this surviving latch can reject it.
     const bool traceFailed = diagnostics::ExecutionTrace::ProcessFailed();
     if (traceFailed)
-        std::fprintf(stderr, "[Aila IPC v2] Execution trace persistence failed; Worker shutdown is not successful\n");
+        std::fprintf(stderr, "[Alia IPC v2] Execution trace persistence failed; Worker shutdown is not successful\n");
     return success && !traceFailed ? 0 : 5;
 }
 
-} // namespace aila::worker
+} // namespace alia::worker

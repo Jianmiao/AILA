@@ -9,7 +9,7 @@
 class Tensor;
 struct Bnb4BitLinearScratch;
 
-namespace aila::models {
+namespace alia::models {
 
 enum class HybridExecutionPhase { Prefill, Decode };
 enum class HybridLayerKind { FullAttention, DeltaNet, LegacyLinearAttention };
@@ -143,4 +143,4 @@ auto& ProjectionFor(Layer& layer) {
 struct HybridLayerExecutor;
 struct HybridDecodeBatchExecutor;
 
-} // namespace aila::models
+} // namespace alia::models

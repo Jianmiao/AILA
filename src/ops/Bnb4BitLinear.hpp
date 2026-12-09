@@ -204,7 +204,7 @@ public:
 
     // Allow the dense prefill path to select the A770 XMX Joint Matrix GEMM.
     // Off by default; backends opt in after validating numerics for their
-    // weight format. The process-wide AILA_BNB4_GEMM_XMX override still wins.
+    // weight format. The process-wide ALIA_BNB4_GEMM_XMX override still wins.
     void set_allow_dense_xmx(bool value) { allow_dense_xmx_ = value; }
     bool allow_dense_xmx() const { return allow_dense_xmx_; }
     void set_force_dense_xmx(bool value) { force_dense_xmx_ = value; }
@@ -212,7 +212,7 @@ public:
     void set_allow_async_dequant(bool value) { allow_async_dequant_ = value; }
     // Keep the same oneDNN arithmetic, bypassing staging only for disjoint, non-LoRA prefill.
     void set_direct_prefill_io(bool value) { direct_prefill_io_ = value; }
-    void apply_policy(const aila::ExecutionPolicy& policy) {
+    void apply_policy(const alia::ExecutionPolicy& policy) {
         fused_prefill_mode_ = policy.bnb4_fused_prefill_mode;
         gemm_xmx_override_ = policy.bnb4_gemm_xmx;
         onednn_min_m_ = policy.bnb4_onednn_min_m;

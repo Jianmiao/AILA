@@ -4,7 +4,7 @@
 
 #include <sstream>
 
-namespace aila::chat {
+namespace alia::chat {
 
 const char* stream_event_type_name(StructuredStreamEventType type) {
     switch (type) {
@@ -68,4 +68,4 @@ StructuredStreamEvent final_stream_event_from_result(const AssistantChatResult& 
     return event;
 }
 
-} // namespace aila::chat
+} // namespace alia::chat

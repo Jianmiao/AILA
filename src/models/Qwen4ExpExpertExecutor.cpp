@@ -25,7 +25,7 @@
 #include <psapi.h>
 #endif
 
-namespace aila {
+namespace alia {
 namespace {
 uint64_t steady_ns() {
     return std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -57,7 +57,7 @@ inline bool is_supported_cpu_geometry(int hidden, int intermediate) {
            (hidden == 2048 && intermediate == 512);
 }
 void compute_expert(const ops::MoeExpertSlotHost& slot, const bf16* x, bf16* h, float* out, int hidden, int intermediate) {
-    static const bool gpu_order = aila::env::read_flag("AILA_Q4E_CPU_GPU_ORDER", false);
+    static const bool gpu_order = alia::env::read_flag("ALIA_Q4E_CPU_GPU_ORDER", false);
     ops::cpu::cpu_expert_forward(slot, x, out, 1, h, nullptr, 1.0f, false, hidden, intermediate, hidden, 64,
         gpu_order ? ops::cpu::CpuKernelBackend::GpuOrderAvx2 : ops::cpu::CpuKernelBackend::Auto);
 }
@@ -85,7 +85,7 @@ struct Qwen4ExpExpertExecutor::CpuWorker {
         int route_top_k = 0, route_experts = 0;
         bool resident_prepared = false;
         std::array<bool, ops::cpu::kMaxExpertBatchTasks> mapped_tasks{};
-        // Optional grouped schedule (AILA_Q4E_VERIFY_CPU_MERGE): group g owns
+        // Optional grouped schedule (ALIA_Q4E_VERIFY_CPU_MERGE): group g owns
         // tasks group_members[groups[g].member_begin .. +member_count). An empty
         // group_count keeps the exact ungrouped cpu_expert_batch_forward call.
         std::array<ops::cpu::CpuExpertGroup, ops::cpu::kMaxExpertBatchTasks> groups{};
@@ -132,7 +132,7 @@ struct Qwen4ExpExpertExecutor::CpuWorker {
     // Distinct cache lines keep the reader and writer polling independent.
     alignas(64) std::atomic<bool> pendingSignal{false};
     alignas(64) std::atomic<bool> doneSignal{false};
-    const int spinUs = std::clamp(aila::env::read_int_raw("AILA_Q4E_CPU_HANDOFF_SPIN_US", 500), 0, 50000);
+    const int spinUs = std::clamp(alia::env::read_int_raw("ALIA_Q4E_CPU_HANDOFF_SPIN_US", 500), 0, 50000);
     Job jobs[2];
     int active_job_idx = 0;
     Result result;
@@ -167,27 +167,27 @@ struct Qwen4ExpExpertExecutor::CpuWorker {
     uint64_t scale_cache_job = 0;
     std::thread thread;
 
-    explicit CpuWorker(int threads) : arena(threads), batched(aila::env::read_flag("AILA_Q4E_CPU_BATCH", false)),
-        mmap_prefetch(aila::env::read_flag("AILA_Q4E_CPU_MMAP_PREFETCH", false)),
-        mmap_touch(aila::env::read_flag("AILA_Q4E_CPU_MMAP_TOUCH", false)),
-        diagnostic(aila::env::read_flag("AILA_Q4E_CPU_DIAGNOSTIC", false)),
-        verify_q8(aila::env::read_flag("AILA_Q4E_CPU_Q8_VERIFY", false)),
-        verify_a64(aila::env::read_flag("AILA_Q4E_CPU_A64_VERIFY", false)),
+    explicit CpuWorker(int threads) : arena(threads), batched(alia::env::read_flag("ALIA_Q4E_CPU_BATCH", false)),
+        mmap_prefetch(alia::env::read_flag("ALIA_Q4E_CPU_MMAP_PREFETCH", false)),
+        mmap_touch(alia::env::read_flag("ALIA_Q4E_CPU_MMAP_TOUCH", false)),
+        diagnostic(alia::env::read_flag("ALIA_Q4E_CPU_DIAGNOSTIC", false)),
+        verify_q8(alia::env::read_flag("ALIA_Q4E_CPU_Q8_VERIFY", false)),
+        verify_a64(alia::env::read_flag("ALIA_Q4E_CPU_A64_VERIFY", false)),
         verify_h((verify_q8 || verify_a64) ? ops::cpu::kMaxExpertBatchTasks * ops::cpu::kIntermediateDim : 0),
         verify_out((verify_q8 || verify_a64) ? ops::cpu::kMaxExpertBatchTasks * ops::cpu::kHiddenDim : 0) {
-        if (verify_a64 && (!aila::env::read_flag("AILA_Q4E_CPU_NF4_Q8", true) ||
-                          !aila::env::read_flag("AILA_Q4E_CPU_Q8_ACTIVATION64", true)))
+        if (verify_a64 && (!alia::env::read_flag("ALIA_Q4E_CPU_NF4_Q8", true) ||
+                          !alia::env::read_flag("ALIA_Q4E_CPU_Q8_ACTIVATION64", true)))
             throw std::invalid_argument("CPU A64 verification requires the NF4Q8 Activation64 primary backend");
         init_scale_cache();
-        if (aila::env::read_flag("AILA_Q4E_CPU_TILE_POOL", true)) {
+        if (alia::env::read_flag("ALIA_Q4E_CPU_TILE_POOL", true)) {
             tilePool = std::make_unique<ops::cpu::CpuTilePool>(threads);
-            AILA_LOG_DEBUG("[Q4E CpuTilePool] threads=%d caller_participates=1 claim_tiles=%d bounded_spin_us=%d "
+            ALIA_LOG_DEBUG("[Q4E CpuTilePool] threads=%d caller_participates=1 claim_tiles=%d bounded_spin_us=%d "
                           "pinned=1 coordinator_core=2 worker_core_begin=3 physical_cores=%d",
-                threads, std::clamp(aila::env::read_int_raw("AILA_Q4E_CPU_POOL_CLAIM", 1), 1, 16),
+                threads, std::clamp(alia::env::read_int_raw("ALIA_Q4E_CPU_POOL_CLAIM", 1), 1, 16),
                 ops::cpu::TilePoolSpinMicroseconds(),
                 ops::cpu::PhysicalCoreCount());
         }
-        if (spinUs) AILA_LOG_DEBUG("[Q4E CpuHandoffSpin] spin_us=%d mutex_publication=1 bounded_idle=1", spinUs);
+        if (spinUs) ALIA_LOG_DEBUG("[Q4E CpuHandoffSpin] spin_us=%d mutex_publication=1 bounded_idle=1", spinUs);
         thread = std::thread([this] { run(); });
     }
     ~CpuWorker() {
@@ -242,7 +242,7 @@ struct Qwen4ExpExpertExecutor::CpuWorker {
         }
     }
     void init_scale_cache() {
-        static const int mb = std::clamp(aila::env::read_int_raw("AILA_Q4E_CPU_SCALE_CACHE_MB", 0), 0, 2048);
+        static const int mb = std::clamp(alia::env::read_int_raw("ALIA_Q4E_CPU_SCALE_CACHE_MB", 0), 0, 2048);
         if (!mb) return;
         const size_t budget = size_t(mb) * 1024 * 1024;
         // A power-of-two hash table at least twice capacity takes fewer than
@@ -254,7 +254,7 @@ struct Qwen4ExpExpertExecutor::CpuWorker {
         scale_cache_data.resize(count * kScaleCount);
         scale_cache_entries.resize(count);
         scale_cache_buckets.assign(buckets, -1);
-        AILA_LOG_DEBUG("[Q4E CpuScaleCacheEnabled] requested_mb=%d slots=%llu bytes=%llu packed_copy=0",
+        ALIA_LOG_DEBUG("[Q4E CpuScaleCacheEnabled] requested_mb=%d slots=%llu bytes=%llu packed_copy=0",
             mb, static_cast<unsigned long long>(count), static_cast<unsigned long long>(scale_cache_bytes()));
     }
     uint64_t scale_cache_bytes() const {
@@ -462,23 +462,23 @@ struct Qwen4ExpExpertExecutor::CpuWorker {
             if (batched || current.resident_prepared) {
                 if (!is_supported_cpu_geometry(current.hidden, current.intermediate))
                     throw std::invalid_argument("CPU batch requires real Q4E geometry");
-                static const bool gpu_order = aila::env::read_flag("AILA_Q4E_CPU_GPU_ORDER", false);
-                static const bool prepared = aila::env::read_flag("AILA_Q4E_CPU_PREPARED_INPUT", false);
-                static const bool nf4_q8 = aila::env::read_flag("AILA_Q4E_CPU_NF4_Q8", true);
-                static const bool nf4_q8_block64 = aila::env::read_flag("AILA_Q4E_CPU_NF4_Q8_BLOCK64", false);
-                static const bool nf4_q8_row4 = aila::env::read_flag("AILA_Q4E_CPU_NF4_Q8_ROW4", false);
-                static const bool nf4_scale_shift = aila::env::read_flag("AILA_Q4E_CPU_SCALE_SHIFT", true);
-                static const bool nf4_q8_activation64 = aila::env::read_flag("AILA_Q4E_CPU_Q8_ACTIVATION64", true);
+                static const bool gpu_order = alia::env::read_flag("ALIA_Q4E_CPU_GPU_ORDER", false);
+                static const bool prepared = alia::env::read_flag("ALIA_Q4E_CPU_PREPARED_INPUT", false);
+                static const bool nf4_q8 = alia::env::read_flag("ALIA_Q4E_CPU_NF4_Q8", true);
+                static const bool nf4_q8_block64 = alia::env::read_flag("ALIA_Q4E_CPU_NF4_Q8_BLOCK64", false);
+                static const bool nf4_q8_row4 = alia::env::read_flag("ALIA_Q4E_CPU_NF4_Q8_ROW4", false);
+                static const bool nf4_scale_shift = alia::env::read_flag("ALIA_Q4E_CPU_SCALE_SHIFT", true);
+                static const bool nf4_q8_activation64 = alia::env::read_flag("ALIA_Q4E_CPU_Q8_ACTIVATION64", true);
                 if (current.resident_prepared && nf4_q8 && nf4_q8_activation64 && verify_q8)
                     throw std::invalid_argument("Activation64 uses different Q8 arithmetic; H8 bitwise verification is incompatible");
                 if (verify_a64 && (!nf4_q8 || !nf4_q8_activation64))
                     throw std::invalid_argument("CPU A64 verification requires the NF4Q8 Activation64 primary backend");
                 if (current.resident_prepared && nf4_q8 && nf4_q8_activation64 && !activation64_logged) {
-                    AILA_LOG_DEBUG("[Q4E CpuActivation64Enabled] activation_block=64 merged_integer_halves=1");
+                    ALIA_LOG_DEBUG("[Q4E CpuActivation64Enabled] activation_block=64 merged_integer_halves=1");
                     activation64_logged = true;
                 }
                 if (current.resident_prepared && nf4_q8 && nf4_scale_shift && !scale_shift_logged) {
-                    AILA_LOG_DEBUG("[Q4E CpuScaleShiftEnabled] nested_block256=shift8 other_blocks=division");
+                    ALIA_LOG_DEBUG("[Q4E CpuScaleShiftEnabled] nested_block256=shift8 other_blocks=division");
                     scale_shift_logged = true;
                 }
                 const auto batch_backend = current.resident_prepared
@@ -694,18 +694,18 @@ void Qwen4ExpExpertExecutor::init(
     hidden_size_ = hidden_size > 0 ? hidden_size : 2560;
     intermediate_size_ = intermediate_size > 0 ? intermediate_size : 640;
 
-    const int env_max_cpu = aila::env::read_int_raw("AILA_Q4E_CPU_MAX_EXPERTS", 10);
+    const int env_max_cpu = alia::env::read_int_raw("ALIA_Q4E_CPU_MAX_EXPERTS", 10);
     max_cpu_credits_ = std::clamp(env_max_cpu, 0, ops::cpu::kMaxExpertBatchTasks);
-    const int env_max_tokens = aila::env::read_int("AILA_Q4E_CPU_MAX_TOKENS", 4);
+    const int env_max_tokens = alia::env::read_int("ALIA_Q4E_CPU_MAX_TOKENS", 4);
     max_cpu_tokens_ = std::max(1, std::min(4, env_max_tokens));
 
-    static const bool result_packet=aila::env::read_flag("AILA_Q4E_CPU_RESULT_PACKET",false);
-    static const bool result_host_read=aila::env::read_flag("AILA_Q4E_CPU_RESULT_HOST_READ",!result_packet);
+    static const bool result_packet=alia::env::read_flag("ALIA_Q4E_CPU_RESULT_PACKET",false);
+    static const bool result_host_read=alia::env::read_flag("ALIA_Q4E_CPU_RESULT_HOST_READ",!result_packet);
     if (result_packet && result_host_read)
         throw std::invalid_argument("CPU_RESULT_HOST_READ and CPU_RESULT_PACKET are mutually exclusive");
     cpu_result_host_read_=result_host_read && top_k_>0 && top_k_<=16 &&
         ctx_->queue().get_device().has(sycl::aspect::usm_host_allocations);
-    if(cpu_result_host_read_) AILA_LOG_DEBUG("[Q4E CpuResultHostRead] enabled=1 resident_b1=1 topk=%d merge_reader_fence=1",top_k_);
+    if(cpu_result_host_read_) ALIA_LOG_DEBUG("[Q4E CpuResultHostRead] enabled=1 resident_b1=1 topk=%d merge_reader_fence=1",top_k_);
     x_host_ = static_cast<bf16*>(ctx_->alloc_host(4ULL * hidden_size_ * sizeof(bf16)));
     cpu_out_host_ = static_cast<float*>(ctx_->alloc_host(static_cast<size_t>(ops::cpu::kMaxExpertBatchTasks) * hidden_size_ * sizeof(float)));
     scratch_h_ = static_cast<bf16*>(ctx_->alloc_host(static_cast<size_t>(ops::cpu::kMaxExpertBatchTasks) * intermediate_size_ * sizeof(bf16)));
@@ -720,7 +720,7 @@ void Qwen4ExpExpertExecutor::init(
     stats_.reset();
     straggler_penalty_active_ = false;
     cpu_retry_countdown_ = 0;
-    if (aila::env::read_flag("AILA_Q4E_CPU_OVERLAP", true) || aila::env::read_int("AILA_Q4E_COLD_MODE",0)>0) {
+    if (alia::env::read_flag("ALIA_Q4E_CPU_OVERLAP", true) || alia::env::read_int("ALIA_Q4E_COLD_MODE",0)>0) {
         const int threads = ops::cpu::ConfiguredTilePoolThreads();
         cpu_worker_ = std::make_unique<CpuWorker>(threads);
     }
@@ -734,10 +734,10 @@ sycl::queue* Qwen4ExpExpertExecutor::copy_queue() const {
     if (!logged.load(std::memory_order_relaxed) &&
         !logged.exchange(true, std::memory_order_relaxed)) {
         if (q) {
-            AILA_LOG_DEBUG("[Q4E MoeCopyViaCopyQ] enabled=1 source=owner "
+            ALIA_LOG_DEBUG("[Q4E MoeCopyViaCopyQ] enabled=1 source=owner "
                           "host_copies=x_d2h+cpu_result_h2d (compute-queue barrier ordered)");
         } else {
-            AILA_LOG_DEBUG("[Q4E MoeCopyViaCopyQ] enabled=1 but no copy queue is "
+            ALIA_LOG_DEBUG("[Q4E MoeCopyViaCopyQ] enabled=1 but no copy queue is "
                           "available; host copies stay on the compute queue");
         }
     }
@@ -747,7 +747,7 @@ sycl::queue* Qwen4ExpExpertExecutor::copy_queue() const {
 void Qwen4ExpExpertExecutor::StageResidentInput(const bf16* x_dev, int rows,
                                                 const sycl::event* producer) {
     if(rows<1 || rows>max_cpu_tokens_ || cold_count_ || arena_verify_pending_ || cpu_host_result_active_)throw std::logic_error("CPU cold slot has an unfinished batch or invalid rows");
-    static const bool deferArenaWait = aila::env::read_flag("AILA_Q4E_CPU_DEFER_ARENA_WAIT", false);
+    static const bool deferArenaWait = alia::env::read_flag("ALIA_Q4E_CPU_DEFER_ARENA_WAIT", false);
     if(!deferArenaWait && resident_input_event_!=sycl::event{})resident_input_event_.wait_and_throw();
     resident_input_event_=q4e::submit_host_copy(*ctx_,copy_queue(),x_host_,x_dev,
         size_t(rows)*hidden_size_*sizeof(bf16),producer);
@@ -761,9 +761,9 @@ int Qwen4ExpExpertExecutor::StartArenaCold(const Qwen4ExpHostArena& arena, int l
         arena_verify_pending_ || cpu_host_result_active_)
         throw std::logic_error("Invalid native arena CPU batch");
     if (tokens >= 2) {
-        static const bool s_merge = aila::env::read_flag("AILA_Q4E_VERIFY_CPU_MERGE", false);
+        static const bool s_merge = alia::env::read_flag("ALIA_Q4E_VERIFY_CPU_MERGE", false);
         if (s_merge && !merge_inactive_logged_) {
-            AILA_LOG_DEBUG("[Q4E VerifyCpuMerge] inactive: window job requires AILA_Q4E_VERIFY_CPU_BATCH=1");
+            ALIA_LOG_DEBUG("[Q4E VerifyCpuMerge] inactive: window job requires ALIA_Q4E_VERIFY_CPU_BATCH=1");
             merge_inactive_logged_ = true;
         }
     }
@@ -927,7 +927,7 @@ sycl::event Qwen4ExpExpertExecutor::JoinResidentCold(float* output, const sycl::
 }
 
 bool Qwen4ExpExpertExecutor::CanExecuteArenaColdRows(int rows) const {
-    static const bool enabled = aila::env::read_flag("AILA_Q4E_VERIFY_CPU_BATCH", true);
+    static const bool enabled = alia::env::read_flag("ALIA_Q4E_VERIFY_CPU_BATCH", true);
     return enabled && initialized_ && cpu_worker_ && rows >= 2 && rows <= 4 &&
         rows <= max_cpu_tokens_ && is_supported_cpu_geometry(hidden_size_, intermediate_size_) &&
         !cpu_result_packet_host_ &&
@@ -977,7 +977,7 @@ int Qwen4ExpExpertExecutor::StartArenaColdRows(const Qwen4ExpHostArena& arena, i
         if (offset != task_count)
             throw std::logic_error("Multi-row CPU task spans are not a strict partition");
         if (task_count > 1) {
-            static const bool s_merge = aila::env::read_flag("AILA_Q4E_VERIFY_CPU_MERGE", true);
+            static const bool s_merge = alia::env::read_flag("ALIA_Q4E_VERIFY_CPU_MERGE", true);
             if (s_merge) {
                 std::array<int, ops::cpu::kMaxExpertBatchTasks> pair_group{}, group_ids{}, group_counts{};
                 int groups = 0;
@@ -1010,13 +1010,13 @@ int Qwen4ExpExpertExecutor::StartArenaColdRows(const Qwen4ExpHostArena& arena, i
                 merge_stat_pairs_ += static_cast<uint64_t>(task_count);
                 merge_stat_groups_ += static_cast<uint64_t>(groups);
                 ++merge_stat_builds_;
-                static const bool s_merge_log = aila::env::read_flag("AILA_Q4E_VERIFY_CPU_MERGE_LOG", false);
+                static const bool s_merge_log = alia::env::read_flag("ALIA_Q4E_VERIFY_CPU_MERGE_LOG", false);
                 if (s_merge_log && (merge_stat_builds_ <= 4 || (merge_stat_builds_ % 48) == 0)) {
                     const double window_f = 1.0 - static_cast<double>(groups) / static_cast<double>(task_count);
                     const double cum_f = merge_stat_pairs_ > 0
                         ? 1.0 - static_cast<double>(merge_stat_groups_) / static_cast<double>(merge_stat_pairs_)
                         : 0.0;
-                    AILA_LOG_DEBUG("[Q4E VerifyCpuMerge] build=%llu layer=%d pairs=%d groups=%d f=%.4f cum_pairs=%llu cum_groups=%llu cum_f=%.4f",
+                    ALIA_LOG_DEBUG("[Q4E VerifyCpuMerge] build=%llu layer=%d pairs=%d groups=%d f=%.4f cum_pairs=%llu cum_groups=%llu cum_f=%.4f",
                         static_cast<unsigned long long>(merge_stat_builds_), layer, task_count, groups, window_f,
                         static_cast<unsigned long long>(merge_stat_pairs_),
                         static_cast<unsigned long long>(merge_stat_groups_), cum_f);
@@ -1030,7 +1030,7 @@ int Qwen4ExpExpertExecutor::StartArenaColdRows(const Qwen4ExpHostArena& arena, i
         stats_.cpu_tasks_dispatched += task_count;
         stats_.cpu_cached_tasks_dispatched += task_count;
         if (!arena_cold_rows_logged_) {
-            AILA_LOG_DEBUG("[Q4E ArenaColdRowsEnabled] rows=%d tasks=%d capacity=%d",
+            ALIA_LOG_DEBUG("[Q4E ArenaColdRowsEnabled] rows=%d tasks=%d capacity=%d",
                 rows, task_count, ops::cpu::kMaxExpertBatchTasks);
             arena_cold_rows_logged_ = true;
         }
@@ -1221,7 +1221,7 @@ void Qwen4ExpExpertExecutor::AbortResidentCold() noexcept {
 }
 
 bool Qwen4ExpExpertExecutor::CanExecuteArenaVerifyRows(const Qwen4ExpHostArena& arena, int rows, int top_k) const {
-    static const bool enabled = aila::env::read_flag("AILA_Q4E_ARENA_VERIFY_ROWS", false);
+    static const bool enabled = alia::env::read_flag("ALIA_Q4E_ARENA_VERIFY_ROWS", false);
     return enabled && initialized_ && cpu_worker_ && rows >= 2 && rows <= 4 && rows <= max_cpu_tokens_ &&
         top_k == top_k_ && top_k <= 10 && rows * top_k <= ops::cpu::kMaxExpertBatchTasks &&
         is_supported_cpu_geometry(hidden_size_, intermediate_size_) &&
@@ -1238,7 +1238,7 @@ int Qwen4ExpExpertExecutor::StartArenaVerifyRows(const Qwen4ExpHostArena& arena,
         throw std::logic_error("Invalid arena multi-row verification route");
     const int experts = arena.NumExpertsPerLayer();
     try {
-        static const bool deferArenaWait = aila::env::read_flag("AILA_Q4E_CPU_DEFER_ARENA_WAIT", false);
+        static const bool deferArenaWait = alia::env::read_flag("ALIA_Q4E_CPU_DEFER_ARENA_WAIT", false);
         const sycl::event transferReader = deferArenaWait ? prev_cpu_h2d_ev_ : sycl::event{};
         if (!deferArenaWait && prev_cpu_h2d_ev_ != sycl::event{}) prev_cpu_h2d_ev_.wait_and_throw();
         prev_cpu_h2d_ev_ = {};
@@ -1272,7 +1272,7 @@ int Qwen4ExpExpertExecutor::StartArenaVerifyRows(const Qwen4ExpHostArena& arena,
         arena_verify_arena_ = &arena;
         cpu_worker_->submit_staged();
         if (!arena_verify_logged_) {
-            AILA_LOG_DEBUG("[Q4E ArenaVerifyRowsEnabled] layer=%d rows=%d topk=%d experts=%d capacity=%d",
+            ALIA_LOG_DEBUG("[Q4E ArenaVerifyRowsEnabled] layer=%d rows=%d topk=%d experts=%d capacity=%d",
                 layer, rows, top_k_, experts, ops::cpu::kMaxExpertBatchTasks);
             arena_verify_logged_ = true;
         }
@@ -1350,4 +1350,4 @@ sycl::event Qwen4ExpExpertExecutor::JoinArenaVerifyRows(float* rank_output) {
     return prev_cpu_h2d_ev_;
 }
 
-} // namespace aila
+} // namespace alia

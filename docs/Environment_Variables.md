@@ -1,14 +1,14 @@
 # Environment Variables
 
-Aila supports the following environment variables for runtime configuration. Unless a variable explicitly documents another parser, boolean/flag variables are parsed with `std::atoi(value) != 0`, so use **`0`** (off) and **`1`** (on) — do **not** pass `"true"` (which parses as `0` and silently disables the feature). Integer values are parsed from decimal strings.
+Alia supports the following environment variables for runtime configuration. Unless a variable explicitly documents another parser, boolean/flag variables are parsed with `std::atoi(value) != 0`, so use **`0`** (off) and **`1`** (on) — do **not** pass `"true"` (which parses as `0` and silently disables the feature). Integer values are parsed from decimal strings.
 
 ```powershell
 # PowerShell example
-$env:AILA_Q3_DECODE_GRAPH = "1"
-$env:AILA_KV_QUANT = "0"
+$env:ALIA_Q3_DECODE_GRAPH = "1"
+$env:ALIA_KV_QUANT = "0"
 ```
 
-> **ExecutionPolicy Resolution & Precedence**: Core backend/operator knobs registered in `aila::ExecutionPolicy::Resolve` (`src/core/ExecutionPolicy.hpp`) are resolved per model load and follow **`Explicit Environment Variable > CLI / Server Flag > Code Default`**. Note two practical exceptions in current entry points: (1) standalone `Aila.exe` (`src/main.cpp`) applies explicit CLI `--kv-type`/`--prefill-chunk`/`--mtp` by writing process env vars before load, while `AilaServer.exe` (`src/server/ServerMain.cpp`) uses per-flag resolution for KV/MTP; (2) child-worker environment maps resolve as `CLI --env > existing OS env > config env`.
+> **ExecutionPolicy Resolution & Precedence**: Core backend/operator knobs registered in `alia::ExecutionPolicy::Resolve` (`src/core/ExecutionPolicy.hpp`) are resolved per model load and follow **`Explicit Environment Variable > CLI / Server Flag > Code Default`**. Note two practical exceptions in current entry points: (1) standalone `Alia.exe` (`src/main.cpp`) applies explicit CLI `--kv-type`/`--prefill-chunk`/`--mtp` by writing process env vars before load, while `AliaServer.exe` (`src/server/ServerMain.cpp`) uses per-flag resolution for KV/MTP; (2) child-worker environment maps resolve as `CLI --env > existing OS env > config env`.
 
 ---
 
@@ -16,40 +16,40 @@ $env:AILA_KV_QUANT = "0"
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_RUNTIME_DLL_DIR` | directory path | directory containing `AilaShared.dll` | Directory containing `AilaWorker.exe` and the private oneAPI runtime. Relative values resolve relative to AilaShared.dll; absolute values are accepted. The selected path is normalized to an absolute path internally. An unset or empty value enables the legacy flat layout. |
-| `AILA_LEGACY_TEXT_V2` | integer flag | `0` | Set `1` to route supported pure-text legacy C ABI calls through shared Model/Session/Request and IPC v2. Requires matching `AilaInference.dll` beside `AilaShared.dll`; Worker remains in `AILA_RUNTIME_DLL_DIR`. At most 4 Sessions share each owner. The generated-token ceiling follows context capacity, up to 32768, while prompt + generation must fit the shared 32768-token reservation budget. Media/quantized-KV/legacy-linear models retain v1. See [legacy text adapter](legacy-text-adapter.md). |
-| `AILA_LEGACY_TEXT_MAX_SESSIONS` | unsigned decimal, 1–4 | `4` | Lower the number of legacy text Sessions sharing a Model/Worker; a full owner rejects another Engine without starting an extra Worker. |
-| `AILA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES` | uint64 decimal bytes | `0` | Total reserved device cache/state payload for Sessions sharing one legacy text Model; `0` uses the Session-count bound alone. |
-| `AILA_LEGACY_TEXT_MAX_DEVICE_BYTES` | uint64 decimal bytes | `0` | Maximum explicit device USM owned by this shared legacy Worker, including weights, Session state and execution scratch. `0` disables this additional byte ceiling. |
-| `AILA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES` | uint64 decimal bytes | `0` | Maximum explicit pinned host USM in this shared legacy Worker, including sampling scratch. `0` disables this additional byte ceiling. |
-| `AILA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES` | uint64 decimal bytes | `0` | Total reserved pageable host Session payload, including Hybrid mirrors; `0` uses the Session-count bound alone. |
-| `AILA_WORKER_ENV_PASSTHROUGH` | `;`-separated variable names | `""` | Names of scrubbed GPU-runtime variables (see below) that the host explicitly wants forwarded to the worker anyway. Matched case-insensitively; surrounding spaces are ignored. Example: `AILA_WORKER_ENV_PASSTHROUGH=ZES_ENABLE_SYSMAN;UR_L0_USE_COPY_ENGINE`. |
-| `AILA_KEEP_SYCL_CACHE_PERSISTENT` | flag | `0` | `Aila.exe` and `AilaWorker.exe` force `SYCL_CACHE_PERSISTENT=0` at startup because an enabled persistent cache crashes the bundled oneAPI 2026.2 DPC++ runtime (`sycl9.dll` raises `0xC0000005` even after removing oneDNN). Prefer `-DAILA_SYCL_AOT_DG2=ON` (DG2 AOT compilation) to eliminate cold JIT overhead. Set `1` to keep the inherited value, e.g. to test a future runtime that fixes the bug. For the worker, the variable must also be forwarded via `AILA_WORKER_ENV_PASSTHROUGH=SYCL_CACHE_PERSISTENT`. |
+| `ALIA_RUNTIME_DLL_DIR` | directory path | directory containing `AliaShared.dll` | Directory containing `AliaWorker.exe` and the private oneAPI runtime. Relative values resolve relative to AliaShared.dll; absolute values are accepted. The selected path is normalized to an absolute path internally. An unset or empty value enables the legacy flat layout. |
+| `ALIA_LEGACY_TEXT_V2` | integer flag | `0` | Set `1` to route supported pure-text legacy C ABI calls through shared Model/Session/Request and IPC v2. Requires matching `AliaInference.dll` beside `AliaShared.dll`; Worker remains in `ALIA_RUNTIME_DLL_DIR`. At most 4 Sessions share each owner. The generated-token ceiling follows context capacity, up to 32768, while prompt + generation must fit the shared 32768-token reservation budget. Media/quantized-KV/legacy-linear models retain v1. See [legacy text adapter](legacy-text-adapter.md). |
+| `ALIA_LEGACY_TEXT_MAX_SESSIONS` | unsigned decimal, 1–4 | `4` | Lower the number of legacy text Sessions sharing a Model/Worker; a full owner rejects another Engine without starting an extra Worker. |
+| `ALIA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES` | uint64 decimal bytes | `0` | Total reserved device cache/state payload for Sessions sharing one legacy text Model; `0` uses the Session-count bound alone. |
+| `ALIA_LEGACY_TEXT_MAX_DEVICE_BYTES` | uint64 decimal bytes | `0` | Maximum explicit device USM owned by this shared legacy Worker, including weights, Session state and execution scratch. `0` disables this additional byte ceiling. |
+| `ALIA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES` | uint64 decimal bytes | `0` | Maximum explicit pinned host USM in this shared legacy Worker, including sampling scratch. `0` disables this additional byte ceiling. |
+| `ALIA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES` | uint64 decimal bytes | `0` | Total reserved pageable host Session payload, including Hybrid mirrors; `0` uses the Session-count bound alone. |
+| `ALIA_WORKER_ENV_PASSTHROUGH` | `;`-separated variable names | `""` | Names of scrubbed GPU-runtime variables (see below) that the host explicitly wants forwarded to the worker anyway. Matched case-insensitively; surrounding spaces are ignored. Example: `ALIA_WORKER_ENV_PASSTHROUGH=ZES_ENABLE_SYSMAN;UR_L0_USE_COPY_ENGINE`. |
+| `ALIA_KEEP_SYCL_CACHE_PERSISTENT` | flag | `0` | `Alia.exe` and `AliaWorker.exe` force `SYCL_CACHE_PERSISTENT=0` at startup because an enabled persistent cache crashes the bundled oneAPI 2026.2 DPC++ runtime (`sycl9.dll` raises `0xC0000005` even after removing oneDNN). Prefer `-DALIA_SYCL_AOT_DG2=ON` (DG2 AOT compilation) to eliminate cold JIT overhead. Set `1` to keep the inherited value, e.g. to test a future runtime that fixes the bug. For the worker, the variable must also be forwarded via `ALIA_WORKER_ENV_PASSTHROUGH=SYCL_CACHE_PERSISTENT`. |
 
 The unset/empty fallback exists only for compatibility with legacy deployments.
 When the proxy and runtime DLLs share one directory, exposing the proxy directory
 to the host DLL loader also exposes the private runtime, so the flat layout does
 not provide host DLL-search isolation. Python, ComfyUI, and other embedding hosts
-must use the split layout and explicitly set `AILA_RUNTIME_DLL_DIR`.
+must use the split layout and explicitly set `ALIA_RUNTIME_DLL_DIR`.
 
 The recommended release/integration layout keeps the host API DLLs in the
-integration root, with `AilaWorker.exe`, `Aila.exe`, and the oneAPI runtime DLLs
-under `aila_runtime/`:
+integration root, with `AliaWorker.exe`, `Alia.exe`, and the oneAPI runtime DLLs
+under `alia_runtime/`:
 
 ```text
 integration_root/
-|-- AilaShared.dll
-|-- AilaInference.dll        (async API / shared legacy text)
-|-- <host C++ runtime DLLs>  (when required by AilaInference.dll)
-`-- aila_runtime/
-    |-- AilaWorker.exe
-    |-- Aila.exe
+|-- AliaShared.dll
+|-- AliaInference.dll        (async API / shared legacy text)
+|-- <host C++ runtime DLLs>  (when required by AliaInference.dll)
+`-- alia_runtime/
+    |-- AliaWorker.exe
+    |-- Alia.exe
     `-- <oneAPI and other runtime DLLs>
 ```
 
-For this layout, set `AILA_RUNTIME_DLL_DIR=aila_runtime` before the host loads
-`AilaShared.dll`. The default v1 path uses one Worker per Engine. With
-`AILA_LEGACY_TEXT_V2=1`, compatible text Engines share a Worker when their
+For this layout, set `ALIA_RUNTIME_DLL_DIR=alia_runtime` before the host loads
+`AliaShared.dll`. The default v1 path uses one Worker per Engine. With
+`ALIA_LEGACY_TEXT_V2=1`, compatible text Engines share a Worker when their
 model/runtime/capacity/backend/environment match. The worker
 starts in the selected directory with a child-only `PATH` containing that
 directory and Windows system directories. The host's DLL search path remains
@@ -57,9 +57,9 @@ unchanged.
 
 The five legacy text admission settings are read once for each owner from the
 same Win32 environment snapshot used to select that owner. They apply only to
-the `AILA_LEGACY_TEXT_V2=1` path. Values must contain decimal digits only;
+the `ALIA_LEGACY_TEXT_V2=1` path. Values must contain decimal digits only;
 signs, whitespace, units and uint64 overflow are rejected as invalid arguments
-before a Worker starts. Budgets describe Aila-owned payloads and explicit USM,
+before a Worker starts. Budgets describe Alia-owned payloads and explicit USM,
 not total process RSS or WDDM residency. Different model/runtime/capacity or
 environment groups have independent owners and budgets. Defaults leave the
 existing optional adapter behavior unchanged.
@@ -75,25 +75,25 @@ worker under ComfyUI and other torch-based hosts. `SYCL_CACHE_PERSISTENT=1`
 the bundled DPC++ runtime outright (issue #4). The proxy therefore removes
 variables matching these prefixes from the worker environment: `XPTI_`, `UR_`,
 `ZES_`, `ZET_`, `ZE_ENABLE_`, `OCL_ICD_`, `SYCL_CACHE_`, and
-`__KMP_REGISTERED_LIB_`. All other variables — including `AILA_*`,
+`__KMP_REGISTERED_LIB_`. All other variables — including `ALIA_*`,
 `ONEAPI_DEVICE_SELECTOR`, `ZE_AFFINITY_MASK`, and `ZE_FLAT_DEVICE_HIERARCHY` —
 are inherited unchanged. To forward a scrubbed variable deliberately, list its
-name in `AILA_WORKER_ENV_PASSTHROUGH`.
+name in `ALIA_WORKER_ENV_PASSTHROUGH`.
 
 ASR and TTS stream handles keep shared ownership of their proxy engine. Destroy
 ASR streams, and wait for or cancel then destroy TTS streams, before destroying
-`AilaEngine`. Otherwise, worker shutdown can be deferred until the final stream
+`AliaEngine`. Otherwise, worker shutdown can be deferred until the final stream
 is destroyed.
 
 Python and other embedding hosts must add only the directory containing the
 proxy to their DLL search path. Do not call
-`os.add_dll_directory("aila_runtime")`, and do not append `aila_runtime` to the
-host `PATH`; doing so mixes Aila's private oneAPI DLLs back into the host runtime.
+`os.add_dll_directory("alia_runtime")`, and do not append `alia_runtime` to the
+host `PATH`; doing so mixes Alia's private oneAPI DLLs back into the host runtime.
 
-If the directory or `AilaWorker.exe` is missing, or if the worker does not match
+If the directory or `AliaWorker.exe` is missing, or if the worker does not match
 the proxy's protocol, ABI, or build identity, engine initialization fails with a
 diagnostic available through the C API. Worker failures are not automatically
-retried. Deploy `AilaShared.dll` and `AilaWorker.exe` from the same release.
+retried. Deploy `AliaShared.dll` and `AliaWorker.exe` from the same release.
 
 This variable controls the Windows proxy/worker architecture. Non-Windows builds
 continue to run inference in-process.
@@ -104,19 +104,19 @@ continue to run inference in-process.
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_MODEL_DIR` | string | `""` | Default model directory (fallback for `-m` CLI argument) |
-| `AILA_LORA_DIR` | string | `""` | Default LoRA adapter directory (fallback for `--lora`) |
-| `AILA_MAX_SEQ_LEN` | int | `4096` | Maximum context window length |
-| `AILA_DECODE_CHUNK_SIZE` | int | `12` | Non-streaming greedy decode chunk size (tokens per host sync) |
-| `AILA_STREAM_CHUNK_SIZE` | int | `4` | Streaming greedy decode chunk size |
-| `AILA_THINKING_BUDGET` | int | `-1` | Thinking budget: `-1` = disabled, `0` = no-think prompt mode, `>0` = max generated tokens inside `<think>` |
-| `AILA_STREAM_OUTPUT` | int | auto | Force streaming (`1`) or non-streaming (`0`). Auto-detected from terminal type when not set |
-| `AILA_LOG_LEVEL` | string | `info` | Minimum log level: `verbose` (-1), `debug` (0), `info` (1), `warning` (2), `error` (3). Accepts names (case-insensitive) or numeric values |
-| `AILA_INIT_WARMUP` | int | `-1` (auto) | Init warmup: `0` = skip, `1` = force, `-1` = auto. The legacy engine auto-enables except for Qwen3-TTS and unsupported Qwen3.5 specs; the Qwen4Exp worker path (`LoadedModel::Load`) runs only when set to `1`. On that path the warmup executes one production-shaped chunk plus one decode step in a scratch session at load. Measured 2026-10-15 on A770 (pair `retained21`): warmup ~96 s, first large request 110 s -> 51 s, startup +111 s, decode unchanged |
-| `AILA_INIT_WARMUP_ROWS` | int | `16` | Row count of the Qwen4Exp load-time warmup chunk (clamped to the max sequence length). Only read when `AILA_INIT_WARMUP=1` on the Qwen4Exp path; aligned with the legacy engine's 16-token warmup while `WarmupPrefillKernels` warms prefill GEMM/XMX shapes. Skipped when `AILA_Q4E_HOTSET_EXPORT` is set |
-| `AILA_DG_WARMUP_PASSES` | int | `1` | DiffusionGemma warmup: number of dummy full-canvas decoder passes run at init (vLLM-style JIT/primitive amortization) |
-| `AILA_DG_WARMUP_CANVAS` | int | `0` | DiffusionGemma warmup canvas override: `0` = real canvas length, `>0` = smaller dummy canvas (JIT cost is shape-independent; only compute scales) |
-| `AILA_DG_STEP_TIMING` | int | `0` | Print unprofiled per-step buckets: input H2D, decoder/logits total, decoder submission, logits D2H wait, argmax, entropy, gumbel, accept/renoise, host total, softmax submission, soft-embedding GEMM submission, soft-embed D2H wait, and total; no extra profiling synchronization is added |
+| `ALIA_MODEL_DIR` | string | `""` | Default model directory (fallback for `-m` CLI argument) |
+| `ALIA_LORA_DIR` | string | `""` | Default LoRA adapter directory (fallback for `--lora`) |
+| `ALIA_MAX_SEQ_LEN` | int | `4096` | Maximum context window length |
+| `ALIA_DECODE_CHUNK_SIZE` | int | `12` | Non-streaming greedy decode chunk size (tokens per host sync) |
+| `ALIA_STREAM_CHUNK_SIZE` | int | `4` | Streaming greedy decode chunk size |
+| `ALIA_THINKING_BUDGET` | int | `-1` | Thinking budget: `-1` = disabled, `0` = no-think prompt mode, `>0` = max generated tokens inside `<think>` |
+| `ALIA_STREAM_OUTPUT` | int | auto | Force streaming (`1`) or non-streaming (`0`). Auto-detected from terminal type when not set |
+| `ALIA_LOG_LEVEL` | string | `info` | Minimum log level: `verbose` (-1), `debug` (0), `info` (1), `warning` (2), `error` (3). Accepts names (case-insensitive) or numeric values |
+| `ALIA_INIT_WARMUP` | int | `-1` (auto) | Init warmup: `0` = skip, `1` = force, `-1` = auto. The legacy engine auto-enables except for Qwen3-TTS and unsupported Qwen3.5 specs; the Qwen4Exp worker path (`LoadedModel::Load`) runs only when set to `1`. On that path the warmup executes one production-shaped chunk plus one decode step in a scratch session at load. Measured 2026-10-15 on A770 (pair `retained21`): warmup ~96 s, first large request 110 s -> 51 s, startup +111 s, decode unchanged |
+| `ALIA_INIT_WARMUP_ROWS` | int | `16` | Row count of the Qwen4Exp load-time warmup chunk (clamped to the max sequence length). Only read when `ALIA_INIT_WARMUP=1` on the Qwen4Exp path; aligned with the legacy engine's 16-token warmup while `WarmupPrefillKernels` warms prefill GEMM/XMX shapes. Skipped when `ALIA_Q4E_HOTSET_EXPORT` is set |
+| `ALIA_DG_WARMUP_PASSES` | int | `1` | DiffusionGemma warmup: number of dummy full-canvas decoder passes run at init (vLLM-style JIT/primitive amortization) |
+| `ALIA_DG_WARMUP_CANVAS` | int | `0` | DiffusionGemma warmup canvas override: `0` = real canvas length, `>0` = smaller dummy canvas (JIT cost is shape-independent; only compute scales) |
+| `ALIA_DG_STEP_TIMING` | int | `0` | Print unprofiled per-step buckets: input H2D, decoder/logits total, decoder submission, logits D2H wait, argmax, entropy, gumbel, accept/renoise, host total, softmax submission, soft-embedding GEMM submission, soft-embed D2H wait, and total; no extra profiling synchronization is added |
 
 ---
 
@@ -124,10 +124,10 @@ continue to run inference in-process.
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_CHAT_TEMPLATE` | string | unset | Raw Jinja chat template override. Takes precedence over request/model/built-in template selection when the request does not provide an explicit template override. |
-| `AILA_CHAT_TEMPLATE_PATH` | string | unset | Path to a Jinja chat template override file. Used when `AILA_CHAT_TEMPLATE` is unset and the request does not provide an explicit template override. |
+| `ALIA_CHAT_TEMPLATE` | string | unset | Raw Jinja chat template override. Takes precedence over request/model/built-in template selection when the request does not provide an explicit template override. |
+| `ALIA_CHAT_TEMPLATE_PATH` | string | unset | Path to a Jinja chat template override file. Used when `ALIA_CHAT_TEMPLATE` is unset and the request does not provide an explicit template override. |
 
-Qwen3.5 Hybrid models use Aila's built-in fixed Qwen3.5 template when no explicit override is provided. Request-level `chat_template_kwargs` can set `enable_thinking`, `preserve_thinking`, `auto_disable_thinking_with_tools`, `max_tool_arg_chars`, and `max_tool_response_chars`. Request JSON may also set `reasoning_budget`, `thinking_budget`, or `thinking_budget_tokens`.
+Qwen3.5 Hybrid models use Alia's built-in fixed Qwen3.5 template when no explicit override is provided. Request-level `chat_template_kwargs` can set `enable_thinking`, `preserve_thinking`, `auto_disable_thinking_with_tools`, `max_tool_arg_chars`, and `max_tool_response_chars`. Request JSON may also set `reasoning_budget`, `thinking_budget`, or `thinking_budget_tokens`.
 
 ---
 
@@ -135,142 +135,142 @@ Qwen3.5 Hybrid models use Aila's built-in fixed Qwen3.5 template when no explici
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_KV_QUANT` | bool | `false` | Global KV cache quantization fallback for all model backends |
-| `AILA_KV_QUANT_FORMAT` | string | `""` (default fp8/legacy) | KV quantization format string; set `int8` (case-insensitive) for Qwen4Exp INT8 KV (auto-selected above 65,536 context when `--kv-type auto` and unset) |
-| `AILA_ASR_KV_QUANT` | bool | inherits global | ASR-specific override; can enable or disable quantization independently |
-| `AILA_TTS_KV_QUANT` | bool | inherits global | TTS-specific override; applies to talker and predictor caches |
-| `AILA_VLM_KV_QUANT` | bool | inherits global | Qwen3.5 VLM-specific override for full and linear attention caches |
+| `ALIA_KV_QUANT` | bool | `false` | Global KV cache quantization fallback for all model backends |
+| `ALIA_KV_QUANT_FORMAT` | string | `""` (default fp8/legacy) | KV quantization format string; set `int8` (case-insensitive) for Qwen4Exp INT8 KV (auto-selected above 65,536 context when `--kv-type auto` and unset) |
+| `ALIA_ASR_KV_QUANT` | bool | inherits global | ASR-specific override; can enable or disable quantization independently |
+| `ALIA_TTS_KV_QUANT` | bool | inherits global | TTS-specific override; applies to talker and predictor caches |
+| `ALIA_VLM_KV_QUANT` | bool | inherits global | Qwen3.5 VLM-specific override for full and linear attention caches |
 
 ---
 
-## Bitsandbytes 4-bit (AILA_BNB4_*)
+## Bitsandbytes 4-bit (ALIA_BNB4_*)
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_BNB4_FUSED_PREFILL` | int | `-1` (auto) | Prefill GEMM mode (`-1` = auto, `1` = prefer fused NF4 GEMM, `0` = prefer dequant + Aurex GEMM; note `force_dense_xmx_` can still select XMX when enabled). Final dispatch also depends on projection shape, `M` threshold, and blocksize |
-| `AILA_Q35_PREFILL_XMX` | bool | `0` | Qwen3.5 prefill fused dense-NF4 GEMM on A770. Defaults to `0` so all NF4 shapes use coalesced N-tiled (`<= 32 MB`) dequantization + Aurex `gemm_bf16` (5x–10x faster on medium/large `M` without WDDM VRAM overflow); set `1` to force fused NF4 GEMM |
-| `AILA_BNB4_GEMM_XMX` | bool | unset | Process-wide override for the A770 dense-NF4 XMX GEMM: `1` forces it on, `0` forces it off. Unset follows the per-backend default |
+| `ALIA_BNB4_FUSED_PREFILL` | int | `-1` (auto) | Prefill GEMM mode (`-1` = auto, `1` = prefer fused NF4 GEMM, `0` = prefer dequant + Aurex GEMM; note `force_dense_xmx_` can still select XMX when enabled). Final dispatch also depends on projection shape, `M` threshold, and blocksize |
+| `ALIA_Q35_PREFILL_XMX` | bool | `0` | Qwen3.5 prefill fused dense-NF4 GEMM on A770. Defaults to `0` so all NF4 shapes use coalesced N-tiled (`<= 32 MB`) dequantization + Aurex `gemm_bf16` (5x–10x faster on medium/large `M` without WDDM VRAM overflow); set `1` to force fused NF4 GEMM |
+| `ALIA_BNB4_GEMM_XMX` | bool | unset | Process-wide override for the A770 dense-NF4 XMX GEMM: `1` forces it on, `0` forces it off. Unset follows the per-backend default |
 
 ---
 
-## Decode Attention (AILA_ATTN_*)
+## Decode Attention (ALIA_ATTN_*)
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_ATTN_DECODE_ROWS` | int | `1` | Batched decode (`attention_decode_rows`): `1` enables multi-row exact-partial-merge for eligible `head_dim == 256` rows; contiguous BF16 KV, `head_dim == 128`, window/sink, and mixed-threshold rows dispatch per-row (graph-symmetric paths invoke Aurex SDPA per session). `0` forces per-row dispatch |
-| `AILA_ATTN_DECODE_WG` | int | `512` | Decode attention work-group size |
-| `AILA_ATTN_DECODE_WINDOW` | int | `0` | Decode attention sliding window size (`0` = full context). Positive values restrict each decode step to recent tokens for significant throughput gains |
-| `AILA_ATTN_DECODE_WINDOW_START` | int | `-1` | Enable decode window only after context length exceeds this threshold. Auto = `max(512, window)` when `-1` |
-| `AILA_ATTN_DECODE_SINK` | int | `-1` | Number of prefix sink tokens kept with the recent window. Auto = `0` when `-1` |
+| `ALIA_ATTN_DECODE_ROWS` | int | `1` | Batched decode (`attention_decode_rows`): `1` enables multi-row exact-partial-merge for eligible `head_dim == 256` rows; contiguous BF16 KV, `head_dim == 128`, window/sink, and mixed-threshold rows dispatch per-row (graph-symmetric paths invoke Aurex SDPA per session). `0` forces per-row dispatch |
+| `ALIA_ATTN_DECODE_WG` | int | `512` | Decode attention work-group size |
+| `ALIA_ATTN_DECODE_WINDOW` | int | `0` | Decode attention sliding window size (`0` = full context). Positive values restrict each decode step to recent tokens for significant throughput gains |
+| `ALIA_ATTN_DECODE_WINDOW_START` | int | `-1` | Enable decode window only after context length exceeds this threshold. Auto = `max(512, window)` when `-1` |
+| `ALIA_ATTN_DECODE_SINK` | int | `-1` | Number of prefix sink tokens kept with the recent window. Auto = `0` when `-1` |
 
 ---
 
-## Qwen3 Dense (AILA_Q3_*)
+## Qwen3 Dense (ALIA_Q3_*)
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_Q3_DECODE_GRAPH` | bool | `true` | Compile each Qwen3 Session's single-token decode path into a zero-rebuild native Level Zero `aurex::ExecutableGraph` (dynamic `GraphControl` step/seq_len). Automatically falls back to eager when LoRA, quantized KV, sliding window (`AILA_ATTN_DECODE_WINDOW > 0`), or decode stage profiling is active |
+| `ALIA_Q3_DECODE_GRAPH` | bool | `true` | Compile each Qwen3 Session's single-token decode path into a zero-rebuild native Level Zero `aurex::ExecutableGraph` (dynamic `GraphControl` step/seq_len). Automatically falls back to eager when LoRA, quantized KV, sliding window (`ALIA_ATTN_DECODE_WINDOW > 0`), or decode stage profiling is active |
 
 ### Attention Window Tuning
 
 For multi-turn chat on Arc A770, a practical starting point:
 ```
-AILA_ATTN_DECODE_WINDOW=128
-AILA_ATTN_DECODE_WINDOW_START=512
-AILA_ATTN_DECODE_SINK=0
+ALIA_ATTN_DECODE_WINDOW=128
+ALIA_ATTN_DECODE_WINDOW_START=512
+ALIA_ATTN_DECODE_SINK=0
 ```
 
 Window mode is a quality/speed trade-off. Keep `WINDOW=0` for strict quality parity.
 
 ---
 
-## Qwen3.5 Hybrid (AILA_Q35_*)
+## Qwen3.5 Hybrid (ALIA_Q35_*)
 
 ### Linear Attention
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_Q35_DECODE_GRAPH` | bool | `true` | Compile each Qwen3.5 Hybrid Session's single-token decode path (DeltaNet + Gated Full Attention) into a zero-rebuild native Level Zero `aurex::ExecutableGraph` (dynamic `GraphControl` step/seq_len/conv_head). Automatically falls back to eager when LoRA, quantized KV, sliding window (`AILA_ATTN_DECODE_WINDOW > 0`), MRoPE/vision overrides, host grouped linear, or decode profiling/debug flags are active |
-| `AILA_Q35_LINEAR_DELTA` | bool | `true` | Qwen3.5 linear attention mode: `1` = GPU DeltaNet recurrent path, `0` = legacy attention fallback (requires `AILA_Q35_ALLOW_UNSUPPORTED_LEGACY_LINEAR`) |
-| `AILA_Q35_ALLOW_UNSUPPORTED_LEGACY_LINEAR` | bool | `false` | Allow legacy linear attention path (not recommended) |
-| `AILA_Q35_EXPERIMENTAL_GQA_FASTPATH` | bool | `false` | Enable experimental GQA grouped fast path for linear attention |
-| `AILA_Q35_EXPERIMENTAL_GROUPED_LINEAR_GPU` | bool | `false` | Run grouped linear attention on GPU (experimental) |
-| `AILA_Q35_FORCE_HOST_GROUPED_LINEAR` | bool | `false` | Force host-side grouped linear attention fallback |
+| `ALIA_Q35_DECODE_GRAPH` | bool | `true` | Compile each Qwen3.5 Hybrid Session's single-token decode path (DeltaNet + Gated Full Attention) into a zero-rebuild native Level Zero `aurex::ExecutableGraph` (dynamic `GraphControl` step/seq_len/conv_head). Automatically falls back to eager when LoRA, quantized KV, sliding window (`ALIA_ATTN_DECODE_WINDOW > 0`), MRoPE/vision overrides, host grouped linear, or decode profiling/debug flags are active |
+| `ALIA_Q35_LINEAR_DELTA` | bool | `true` | Qwen3.5 linear attention mode: `1` = GPU DeltaNet recurrent path, `0` = legacy attention fallback (requires `ALIA_Q35_ALLOW_UNSUPPORTED_LEGACY_LINEAR`) |
+| `ALIA_Q35_ALLOW_UNSUPPORTED_LEGACY_LINEAR` | bool | `false` | Allow legacy linear attention path (not recommended) |
+| `ALIA_Q35_EXPERIMENTAL_GQA_FASTPATH` | bool | `false` | Enable experimental GQA grouped fast path for linear attention |
+| `ALIA_Q35_EXPERIMENTAL_GROUPED_LINEAR_GPU` | bool | `false` | Run grouped linear attention on GPU (experimental) |
+| `ALIA_Q35_FORCE_HOST_GROUPED_LINEAR` | bool | `false` | Force host-side grouped linear attention fallback |
 
 ### LM Head & Large-Model Memory Management
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_Q35_DIRECT_TIED_LM_HEAD` | bool | `false` | Force direct tied LM head (use embed weight directly instead of transposed copy) |
-| `AILA_Q35_HOST_EMBED` | bool | auto | Keep `model.language_model.embed_tokens.weight` on host mmap and gather rows via pinned async H2D instead of VRAM (`auto`: enabled when `hidden_size >= 4096` or `num_hidden_layers >= 48`, e.g. Qwen3.8-27B saves 2425 MB VRAM) |
-| `AILA_Q35_LM_HEAD_Q8` | bool | auto | Stream-quantize standalone BF16 `lm_head.weight` to block-64 INT8 (4096-row staging) and execute via Aurex `w8a16` (`auto`: enabled when `hidden_size >= 4096` or `num_hidden_layers >= 48`, cutting 27B head VRAM from 2425 MB to 1288 MB) |
-| `AILA_Q35_KV_OFFLOAD` | bool | auto | Offload full-attention KV caches to pinned host memory with a 2-slot double-buffered async prefetch/writeback copy queue (`auto`: enabled when full-GPU KV + runtime scratch + `AILA_Q35_VRAM_RESERVE_MB` exceeds available DXGI/device VRAM) |
-| `AILA_Q35_VRAM_RESERVE_MB` | int | `1400` | Free VRAM headroom (MiB) reserved by the Qwen3.5 auto KV offload budget decision |
-| `AILA_Q35_SKIP_VISION` | bool | `false` | Skip indexing and loading `model.visual.*` weights on Qwen3.5 Hybrid models (~234 MB VRAM saved for text-only serving) |
+| `ALIA_Q35_DIRECT_TIED_LM_HEAD` | bool | `false` | Force direct tied LM head (use embed weight directly instead of transposed copy) |
+| `ALIA_Q35_HOST_EMBED` | bool | auto | Keep `model.language_model.embed_tokens.weight` on host mmap and gather rows via pinned async H2D instead of VRAM (`auto`: enabled when `hidden_size >= 4096` or `num_hidden_layers >= 48`, e.g. Qwen3.8-27B saves 2425 MB VRAM) |
+| `ALIA_Q35_LM_HEAD_Q8` | bool | auto | Stream-quantize standalone BF16 `lm_head.weight` to block-64 INT8 (4096-row staging) and execute via Aurex `w8a16` (`auto`: enabled when `hidden_size >= 4096` or `num_hidden_layers >= 48`, cutting 27B head VRAM from 2425 MB to 1288 MB) |
+| `ALIA_Q35_KV_OFFLOAD` | bool | auto | Offload full-attention KV caches to pinned host memory with a 2-slot double-buffered async prefetch/writeback copy queue (`auto`: enabled when full-GPU KV + runtime scratch + `ALIA_Q35_VRAM_RESERVE_MB` exceeds available DXGI/device VRAM) |
+| `ALIA_Q35_VRAM_RESERVE_MB` | int | `1400` | Free VRAM headroom (MiB) reserved by the Qwen3.5 auto KV offload budget decision |
+| `ALIA_Q35_SKIP_VISION` | bool | `false` | Skip indexing and loading `model.visual.*` weights on Qwen3.5 Hybrid models (~234 MB VRAM saved for text-only serving) |
 
 ### Vision
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_Q35_VISION_THREADS` | int | `0` (auto) | CPU threads for vision image preprocessing. Auto = `std::thread::hardware_concurrency()` |
-| `AILA_Q35_VISION_SPLIT_QKV_BIAS_FUSED` | int | `0` | Vision split-QKV bias fusion mode (experimental) |
-| `AILA_Q35_VISION_LINEAR_BIAS_FUSED` | int | `0` | Vision linear bias fusion mode (experimental) |
-| `AILA_Q35_VISION_FC1_GELU_FUSED` | int | `0` | Vision FC1+GELU fusion mode (experimental) |
-| `AILA_Q35_VISION_MIN_TOKENS` | int | from config | Minimum vision tokens (override) |
-| `AILA_Q35_VISION_MAX_TOKENS` | int | from config | Maximum vision tokens (override) |
-| `AILA_Q35_VISION_MIN_PIXELS` | int | from config | Minimum pixels (override) |
-| `AILA_Q35_VISION_MAX_PIXELS` | int | from config | Maximum pixels (override) |
-| `AILA_Q35_VISION_PATCH` | int | from config | Vision patch size (override) |
-| `AILA_Q35_VISION_MERGE` | int | from config | Vision merge size (override) |
+| `ALIA_Q35_VISION_THREADS` | int | `0` (auto) | CPU threads for vision image preprocessing. Auto = `std::thread::hardware_concurrency()` |
+| `ALIA_Q35_VISION_SPLIT_QKV_BIAS_FUSED` | int | `0` | Vision split-QKV bias fusion mode (experimental) |
+| `ALIA_Q35_VISION_LINEAR_BIAS_FUSED` | int | `0` | Vision linear bias fusion mode (experimental) |
+| `ALIA_Q35_VISION_FC1_GELU_FUSED` | int | `0` | Vision FC1+GELU fusion mode (experimental) |
+| `ALIA_Q35_VISION_MIN_TOKENS` | int | from config | Minimum vision tokens (override) |
+| `ALIA_Q35_VISION_MAX_TOKENS` | int | from config | Maximum vision tokens (override) |
+| `ALIA_Q35_VISION_MIN_PIXELS` | int | from config | Minimum pixels (override) |
+| `ALIA_Q35_VISION_MAX_PIXELS` | int | from config | Maximum pixels (override) |
+| `ALIA_Q35_VISION_PATCH` | int | from config | Vision patch size (override) |
+| `ALIA_Q35_VISION_MERGE` | int | from config | Vision merge size (override) |
 
 ### Debug / Prefill
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_Q35_PREFILL_CHUNK` | int | `512` (`256` if `hidden_size >= 4096`) | Qwen3.5 prompt prefill chunk size. Caps temporary attention/runtime scratch memory during long prompt or incremental prefill (27B-class models default to `256` to preserve 16 GB VRAM headroom). Set to `0` to disable chunking |
-| `AILA_Q35_PREFILL_STEP` | int | `64` | Qwen3.5 DeltaNet recurrent-state checkpoint interval used for context rollback; must be positive. Follows `Env > --q35-prefill-step > default` precedence |
-| `AILA_Q35_PREFILL_TOKENWISE` | bool | `false` | Tokenwise prefill mode (debug only — feeds tokens one at a time) |
+| `ALIA_Q35_PREFILL_CHUNK` | int | `512` (`256` if `hidden_size >= 4096`) | Qwen3.5 prompt prefill chunk size. Caps temporary attention/runtime scratch memory during long prompt or incremental prefill (27B-class models default to `256` to preserve 16 GB VRAM headroom). Set to `0` to disable chunking |
+| `ALIA_Q35_PREFILL_STEP` | int | `64` | Qwen3.5 DeltaNet recurrent-state checkpoint interval used for context rollback; must be positive. Follows `Env > --q35-prefill-step > default` precedence |
+| `ALIA_Q35_PREFILL_TOKENWISE` | bool | `false` | Tokenwise prefill mode (debug only — feeds tokens one at a time) |
 
 ---
 
 ## DiffusionGemma
 
-The Aila DiffusionGemma backend does **not** require
+The Alia DiffusionGemma backend does **not** require
 `UR_L0_ENABLE_RELAXED_ALLOCATION_LIMITS`. It partitions runtime storage so that
-no individual Aila allocation exceeds the Level Zero limit.
+no individual Alia allocation exceeds the Level Zero limit.
 
 That Unified Runtime variable is only needed by the separate Python/Transformers
 checkpoint reconstruction or reference workflow when it creates allocations
-larger than 4 GiB. Do not treat it as an Aila runtime requirement.
+larger than 4 GiB. Do not treat it as an Alia runtime requirement.
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_DIFFUSION_STEPS` | int | `min(model config, 25)` | Upper bound on canvas denoising steps (both CPU and GPU sampling paths may early-stop via confidence/stability thresholds unless disabled) |
-| `AILA_DG_CONFIDENCE_THRESHOLD` | float | model config | Entropy threshold override for canvas early stopping (`>= 0`; `0.0` disables entropy early stopping; unset uses model config) |
-| `AILA_DG_STABILITY_THRESHOLD` | int | model config | Consecutive stable steps override (`> 0`; unset uses model config) |
-| `AILA_DG_PARALLEL_CANVASES` | int | model config | Positive integer override for parallel diffusion canvases (unset or `<= 0` uses `cfg.num_parallel_canvases`) |
-| `AILA_DG_GPU_SAMPLING` | bool | `0` (false) | Opt-in GPU-resident Gumbel noise generation and canvas token sampling |
-| `AILA_DG_GPU_ROUTER` | bool | `1` (true) | GPU-resident MoE router Top-K expert selection and softmax weights calculation |
-| `AILA_DG_FUSED_DECODER` | bool | `1` (true) | Enable fused decoder post-attention and post-FFN norm & residual accumulation |
-| `AILA_DG_FUSED_GATE_UP` | bool | `0` (false) | Opt-in fused gate+up projection with activation |
-| `AILA_DG_FUSED_POST_LOGITS` | bool | `1` (true) | Enable fused post-logits soft-capping, temperature scaling, stats, and argmax |
-| `AILA_DG_RELEASE_VISION` | bool | `0` (false) | Free vision tower weights from GPU memory after image encoding to save VRAM for diffusion generation |
-| `AILA_DG_MOE_BATCHED` | int | `1` | DiffusionGemma MoE batched-transfer path: single flat gather + one D2H for all expert groups instead of per-group blocking H2D/D2H (`0` restores per-group host path) |
-| `AILA_DG_MOE_GPU` | bool | `0` (false) | Opt-in GPU-resident MoE output path (per-expert dequant + Aurex matmul + GPU expert-order bf16 accumulation). Note: when `AILA_DG_MOE_GPU=1` is set alongside `AILA_DG_MOE_BATCHED=1`, the GPU path takes precedence |
-| `AILA_DG_MOE_HARNESS` | bool | `0` (false) | Diagnostic harness that runs the host MoE reference alongside the enabled batched/GPU path and logs `abs(float(a)-float(b)) > 0` differences per layer (does not fail exit code; validation/logging only) |
-| `AILA_DG_MOE_DIAG` | bool | `0` (false) | Enable diagnostic logging for MoE weights and routing |
-| `AILA_DG_MOE_TRACE` | bool | `0` (false) | Detailed trace logging for MoE layer execution |
-| `AILA_DG_DEBUG_PROBES` | bool | `0` (false) | Enable expensive host-side finite-value probes in the DiffusionGemma decoder |
-| `AILA_DG_DUMP_DIR` | path | empty | Dump DiffusionGemma intermediate tensors and `committed_tokens.bin` for numerical comparison |
-| `AILA_DG_TOKEN_DUMP` | path | empty | Dump only the committed int32 token stream; unlike `AILA_DG_DUMP_DIR`, this does not enable intermediate tensor dumps or their synchronization overhead |
-| `AILA_DG_DUMP_LAYER` | int | `0` | Layer selected by `AILA_DG_DUMP_DIR` |
-| `AILA_DG_DUMP_DECODER` | bool | `0` (false) | Dump decoder/self-conditioning tensors instead of the causal encoder layer |
-| `AILA_DG_REUSE_LAYER_SYNC` | bool | `0` (false) | Layer scratch reuse is always active; set `1` to insert a layer-tail queue drain for stale-data diagnosis |
-| `AILA_PROFILE_DG` | bool | `0` (false) | Synchronize DiffusionGemma decoder sub-phase boundaries and report projection, attention, dense MLP, router, MoE, and post-processing wall time |
+| `ALIA_DIFFUSION_STEPS` | int | `min(model config, 25)` | Upper bound on canvas denoising steps (both CPU and GPU sampling paths may early-stop via confidence/stability thresholds unless disabled) |
+| `ALIA_DG_CONFIDENCE_THRESHOLD` | float | model config | Entropy threshold override for canvas early stopping (`>= 0`; `0.0` disables entropy early stopping; unset uses model config) |
+| `ALIA_DG_STABILITY_THRESHOLD` | int | model config | Consecutive stable steps override (`> 0`; unset uses model config) |
+| `ALIA_DG_PARALLEL_CANVASES` | int | model config | Positive integer override for parallel diffusion canvases (unset or `<= 0` uses `cfg.num_parallel_canvases`) |
+| `ALIA_DG_GPU_SAMPLING` | bool | `0` (false) | Opt-in GPU-resident Gumbel noise generation and canvas token sampling |
+| `ALIA_DG_GPU_ROUTER` | bool | `1` (true) | GPU-resident MoE router Top-K expert selection and softmax weights calculation |
+| `ALIA_DG_FUSED_DECODER` | bool | `1` (true) | Enable fused decoder post-attention and post-FFN norm & residual accumulation |
+| `ALIA_DG_FUSED_GATE_UP` | bool | `0` (false) | Opt-in fused gate+up projection with activation |
+| `ALIA_DG_FUSED_POST_LOGITS` | bool | `1` (true) | Enable fused post-logits soft-capping, temperature scaling, stats, and argmax |
+| `ALIA_DG_RELEASE_VISION` | bool | `0` (false) | Free vision tower weights from GPU memory after image encoding to save VRAM for diffusion generation |
+| `ALIA_DG_MOE_BATCHED` | int | `1` | DiffusionGemma MoE batched-transfer path: single flat gather + one D2H for all expert groups instead of per-group blocking H2D/D2H (`0` restores per-group host path) |
+| `ALIA_DG_MOE_GPU` | bool | `0` (false) | Opt-in GPU-resident MoE output path (per-expert dequant + Aurex matmul + GPU expert-order bf16 accumulation). Note: when `ALIA_DG_MOE_GPU=1` is set alongside `ALIA_DG_MOE_BATCHED=1`, the GPU path takes precedence |
+| `ALIA_DG_MOE_HARNESS` | bool | `0` (false) | Diagnostic harness that runs the host MoE reference alongside the enabled batched/GPU path and logs `abs(float(a)-float(b)) > 0` differences per layer (does not fail exit code; validation/logging only) |
+| `ALIA_DG_MOE_DIAG` | bool | `0` (false) | Enable diagnostic logging for MoE weights and routing |
+| `ALIA_DG_MOE_TRACE` | bool | `0` (false) | Detailed trace logging for MoE layer execution |
+| `ALIA_DG_DEBUG_PROBES` | bool | `0` (false) | Enable expensive host-side finite-value probes in the DiffusionGemma decoder |
+| `ALIA_DG_DUMP_DIR` | path | empty | Dump DiffusionGemma intermediate tensors and `committed_tokens.bin` for numerical comparison |
+| `ALIA_DG_TOKEN_DUMP` | path | empty | Dump only the committed int32 token stream; unlike `ALIA_DG_DUMP_DIR`, this does not enable intermediate tensor dumps or their synchronization overhead |
+| `ALIA_DG_DUMP_LAYER` | int | `0` | Layer selected by `ALIA_DG_DUMP_DIR` |
+| `ALIA_DG_DUMP_DECODER` | bool | `0` (false) | Dump decoder/self-conditioning tensors instead of the causal encoder layer |
+| `ALIA_DG_REUSE_LAYER_SYNC` | bool | `0` (false) | Layer scratch reuse is always active; set `1` to insert a layer-tail queue drain for stale-data diagnosis |
+| `ALIA_PROFILE_DG` | bool | `0` (false) | Synchronize DiffusionGemma decoder sub-phase boundaries and report projection, attention, dense MLP, router, MoE, and post-processing wall time |
 
 ---
 
-## Qwen3.8-Flash-Next (AILA_Q4E_*)
+## Qwen3.8-Flash-Next (ALIA_Q4E_*)
 
 Routed experts are partitioned across two cooperating resident tiers: `Qwen4ExpAdaptiveCache` (default cap: `3,456` GPU slots when non-MTP + Q8 head, `3,360` when non-MTP + BF16 head, `3,072` when MTP is active; actual allocated slots = `min(max_gpu_slots, floor(expert_cache_bytes / slot_bytes) - 2 * staging_slots)`) and `Qwen4ExpHostArena` (Windows large-page host RAM holding the remaining cold experts, `24,576 - num_gpu_slots`). Cold experts are streamed directly from the host arena via a dedicated in-order `copy_q_`. Each expert slot holds compact packed NF4 `gate_up` + `down` matrices plus nested `u8` absmax codes (2,534,400 bytes/expert).
 
@@ -278,158 +278,158 @@ Routed experts are partitioned across two cooperating resident tiers: `Qwen4ExpA
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_Q4E_EXPERT_CACHE_MB` | int | `0` (auto) | GPU expert slot pool budget. Auto = device memory minus static weights, session KV/recurrent state for `max_seq_len`, and `AILA_Q4E_VRAM_RESERVE_MB` (floored at 1024 MB). |
-| `AILA_Q4E_VRAM_RESERVE_MB` | int | `1400` | Headroom kept free by the auto cache size for runtime buffers, scratchpad, and display (~1.2–1.4 GB free VRAM at peak 8K prefill). |
-| `AILA_Q4E_SKIP_VISION` | bool | `false` | Skip indexing and loading `model.visual.*` weights on Qwen4Exp models (~230 MB VRAM saved for text-only serving). |
-| `AILA_Q4E_MAX_GPU_SLOTS` | int | `3456` (non-MTP + Q8 head) / `3360` (non-MTP + BF16 head) / `3072` (MTP) | Upper bound on resident GPU expert slots (`num_gpu_slots = min(max_gpu_slots, floor(expert_cache_bytes / 2534400) - 2 * staging_slots)`). |
-| `AILA_Q4E_HOST_ARENA_PINNED` | bool | `0` (Windows) / `1` (Linux) | Allocate `Qwen4ExpHostArena` via pinned host USM (`1`) instead of large pages (`0`: Windows `MEM_LARGE_PAGES` or Linux `MAP_HUGETLB` 2 MiB huge pages). |
-| `AILA_Q4E_LM_HEAD_Q8` | bool | `1` | Quantize the LM head to block-64 INT8 at load, saving ~50% static VRAM and halving decode LM-head memory traffic. |
-| `AILA_Q4E_LM_HEAD_NF4` | bool | `0` | Opt-in block-64 NF4 LM head quantization (`Aurex::quantize_bf16_to_nf4_64`), saving an extra ~242 MB static VRAM on `Qwen4-35B-A3B` and cutting decode `lm_head` latency further (takes precedence over `AILA_Q4E_LM_HEAD_Q8` when set to `1`). |
-| `AILA_Q4E_HC_W8A16` | bool | `1` | Quantize Hyper-Connection `down`/`up` projection weights to block-64 INT8 (`W8A16`), halving HC decode bandwidth (`hc_decode_*_w8a16_bf16`), routing large-M prefill through Aurex XMX GEMM (`41.4 TFLOPs`), and reclaiming ~314 MB static VRAM on `Qwen4-35B-A3B`. |
-| `AILA_Q4E_MTP_DRAFT_SLOTS` | int | `num_experts` (`<=256`) / `64` (`>256`) | Resident GPU expert slot count for `Qwen4ExpMtpDraft` (defaults to full `256` GPU-resident draft experts on `Qwen4-35B-A3B`, `64` on 512-expert models). |
-| `AILA_Q4E_MTP_L0_DRAFT` | bool | `1` | Execute single-token `Qwen4ExpMtpDraft::Step` via a closed native Level Zero Regular Command List with fused `append_argmax_margin_rows_bf16_l0` (across all greedy unbanned widths `2..4`) and async L0 `kvOnly` tail slots (`0..2`) on `ze_compute_queue()`. |
-| `AILA_Q4E_MTP_L0_COPY_CAPTURE` | bool | `1` | Execute MTP recurrent checkpoint capture (`linear_state`, `linear_conv_state`, `ple_conv`) via a static native Level Zero Regular Command List on the dedicated Main Copy Engine (`ordinal 1`), overlapping `draft_cl` on `ordinal 0` in hardware. |
-| `AILA_Q4E_MTP_L0_ROLLBACK` | bool | `1` | Execute MTP rejected-window rollback (`linear_conv` restore + pipelined 30/36-layer ESIMD GDN 1/2/3-step replay + PLE row restore) via a cached native Level Zero Regular Command List on `ze_compute_queue()`. |
-| `AILA_Q4E_STAGING_SLOTS` | int | `16` | Number of expert slots per GPU staging bank (2 banks by default). |
-| `AILA_Q4E_KV_STREAM` | bool | `auto` (`1` when BF16 `>=64K` or INT8 `>=128K`, and resident slot pool < logical blocks) | Enable QSA KV streaming: keeps authoritative full-context K/V (and INT8 scales) in pinned host USM while holding a bounded VRAM slot pool with device-side CLOCK eviction and `indexer_compressed_k` in VRAM. Auto-decided in `SessionMemory` when unset (independent of INT8 KV auto-selection which triggers at `>65536` under `--kv-type auto`). |
-| `AILA_Q4E_KV_RESIDENT_TOKENS` | int | `auto` (`16384` fallback, tiers `8208/16384/32768/65536`) | Number of logical KV tokens kept in the VRAM slot pool per full-attention layer when `AILA_Q4E_KV_STREAM=1` (minimum `8208` = `2052` 4-token blocks). When unset, load-time DXGI headroom selects the largest fitting tier. |
-| `AILA_Q4E_KV_HOST_SEGMENT_TOKENS` | int | `16384` | Tokens per pinned host USM KV segment when `AILA_Q4E_KV_STREAM=1` (clamped to `[4096, capacity]`, auto-scaled so segment count <= `16`). Segments are allocated lazily as context grows instead of pinning full `capacity` upfront. |
-| `AILA_Q4E_IDLE_SESSION_OFFLOAD` | bool | `auto` (`true` when `max_seq_len >= 4096`) | Automatically suspend idle (unleased) `Qwen4Exp` sessions and their MTP draft state from GPU VRAM to host RAM whenever another session allocates or resumes, keeping peak multi-session VRAM equal to 1 session while preserving 100% prefix cache in host memory. |
-| `AILA_Q4E_DXGI_BUDGET` | bool | `true` | Query Windows DXGI `LocalBudget - OtherProcessUsage` at load so `ExpertCache` and auto-tiered KV resident slots adapt to real available VRAM without WDDM paging. |
-| `AILA_Q4E_AUTO_DECODE_TRIM` | bool | `true` | Automatically trim `phase_scratch` back to `64` rows at the end of prefill (`TrimDecodeRuntimeBuffers`) when DXGI available VRAM drops below `AILA_Q4E_DECODE_TRIM_TRIGGER_MB`. |
-| `AILA_Q4E_DECODE_TRIM_TRIGGER_MB` | int | `2048` | DXGI available VRAM threshold (MiB) below which `AILA_Q4E_AUTO_DECODE_TRIM` releases large prefill workspace before decode. |
-| `AILA_Q4E_DECODE_TRIM_CAP` | int | `0` | Explicit post-prefill workspace trim capacity (`0` = automatic DXGI trigger only, `>=64` = always trim to this row capacity). |
-| `AILA_Q4E_MTP_BATCH_CATCHUP` | bool | `true` | Batch MTP draft prefill catch-up (`Qwen4ExpMtpDraft::StepBatchKvOnly`) instead of stepping token-by-token inside `AfterForward`. |
-| `AILA_Q4E_DIRECT_STAGE_NO_HOST_WAIT` | bool | `true` | Skip host-side `staging_copy_.wait_and_throw()` when staging directly from `Qwen4ExpHostArena` onto the in-order `copy_q_`. |
-| `AILA_Q4E_STAGE_DEQUANT_FENCE` | bool | `true` | Release each prefill staging bank as soon as `submit_dequant` completes instead of waiting for `submit_scatter`. |
+| `ALIA_Q4E_EXPERT_CACHE_MB` | int | `0` (auto) | GPU expert slot pool budget. Auto = device memory minus static weights, session KV/recurrent state for `max_seq_len`, and `ALIA_Q4E_VRAM_RESERVE_MB` (floored at 1024 MB). |
+| `ALIA_Q4E_VRAM_RESERVE_MB` | int | `1400` | Headroom kept free by the auto cache size for runtime buffers, scratchpad, and display (~1.2–1.4 GB free VRAM at peak 8K prefill). |
+| `ALIA_Q4E_SKIP_VISION` | bool | `false` | Skip indexing and loading `model.visual.*` weights on Qwen4Exp models (~230 MB VRAM saved for text-only serving). |
+| `ALIA_Q4E_MAX_GPU_SLOTS` | int | `3456` (non-MTP + Q8 head) / `3360` (non-MTP + BF16 head) / `3072` (MTP) | Upper bound on resident GPU expert slots (`num_gpu_slots = min(max_gpu_slots, floor(expert_cache_bytes / 2534400) - 2 * staging_slots)`). |
+| `ALIA_Q4E_HOST_ARENA_PINNED` | bool | `0` (Windows) / `1` (Linux) | Allocate `Qwen4ExpHostArena` via pinned host USM (`1`) instead of large pages (`0`: Windows `MEM_LARGE_PAGES` or Linux `MAP_HUGETLB` 2 MiB huge pages). |
+| `ALIA_Q4E_LM_HEAD_Q8` | bool | `1` | Quantize the LM head to block-64 INT8 at load, saving ~50% static VRAM and halving decode LM-head memory traffic. |
+| `ALIA_Q4E_LM_HEAD_NF4` | bool | `0` | Opt-in block-64 NF4 LM head quantization (`Aurex::quantize_bf16_to_nf4_64`), saving an extra ~242 MB static VRAM on `Qwen4-35B-A3B` and cutting decode `lm_head` latency further (takes precedence over `ALIA_Q4E_LM_HEAD_Q8` when set to `1`). |
+| `ALIA_Q4E_HC_W8A16` | bool | `1` | Quantize Hyper-Connection `down`/`up` projection weights to block-64 INT8 (`W8A16`), halving HC decode bandwidth (`hc_decode_*_w8a16_bf16`), routing large-M prefill through Aurex XMX GEMM (`41.4 TFLOPs`), and reclaiming ~314 MB static VRAM on `Qwen4-35B-A3B`. |
+| `ALIA_Q4E_MTP_DRAFT_SLOTS` | int | `num_experts` (`<=256`) / `64` (`>256`) | Resident GPU expert slot count for `Qwen4ExpMtpDraft` (defaults to full `256` GPU-resident draft experts on `Qwen4-35B-A3B`, `64` on 512-expert models). |
+| `ALIA_Q4E_MTP_L0_DRAFT` | bool | `1` | Execute single-token `Qwen4ExpMtpDraft::Step` via a closed native Level Zero Regular Command List with fused `append_argmax_margin_rows_bf16_l0` (across all greedy unbanned widths `2..4`) and async L0 `kvOnly` tail slots (`0..2`) on `ze_compute_queue()`. |
+| `ALIA_Q4E_MTP_L0_COPY_CAPTURE` | bool | `1` | Execute MTP recurrent checkpoint capture (`linear_state`, `linear_conv_state`, `ple_conv`) via a static native Level Zero Regular Command List on the dedicated Main Copy Engine (`ordinal 1`), overlapping `draft_cl` on `ordinal 0` in hardware. |
+| `ALIA_Q4E_MTP_L0_ROLLBACK` | bool | `1` | Execute MTP rejected-window rollback (`linear_conv` restore + pipelined 30/36-layer ESIMD GDN 1/2/3-step replay + PLE row restore) via a cached native Level Zero Regular Command List on `ze_compute_queue()`. |
+| `ALIA_Q4E_STAGING_SLOTS` | int | `16` | Number of expert slots per GPU staging bank (2 banks by default). |
+| `ALIA_Q4E_KV_STREAM` | bool | `auto` (`1` when BF16 `>=64K` or INT8 `>=128K`, and resident slot pool < logical blocks) | Enable QSA KV streaming: keeps authoritative full-context K/V (and INT8 scales) in pinned host USM while holding a bounded VRAM slot pool with device-side CLOCK eviction and `indexer_compressed_k` in VRAM. Auto-decided in `SessionMemory` when unset (independent of INT8 KV auto-selection which triggers at `>65536` under `--kv-type auto`). |
+| `ALIA_Q4E_KV_RESIDENT_TOKENS` | int | `auto` (`16384` fallback, tiers `8208/16384/32768/65536`) | Number of logical KV tokens kept in the VRAM slot pool per full-attention layer when `ALIA_Q4E_KV_STREAM=1` (minimum `8208` = `2052` 4-token blocks). When unset, load-time DXGI headroom selects the largest fitting tier. |
+| `ALIA_Q4E_KV_HOST_SEGMENT_TOKENS` | int | `16384` | Tokens per pinned host USM KV segment when `ALIA_Q4E_KV_STREAM=1` (clamped to `[4096, capacity]`, auto-scaled so segment count <= `16`). Segments are allocated lazily as context grows instead of pinning full `capacity` upfront. |
+| `ALIA_Q4E_IDLE_SESSION_OFFLOAD` | bool | `auto` (`true` when `max_seq_len >= 4096`) | Automatically suspend idle (unleased) `Qwen4Exp` sessions and their MTP draft state from GPU VRAM to host RAM whenever another session allocates or resumes, keeping peak multi-session VRAM equal to 1 session while preserving 100% prefix cache in host memory. |
+| `ALIA_Q4E_DXGI_BUDGET` | bool | `true` | Query Windows DXGI `LocalBudget - OtherProcessUsage` at load so `ExpertCache` and auto-tiered KV resident slots adapt to real available VRAM without WDDM paging. |
+| `ALIA_Q4E_AUTO_DECODE_TRIM` | bool | `true` | Automatically trim `phase_scratch` back to `64` rows at the end of prefill (`TrimDecodeRuntimeBuffers`) when DXGI available VRAM drops below `ALIA_Q4E_DECODE_TRIM_TRIGGER_MB`. |
+| `ALIA_Q4E_DECODE_TRIM_TRIGGER_MB` | int | `2048` | DXGI available VRAM threshold (MiB) below which `ALIA_Q4E_AUTO_DECODE_TRIM` releases large prefill workspace before decode. |
+| `ALIA_Q4E_DECODE_TRIM_CAP` | int | `0` | Explicit post-prefill workspace trim capacity (`0` = automatic DXGI trigger only, `>=64` = always trim to this row capacity). |
+| `ALIA_Q4E_MTP_BATCH_CATCHUP` | bool | `true` | Batch MTP draft prefill catch-up (`Qwen4ExpMtpDraft::StepBatchKvOnly`) instead of stepping token-by-token inside `AfterForward`. |
+| `ALIA_Q4E_DIRECT_STAGE_NO_HOST_WAIT` | bool | `true` | Skip host-side `staging_copy_.wait_and_throw()` when staging directly from `Qwen4ExpHostArena` onto the in-order `copy_q_`. |
+| `ALIA_Q4E_STAGE_DEQUANT_FENCE` | bool | `true` | Release each prefill staging bank as soon as `submit_dequant` completes instead of waiting for `submit_scatter`. |
 
 ### Prefill & Decode Kernels / State
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_Q35_PREFILL_CHUNK` | int | `8192` (Qwen4Exp) / `512` (Qwen3.5, `256` if `hidden_size >= 4096`) | Maximum prompt slice length per prefill forward. |
-| `AILA_Q4E_PREFILL_XMX` | bool | `1` | Enable XMX / Aurex GEMM paths for dense NF4 prefill projections. |
-| `AILA_BNB4_ONEDNN_MIN_M` | int | `128` | Legacy variable name (kept for compatibility): minimum sequence length `M` at which dense NF4 projections route to vectorized `dequantize_weight` + Aurex GEMM. |
-| `AILA_Q4E_DIRECT_PREFILL_IO` | bool | `1` | Read/write prefill projection inputs and outputs directly without intermediate scratch copies. |
-| `AILA_Q4E_PHASE_SCRATCH` | bool | `1` | Share one phase-multiplexed device buffer across non-overlapping attention, GDN (`raw`), and MoE (`moe_down_acc`) prefill tensors. |
-| `AILA_Q4E_PREFILL_EXPERT_XMX` | bool | `1` | Use batched Aurex grouped GEMM/SwiGLU (`MoeExpertXmx`) for prefill MoE chunks (`count >= AILA_Q4E_PREFILL_EXPERT_XMX_GATE_ROWS`, default `1024`; adaptive band `MIN_M = 64` for `count < 4096` and `192` for `count >= 4096`). |
-| `AILA_Q4E_PREFILL_EXPERT_XMX_COMPACT` | bool | `1` | Zero-padding compact grouped MoE prefill dispatch (`submit_gather_compact` / `submit_scatter_compact` with variable per-expert row offsets directly into Aurex `GroupedSwigluGemmLargeBf16Kernel` and `grouped_gemm_bf16_large_body`). |
-| `AILA_Q4E_CPU_OVERLAP` | bool | `true` | Enable CPU/GPU heterogeneous decode MoE execution: GPU computes resident hot experts while the physical-core-pinned CPU pool computes cold experts from `Qwen4ExpHostArena`. |
-| `AILA_Q4E_CPU_POOL_PIN` | bool | `true` | Pin host decode thread to Core 0, PLE worker to Core 1, `CpuWorker` to Core 2, and `CpuTilePool` workers to Cores 3..N-1. |
-| `AILA_Q4E_CPU_POOL_SPIN_US` | int | `500` | Spin duration in microseconds before `CpuTilePool` workers sleep on `workCv_` (lowered from `20000` to cut decode CPU load/thermals ~60% while keeping 96–98% peak throughput). |
-| `AILA_Q4E_CPU_HANDOFF_SPIN_US` | int | `500` | Spin duration in microseconds for `CpuWorker` job handoff before `condition_variable::wait` (lowered from `20000` alongside `AILA_Q4E_CPU_POOL_SPIN_US`). |
-| `AILA_Q4E_CPU_RESULT_HOST_READ` | bool | `true` | Read CPU cold-expert down outputs directly from pinned host USM inside `moe_ordered_accumulate_cpu_host_rows` with by-value route weights. |
-| `AILA_Q4E_MOE_COPY_VIA_COPYQ` | bool | `true` | Route CPU-complement host copies through the dedicated in-order copy queue. |
-| `AILA_Q4E_CPU_THREADS` | int | `clamp(cores / 2, 1, 8)` | Number of `CpuTilePool` worker threads (`8` on an 18-core host, configurable via `--cpu-threads 1..18` on `Aila.exe` / `AilaServer.exe`). `PinCurrentThreadToNonWorkerCores()` automatically tracks this count. |
-| `AILA_Q4E_CPU_POOL_CLAIM` | int | `1` | Number of tiles claimed per atomic fetch in `CpuTilePool::Consume`. |
-| `AILA_Q4E_DECODE_DEFER_CPU_JOIN` | bool | `1` | Defer `JoinResidentCold` / `FinishResidentCpuRead` from layer `L` to layer `L+1` after `router_softmax_topk_device(L+1)` submission (requires `UR_L0_BATCH_SIZE >= 32`; `Context` / `EnvUtils` automatically sets `UR_L0_BATCH_SIZE=64`, `UR_L0_USE_COPY_ENGINE=1`, `UR_L0_USE_IMMEDIATE_COMMANDLISTS=0`, `SYCL_UR_USE_LEVEL_ZERO_V2=0`, and `SYCL_CACHE_PERSISTENT=0` before SYCL init). |
-| `AILA_Q4E_ADAPTIVE_SWAP_FREQ` | int | `8` | Decode token interval for online hot-expert promotion into `Qwen4ExpAdaptiveCache`. |
-| `AILA_Q4E_MAX_SWAPS` | int | `4` | Maximum expert swaps executed per swap interval. |
-| `AILA_Q4E_MAX_SWAPS_PER_LAYER` | int | `2` | Maximum expert swaps allowed in a single layer per swap interval. |
-| `AILA_Q4E_ADAPTIVE_SWAP_MIN_POS` | int | `48` | Minimum sequence position before online decode expert swaps begin. |
-| `AILA_Q4E_ADAPTIVE_SWAP_DECAY` | bool | `1` | Multiply `Qwen4ExpAdaptiveCache` routing usage counters by `0.50` at end-of-prefill and `0.85` after each swap interval. |
-| `AILA_Q4E_VERIFY_LINEAR_REUSE` | int | `3` | Multi-row NF4 weight-reuse level for Qwen4Exp verification windows (`0` = off / per-row weight reads, `>0` = enable 2..4-row weight reuse). |
-| `AILA_Q4E_SERVER_MTP` | bool | `0` | Enable speculative MTP draft/verify runtime on `LoadedModel::LoadQwen4ExpNf4` (also enabled when `AILA_Q4E_MTP_DRAFT=1`). |
-| `AILA_Q4E_MTP_WIDTH` | int | `2` | Maximum MTP speculative window width (`2..4`). |
-| `AILA_Q4E_MTP_MARGIN_TH1` | float | `-1` (off) | Draft step-1 top-2 logit margin threshold (`> 0` to enable). If `margin1 < threshold`, the window stops drafting at `width = 2` instead of advancing to `d = 2`. |
-| `AILA_Q4E_MTP_MARGIN_TH2` | float | `-1` (off) | Draft step-2 top-2 logit margin threshold (`> 0` to enable). If `margin2 < threshold`, a `width = 4` window stops drafting at `width = 3`. |
-| `AILA_Q4E_MTP_VERIFY_MARGIN_TH2` | float | `-1` (off) | Post-draft verify-width gate for `width = 3` (`> 0` to enable). If `margin2 < threshold`, drops the 3rd column before `ForwardImpl` and verifies `width = 2`. |
-| `AILA_Q4E_MTP_VERIFY_MARGIN_TH3` | float | `-1` (off) | Post-draft verify-width gate for `width = 4` (`> 0` to enable). If `margin3 < threshold`, drops the 4th column before `ForwardImpl` and verifies `width = 3`. |
-| `AILA_Q4E_MTP_MAX_CONTEXT` | int | `262144` | Maximum sequence context length tracked by `Qwen4ExpMtpRuntime` before gracefully falling back to standard T1 decode. Above `16384` tokens, the draft layer automatically uses 16K-token streamed KV (matching INT8/BF16 target precision) + 2-block ring `indexer_k_tail_only` (~32.6 MB VRAM at 262K INT8). |
-| `AILA_Q4E_CPU_COMPLETION_SINGLE_PASS` | bool | `true` | Fuse CPU cold-expert `gate_up`, inline `h` quantization, and completion-ordered `down` tiles into a single `CpuTilePool::ParallelFor` pass per layer. |
-| `AILA_Q4E_DECODE_STRIDE_SNAPSHOT` | bool | `false` | Capture periodic `AILA_Q4E_PREFILL_STEP` recurrent snapshots during unforced single-token decode steps (off by default to avoid 64-token D2H stalls and preserve prompt checkpoints). |
-| `AILA_Q4E_PREFILL_EXPERT_XMX_MIN_M` | int | `192` | Minimum padded band height `M` for prefill expert XMX batched GEMMs. |
-| `AILA_Q4E_PREFILL_EXPERT_XMX_MAX_M` | int | `256` | Maximum band height for `count >= 1024` prefills: hot experts are split into `<= MAX_M` bands and the resulting `M` is rounded up to a 64-row multiple, so every full chunk hits one of the pre-warmed `(B=16, M in {64,128,192,256})` oneDNN primitives instead of compiling mid-prefill. Requires the bucketed route (`AILA_Q4E_XMX_BUCKET_ROUTE`). |
-| `AILA_Q4E_VERIFY_CPU_COLD` | bool | `true` | Serve a 2..4-row verification window's cold experts through the same arena CPU batch path as `count == 1` decode, one row at a time and capped by `AILA_Q4E_CPU_MAX_EXPERTS`. |
-| `AILA_Q4E_VERIFY_CPU_BATCH` | bool | `true` | Run the whole 2..4-row verification window's cold experts as ONE `CpuWorker` job (one join per window) via `StartArenaColdRows` / `JoinArenaColdRowsRow`. |
-| `AILA_Q4E_VERIFY_CPU_MERGE` | bool | `true` | Group identical `(row, expert)` CPU tasks of a batched verification window into one tile-pool group instead of recomputing per row. |
-| `AILA_Q4E_VERIFY_DECODE_KERNELS` | bool | `true` | Route a 2..4-row verification window's dense, shared-expert and PLE projections through `ForwardDecodeRows` and the two-launch fused hyper-connection, while the LM head keeps its single-launch multi-row kernel (`AILA_Q4E_VERIFY_SMALL_ROWS` still takes precedence and also switches the LM head and QSA indexer to per-row GEMVs). |
-| `AILA_Q4E_VERIFY_DECODE_ATTN` | bool | `true` | Multi-row verification windows use the single-row decode attention kernels per query row (or the fused 2-row pair kernel) instead of the multi-row prefill attention. |
-| `AILA_Q4E_VERIFY_ATTN_PAIR` | bool | `true` | With `AILA_Q4E_VERIFY_DECODE_ATTN`, a 2-row window at `start_pos + 1 >= 1024` runs the fused `q4e_attention_decode_pair` kernel. |
-| `AILA_Q4E_VERIFY_DECODE_PREPARE` | bool | `true` | Replace the 6-launch `split_qgkv + head_rms_norm` sequence on 2..4-row verification windows with two fused `ops::decode_prepare_qgkv_packed_partial` calls. |
-| `AILA_Q4E_PLE_PREFETCH_MIN` | int | `1` | Minimum token count at which `Qwen4ExpPle::prefetch_gather_pages` issues batched page prefetch (`PrefetchVirtualMemory` on Windows, `process_madvise`/`madvise(MADV_WILLNEED)` on Linux) over per-head PLE NF4 weight/absmax ranges (automatically skipped when `AILA_Q4E_PLE_HOST_RAM=1`). |
-| `AILA_Q4E_PLE_HOST_RAM` | bool | `0` | Opt-in host-RAM offload for the 128 PLE N-gram lookup shards (`--ple-host-ram` / `--no-ple-host-ram` on `Aila.exe` / `AilaServer.exe`, ~11.92 GiB on `Qwen4-35B-A3B`). Requires `>= 4 GiB` remaining physical RAM headroom after `Qwen4ExpHostArena` allocation; when active, eliminates all PLE SSD demand faults and unmaps the PLE SafeTensors shards immediately after load. |
-| `AILA_Q4E_XMX_BUCKET_ROUTE` | bool | `true` | Bucket `(token, rank)` by expert once per layer in `O(count * top_k)` instead of rescanning routes per chunk. |
-| `AILA_Q4E_XMX_SINGLE_PLAN_COPY` | bool | `true` | Pack each XMX chunk's `bases + tokens + ranks + slots` into a disjoint slice of pinned host USM and upload in a single `memcpy`. |
-| `AILA_Q4E_GDN_CHUNK_MODE` | int | `1` | GDN prefill mode: `0` = recurrent, `1` = fused FP32 `chunk_scan` (`T = 16`). |
-| `AILA_Q4E_GDN_XMX_SCAN` | bool | `1` | Route long non-interior-checkpoint GDN prefill (`length >= 512 && !interior`) to Aurex XMX-assisted `gdn_chunk_scan_xmx_f32` (keeps FP32 state/Gram/WY solve while accelerating `K*S`, `Q*S`, and `S += K^T*D` with `dpas<8,8,float>`). |
-| `AILA_QSA_PREFILL_XMX` | bool | `1` | Enable Aurex ESIMD XMX QSA sparse prefill attention (`sdpa_prefill_qsa_d256_bf16`, `dpas<8,GTile,float>`, BF16 & INT8 KV + fused Sigmoid gate). Set `0` to fall back to SYCL Mode `AILA_QSA_HEADS_PER_WG`. |
-| `AILA_QSA_HEADS_PER_WG` | int | `25` | QSA prefill attention kernel mode (`25` = 4 Q heads in registers + `vec4` KV loads + 1 barrier per 4-token block; `2` = 2-head fallback). |
-| `AILA_QSA_FAST_BLOCK_SCORES` | bool | `true` | Use 8-block sub-group shuffle kernel for QSA compressed-K block scoring. |
-| `AILA_QSA_SKIP_DENSE_SCORES` | bool | `true` | Skip QSA block scoring on wholly dense query tiles (`tile_max_blocks <= block_topk`). |
-| `AILA_QSA_LOGITS_BUDGET_BYTES` | int64 | `67108864` (64 MiB) | Byte budget for the QSA prefill block-score buffer; drives automatic `AILA_QSA_QUERY_TILE` sizing (`16..1024`) when `AILA_QSA_QUERY_TILE` is unset. |
-| `AILA_QSA_QUERY_TILE` | int | unset (budget-derived, 16..1024) | Query rows per QSA prefill tile. When unset the tile grows to whatever the `AILA_QSA_LOGITS_BUDGET_BYTES` score buffer allows at the window's block count (clamped to 16..1024), cutting the three launches per tile at long context; an explicit value is honored as-is. |
-| `AILA_Q4E_HC_FUSED_SIGMOID` | bool | `true` | Fuse mix-up sigmoid directly into `ops::hc_mix_reduce`. |
-| `AILA_Q4E_MOE_SHARED_FUSED` | bool | `true` | Fuse gated shared-expert addition into `ops::moe_ordered_accumulate_down_rows`. |
-| `AILA_Q4E_INLINE_CHECKPOINT` | bool | `true` | Enable inline recurrent/KV checkpoint capture at `checkpoint_after`. |
-| `AILA_Q4E_LONG_INLINE_CHECKPOINT` | bool | `true` | Allow inline checkpoint capture inside long untiled prefill slices (`count > 64`), collapsing `7760 + 4` splits into a single forward. |
-| `AILA_Q4E_SKIP_REDUNDANT_END_SNAPSHOT` | bool | `true` | Skip the redundant end-of-slice `CaptureSnapshot` when an inline interior checkpoint was already captured. |
-| `AILA_Q4E_HOST_EMBED` | bool | `true` | Gather input embedding rows from host memory instead of keeping the 1.3 GB table in VRAM. |
-| `AILA_Q4E_EMBED_LARGE_PAGES` | bool | `false` | Lock the `1.18 GiB` host `embed_tokens` copy in non-pageable `MEM_LARGE_PAGES` instead of pageable `VirtualAlloc` (default `false` saves `1.18 GiB` locked physical RAM and shares the copy with MTP draft). |
-| `AILA_Q4E_DENSE_GEMV` | bool | `true` | Single-row bf16 projections use native GEMV instead of oneDNN. |
-| `AILA_Q4E_HC_FUSED` | bool | `true` | Decode hyper-connection runs as two fused kernels (down + inject, up + mix). |
-| `AILA_Q4E_L0_DECODE` | bool | `true` | Enable single-queue native Level Zero decode replay (`Qwen4ExpL0Decode`) across both dense (`<= 2051`) and sparse QSA (`> 2051`) context, BF16/INT8 KV, direct/streamed KV, and `rows=1..4` (using single-pass 1/2/3/4-step ESIMD GDN) with device-routed resident MoE experts. Set to `0` to fall back to the direct SYCL/Aurex ESIMD decode path. |
-| `AILA_Q4E_L0_MONOLITHIC` | bool | `true` | Record all layers + embed + PLE + LM head + argmax into a single monolithic Level Zero Regular Command List (`full_cl`, 1 WDDM submit per forward), synchronized with CPU cold experts via hardware `zeCommandListAppendWaitOnEvents` / `zeEventHostSignal`. Set to `0` to fall back to per-layer split CLs. |
-| `AILA_Q4E_L0_HEAD_ARGMAX` | bool | `true` | Fuse multi-row (`1..4`) ESIMD `append_argmax_margin_rows_bf16_l0` + pinned D2H mirror at the end of `full_cl` / `head_cl`, allowing `B1` and MTP greedy paths to consume argmax + top-2 margin with zero SYCL queue launch. |
-| `AILA_Q4E_BF16_ABSMAX` | bool | `true` | Compact static NF4 linear F32 absmax scales and Q8 `lm_head` scales to BF16 in `Qwen4ExpLoader` (~50% scale VRAM & bandwidth savings). |
-| `AILA_Q4E_GRAPH_GDN_STATE` | bool | `false` | Use device-owned GDN conv-ring state for single-token decode replay. |
+| `ALIA_Q35_PREFILL_CHUNK` | int | `8192` (Qwen4Exp) / `512` (Qwen3.5, `256` if `hidden_size >= 4096`) | Maximum prompt slice length per prefill forward. |
+| `ALIA_Q4E_PREFILL_XMX` | bool | `1` | Enable XMX / Aurex GEMM paths for dense NF4 prefill projections. |
+| `ALIA_BNB4_ONEDNN_MIN_M` | int | `128` | Legacy variable name (kept for compatibility): minimum sequence length `M` at which dense NF4 projections route to vectorized `dequantize_weight` + Aurex GEMM. |
+| `ALIA_Q4E_DIRECT_PREFILL_IO` | bool | `1` | Read/write prefill projection inputs and outputs directly without intermediate scratch copies. |
+| `ALIA_Q4E_PHASE_SCRATCH` | bool | `1` | Share one phase-multiplexed device buffer across non-overlapping attention, GDN (`raw`), and MoE (`moe_down_acc`) prefill tensors. |
+| `ALIA_Q4E_PREFILL_EXPERT_XMX` | bool | `1` | Use batched Aurex grouped GEMM/SwiGLU (`MoeExpertXmx`) for prefill MoE chunks (`count >= ALIA_Q4E_PREFILL_EXPERT_XMX_GATE_ROWS`, default `1024`; adaptive band `MIN_M = 64` for `count < 4096` and `192` for `count >= 4096`). |
+| `ALIA_Q4E_PREFILL_EXPERT_XMX_COMPACT` | bool | `1` | Zero-padding compact grouped MoE prefill dispatch (`submit_gather_compact` / `submit_scatter_compact` with variable per-expert row offsets directly into Aurex `GroupedSwigluGemmLargeBf16Kernel` and `grouped_gemm_bf16_large_body`). |
+| `ALIA_Q4E_CPU_OVERLAP` | bool | `true` | Enable CPU/GPU heterogeneous decode MoE execution: GPU computes resident hot experts while the physical-core-pinned CPU pool computes cold experts from `Qwen4ExpHostArena`. |
+| `ALIA_Q4E_CPU_POOL_PIN` | bool | `true` | Pin host decode thread to Core 0, PLE worker to Core 1, `CpuWorker` to Core 2, and `CpuTilePool` workers to Cores 3..N-1. |
+| `ALIA_Q4E_CPU_POOL_SPIN_US` | int | `500` | Spin duration in microseconds before `CpuTilePool` workers sleep on `workCv_` (lowered from `20000` to cut decode CPU load/thermals ~60% while keeping 96–98% peak throughput). |
+| `ALIA_Q4E_CPU_HANDOFF_SPIN_US` | int | `500` | Spin duration in microseconds for `CpuWorker` job handoff before `condition_variable::wait` (lowered from `20000` alongside `ALIA_Q4E_CPU_POOL_SPIN_US`). |
+| `ALIA_Q4E_CPU_RESULT_HOST_READ` | bool | `true` | Read CPU cold-expert down outputs directly from pinned host USM inside `moe_ordered_accumulate_cpu_host_rows` with by-value route weights. |
+| `ALIA_Q4E_MOE_COPY_VIA_COPYQ` | bool | `true` | Route CPU-complement host copies through the dedicated in-order copy queue. |
+| `ALIA_Q4E_CPU_THREADS` | int | `clamp(cores / 2, 1, 8)` | Number of `CpuTilePool` worker threads (`8` on an 18-core host, configurable via `--cpu-threads 1..18` on `Alia.exe` / `AliaServer.exe`). `PinCurrentThreadToNonWorkerCores()` automatically tracks this count. |
+| `ALIA_Q4E_CPU_POOL_CLAIM` | int | `1` | Number of tiles claimed per atomic fetch in `CpuTilePool::Consume`. |
+| `ALIA_Q4E_DECODE_DEFER_CPU_JOIN` | bool | `1` | Defer `JoinResidentCold` / `FinishResidentCpuRead` from layer `L` to layer `L+1` after `router_softmax_topk_device(L+1)` submission (requires `UR_L0_BATCH_SIZE >= 32`; `Context` / `EnvUtils` automatically sets `UR_L0_BATCH_SIZE=64`, `UR_L0_USE_COPY_ENGINE=1`, `UR_L0_USE_IMMEDIATE_COMMANDLISTS=0`, `SYCL_UR_USE_LEVEL_ZERO_V2=0`, and `SYCL_CACHE_PERSISTENT=0` before SYCL init). |
+| `ALIA_Q4E_ADAPTIVE_SWAP_FREQ` | int | `8` | Decode token interval for online hot-expert promotion into `Qwen4ExpAdaptiveCache`. |
+| `ALIA_Q4E_MAX_SWAPS` | int | `4` | Maximum expert swaps executed per swap interval. |
+| `ALIA_Q4E_MAX_SWAPS_PER_LAYER` | int | `2` | Maximum expert swaps allowed in a single layer per swap interval. |
+| `ALIA_Q4E_ADAPTIVE_SWAP_MIN_POS` | int | `48` | Minimum sequence position before online decode expert swaps begin. |
+| `ALIA_Q4E_ADAPTIVE_SWAP_DECAY` | bool | `1` | Multiply `Qwen4ExpAdaptiveCache` routing usage counters by `0.50` at end-of-prefill and `0.85` after each swap interval. |
+| `ALIA_Q4E_VERIFY_LINEAR_REUSE` | int | `3` | Multi-row NF4 weight-reuse level for Qwen4Exp verification windows (`0` = off / per-row weight reads, `>0` = enable 2..4-row weight reuse). |
+| `ALIA_Q4E_SERVER_MTP` | bool | `0` | Enable speculative MTP draft/verify runtime on `LoadedModel::LoadQwen4ExpNf4` (also enabled when `ALIA_Q4E_MTP_DRAFT=1`). |
+| `ALIA_Q4E_MTP_WIDTH` | int | `2` | Maximum MTP speculative window width (`2..4`). |
+| `ALIA_Q4E_MTP_MARGIN_TH1` | float | `-1` (off) | Draft step-1 top-2 logit margin threshold (`> 0` to enable). If `margin1 < threshold`, the window stops drafting at `width = 2` instead of advancing to `d = 2`. |
+| `ALIA_Q4E_MTP_MARGIN_TH2` | float | `-1` (off) | Draft step-2 top-2 logit margin threshold (`> 0` to enable). If `margin2 < threshold`, a `width = 4` window stops drafting at `width = 3`. |
+| `ALIA_Q4E_MTP_VERIFY_MARGIN_TH2` | float | `-1` (off) | Post-draft verify-width gate for `width = 3` (`> 0` to enable). If `margin2 < threshold`, drops the 3rd column before `ForwardImpl` and verifies `width = 2`. |
+| `ALIA_Q4E_MTP_VERIFY_MARGIN_TH3` | float | `-1` (off) | Post-draft verify-width gate for `width = 4` (`> 0` to enable). If `margin3 < threshold`, drops the 4th column before `ForwardImpl` and verifies `width = 3`. |
+| `ALIA_Q4E_MTP_MAX_CONTEXT` | int | `262144` | Maximum sequence context length tracked by `Qwen4ExpMtpRuntime` before gracefully falling back to standard T1 decode. Above `16384` tokens, the draft layer automatically uses 16K-token streamed KV (matching INT8/BF16 target precision) + 2-block ring `indexer_k_tail_only` (~32.6 MB VRAM at 262K INT8). |
+| `ALIA_Q4E_CPU_COMPLETION_SINGLE_PASS` | bool | `true` | Fuse CPU cold-expert `gate_up`, inline `h` quantization, and completion-ordered `down` tiles into a single `CpuTilePool::ParallelFor` pass per layer. |
+| `ALIA_Q4E_DECODE_STRIDE_SNAPSHOT` | bool | `false` | Capture periodic `ALIA_Q4E_PREFILL_STEP` recurrent snapshots during unforced single-token decode steps (off by default to avoid 64-token D2H stalls and preserve prompt checkpoints). |
+| `ALIA_Q4E_PREFILL_EXPERT_XMX_MIN_M` | int | `192` | Minimum padded band height `M` for prefill expert XMX batched GEMMs. |
+| `ALIA_Q4E_PREFILL_EXPERT_XMX_MAX_M` | int | `256` | Maximum band height for `count >= 1024` prefills: hot experts are split into `<= MAX_M` bands and the resulting `M` is rounded up to a 64-row multiple, so every full chunk hits one of the pre-warmed `(B=16, M in {64,128,192,256})` oneDNN primitives instead of compiling mid-prefill. Requires the bucketed route (`ALIA_Q4E_XMX_BUCKET_ROUTE`). |
+| `ALIA_Q4E_VERIFY_CPU_COLD` | bool | `true` | Serve a 2..4-row verification window's cold experts through the same arena CPU batch path as `count == 1` decode, one row at a time and capped by `ALIA_Q4E_CPU_MAX_EXPERTS`. |
+| `ALIA_Q4E_VERIFY_CPU_BATCH` | bool | `true` | Run the whole 2..4-row verification window's cold experts as ONE `CpuWorker` job (one join per window) via `StartArenaColdRows` / `JoinArenaColdRowsRow`. |
+| `ALIA_Q4E_VERIFY_CPU_MERGE` | bool | `true` | Group identical `(row, expert)` CPU tasks of a batched verification window into one tile-pool group instead of recomputing per row. |
+| `ALIA_Q4E_VERIFY_DECODE_KERNELS` | bool | `true` | Route a 2..4-row verification window's dense, shared-expert and PLE projections through `ForwardDecodeRows` and the two-launch fused hyper-connection, while the LM head keeps its single-launch multi-row kernel (`ALIA_Q4E_VERIFY_SMALL_ROWS` still takes precedence and also switches the LM head and QSA indexer to per-row GEMVs). |
+| `ALIA_Q4E_VERIFY_DECODE_ATTN` | bool | `true` | Multi-row verification windows use the single-row decode attention kernels per query row (or the fused 2-row pair kernel) instead of the multi-row prefill attention. |
+| `ALIA_Q4E_VERIFY_ATTN_PAIR` | bool | `true` | With `ALIA_Q4E_VERIFY_DECODE_ATTN`, a 2-row window at `start_pos + 1 >= 1024` runs the fused `q4e_attention_decode_pair` kernel. |
+| `ALIA_Q4E_VERIFY_DECODE_PREPARE` | bool | `true` | Replace the 6-launch `split_qgkv + head_rms_norm` sequence on 2..4-row verification windows with two fused `ops::decode_prepare_qgkv_packed_partial` calls. |
+| `ALIA_Q4E_PLE_PREFETCH_MIN` | int | `1` | Minimum token count at which `Qwen4ExpPle::prefetch_gather_pages` issues batched page prefetch (`PrefetchVirtualMemory` on Windows, `process_madvise`/`madvise(MADV_WILLNEED)` on Linux) over per-head PLE NF4 weight/absmax ranges (automatically skipped when `ALIA_Q4E_PLE_HOST_RAM=1`). |
+| `ALIA_Q4E_PLE_HOST_RAM` | bool | `0` | Opt-in host-RAM offload for the 128 PLE N-gram lookup shards (`--ple-host-ram` / `--no-ple-host-ram` on `Alia.exe` / `AliaServer.exe`, ~11.92 GiB on `Qwen4-35B-A3B`). Requires `>= 4 GiB` remaining physical RAM headroom after `Qwen4ExpHostArena` allocation; when active, eliminates all PLE SSD demand faults and unmaps the PLE SafeTensors shards immediately after load. |
+| `ALIA_Q4E_XMX_BUCKET_ROUTE` | bool | `true` | Bucket `(token, rank)` by expert once per layer in `O(count * top_k)` instead of rescanning routes per chunk. |
+| `ALIA_Q4E_XMX_SINGLE_PLAN_COPY` | bool | `true` | Pack each XMX chunk's `bases + tokens + ranks + slots` into a disjoint slice of pinned host USM and upload in a single `memcpy`. |
+| `ALIA_Q4E_GDN_CHUNK_MODE` | int | `1` | GDN prefill mode: `0` = recurrent, `1` = fused FP32 `chunk_scan` (`T = 16`). |
+| `ALIA_Q4E_GDN_XMX_SCAN` | bool | `1` | Route long non-interior-checkpoint GDN prefill (`length >= 512 && !interior`) to Aurex XMX-assisted `gdn_chunk_scan_xmx_f32` (keeps FP32 state/Gram/WY solve while accelerating `K*S`, `Q*S`, and `S += K^T*D` with `dpas<8,8,float>`). |
+| `ALIA_QSA_PREFILL_XMX` | bool | `1` | Enable Aurex ESIMD XMX QSA sparse prefill attention (`sdpa_prefill_qsa_d256_bf16`, `dpas<8,GTile,float>`, BF16 & INT8 KV + fused Sigmoid gate). Set `0` to fall back to SYCL Mode `ALIA_QSA_HEADS_PER_WG`. |
+| `ALIA_QSA_HEADS_PER_WG` | int | `25` | QSA prefill attention kernel mode (`25` = 4 Q heads in registers + `vec4` KV loads + 1 barrier per 4-token block; `2` = 2-head fallback). |
+| `ALIA_QSA_FAST_BLOCK_SCORES` | bool | `true` | Use 8-block sub-group shuffle kernel for QSA compressed-K block scoring. |
+| `ALIA_QSA_SKIP_DENSE_SCORES` | bool | `true` | Skip QSA block scoring on wholly dense query tiles (`tile_max_blocks <= block_topk`). |
+| `ALIA_QSA_LOGITS_BUDGET_BYTES` | int64 | `67108864` (64 MiB) | Byte budget for the QSA prefill block-score buffer; drives automatic `ALIA_QSA_QUERY_TILE` sizing (`16..1024`) when `ALIA_QSA_QUERY_TILE` is unset. |
+| `ALIA_QSA_QUERY_TILE` | int | unset (budget-derived, 16..1024) | Query rows per QSA prefill tile. When unset the tile grows to whatever the `ALIA_QSA_LOGITS_BUDGET_BYTES` score buffer allows at the window's block count (clamped to 16..1024), cutting the three launches per tile at long context; an explicit value is honored as-is. |
+| `ALIA_Q4E_HC_FUSED_SIGMOID` | bool | `true` | Fuse mix-up sigmoid directly into `ops::hc_mix_reduce`. |
+| `ALIA_Q4E_MOE_SHARED_FUSED` | bool | `true` | Fuse gated shared-expert addition into `ops::moe_ordered_accumulate_down_rows`. |
+| `ALIA_Q4E_INLINE_CHECKPOINT` | bool | `true` | Enable inline recurrent/KV checkpoint capture at `checkpoint_after`. |
+| `ALIA_Q4E_LONG_INLINE_CHECKPOINT` | bool | `true` | Allow inline checkpoint capture inside long untiled prefill slices (`count > 64`), collapsing `7760 + 4` splits into a single forward. |
+| `ALIA_Q4E_SKIP_REDUNDANT_END_SNAPSHOT` | bool | `true` | Skip the redundant end-of-slice `CaptureSnapshot` when an inline interior checkpoint was already captured. |
+| `ALIA_Q4E_HOST_EMBED` | bool | `true` | Gather input embedding rows from host memory instead of keeping the 1.3 GB table in VRAM. |
+| `ALIA_Q4E_EMBED_LARGE_PAGES` | bool | `false` | Lock the `1.18 GiB` host `embed_tokens` copy in non-pageable `MEM_LARGE_PAGES` instead of pageable `VirtualAlloc` (default `false` saves `1.18 GiB` locked physical RAM and shares the copy with MTP draft). |
+| `ALIA_Q4E_DENSE_GEMV` | bool | `true` | Single-row bf16 projections use native GEMV instead of oneDNN. |
+| `ALIA_Q4E_HC_FUSED` | bool | `true` | Decode hyper-connection runs as two fused kernels (down + inject, up + mix). |
+| `ALIA_Q4E_L0_DECODE` | bool | `true` | Enable single-queue native Level Zero decode replay (`Qwen4ExpL0Decode`) across both dense (`<= 2051`) and sparse QSA (`> 2051`) context, BF16/INT8 KV, direct/streamed KV, and `rows=1..4` (using single-pass 1/2/3/4-step ESIMD GDN) with device-routed resident MoE experts. Set to `0` to fall back to the direct SYCL/Aurex ESIMD decode path. |
+| `ALIA_Q4E_L0_MONOLITHIC` | bool | `true` | Record all layers + embed + PLE + LM head + argmax into a single monolithic Level Zero Regular Command List (`full_cl`, 1 WDDM submit per forward), synchronized with CPU cold experts via hardware `zeCommandListAppendWaitOnEvents` / `zeEventHostSignal`. Set to `0` to fall back to per-layer split CLs. |
+| `ALIA_Q4E_L0_HEAD_ARGMAX` | bool | `true` | Fuse multi-row (`1..4`) ESIMD `append_argmax_margin_rows_bf16_l0` + pinned D2H mirror at the end of `full_cl` / `head_cl`, allowing `B1` and MTP greedy paths to consume argmax + top-2 margin with zero SYCL queue launch. |
+| `ALIA_Q4E_BF16_ABSMAX` | bool | `true` | Compact static NF4 linear F32 absmax scales and Q8 `lm_head` scales to BF16 in `Qwen4ExpLoader` (~50% scale VRAM & bandwidth savings). |
+| `ALIA_Q4E_GRAPH_GDN_STATE` | bool | `false` | Use device-owned GDN conv-ring state for single-token decode replay. |
 
 ### Profiling / Debug
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_PROFILE_Q4E_DECODE` | bool | `false` | Per-forward `[Q4E Adaptive Profile]` line: total time, router sync, cache hits/misses, staged experts, and DMA MiB. |
-| `AILA_PROFILE_Q4E_STAGES` | bool | `false` | With `AILA_PROFILE_Q4E_DECODE`, synchronize after every stage and log per-stage time (relative cost only). |
-| `AILA_Q4E_WORK_SUMMARY` | bool | `false` | Print per-forward `[Q4E AdaptiveWork]` summary counters. |
-| `AILA_DEBUG_Q4E_DUMP_DIR` | path | empty | Dump per-layer hidden states, final mixer output, and logits for numerical comparison. |
+| `ALIA_PROFILE_Q4E_DECODE` | bool | `false` | Per-forward `[Q4E Adaptive Profile]` line: total time, router sync, cache hits/misses, staged experts, and DMA MiB. |
+| `ALIA_PROFILE_Q4E_STAGES` | bool | `false` | With `ALIA_PROFILE_Q4E_DECODE`, synchronize after every stage and log per-stage time (relative cost only). |
+| `ALIA_Q4E_WORK_SUMMARY` | bool | `false` | Print per-forward `[Q4E AdaptiveWork]` summary counters. |
+| `ALIA_DEBUG_Q4E_DUMP_DIR` | path | empty | Dump per-layer hidden states, final mixer output, and logits for numerical comparison. |
 
 ---
 
-## TTS (AILA_TTS_*)
+## TTS (ALIA_TTS_*)
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_BF16_GEMV` | int | `1` | Enable native/Aurex bf16 GEMV kernel for decode projections and TTS decode. Set to `0` to fall back to dense GEMM |
-| `AILA_TTS_STREAM_BATCH` | int | `4` | CLI streaming TTS (`--stream-tts`) fallback batch size (audio frames per chunk when `--stream-batch` is not passed on CLI; higher values reduce callback overhead at the cost of latency) |
-| `AILA_TTS_MIMI_TRANSPOSE_CONV_VEC8` | bool | `1` | Reorder Mimi transpose-conv weights for contiguous vec8 input/weight loads |
-| `AILA_TTS_MIMI_DECODER_FUSED_CONV2_RESIDUAL` | bool | `1` | Fuse Mimi decoder kernel-1 conv2 output with residual accumulation |
+| `ALIA_BF16_GEMV` | int | `1` | Enable native/Aurex bf16 GEMV kernel for decode projections and TTS decode. Set to `0` to fall back to dense GEMM |
+| `ALIA_TTS_STREAM_BATCH` | int | `4` | CLI streaming TTS (`--stream-tts`) fallback batch size (audio frames per chunk when `--stream-batch` is not passed on CLI; higher values reduce callback overhead at the cost of latency) |
+| `ALIA_TTS_MIMI_TRANSPOSE_CONV_VEC8` | bool | `1` | Reorder Mimi transpose-conv weights for contiguous vec8 input/weight loads |
+| `ALIA_TTS_MIMI_DECODER_FUSED_CONV2_RESIDUAL` | bool | `1` | Fuse Mimi decoder kernel-1 conv2 output with residual accumulation |
 
-## TTS Reference Embedding Cache (AILA_REF_*)
+## TTS Reference Embedding Cache (ALIA_REF_*)
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_REF_CACHE_DIR` | string | `""` | Directory for persistent speaker embedding cache. When set, cache files are stored as `<dir>/<basename>.dim<dim>.ref.bin` (keyed by basename, so avoid basename collisions across directories; ICL caches additionally include a path hash). When empty (default), cache files are stored alongside the reference audio (`<audio_path>.dim<dim>.ref.bin`). |
+| `ALIA_REF_CACHE_DIR` | string | `""` | Directory for persistent speaker embedding cache. When set, cache files are stored as `<dir>/<basename>.dim<dim>.ref.bin` (keyed by basename, so avoid basename collisions across directories; ICL caches additionally include a path hash). When empty (default), cache files are stored alongside the reference audio (`<audio_path>.dim<dim>.ref.bin`). |
 
 The speaker embedding cache avoids re-extracting the same reference audio on every TTS run.
 Embeddings are cached in memory (session-lifetime) and persisted to disk.
-Set `AILA_REF_CACHE_DIR` to a shared directory to reuse embeddings across different reference audio locations.
+Set `ALIA_REF_CACHE_DIR` to a shared directory to reuse embeddings across different reference audio locations.
 
 ---
 
 ## Profiling and Debugging
 
-### Performance Profiling (AILA_PROFILE_*)
+### Performance Profiling (ALIA_PROFILE_*)
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_PROFILE_Q35_PREFILL` | bool | `false` | Profile Qwen3.5 prefill (logs timing per operation) |
-| `AILA_PROFILE_Q35_PREFILL_EVERY` | int | `1` | Profile every Nth prefill |
-| `AILA_PROFILE_Q35_DECODE` | bool | `false` | Profile Qwen3.5 decode (logs timing per step) |
-| `AILA_PROFILE_Q35_DECODE_EVERY` | int | `32` | Profile every Nth decode step |
-| `AILA_PROFILE_Q35_HOST_ONLY` | bool | `false` | Measure host submission time only (skip GPU sync). Diagnostic only |
-| `AILA_PROFILE_Q3_PREFILL` | bool | `false` | Profile Qwen3/Qwen3-ASR prefill operations |
-| `AILA_PROFILE_Q3_PREFILL_EVERY` | int | `1` | Profile every Nth Qwen3/Qwen3-ASR prefill |
-| `AILA_PROFILE_Q3_DECODE` | bool | `false` | Profile Qwen3/Qwen3-ASR decode operations |
-| `AILA_PROFILE_Q3_DECODE_EVERY` | int | `32` | Profile every Nth Qwen3/Qwen3-ASR decode step |
-| `AILA_PROFILE_Q3_HOST_ONLY` | bool | `false` | Measure Qwen3/Qwen3-ASR host submission time only. Diagnostic only |
-| `AILA_Q35_VISION_PROFILE` | bool | `false` | Profile vision encoder |
-| `AILA_Q35_VISION_PROFILE_BLOCKS` | bool | `false` | Profile individual vision transformer blocks |
-| `AILA_Q35_VISION_PROFILE_PREP` | bool | `false` | Profile vision image preprocessing |
-| `AILA_TTS_PROFILE` | int | `0` | Enable detailed TTS profiling (talker, mimi, text projection stage timing). Set to `1` to enable |
+| `ALIA_PROFILE_Q35_PREFILL` | bool | `false` | Profile Qwen3.5 prefill (logs timing per operation) |
+| `ALIA_PROFILE_Q35_PREFILL_EVERY` | int | `1` | Profile every Nth prefill |
+| `ALIA_PROFILE_Q35_DECODE` | bool | `false` | Profile Qwen3.5 decode (logs timing per step) |
+| `ALIA_PROFILE_Q35_DECODE_EVERY` | int | `32` | Profile every Nth decode step |
+| `ALIA_PROFILE_Q35_HOST_ONLY` | bool | `false` | Measure host submission time only (skip GPU sync). Diagnostic only |
+| `ALIA_PROFILE_Q3_PREFILL` | bool | `false` | Profile Qwen3/Qwen3-ASR prefill operations |
+| `ALIA_PROFILE_Q3_PREFILL_EVERY` | int | `1` | Profile every Nth Qwen3/Qwen3-ASR prefill |
+| `ALIA_PROFILE_Q3_DECODE` | bool | `false` | Profile Qwen3/Qwen3-ASR decode operations |
+| `ALIA_PROFILE_Q3_DECODE_EVERY` | int | `32` | Profile every Nth Qwen3/Qwen3-ASR decode step |
+| `ALIA_PROFILE_Q3_HOST_ONLY` | bool | `false` | Measure Qwen3/Qwen3-ASR host submission time only. Diagnostic only |
+| `ALIA_Q35_VISION_PROFILE` | bool | `false` | Profile vision encoder |
+| `ALIA_Q35_VISION_PROFILE_BLOCKS` | bool | `false` | Profile individual vision transformer blocks |
+| `ALIA_Q35_VISION_PROFILE_PREP` | bool | `false` | Profile vision image preprocessing |
+| `ALIA_TTS_PROFILE` | int | `0` | Enable detailed TTS profiling (talker, mimi, text projection stage timing). Set to `1` to enable |
 
-### Debug Output (AILA_DEBUG_*)
+### Debug Output (ALIA_DEBUG_*)
 
-Shared inference also supports `AILA_EXECUTION_TRACE_DIR` (directory, unset by
+Shared inference also supports `ALIA_EXECUTION_TRACE_DIR` (directory, unset by
 default), read once before its DeviceRuntime is created. It writes exclusive,
 per-domain JSONL files with durable host execution/wait/free boundaries; no
 extra GPU synchronization is added. It changes host timing and is diagnostic
@@ -440,24 +440,24 @@ an inherited path. See [execution-tracing.md](execution-tracing.md).
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_DEBUG_PROMPT_TEXT` | bool | `false` | Log the fully rendered prompt text before prefill, including chat-template special markers such as `<|im_start|>` and `<|im_end|>` |
-| `AILA_DEBUG_CHAT_TEMPLATE` | bool | `false` | Log the selected chat template source/version without dumping the full prompt |
-| `AILA_SERVER_API_KEY` | string | `""` | HTTP Server (`AilaServer.exe`) Bearer token fallback for `/v1/*` and `/api/*` when `--api-key` is omitted and config `api_key` is empty. See [inference-server.md](inference-server.md). |
-| `AILA_SERVER_KV_TYPE` | string | `""` | HTTP Server (`AilaServer.exe`) KV type fallback (`auto`/`bf16`/`int8`) when `--kv-type` is not passed on CLI. |
-| `AILA_SERVER_TOOL_DIAGNOSTICS` | int | `0` | HTTP Server only: a nonzero value logs invalid tool blocks at WARN with the request ID, parse reason and at most 4096 bytes of JSON-escaped block text. Read once on the first tool parse failure; set before starting the Server. May include generated argument content; diagnostic only |
-| `AILA_SERVER_AUTO_THINKING_RESERVE` | int | `1` | HTTP Server only: `1` (default) automatically reserves answer/tool-call headroom (`clamp(max_new_tokens / 4, 1024, 8192)`) as a thinking budget when thinking is enabled (`enable_thinking=true` or non-off `reasoning_effort`), `max_new_tokens >= 4096`, no explicit thinking budget field (`max_thinking_tokens`/`thinking_budget`/`thinking_budget_tokens`) was provided, and the tokenizer supports `<think>`/`</think>`. Set `0` to disable |
-| `AILA_SERVER_TOOL_EOS_GUARD` | int | `1` | HTTP Server only: `1` (default) sends an engine-side `toolCallGuard` when function tools are active (`tool_choice != none`) and the tokenizer defines `<tool_call>`/`</tool_call>`, masking stop tokens (`<\|im_end\|>`/`<\|endoftext\|>`) inside an unclosed `<tool_call>` block to prevent premature mid-argument termination on long generations. Set `0` to disable |
-| `AILA_SERVER_TOOL_EOS_GUARD_MAX_TOKENS` | int | `32768` | HTTP Server only: safety token cap for `AILA_SERVER_TOOL_EOS_GUARD` per open `<tool_call>` block (`0` = bounded only by `max_new_tokens`). Once reached, stop-token masking is lifted so a stray prose marker cannot loop indefinitely |
-| `AILA_MAX_RECURRENT_SNAPSHOTS` | int | `-1` (auto, default `4`) | Worker (`AilaWorker.exe`): overrides the number of Hybrid recurrent-state host RAM snapshots per session (`0..32`, 0 GPU VRAM) used by `SessionTruncate(lcp)` for multi-turn prefix rollback. When unset (`<0`), uses `ModelOptions` default (`4`), automatically clamped to fit an explicit `maxSessionHostBytes` budget when set. |
-| `AILA_DEBUG_PROMPT_TEXT_MAX_CHARS` | int | `20000` | Maximum rendered prompt characters to log when `AILA_DEBUG_PROMPT_TEXT=1`. Set to `0` for unlimited output |
-| `AILA_DUMP_LOGITS` | bool | `false` | Dump intermediate Qwen3-ASR audio-encoder tensors as `debug_cpp_*.bin` files in the process/worker working directory. Diagnostic only |
-| `AILA_DEBUG_TOKEN_IDS` | bool | `false` | Log token IDs during generation |
-| `AILA_DEBUG_Q35_LOGITS` | bool | `false` | Log top-N logits after prefill |
-| `AILA_DEBUG_Q35_LAYER_STATS` | bool | `false` | Log per-layer statistics |
-| `AILA_DEBUG_Q35_LAYER_DETAIL` | int | `-1` | Log detailed info for a specific layer index |
-| `AILA_DEBUG_Q35_LINEAR_COMPARE` | bool | `false` | Compare linear layer outputs (GPU vs host reference) |
-| `AILA_DEBUG_Q35_LINEAR_COMPARE_LAYER` | int | `-1` | Target layer index for linear comparison |
-| `AILA_MIMI_DEBUG` | bool | `false` | Enable detailed step-by-step debug logging for Mimi Vocoder |
+| `ALIA_DEBUG_PROMPT_TEXT` | bool | `false` | Log the fully rendered prompt text before prefill, including chat-template special markers such as `<|im_start|>` and `<|im_end|>` |
+| `ALIA_DEBUG_CHAT_TEMPLATE` | bool | `false` | Log the selected chat template source/version without dumping the full prompt |
+| `ALIA_SERVER_API_KEY` | string | `""` | HTTP Server (`AliaServer.exe`) Bearer token fallback for `/v1/*` and `/api/*` when `--api-key` is omitted and config `api_key` is empty. See [inference-server.md](inference-server.md). |
+| `ALIA_SERVER_KV_TYPE` | string | `""` | HTTP Server (`AliaServer.exe`) KV type fallback (`auto`/`bf16`/`int8`) when `--kv-type` is not passed on CLI. |
+| `ALIA_SERVER_TOOL_DIAGNOSTICS` | int | `0` | HTTP Server only: a nonzero value logs invalid tool blocks at WARN with the request ID, parse reason and at most 4096 bytes of JSON-escaped block text. Read once on the first tool parse failure; set before starting the Server. May include generated argument content; diagnostic only |
+| `ALIA_SERVER_AUTO_THINKING_RESERVE` | int | `1` | HTTP Server only: `1` (default) automatically reserves answer/tool-call headroom (`clamp(max_new_tokens / 4, 1024, 8192)`) as a thinking budget when thinking is enabled (`enable_thinking=true` or non-off `reasoning_effort`), `max_new_tokens >= 4096`, no explicit thinking budget field (`max_thinking_tokens`/`thinking_budget`/`thinking_budget_tokens`) was provided, and the tokenizer supports `<think>`/`</think>`. Set `0` to disable |
+| `ALIA_SERVER_TOOL_EOS_GUARD` | int | `1` | HTTP Server only: `1` (default) sends an engine-side `toolCallGuard` when function tools are active (`tool_choice != none`) and the tokenizer defines `<tool_call>`/`</tool_call>`, masking stop tokens (`<\|im_end\|>`/`<\|endoftext\|>`) inside an unclosed `<tool_call>` block to prevent premature mid-argument termination on long generations. Set `0` to disable |
+| `ALIA_SERVER_TOOL_EOS_GUARD_MAX_TOKENS` | int | `32768` | HTTP Server only: safety token cap for `ALIA_SERVER_TOOL_EOS_GUARD` per open `<tool_call>` block (`0` = bounded only by `max_new_tokens`). Once reached, stop-token masking is lifted so a stray prose marker cannot loop indefinitely |
+| `ALIA_MAX_RECURRENT_SNAPSHOTS` | int | `-1` (auto, default `4`) | Worker (`AliaWorker.exe`): overrides the number of Hybrid recurrent-state host RAM snapshots per session (`0..32`, 0 GPU VRAM) used by `SessionTruncate(lcp)` for multi-turn prefix rollback. When unset (`<0`), uses `ModelOptions` default (`4`), automatically clamped to fit an explicit `maxSessionHostBytes` budget when set. |
+| `ALIA_DEBUG_PROMPT_TEXT_MAX_CHARS` | int | `20000` | Maximum rendered prompt characters to log when `ALIA_DEBUG_PROMPT_TEXT=1`. Set to `0` for unlimited output |
+| `ALIA_DUMP_LOGITS` | bool | `false` | Dump intermediate Qwen3-ASR audio-encoder tensors as `debug_cpp_*.bin` files in the process/worker working directory. Diagnostic only |
+| `ALIA_DEBUG_TOKEN_IDS` | bool | `false` | Log token IDs during generation |
+| `ALIA_DEBUG_Q35_LOGITS` | bool | `false` | Log top-N logits after prefill |
+| `ALIA_DEBUG_Q35_LAYER_STATS` | bool | `false` | Log per-layer statistics |
+| `ALIA_DEBUG_Q35_LAYER_DETAIL` | int | `-1` | Log detailed info for a specific layer index |
+| `ALIA_DEBUG_Q35_LINEAR_COMPARE` | bool | `false` | Compare linear layer outputs (GPU vs host reference) |
+| `ALIA_DEBUG_Q35_LINEAR_COMPARE_LAYER` | int | `-1` | Target layer index for linear comparison |
+| `ALIA_MIMI_DEBUG` | bool | `false` | Enable detailed step-by-step debug logging for Mimi Vocoder |
 
 ---
 
@@ -465,19 +465,19 @@ an inherited path. See [execution-tracing.md](execution-tracing.md).
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_DEVICE_SAMPLING` | bool | `true` | Device-side sampling: `0` = force host fallback, `1` = allow GPU sampling |
-| `AILA_PRINT_MATRIX_COMBOS` | bool | `false` | Print all supported joint-matrix (XMX) tile combinations at startup |
-| `AILA_NO_MROPE` | bool | `false` | Disable multimodal rotary position IDs for embedded media inputs. Debug/compatibility use only |
-| `AILA_YOLO_DUMP_DIR` | directory path | empty | Directory to dump YOLO detector debug visualizations and intermediate predictions |
+| `ALIA_DEVICE_SAMPLING` | bool | `true` | Device-side sampling: `0` = force host fallback, `1` = allow GPU sampling |
+| `ALIA_PRINT_MATRIX_COMBOS` | bool | `false` | Print all supported joint-matrix (XMX) tile combinations at startup |
+| `ALIA_NO_MROPE` | bool | `false` | Disable multimodal rotary position IDs for embedded media inputs. Debug/compatibility use only |
+| `ALIA_YOLO_DUMP_DIR` | directory path | empty | Directory to dump YOLO detector debug visualizations and intermediate predictions |
 
 ---
 
-## Vision Attention Tuning (AILA_ATTN_VISION_*)
+## Vision Attention Tuning (ALIA_ATTN_VISION_*)
 
 | Variable | Type | Default | Description |
 |----------|------|---------|-------------|
-| `AILA_ATTN_VISION_BIDI_EXACT64_TILE` | int | `192` | Tile size for vision bidirectional attention (head_dim=64 exact path) |
-| `AILA_ATTN_VISION_BIDI_EXACT64_SG` | int | `16` | Sub-group size for vision bidirectional attention |
-| `AILA_ATTN_VISION_BIDI_EXACT64_VEC` | bool | `true` | Enable vectorization for vision bidirectional attention |
-| `AILA_ATTN_VISION_BIDI_EXACT64_VUNROLL` | bool | `true` | Enable V-unroll for vision bidirectional attention |
+| `ALIA_ATTN_VISION_BIDI_EXACT64_TILE` | int | `192` | Tile size for vision bidirectional attention (head_dim=64 exact path) |
+| `ALIA_ATTN_VISION_BIDI_EXACT64_SG` | int | `16` | Sub-group size for vision bidirectional attention |
+| `ALIA_ATTN_VISION_BIDI_EXACT64_VEC` | bool | `true` | Enable vectorization for vision bidirectional attention |
+| `ALIA_ATTN_VISION_BIDI_EXACT64_VUNROLL` | bool | `true` | Enable V-unroll for vision bidirectional attention |
 

@@ -61,7 +61,7 @@ struct Weight {
 
 // Original synthetic source for expert e, independent of the arena copy.
 static ops::cpu::CpuExpertTask original_task(const Weight& gu, const Weight& dn,
-    const aila::ExpertSlotGeometry& g, int e, int token) {
+    const alia::ExpertSlotGeometry& g, int e, int token) {
     ops::cpu::CpuExpertTask task{};
     auto& s = task.slot;
     s.gate_up_packed = gu.packed.data() + size_t(e) * g.gu_packed_bytes;
@@ -76,21 +76,21 @@ static ops::cpu::CpuExpertTask original_task(const Weight& gu, const Weight& dn,
 
 int main() {
     try {
-        aila::test::set_env("AILA_Q4E_ARENA_VERIFY_ROWS", "1");
-        aila::test::set_env("AILA_Q4E_CPU_RESULT_HOST_READ", "0");
-        aila::test::set_env("AILA_Q4E_COLD_MODE", "2");
-        aila::test::set_env("AILA_Q4E_CPU_MAX_EXPERTS", "16");
-        aila::test::set_env("AILA_Q4E_CPU_THREADS", "18");
-        aila::test::set_env("AILA_Q4E_CPU_TILE_POOL", "0");
-        aila::test::set_env("AILA_Q4E_CPU_NF4_Q8", "1");
-        aila::test::set_env("AILA_Q4E_CPU_Q8_ACTIVATION64", "1");
-        aila::test::set_env("AILA_Q4E_CPU_SCALE_SHIFT", "1");
+        alia::test::set_env("ALIA_Q4E_ARENA_VERIFY_ROWS", "1");
+        alia::test::set_env("ALIA_Q4E_CPU_RESULT_HOST_READ", "0");
+        alia::test::set_env("ALIA_Q4E_COLD_MODE", "2");
+        alia::test::set_env("ALIA_Q4E_CPU_MAX_EXPERTS", "16");
+        alia::test::set_env("ALIA_Q4E_CPU_THREADS", "18");
+        alia::test::set_env("ALIA_Q4E_CPU_TILE_POOL", "0");
+        alia::test::set_env("ALIA_Q4E_CPU_NF4_Q8", "1");
+        alia::test::set_env("ALIA_Q4E_CPU_Q8_ACTIVATION64", "1");
+        alia::test::set_env("ALIA_Q4E_CPU_SCALE_SHIFT", "1");
 
         constexpr int H = 2560, I = 640, experts = 8, top_k = 10;
         Context ctx;
         Weight gu(experts, 2 * I, H), dn(experts, H, I);
 
-        aila::HostArenaConfig hc;
+        alia::HostArenaConfig hc;
         hc.num_layers = 1;
         hc.num_experts_per_layer = experts;
         hc.hidden_size = H;
@@ -105,7 +105,7 @@ int main() {
         std::vector<uint8_t*> owners(experts, nullptr);
         owners[2] = fake_gpu;
         owners[5] = fake_gpu + slot_bytes;
-        aila::Qwen4ExpHostArena arena;
+        alia::Qwen4ExpHostArena arena;
         std::string error;
         require(arena.Allocate(ctx, hc, &error, owners), error.c_str());
         arena.LoadLayerDirect(0, gu.Ref(), dn.Ref());
@@ -116,7 +116,7 @@ int main() {
 
         // The executor only needs a bounded CPU worker here; the arena path must
         // never consult the (retired) cache for sources or eligibility.
-        aila::Qwen4ExpExpertExecutor cpu;
+        alia::Qwen4ExpExpertExecutor cpu;
         cpu.init(ctx, 1, top_k, H, I);
         require(cpu.cpu_overlap_enabled(), "arena verifier requires the bounded CPU worker");
 

@@ -26,7 +26,7 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'perf\PerfCommon.ps1')
 
-$mutexName = 'Global\AilaBenchSingleton'
+$mutexName = 'Global\AliaBenchSingleton'
 $mutex = [System.Threading.Mutex]::new($false, $mutexName)
 $hasMutex = $false
 
@@ -92,12 +92,12 @@ function Resolve-ModelPathForBench {
     return $repoCandidate
 }
 
-$repoRoot = Get-AilaRepoRoot
-$gitInfo = Get-AilaGitInfo -RepoRoot $repoRoot
-$buildDirPath = Resolve-AilaPath -RepoRoot $repoRoot -Path $BuildDir
-$buildMeta = Get-AilaBuildMetadata -BuildDir $buildDirPath
+$repoRoot = Get-AliaRepoRoot
+$gitInfo = Get-AliaGitInfo -RepoRoot $repoRoot
+$buildDirPath = Resolve-AliaPath -RepoRoot $repoRoot -Path $BuildDir
+$buildMeta = Get-AliaBuildMetadata -BuildDir $buildDirPath
 $buildInfoPath = Join-Path $buildDirPath 'build_info.json'
-$buildInfo = if (Test-Path -LiteralPath $buildInfoPath) { Read-AilaJsonFile -Path $buildInfoPath } else { $null }
+$buildInfo = if (Test-Path -LiteralPath $buildInfoPath) { Read-AliaJsonFile -Path $buildInfoPath } else { $null }
 
 if (-not [string]::IsNullOrWhiteSpace($OneApiStack)) {
     $schemaProperty = if ($null -eq $buildInfo) { $null } else { $buildInfo.PSObject.Properties['schemaVersion'] }
@@ -108,8 +108,8 @@ if (-not [string]::IsNullOrWhiteSpace($OneApiStack)) {
         throw "Unsupported build info schema in '$buildInfoPath': $($schemaProperty.Value)"
     }
 
-    $config = Get-AilaOneApiStackConfig -RepoRoot $repoRoot -Path $OneApiStacksFile
-    $stack = Get-AilaOneApiStack -Config $config -Name $OneApiStack
+    $config = Get-AliaOneApiStackConfig -RepoRoot $repoRoot -Path $OneApiStacksFile
+    $stack = Get-AliaOneApiStack -Config $config -Name $OneApiStack
     $oneApiProperty = $buildInfo.PSObject.Properties['oneApi']
     if ($null -eq $oneApiProperty -or $null -eq $oneApiProperty.Value) {
         throw "Build info '$buildInfoPath' is missing oneApi metadata."
@@ -122,12 +122,12 @@ if (-not [string]::IsNullOrWhiteSpace($OneApiStack)) {
         throw "Build '$BuildDir' belongs to '$($nameProperty.Value)', not '$OneApiStack'."
     }
 
-    Assert-AilaBuildInfoMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack
-    Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack -RequireValues
-    Set-AilaProcessEnvironment -Environment (Get-AilaOneApiStackEnvironment -Stack $stack)
+    Assert-AliaBuildInfoMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack
+    Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack -RequireValues
+    Set-AliaProcessEnvironment -Environment (Get-AliaOneApiStackEnvironment -Stack $stack)
 }
 else {
-    Initialize-AilaOneApiEnvironment
+    Initialize-AliaOneApiEnvironment
 }
 
 if ($null -eq $buildInfo) {
@@ -159,13 +159,13 @@ $resolvedModel = $null
 $config = $null
 
 if (-not [string]::IsNullOrWhiteSpace($Preset)) {
-    $config = Get-AilaPerfConfig -RepoRoot $repoRoot -PresetsFile $PresetsFile
-    $presetConfig = Get-AilaPreset -Config $config -PresetName $Preset
+    $config = Get-AliaPerfConfig -RepoRoot $repoRoot -PresetsFile $PresetsFile
+    $presetConfig = Get-AliaPreset -Config $config -PresetName $Preset
 
     if ([string]::IsNullOrWhiteSpace($ModelAlias)) {
         $ModelAlias = $presetConfig.anchorModel
     }
-    $resolvedModel = Get-AilaModelInfo -Config $config -Alias $ModelAlias -RepoRoot $repoRoot
+    $resolvedModel = Get-AliaModelInfo -Config $config -Alias $ModelAlias -RepoRoot $repoRoot
 
     foreach ($case in $presetConfig.benchmarks) {
         if ($CaseNames.Count -gt 0 -and ($CaseNames -notcontains $case.name)) {
@@ -212,14 +212,14 @@ if ($cases.Count -eq 0) {
 }
 
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
-    $baseDir = New-AilaOutputDir -RepoRoot $repoRoot -OutputRoot 'tmp\perf' -Phase $Phase -ShortCommit $gitInfo.shortCommit
+    $baseDir = New-AliaOutputDir -RepoRoot $repoRoot -OutputRoot 'tmp\perf' -Phase $Phase -ShortCommit $gitInfo.shortCommit
     $OutputDir = $baseDir
 }
 else {
-    $OutputDir = Resolve-AilaPath -RepoRoot $repoRoot -Path $OutputDir
+    $OutputDir = Resolve-AliaPath -RepoRoot $repoRoot -Path $OutputDir
 }
-Ensure-AilaDirectory -Path $OutputDir
-Ensure-AilaDirectory -Path (Join-Path $OutputDir 'bench_logs')
+Ensure-AliaDirectory -Path $OutputDir
+Ensure-AliaDirectory -Path (Join-Path $OutputDir 'bench_logs')
 
 $globalLogPath = Join-Path $repoRoot 'bench_log.txt'
 
@@ -254,13 +254,13 @@ try {
             $args += '--bench-greedy'
         }
 
-        $run = Invoke-AilaProcess -Executable '.\Aila.exe' -ArgumentList $args -WorkingDirectory $buildDirPath -LogPath $logPath -EnvOverrides $EnvOverrides
+        $run = Invoke-AliaProcess -Executable '.\Alia.exe' -ArgumentList $args -WorkingDirectory $buildDirPath -LogPath $logPath -EnvOverrides $EnvOverrides
         if ($run.exitCode -ne 0) {
             throw "Benchmark case '$($case.name)' failed with exit code $($run.exitCode). See $logPath"
         }
 
         Add-Content -LiteralPath $globalLogPath -Value $run.outputText -Encoding UTF8
-        $parsed = Parse-AilaBenchmarkOutput -OutputText $run.outputText
+        $parsed = Parse-AliaBenchmarkOutput -OutputText $run.outputText
 
         $caseResults += [ordered]@{
             name         = $case.name
@@ -282,7 +282,7 @@ try {
     }
 
     $benchJsonPath = Join-Path $OutputDir 'bench.json'
-    Write-AilaJsonFile -Path $benchJsonPath -Data ([ordered]@{
+    Write-AliaJsonFile -Path $benchJsonPath -Data ([ordered]@{
         schemaVersion = 1
         generatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
         phase         = $Phase

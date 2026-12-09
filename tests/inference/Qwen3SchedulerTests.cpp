@@ -29,7 +29,7 @@
 
 namespace {
 
-using namespace aila::inference;
+using namespace alia::inference;
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 using Tokens = std::vector<int>;
@@ -56,15 +56,15 @@ void expect_error(ErrorCode code, Function&& operation, const std::string& label
 
 class ScopedLogLevel final {
 public:
-    explicit ScopedLogLevel(aila::LogLevel level) : previous(aila::get_log_level()) {
-        aila::set_log_level(level);
+    explicit ScopedLogLevel(alia::LogLevel level) : previous(alia::get_log_level()) {
+        alia::set_log_level(level);
     }
-    ~ScopedLogLevel() { aila::set_log_level(previous); }
+    ~ScopedLogLevel() { alia::set_log_level(previous); }
     ScopedLogLevel(const ScopedLogLevel&) = delete;
     ScopedLogLevel& operator=(const ScopedLogLevel&) = delete;
 
 private:
-    aila::LogLevel previous;
+    alia::LogLevel previous;
 };
 
 // Each use deliberately grows the execution slot beyond its previous shape.
@@ -73,15 +73,15 @@ private:
 // The gate owns no model/session/request handles and does no GPU work.
 class PrefillGate final {
 public:
-    PrefillGate() : previousLevel(aila::get_log_level()) {
-        aila::set_log_level(aila::LogLevel::Info);
-        aila::set_log_callback(&Callback, this);
+    PrefillGate() : previousLevel(alia::get_log_level()) {
+        alia::set_log_level(alia::LogLevel::Info);
+        alia::set_log_callback(&Callback, this);
     }
     ~PrefillGate() {
         Release();
         // This standalone fixture installed no earlier custom callback.
-        aila::set_log_callback(nullptr, nullptr);
-        aila::set_log_level(previousLevel);
+        alia::set_log_callback(nullptr, nullptr);
+        alia::set_log_level(previousLevel);
     }
     PrefillGate(const PrefillGate&) = delete;
     PrefillGate& operator=(const PrefillGate&) = delete;
@@ -115,7 +115,7 @@ private:
         }
     }
 
-    aila::LogLevel previousLevel;
+    alia::LogLevel previousLevel;
     mutable std::mutex mutex;
     std::condition_variable changed;
     bool entered = false;
@@ -617,7 +617,7 @@ void test_model_cache_budget(const std::shared_ptr<DeviceRuntime>& runtime,
 }
 
 void run_correctness(const std::string& modelDirectory) {
-    ScopedLogLevel quiet(aila::LogLevel::Error);
+    ScopedLogLevel quiet(alia::LogLevel::Error);
     Tokenizer tokenizer;
     expect(tokenizer.load(modelDirectory), "Could not load model tokenizer");
     const auto cases = make_cases(tokenizer);
@@ -756,7 +756,7 @@ void write_benchmark(const std::filesystem::path& path, const std::string& model
     std::ofstream output(path, std::ios::binary | std::ios::trunc);
     expect(output.is_open(), "Could not open benchmark JSON: " + path.string());
     output << std::fixed << std::setprecision(6);
-    output << "{\n  \"schema\":\"aila.qwen3.scheduler.benchmark.v1\",\n  \"model_directory\":";
+    output << "{\n  \"schema\":\"alia.qwen3.scheduler.benchmark.v1\",\n  \"model_directory\":";
     write_json_string(output, std::filesystem::absolute(modelDirectory).u8string());
     output << ",\n  \"device\":";
     write_json_string(output, device);
@@ -771,8 +771,8 @@ void write_benchmark(const std::filesystem::path& path, const std::string& model
               "\n  \"memory_scope\":\"Context-tracked USM with N idle sessions alive; excludes oneDNN/driver allocations. Peak is process-wide.\","
               "\n  \"environment\":{";
     const std::array<const char*, 7> environmentNames{{
-        "AILA_KV_QUANT", "AILA_ATTN_JM", "AILA_BNB4_GEMM_XMX",
-        "AILA_PROFILE_Q3_DECODE", "AILA_PROFILE_Q3_PREFILL", "AILA_PROFILE_Q3_HOST_ONLY",
+        "ALIA_KV_QUANT", "ALIA_ATTN_JM", "ALIA_BNB4_GEMM_XMX",
+        "ALIA_PROFILE_Q3_DECODE", "ALIA_PROFILE_Q3_PREFILL", "ALIA_PROFILE_Q3_HOST_ONLY",
         "ONEAPI_DEVICE_SELECTOR"
     }};
     for (size_t i = 0; i < environmentNames.size(); ++i) {
@@ -845,7 +845,7 @@ void write_benchmark(const std::filesystem::path& path, const std::string& model
 }
 
 void run_benchmark(const std::string& modelDirectory, const std::filesystem::path& outputPath) {
-    ScopedLogLevel quiet(aila::LogLevel::Error);
+    ScopedLogLevel quiet(alia::LogLevel::Error);
     Tokenizer tokenizer;
     expect(tokenizer.load(modelDirectory), "Could not load benchmark tokenizer");
     const auto cases = make_cases(tokenizer);
@@ -886,8 +886,8 @@ int main(int argc, char** argv) {
             const std::string argument = argv[i];
             if (argument == "--help") {
                 std::cout << "Usage: Qwen3SchedulerTests [--model <Qwen3 NF4 directory>] [--benchmark <output.json>]\n"
-                             "Fallback environment variable: AILA_QWEN3_TEST_MODEL\n"
-                             "Requires BF16 KV (AILA_KV_QUANT=0). Default: correctness only.\n"
+                             "Fallback environment variable: ALIA_QWEN3_TEST_MODEL\n"
+                             "Requires BF16 KV (ALIA_KV_QUANT=0). Default: correctness only.\n"
                              "--benchmark runs performance only: 1/2/4 sessions, prompt 256, generate 128,\n"
                              "one warmup and three measured runs per concurrency.\n";
                 return 0;
@@ -900,9 +900,9 @@ int main(int argc, char** argv) {
             destination = argv[++i];
             expect(!destination.empty(), "Empty command-line argument: " + argument);
         }
-        if (modelDirectory.empty()) modelDirectory = environment_value("AILA_QWEN3_TEST_MODEL");
+        if (modelDirectory.empty()) modelDirectory = environment_value("ALIA_QWEN3_TEST_MODEL");
         if (modelDirectory.empty()) {
-            std::cout << "[SKIP] Specify --model <directory> or AILA_QWEN3_TEST_MODEL for the real GPU scheduler fixture.\n";
+            std::cout << "[SKIP] Specify --model <directory> or ALIA_QWEN3_TEST_MODEL for the real GPU scheduler fixture.\n";
             return 77;
         }
         expect(std::filesystem::is_directory(modelDirectory), "Model directory does not exist: " + modelDirectory);

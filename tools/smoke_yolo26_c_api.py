@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Smoke-test the Windows AilaShared proxy detection ABI against a real model."""
+"""Smoke-test the Windows AliaShared proxy detection ABI against a real model."""
 
 from __future__ import annotations
 
@@ -38,42 +38,42 @@ def main() -> int:
     args = parser.parse_args()
 
     build = args.build.resolve()
-    os.environ["AILA_RUNTIME_DLL_DIR"] = str(build)
+    os.environ["ALIA_RUNTIME_DLL_DIR"] = str(build)
     dll_directory = os.add_dll_directory(str(build))
     try:
-        api = ctypes.WinDLL(str(build / "AilaShared.dll"))
-        api.aila_engine_create.restype = ctypes.c_void_p
-        api.aila_engine_init.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
-        api.aila_engine_init.restype = ctypes.c_int
-        api.aila_engine_destroy.argtypes = [ctypes.c_void_p]
-        api.aila_default_detection_config.restype = DetectionConfig
+        api = ctypes.WinDLL(str(build / "AliaShared.dll"))
+        api.alia_engine_create.restype = ctypes.c_void_p
+        api.alia_engine_init.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        api.alia_engine_init.restype = ctypes.c_int
+        api.alia_engine_destroy.argtypes = [ctypes.c_void_p]
+        api.alia_default_detection_config.restype = DetectionConfig
         detection_pointer = ctypes.POINTER(Detection)
         common = [ctypes.c_void_p]
-        api.aila_detect_file.argtypes = common + [ctypes.c_char_p, ctypes.POINTER(DetectionConfig),
+        api.alia_detect_file.argtypes = common + [ctypes.c_char_p, ctypes.POINTER(DetectionConfig),
                                                    ctypes.POINTER(detection_pointer), ctypes.POINTER(ctypes.c_int)]
-        api.aila_detect_encoded.argtypes = common + [ctypes.c_void_p, ctypes.c_size_t,
+        api.alia_detect_encoded.argtypes = common + [ctypes.c_void_p, ctypes.c_size_t,
                                                       ctypes.POINTER(DetectionConfig),
                                                       ctypes.POINTER(detection_pointer), ctypes.POINTER(ctypes.c_int)]
-        api.aila_detect_pixels.argtypes = common + [ctypes.c_void_p, ctypes.c_size_t,
+        api.alia_detect_pixels.argtypes = common + [ctypes.c_void_p, ctypes.c_size_t,
                                                      ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
                                                      ctypes.POINTER(DetectionConfig),
                                                      ctypes.POINTER(detection_pointer), ctypes.POINTER(ctypes.c_int)]
-        for function in (api.aila_detect_file, api.aila_detect_encoded, api.aila_detect_pixels):
+        for function in (api.alia_detect_file, api.alia_detect_encoded, api.alia_detect_pixels):
             function.restype = ctypes.c_int
-        api.aila_free_detections.argtypes = [detection_pointer, ctypes.c_int]
-        api.aila_generate.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
-        api.aila_generate.restype = ctypes.c_void_p
-        api.aila_last_error_code.argtypes = [ctypes.c_void_p]
-        api.aila_last_error_code.restype = ctypes.c_int
+        api.alia_free_detections.argtypes = [detection_pointer, ctypes.c_int]
+        api.alia_generate.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_void_p]
+        api.alia_generate.restype = ctypes.c_void_p
+        api.alia_last_error_code.argtypes = [ctypes.c_void_p]
+        api.alia_last_error_code.restype = ctypes.c_int
 
-        engine = api.aila_engine_create()
+        engine = api.alia_engine_create()
         if not engine:
-            raise RuntimeError("aila_engine_create failed")
+            raise RuntimeError("alia_engine_create failed")
         try:
-            rc = api.aila_engine_init(engine, str(args.model.resolve()).encode("utf-8"), 4096)
+            rc = api.alia_engine_init(engine, str(args.model.resolve()).encode("utf-8"), 4096)
             if rc != 0:
-                raise RuntimeError(f"aila_engine_init failed: {rc}")
-            config = api.aila_default_detection_config()
+                raise RuntimeError(f"alia_engine_init failed: {rc}")
+            config = api.alia_default_detection_config()
             config.max_detections = 10
 
             def check(rc: int, values, count: ctypes.c_int, label: str) -> None:
@@ -84,18 +84,18 @@ def main() -> int:
                     raise RuntimeError(f"{label} results are not confidence sorted")
                 for index in range(count.value):
                     values[index].class_name.decode("utf-8")
-                api.aila_free_detections(values, count.value)
+                api.alia_free_detections(values, count.value)
 
             values = detection_pointer()
             count = ctypes.c_int()
-            check(api.aila_detect_file(engine, str(args.image.resolve()).encode("utf-8"),
+            check(api.alia_detect_file(engine, str(args.image.resolve()).encode("utf-8"),
                                        ctypes.byref(config), ctypes.byref(values), ctypes.byref(count)),
                   values, count, "detect_file")
 
             encoded = args.image.read_bytes()
             encoded_buffer = ctypes.create_string_buffer(encoded)
             values, count = detection_pointer(), ctypes.c_int()
-            check(api.aila_detect_encoded(engine, encoded_buffer, len(encoded), ctypes.byref(config),
+            check(api.alia_detect_encoded(engine, encoded_buffer, len(encoded), ctypes.byref(config),
                                           ctypes.byref(values), ctypes.byref(count)),
                   values, count, "detect_encoded")
 
@@ -122,17 +122,17 @@ def main() -> int:
                 ) + packed[(height - 1) * packed_stride:]
                 pixel_buffer = ctypes.create_string_buffer(padded)
                 values, count = detection_pointer(), ctypes.c_int()
-                check(api.aila_detect_pixels(engine, pixel_buffer, len(padded), width, height,
+                check(api.alia_detect_pixels(engine, pixel_buffer, len(padded), width, height,
                                              stride, pixel_format, ctypes.byref(config),
                                              ctypes.byref(values), ctypes.byref(count)),
                       values, count, f"detect_pixels(format={pixel_format})")
 
-            generated = api.aila_generate(engine, b"not supported", None)
-            if generated or api.aila_last_error_code(engine) != 7:
-                raise RuntimeError("YOLO26 generation did not return AILA_ERR_MODEL_CAPABILITY")
+            generated = api.alia_generate(engine, b"not supported", None)
+            if generated or api.alia_last_error_code(engine) != 7:
+                raise RuntimeError("YOLO26 generation did not return ALIA_ERR_MODEL_CAPABILITY")
             print("YOLO26 proxy C ABI smoke test passed")
         finally:
-            api.aila_engine_destroy(engine)
+            api.alia_engine_destroy(engine)
     finally:
         dll_directory.close()
     return 0

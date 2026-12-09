@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate DiffusionGemma checkpoint state needed by Aila's NF4 backend."""
+"""Validate DiffusionGemma checkpoint state needed by Alia's NF4 backend."""
 
 from __future__ import annotations
 

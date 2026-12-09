@@ -1,7 +1,7 @@
 #include "proxy/ProxyEngine.hpp"
 #include "proxy/LegacyTextSession.hpp"
 
-#include "aila_api.h"
+#include "alia_api.h"
 #include "runtime/RuntimeDirectory.hpp"
 #include "simdjson.h"
 
@@ -19,7 +19,7 @@
 #include <string>
 #include <utility>
 
-namespace aila::proxy {
+namespace alia::proxy {
 namespace {
 
 void proxy_module_anchor() {}
@@ -32,7 +32,7 @@ HMODULE this_proxy_module() {
             reinterpret_cast<LPCWSTR>(&proxy_module_anchor),
             &module)) {
         throw std::runtime_error(
-            "GetModuleHandleExW could not identify the loaded AilaShared proxy");
+            "GetModuleHandleExW could not identify the loaded AliaShared proxy");
     }
     return module;
 }
@@ -82,7 +82,7 @@ std::string json_float(float value) {
     return stream.str();
 }
 
-std::string legacy_config_json(const AilaGenConfig* config) {
+std::string legacy_config_json(const AliaGenConfig* config) {
     if (!config) {
         return "null";
     }
@@ -117,7 +117,7 @@ __declspec(noinline) bool finite_float_bits(const volatile float& value) {
     return (bits & 0x7f800000u) != 0x7f800000u;
 }
 
-bool valid_asr_legacy_config(const AilaGenConfig* config) {
+bool valid_asr_legacy_config(const AliaGenConfig* config) {
     return config == nullptr ||
         (finite_float_bits(config->temperature) &&
          finite_float_bits(config->top_p) &&
@@ -126,16 +126,16 @@ bool valid_asr_legacy_config(const AilaGenConfig* config) {
          finite_float_bits(config->frequency_penalty));
 }
 
-bool valid_detection_config(const AilaDetectionConfig* config) {
+bool valid_detection_config(const AliaDetectionConfig* config) {
     return config == nullptr ||
-        (config->struct_size >= offsetof(AilaDetectionConfig, max_detections) +
+        (config->struct_size >= offsetof(AliaDetectionConfig, max_detections) +
                                 sizeof(config->max_detections) &&
          finite_float_bits(config->confidence_threshold) &&
          config->confidence_threshold >= 0.0f && config->confidence_threshold <= 1.0f &&
          config->max_detections >= 1 && config->max_detections <= 300);
 }
 
-std::string detection_config_json_fields(const AilaDetectionConfig* config) {
+std::string detection_config_json_fields(const AliaDetectionConfig* config) {
     const float confidence = config ? config->confidence_threshold : 0.25f;
     const int maximum = config ? config->max_detections : 300;
     return std::string("\"confidenceThreshold\":") + json_float(confidence) +
@@ -161,60 +161,60 @@ bool v2_has_field(uint32_t struct_size, size_t offset, size_t field_size) {
     return struct_size >= offset + field_size;
 }
 
-#define AILA_PROXY_V2_HAS(config, field) \
-    v2_has_field((config)->struct_size, offsetof(AilaGenConfigV2, field), sizeof((config)->field))
+#define ALIA_PROXY_V2_HAS(config, field) \
+    v2_has_field((config)->struct_size, offsetof(AliaGenConfigV2, field), sizeof((config)->field))
 
-std::string v2_config_json(const AilaGenConfigV2* config) {
+std::string v2_config_json(const AliaGenConfigV2* config) {
     if (!config) {
         return "null";
     }
     const uint32_t struct_size = config->struct_size;
     std::string result = "{\"struct_size\":" + std::to_string(struct_size);
-    if (AILA_PROXY_V2_HAS(config, max_new_tokens)) {
+    if (ALIA_PROXY_V2_HAS(config, max_new_tokens)) {
         result += ",\"max_new_tokens\":" + std::to_string(config->max_new_tokens);
     }
-    if (AILA_PROXY_V2_HAS(config, temperature)) {
+    if (ALIA_PROXY_V2_HAS(config, temperature)) {
         result += ",\"temperature\":" + json_float(config->temperature);
     }
-    if (AILA_PROXY_V2_HAS(config, top_k)) {
+    if (ALIA_PROXY_V2_HAS(config, top_k)) {
         result += ",\"top_k\":" + std::to_string(config->top_k);
     }
-    if (AILA_PROXY_V2_HAS(config, top_p)) {
+    if (ALIA_PROXY_V2_HAS(config, top_p)) {
         result += ",\"top_p\":" + json_float(config->top_p);
     }
-    if (AILA_PROXY_V2_HAS(config, repetition_penalty)) {
+    if (ALIA_PROXY_V2_HAS(config, repetition_penalty)) {
         result += ",\"repetition_penalty\":" + json_float(config->repetition_penalty);
     }
-    if (AILA_PROXY_V2_HAS(config, presence_penalty)) {
+    if (ALIA_PROXY_V2_HAS(config, presence_penalty)) {
         result += ",\"presence_penalty\":" + json_float(config->presence_penalty);
     }
-    if (AILA_PROXY_V2_HAS(config, frequency_penalty)) {
+    if (ALIA_PROXY_V2_HAS(config, frequency_penalty)) {
         result += ",\"frequency_penalty\":" + json_float(config->frequency_penalty);
     }
-    if (AILA_PROXY_V2_HAS(config, do_sample)) {
+    if (ALIA_PROXY_V2_HAS(config, do_sample)) {
         result += ",\"do_sample\":" + std::to_string(config->do_sample);
     }
-    if (AILA_PROXY_V2_HAS(config, decode_chunk_size)) {
+    if (ALIA_PROXY_V2_HAS(config, decode_chunk_size)) {
         result += ",\"decode_chunk_size\":" + std::to_string(config->decode_chunk_size);
     }
-    if (AILA_PROXY_V2_HAS(config, stream_chunk_size)) {
+    if (ALIA_PROXY_V2_HAS(config, stream_chunk_size)) {
         result += ",\"stream_chunk_size\":" + std::to_string(config->stream_chunk_size);
     }
-    if (AILA_PROXY_V2_HAS(config, thinking_budget_tokens)) {
+    if (ALIA_PROXY_V2_HAS(config, thinking_budget_tokens)) {
         result += ",\"thinking_budget_tokens\":" +
             std::to_string(config->thinking_budget_tokens);
     }
-    if (AILA_PROXY_V2_HAS(config, sampling_seed)) {
+    if (ALIA_PROXY_V2_HAS(config, sampling_seed)) {
         result += ",\"sampling_seed\":" + std::to_string(config->sampling_seed);
     }
-    if (AILA_PROXY_V2_HAS(config, use_fixed_seed)) {
+    if (ALIA_PROXY_V2_HAS(config, use_fixed_seed)) {
         result += ",\"use_fixed_seed\":" + std::to_string(config->use_fixed_seed);
     }
     result += "}";
     return result;
 }
 
-#undef AILA_PROXY_V2_HAS
+#undef ALIA_PROXY_V2_HAS
 
 } // namespace
 
@@ -251,21 +251,21 @@ bool ProxyEngine::init(std::string_view model_directory, int max_seq_len) {
         return false;
     }
     if (initialized_) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "engine is already initialized");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "engine is already initialized");
         return false;
     }
     if (model_directory.empty()) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "model directory must not be empty");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "model directory must not be empty");
         return false;
     }
     if (model_directory.find('\0') != std::string_view::npos) {
         set_error_locked(
-            AILA_ERR_INVALID_ARGUMENT,
+            ALIA_ERR_INVALID_ARGUMENT,
             "model directory must not contain an embedded NUL");
         return false;
     }
     if (max_seq_len <= 0) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "max_seq_len must be positive");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "max_seq_len must be positive");
         return false;
     }
 
@@ -296,7 +296,7 @@ bool ProxyEngine::init(std::string_view model_directory, int max_seq_len) {
             runtime::ExpectedHandshake{
                 ipc::kProtocolVersion,
                 ipc::kPublicAbiVersion,
-                AILA_BUILD_ID,
+                ALIA_BUILD_ID,
             });
 
         const ipc::Frame log_response = request_locked(
@@ -328,11 +328,11 @@ bool ProxyEngine::init(std::string_view model_directory, int max_seq_len) {
         return false;
     } catch (const std::exception& exception) {
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, exception.what());
+        set_error_locked(ALIA_ERR_RUNTIME, exception.what());
         return false;
     } catch (...) {
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, "unknown proxy initialization failure");
+        set_error_locked(ALIA_ERR_RUNTIME, "unknown proxy initialization failure");
         return false;
     }
 }
@@ -344,7 +344,7 @@ void ProxyEngine::reset_context() {
         return;
     }
     if (!initialized_) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "engine is not initialized");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "engine is not initialized");
         return;
     }
     try {
@@ -359,10 +359,10 @@ void ProxyEngine::reset_context() {
         }
     } catch (const std::exception& exception) {
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, exception.what());
+        set_error_locked(ALIA_ERR_RUNTIME, exception.what());
     } catch (...) {
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, "unknown proxy reset failure");
+        set_error_locked(ALIA_ERR_RUNTIME, "unknown proxy reset failure");
     }
 }
 
@@ -373,7 +373,7 @@ int ProxyEngine::context_length() {
         return 0;
     }
     if (!initialized_) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "engine is not initialized");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "engine is not initialized");
         return 0;
     }
     try {
@@ -398,11 +398,11 @@ int ProxyEngine::context_length() {
         return static_cast<int>(length);
     } catch (const std::exception& exception) {
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, exception.what());
+        set_error_locked(ALIA_ERR_RUNTIME, exception.what());
         return 0;
     } catch (...) {
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, "unknown proxy context-length failure");
+        set_error_locked(ALIA_ERR_RUNTIME, "unknown proxy context-length failure");
         return 0;
     }
 }
@@ -410,7 +410,7 @@ int ProxyEngine::context_length() {
 bool ProxyEngine::generate_text(
     std::string_view method,
     std::string_view input,
-    const AilaGenConfig* config,
+    const AliaGenConfig* config,
     std::string& output) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (stream_active_) {
@@ -418,15 +418,15 @@ bool ProxyEngine::generate_text(
         return false;
     }
     if (!initialized_) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "engine is not initialized");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "engine is not initialized");
         return false;
     }
     if (input.find('\0') != std::string_view::npos) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "generation input must not contain an embedded NUL");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "generation input must not contain an embedded NUL");
         return false;
     }
     if (!simdjson::validate_utf8(input)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "generation input must be valid UTF-8");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "generation input must be valid UTF-8");
         return false;
     }
     try {
@@ -449,11 +449,11 @@ bool ProxyEngine::generate_text(
             output);
     } catch (const std::exception& exception) {
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, exception.what());
+        set_error_locked(ALIA_ERR_RUNTIME, exception.what());
         return false;
     } catch (...) {
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, "unknown proxy generation failure");
+        set_error_locked(ALIA_ERR_RUNTIME, "unknown proxy generation failure");
         return false;
     }
 }
@@ -461,7 +461,7 @@ bool ProxyEngine::generate_text(
 bool ProxyEngine::generate_text_v2(
     std::string_view method,
     std::string_view input,
-    const AilaGenConfigV2* config,
+    const AliaGenConfigV2* config,
     std::string& output) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (stream_active_) {
@@ -469,21 +469,21 @@ bool ProxyEngine::generate_text_v2(
         return false;
     }
     if (!initialized_) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "engine is not initialized");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "engine is not initialized");
         return false;
     }
     if (config && config->struct_size == 0) {
         set_error_locked(
-            AILA_ERR_INVALID_ARGUMENT,
+            ALIA_ERR_INVALID_ARGUMENT,
             "generation V2 config struct_size must not be zero");
         return false;
     }
     if (input.find('\0') != std::string_view::npos) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "generation input must not contain an embedded NUL");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "generation input must not contain an embedded NUL");
         return false;
     }
     if (!simdjson::validate_utf8(input)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "generation input must be valid UTF-8");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "generation input must be valid UTF-8");
         return false;
     }
     try {
@@ -506,11 +506,11 @@ bool ProxyEngine::generate_text_v2(
             output);
     } catch (const std::exception& exception) {
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, exception.what());
+        set_error_locked(ALIA_ERR_RUNTIME, exception.what());
         return false;
     } catch (...) {
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, "unknown proxy generation failure");
+        set_error_locked(ALIA_ERR_RUNTIME, "unknown proxy generation failure");
         return false;
     }
 }
@@ -518,8 +518,8 @@ bool ProxyEngine::generate_text_v2(
 int ProxyEngine::generate_stream(
     std::string_view method,
     std::string_view input,
-    const AilaGenConfig* config,
-    AilaTokenCallback callback,
+    const AliaGenConfig* config,
+    AliaTokenCallback callback,
     void* user_data) {
     std::unique_lock<std::mutex> lock(mutex_);
     if (stream_active_) {
@@ -527,12 +527,12 @@ int ProxyEngine::generate_stream(
         return -1;
     }
     if (!initialized_ || !callback) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT,
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT,
                          !initialized_ ? "engine is not initialized" : "stream callback must not be NULL");
         return -1;
     }
     if (input.find('\0') != std::string_view::npos || !simdjson::validate_utf8(input)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT,
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT,
                          "stream input must be C-string-safe valid UTF-8");
         return -1;
     }
@@ -573,12 +573,12 @@ int ProxyEngine::generate_stream(
     } catch (const std::exception& exception) {
         stream_active_ = false;
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, exception.what());
+        set_error_locked(ALIA_ERR_RUNTIME, exception.what());
         return -1;
     } catch (...) {
         stream_active_ = false;
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, "unknown proxy streaming failure");
+        set_error_locked(ALIA_ERR_RUNTIME, "unknown proxy streaming failure");
         return -1;
     }
 }
@@ -586,8 +586,8 @@ int ProxyEngine::generate_stream(
 int ProxyEngine::generate_stream_v2(
     std::string_view method,
     std::string_view input,
-    const AilaGenConfigV2* config,
-    AilaChatStreamCallback callback,
+    const AliaGenConfigV2* config,
+    AliaChatStreamCallback callback,
     void* user_data) {
     std::unique_lock<std::mutex> lock(mutex_);
     if (stream_active_) {
@@ -595,17 +595,17 @@ int ProxyEngine::generate_stream_v2(
         return -1;
     }
     if (!initialized_ || !callback) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT,
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT,
                          !initialized_ ? "engine is not initialized" : "stream callback must not be NULL");
         return -1;
     }
     if (config && config->struct_size == 0) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT,
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT,
                          "generation V2 config struct_size must not be zero");
         return -1;
     }
     if (input.find('\0') != std::string_view::npos || !simdjson::validate_utf8(input)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT,
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT,
                          "stream input must be C-string-safe valid UTF-8");
         return -1;
     }
@@ -614,7 +614,7 @@ int ProxyEngine::generate_stream_v2(
         if (text_session_) {
             try {
                 const auto result = text_session_->Generate(method, std::string(input), LegacyTextSession::Config(config), {},
-                    [&](const aila::chat::StructuredStreamEvent& event) {
+                    [&](const alia::chat::StructuredStreamEvent& event) {
                         lock.unlock();
                         int status;
                         try { status = LegacyTextSession::Deliver(event, callback, user_data); }
@@ -644,24 +644,24 @@ int ProxyEngine::generate_stream_v2(
     } catch (const std::exception& exception) {
         stream_active_ = false;
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, exception.what());
+        set_error_locked(ALIA_ERR_RUNTIME, exception.what());
         return -1;
     } catch (...) {
         stream_active_ = false;
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, "unknown proxy structured streaming failure");
+        set_error_locked(ALIA_ERR_RUNTIME, "unknown proxy structured streaming failure");
         return -1;
     }
 }
 
 bool ProxyEngine::transcribe(
     std::string_view wav_path,
-    const AilaGenConfig* config,
+    const AliaGenConfig* config,
     const char* forced_language,
     const char* system_prompt,
     float segment_sec,
     int past_text_conditioning,
-    AilaTokenCallback callback,
+    AliaTokenCallback callback,
     void* user_data,
     std::string& transcript,
     std::string& language) {
@@ -674,11 +674,11 @@ bool ProxyEngine::transcribe(
         !simdjson::validate_utf8(wav_path) || !valid_optional_c_string(forced_language) ||
         !valid_optional_c_string(system_prompt) || !valid_asr_legacy_config(config) ||
         !finite_float_bits(segment_sec) || segment_sec < 0.0f) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "ASR transcription arguments are invalid");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "ASR transcription arguments are invalid");
         return false;
     }
     if (text_session_) {
-        set_error_locked(AILA_ERR_MODEL_CAPABILITY, "This text model does not support ASR");
+        set_error_locked(ALIA_ERR_MODEL_CAPABILITY, "This text model does not support ASR");
         return false;
     }
     stream_active_ = true;
@@ -788,18 +788,18 @@ bool ProxyEngine::transcribe(
     } catch (const std::exception& exception) {
         stream_active_ = false;
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, exception.what());
+        set_error_locked(ALIA_ERR_RUNTIME, exception.what());
         return false;
     } catch (...) {
         stream_active_ = false;
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, "unknown ASR transcription failure");
+        set_error_locked(ALIA_ERR_RUNTIME, "unknown ASR transcription failure");
         return false;
     }
 }
 
 bool ProxyEngine::transcribe_stream_create(
-    const AilaGenConfig* config,
+    const AliaGenConfig* config,
     const char* forced_language,
     const char* system_prompt,
     uint64_t& worker_session,
@@ -811,7 +811,7 @@ bool ProxyEngine::transcribe_stream_create(
     if (!initialized_ || !valid_asr_legacy_config(config) ||
         !valid_optional_c_string(forced_language) ||
         !valid_optional_c_string(system_prompt)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "ASR stream arguments are invalid");
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "ASR stream arguments are invalid");
         return false;
     }
     try {
@@ -852,21 +852,21 @@ bool ProxyEngine::transcribe_stream_create(
         clear_error_locked();
         return true;
     } catch (const std::exception& exception) {
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, exception.what()); return false;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, exception.what()); return false;
     } catch (...) {
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, "unknown ASR stream creation failure"); return false;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, "unknown ASR stream creation failure"); return false;
     }
 }
 
 int ProxyEngine::transcribe_stream_feed(
     uint64_t worker_session, uint64_t stream_id, const float* samples, int sample_count) {
     std::lock_guard<std::mutex> lock(mutex_);
-    if (stream_active_) { set_stream_busy_error_locked(); return AILA_ERR_INVALID_ARGUMENT; }
+    if (stream_active_) { set_stream_busy_error_locked(); return ALIA_ERR_INVALID_ARGUMENT; }
     if (!asr_stream_is_active_locked(worker_session, stream_id) ||
         !samples || sample_count <= 0 ||
         static_cast<size_t>(sample_count) > ipc::kMaxAttachmentBytes / sizeof(float)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "ASR stream audio arguments are invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "ASR stream audio arguments are invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         const size_t bytes = static_cast<size_t>(sample_count) * sizeof(float);
@@ -898,11 +898,11 @@ int ProxyEngine::transcribe_stream_feed(
         for (auto field : object) { (void)field; ++fields; }
         if (fields != 1) throw malformed_response("ASR stream feed response contained extra fields");
         clear_error_locked();
-        return AILA_OK;
+        return ALIA_OK;
     } catch (const std::exception& exception) {
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, exception.what()); return AILA_ERR_RUNTIME;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, exception.what()); return ALIA_ERR_RUNTIME;
     } catch (...) {
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, "unknown ASR stream feed failure"); return AILA_ERR_RUNTIME;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, "unknown ASR stream feed failure"); return ALIA_ERR_RUNTIME;
     }
 }
 
@@ -911,10 +911,10 @@ int ProxyEngine::transcribe_stream_get_text(
     std::string& stable, std::string& partial) {
     std::lock_guard<std::mutex> lock(mutex_);
     stable.clear(); partial.clear();
-    if (stream_active_) { set_stream_busy_error_locked(); return AILA_ERR_INVALID_ARGUMENT; }
+    if (stream_active_) { set_stream_busy_error_locked(); return ALIA_ERR_INVALID_ARGUMENT; }
     if (!asr_stream_is_active_locked(worker_session, stream_id)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "ASR stream handle is invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "ASR stream handle is invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         const ipc::Frame response = request_locked(
@@ -950,11 +950,11 @@ int ProxyEngine::transcribe_stream_get_text(
             throw malformed_response("ASR stream text was invalid UTF-8");
         }
         clear_error_locked();
-        return AILA_OK;
+        return ALIA_OK;
     } catch (const std::exception& exception) {
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, exception.what()); return AILA_ERR_RUNTIME;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, exception.what()); return ALIA_ERR_RUNTIME;
     } catch (...) {
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, "unknown ASR stream get_text failure"); return AILA_ERR_RUNTIME;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, "unknown ASR stream get_text failure"); return ALIA_ERR_RUNTIME;
     }
 }
 
@@ -965,7 +965,7 @@ void ProxyEngine::transcribe_stream_destroy(
         std::lock_guard<std::mutex> lock(mutex_);
         if (!asr_stream_is_active_locked(worker_session, stream_id)) {
             if (!stream_active_) {
-                set_error_locked(AILA_ERR_INVALID_ARGUMENT, "ASR stream handle is stale or invalid");
+                set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "ASR stream handle is stale or invalid");
             }
             return;
         }
@@ -981,7 +981,7 @@ void ProxyEngine::transcribe_stream_destroy(
         clear_error_locked();
     } catch (const std::exception& exception) {
         std::lock_guard<std::mutex> lock(mutex_);
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, exception.what());
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, exception.what());
     } catch (...) {
         try { std::lock_guard<std::mutex> lock(mutex_); shutdown_locked(); }
         catch (...) {}
@@ -1145,13 +1145,13 @@ std::vector<std::byte> bytes_from(const void* data, size_t size) {
 int ProxyEngine::synthesize_wav(
     const int* text_tokens, int text_tokens_len,
     const float* speaker_embedding, int speaker_embedding_len,
-    const AilaGenConfig* config, std::vector<float>& samples) {
+    const AliaGenConfig* config, std::vector<float>& samples) {
     std::lock_guard<std::mutex> lock(mutex_);
     samples.clear();
     if (stream_active_ || !initialized_ || !text_tokens || text_tokens_len <= 0 ||
         !valid_asr_legacy_config(config)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "TTS synthesis arguments are invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "TTS synthesis arguments are invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         const int normalized_embedding_len =
@@ -1161,8 +1161,8 @@ int ProxyEngine::synthesize_wav(
             static_cast<size_t>(normalized_embedding_len) * sizeof(float);
         if (token_bytes > ipc::kMaxAttachmentBytes ||
             embedding_bytes > ipc::kMaxAttachmentBytes - token_bytes) {
-            set_error_locked(AILA_ERR_INVALID_ARGUMENT, "TTS synthesis attachment is too large");
-            return AILA_ERR_INVALID_ARGUMENT;
+            set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "TTS synthesis attachment is too large");
+            return ALIA_ERR_INVALID_ARGUMENT;
         }
         std::vector<std::byte> attachment(token_bytes + embedding_bytes);
         std::memcpy(attachment.data(), text_tokens, token_bytes);
@@ -1180,29 +1180,29 @@ int ProxyEngine::synthesize_wav(
             return error_code_;
         }
         parse_float_result(response, "tts.synthesize_wav", samples);
-        clear_error_locked(); return AILA_OK;
+        clear_error_locked(); return ALIA_OK;
     } catch (const std::exception& exception) {
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, exception.what()); return AILA_ERR_RUNTIME;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, exception.what()); return ALIA_ERR_RUNTIME;
     }
 }
 
 int ProxyEngine::synthesize_text_to_wav(
     std::string_view text, const float* speaker_embedding, int speaker_embedding_len,
-    const AilaGenConfig* config, std::vector<float>& samples) {
+    const AliaGenConfig* config, std::vector<float>& samples) {
     std::lock_guard<std::mutex> lock(mutex_);
     samples.clear();
     if (stream_active_ || !initialized_ || text.find('\0') != std::string_view::npos ||
         !simdjson::validate_utf8(text) || !valid_asr_legacy_config(config)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "TTS text synthesis arguments are invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "TTS text synthesis arguments are invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         const int normalized_embedding_len =
             speaker_embedding != nullptr && speaker_embedding_len > 0 ? speaker_embedding_len : 0;
         const size_t bytes = static_cast<size_t>(normalized_embedding_len) * sizeof(float);
         if (bytes > ipc::kMaxAttachmentBytes) {
-            set_error_locked(AILA_ERR_INVALID_ARGUMENT, "speaker embedding is too large");
-            return AILA_ERR_INVALID_ARGUMENT;
+            set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "speaker embedding is too large");
+            return ALIA_ERR_INVALID_ARGUMENT;
         }
         const std::string payload = std::string("{\"text\":") + json_string(text) +
             ",\"embeddingCount\":" + std::to_string(normalized_embedding_len) +
@@ -1215,17 +1215,17 @@ int ProxyEngine::synthesize_text_to_wav(
             return error_code_;
         }
         parse_float_result(response, "tts.synthesize_text_to_wav", samples);
-        clear_error_locked(); return AILA_OK;
+        clear_error_locked(); return ALIA_OK;
     } catch (const std::exception& exception) {
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, exception.what()); return AILA_ERR_RUNTIME;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, exception.what()); return ALIA_ERR_RUNTIME;
     }
 }
 
 int ProxyEngine::synthesize_file(
     std::string_view text, const char* reference_audio_path, const char* speaker_name,
-    const char* instruct_text, const char* language, const AilaGenConfig* config,
+    const char* instruct_text, const char* language, const AliaGenConfig* config,
     std::string_view output_wav_path,
-    const AilaTTSOptions* options) {
+    const AliaTTSOptions* options) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (stream_active_ || !initialized_ || text.find('\0') != std::string_view::npos ||
         output_wav_path.find('\0') != std::string_view::npos ||
@@ -1233,8 +1233,8 @@ int ProxyEngine::synthesize_file(
         !valid_optional_c_string(reference_audio_path) || !valid_optional_c_string(speaker_name) ||
         !valid_optional_c_string(instruct_text) || !valid_optional_c_string(language) ||
         !valid_asr_legacy_config(config)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "TTS file synthesis arguments are invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "TTS file synthesis arguments are invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         const std::string payload = std::string("{\"text\":") + json_string(text) +
@@ -1248,9 +1248,9 @@ int ProxyEngine::synthesize_file(
             ",\"voiceCloneMode\":" + std::to_string(options ? static_cast<int>(options->voice_clone_mode) : 0) + "}";
         const ipc::Frame response = request_locked("tts.synthesize", payload);
         if (!accept_lifecycle_response_locked(response, "tts.synthesize")) return error_code_;
-        clear_error_locked(); return AILA_OK;
+        clear_error_locked(); return ALIA_OK;
     } catch (const std::exception& exception) {
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, exception.what()); return AILA_ERR_RUNTIME;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, exception.what()); return ALIA_ERR_RUNTIME;
     }
 }
 
@@ -1259,8 +1259,8 @@ int ProxyEngine::decode_mimi(const int32_t* codes, int n_frames, std::vector<flo
     samples.clear();
     if (stream_active_ || !initialized_ || !codes || n_frames <= 0 ||
         static_cast<size_t>(n_frames) > ipc::kMaxAttachmentBytes / (16 * sizeof(int32_t))) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "Mimi decode arguments are invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "Mimi decode arguments are invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         const size_t count = static_cast<size_t>(n_frames) * 16;
@@ -1274,9 +1274,9 @@ int ProxyEngine::decode_mimi(const int32_t* codes, int n_frames, std::vector<flo
             return error_code_;
         }
         parse_float_result(response, "mimi.decode", samples);
-        clear_error_locked(); return AILA_OK;
+        clear_error_locked(); return ALIA_OK;
     } catch (const std::exception& exception) {
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, exception.what()); return AILA_ERR_RUNTIME;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, exception.what()); return ALIA_ERR_RUNTIME;
     }
 }
 
@@ -1286,8 +1286,8 @@ int ProxyEngine::extract_speaker_embedding(
     embedding.clear();
     if (stream_active_ || !initialized_ ||
         audio_path.find('\0') != std::string_view::npos || !simdjson::validate_utf8(audio_path)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "speaker embedding path is invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "speaker embedding path is invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         const ipc::Frame response = request_locked(
@@ -1297,9 +1297,9 @@ int ProxyEngine::extract_speaker_embedding(
             return error_code_;
         }
         parse_float_result(response, "tts.extract_embedding", embedding);
-        clear_error_locked(); return AILA_OK;
+        clear_error_locked(); return ALIA_OK;
     } catch (const std::exception& exception) {
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, exception.what()); return AILA_ERR_RUNTIME;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, exception.what()); return ALIA_ERR_RUNTIME;
     }
 }
 
@@ -1311,15 +1311,15 @@ int ProxyEngine::align(
     words.clear();
     if (stream_active_) {
         set_stream_busy_error_locked();
-        return AILA_ERR_INVALID_ARGUMENT;
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     if (!initialized_ || !samples || sample_count <= 0 ||
         text.find('\0') != std::string_view::npos ||
         language.find('\0') != std::string_view::npos ||
         !simdjson::validate_utf8(text) || !simdjson::validate_utf8(language) ||
         static_cast<size_t>(sample_count) > ipc::kMaxAttachmentBytes / sizeof(float)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "alignment arguments are invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "alignment arguments are invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         const size_t byte_count = static_cast<size_t>(sample_count) * sizeof(float);
@@ -1330,8 +1330,8 @@ int ProxyEngine::align(
             std::to_string(byte_count) + ",\"text\":" + json_string(text) +
             ",\"language\":" + json_string(language) + "}";
         if (!encoded_request_header_fits("align", payload, next_request_id_)) {
-            set_error_locked(AILA_ERR_INVALID_ARGUMENT, "alignment request metadata is too large");
-            return AILA_ERR_INVALID_ARGUMENT;
+            set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "alignment request metadata is too large");
+            return ALIA_ERR_INVALID_ARGUMENT;
         }
         const ipc::Frame response = request_locked(
             "align", payload, bytes_from(samples, byte_count));
@@ -1341,17 +1341,17 @@ int ProxyEngine::align(
         }
         parse_alignment_result(response, "align", words);
         clear_error_locked();
-        return AILA_OK;
+        return ALIA_OK;
     } catch (const std::exception& exception) {
         words.clear();
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, exception.what());
-        return AILA_ERR_RUNTIME;
+        set_error_locked(ALIA_ERR_RUNTIME, exception.what());
+        return ALIA_ERR_RUNTIME;
     } catch (...) {
         words.clear();
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, "unknown forced alignment failure");
-        return AILA_ERR_RUNTIME;
+        set_error_locked(ALIA_ERR_RUNTIME, "unknown forced alignment failure");
+        return ALIA_ERR_RUNTIME;
     }
 }
 
@@ -1363,21 +1363,21 @@ int ProxyEngine::align_words(
     words.clear();
     if (stream_active_) {
         set_stream_busy_error_locked();
-        return AILA_ERR_INVALID_ARGUMENT;
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     if (!initialized_ || !samples || sample_count <= 0 ||
         input_words.empty() || input_words.size() > static_cast<size_t>((std::numeric_limits<int>::max)()) ||
         static_cast<size_t>(sample_count) > ipc::kMaxAttachmentBytes / sizeof(float)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "pre-tokenized alignment arguments are invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "pre-tokenized alignment arguments are invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     const size_t audio_bytes = static_cast<size_t>(sample_count) * sizeof(float);
     size_t total_bytes = audio_bytes;
     for (const std::string& word : input_words) {
         if (word.find('\0') != std::string::npos || !simdjson::validate_utf8(word) ||
             word.size() > ipc::kMaxAttachmentBytes - total_bytes) {
-            set_error_locked(AILA_ERR_INVALID_ARGUMENT, "pre-tokenized alignment words are invalid or too large");
-            return AILA_ERR_INVALID_ARGUMENT;
+            set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "pre-tokenized alignment words are invalid or too large");
+            return ALIA_ERR_INVALID_ARGUMENT;
         }
         total_bytes += word.size();
     }
@@ -1397,8 +1397,8 @@ int ProxyEngine::align_words(
             std::to_string(input_words.size()) + ",\"wordByteLengths\":" + lengths +
             ",\"byteCount\":" + std::to_string(total_bytes) + "}";
         if (!encoded_request_header_fits("align.words", payload, next_request_id_)) {
-            set_error_locked(AILA_ERR_INVALID_ARGUMENT, "pre-tokenized alignment metadata is too large");
-            return AILA_ERR_INVALID_ARGUMENT;
+            set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "pre-tokenized alignment metadata is too large");
+            return ALIA_ERR_INVALID_ARGUMENT;
         }
         std::vector<std::byte> attachment(total_bytes);
         std::memcpy(attachment.data(), samples, audio_bytes);
@@ -1416,29 +1416,29 @@ int ProxyEngine::align_words(
         }
         parse_alignment_result(response, "align.words", words);
         clear_error_locked();
-        return AILA_OK;
+        return ALIA_OK;
     } catch (const std::exception& exception) {
         words.clear();
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, exception.what());
-        return AILA_ERR_RUNTIME;
+        set_error_locked(ALIA_ERR_RUNTIME, exception.what());
+        return ALIA_ERR_RUNTIME;
     } catch (...) {
         words.clear();
         shutdown_locked();
-        set_error_locked(AILA_ERR_RUNTIME, "unknown pre-tokenized alignment failure");
-        return AILA_ERR_RUNTIME;
+        set_error_locked(ALIA_ERR_RUNTIME, "unknown pre-tokenized alignment failure");
+        return ALIA_ERR_RUNTIME;
     }
 }
 
-int ProxyEngine::detect_file(std::string_view path, const AilaDetectionConfig* config,
+int ProxyEngine::detect_file(std::string_view path, const AliaDetectionConfig* config,
                              std::vector<DetectionResult>& detections) {
     std::lock_guard<std::mutex> lock(mutex_);
     detections.clear();
     if (stream_active_ || !initialized_ || path.empty() ||
         path.find('\0') != std::string_view::npos || !simdjson::validate_utf8(path) ||
         !valid_detection_config(config)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "detection file arguments are invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "detection file arguments are invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         const std::string payload = "{" + detection_config_json_fields(config) +
@@ -1449,22 +1449,22 @@ int ProxyEngine::detect_file(std::string_view path, const AilaDetectionConfig* c
             return error_code_;
         }
         parse_detection_result(response, "vision.detect_file", detections);
-        clear_error_locked(); return AILA_OK;
+        clear_error_locked(); return ALIA_OK;
     } catch (const std::exception& error) {
-        detections.clear(); shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, error.what());
-        return AILA_ERR_RUNTIME;
+        detections.clear(); shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, error.what());
+        return ALIA_ERR_RUNTIME;
     }
 }
 
 int ProxyEngine::detect_encoded(const void* bytes, size_t size,
-                                const AilaDetectionConfig* config,
+                                const AliaDetectionConfig* config,
                                 std::vector<DetectionResult>& detections) {
     std::lock_guard<std::mutex> lock(mutex_);
     detections.clear();
     if (stream_active_ || !initialized_ || !bytes || size == 0 ||
         size > ipc::kMaxAttachmentBytes || !valid_detection_config(config)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "encoded detection arguments are invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "encoded detection arguments are invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         const std::string payload = "{" + detection_config_json_fields(config) +
@@ -1476,20 +1476,20 @@ int ProxyEngine::detect_encoded(const void* bytes, size_t size,
             return error_code_;
         }
         parse_detection_result(response, "vision.detect_encoded", detections);
-        clear_error_locked(); return AILA_OK;
+        clear_error_locked(); return ALIA_OK;
     } catch (const std::exception& error) {
-        detections.clear(); shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, error.what());
-        return AILA_ERR_RUNTIME;
+        detections.clear(); shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, error.what());
+        return ALIA_ERR_RUNTIME;
     }
 }
 
 int ProxyEngine::detect_pixels(const void* pixels, size_t size, int width, int height,
-                               int row_stride, AilaPixelFormat format,
-                               const AilaDetectionConfig* config,
+                               int row_stride, AliaPixelFormat format,
+                               const AliaDetectionConfig* config,
                                std::vector<DetectionResult>& detections) {
     std::lock_guard<std::mutex> lock(mutex_);
     detections.clear();
-    const int channels = format == AILA_PIXEL_RGB8 || format == AILA_PIXEL_BGR8 ? 3 : 4;
+    const int channels = format == ALIA_PIXEL_RGB8 || format == ALIA_PIXEL_BGR8 ? 3 : 4;
     const size_t minimum_row = width > 0 ? static_cast<size_t>(width) * channels : 0;
     const bool valid_shape = pixels && size > 0 && size <= ipc::kMaxAttachmentBytes &&
         width > 0 && height > 0 && row_stride > 0 &&
@@ -1498,10 +1498,10 @@ int ProxyEngine::detect_pixels(const void* pixels, size_t size, int width, int h
             ((std::numeric_limits<size_t>::max)() - minimum_row) /
                 static_cast<size_t>(row_stride) &&
         size >= static_cast<size_t>(height - 1) * row_stride + minimum_row;
-    if (stream_active_ || !initialized_ || format < AILA_PIXEL_RGB8 ||
-        format > AILA_PIXEL_BGRA8 || !valid_shape || !valid_detection_config(config)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "raw-pixel detection arguments are invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+    if (stream_active_ || !initialized_ || format < ALIA_PIXEL_RGB8 ||
+        format > ALIA_PIXEL_BGRA8 || !valid_shape || !valid_detection_config(config)) {
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "raw-pixel detection arguments are invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     try {
         const std::string payload = "{" + detection_config_json_fields(config) +
@@ -1517,18 +1517,18 @@ int ProxyEngine::detect_pixels(const void* pixels, size_t size, int width, int h
             return error_code_;
         }
         parse_detection_result(response, "vision.detect_pixels", detections);
-        clear_error_locked(); return AILA_OK;
+        clear_error_locked(); return ALIA_OK;
     } catch (const std::exception& error) {
-        detections.clear(); shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, error.what());
-        return AILA_ERR_RUNTIME;
+        detections.clear(); shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, error.what());
+        return ALIA_ERR_RUNTIME;
     }
 }
 
 int ProxyEngine::synthesize_stream(
     std::string_view text, const char* reference_audio_path, const char* speaker_name,
-    const char* instruct_text, const char* language, const AilaGenConfig* config,
-    const AilaTTSOptions* options,
-    AilaAudioCallback callback, void* user_data,
+    const char* instruct_text, const char* language, const AliaGenConfig* config,
+    const AliaTTSOptions* options,
+    AliaAudioCallback callback, void* user_data,
     const std::atomic_bool& cancellation_requested,
     const std::function<void()>& request_started) {
     std::unique_lock<std::mutex> lock(mutex_);
@@ -1536,12 +1536,12 @@ int ProxyEngine::synthesize_stream(
         !simdjson::validate_utf8(text) || !valid_optional_c_string(reference_audio_path) ||
         !valid_optional_c_string(speaker_name) || !valid_optional_c_string(instruct_text) ||
         !valid_optional_c_string(language) || !valid_asr_legacy_config(config)) {
-        set_error_locked(AILA_ERR_INVALID_ARGUMENT, "TTS stream arguments are invalid");
-        return AILA_ERR_INVALID_ARGUMENT;
+        set_error_locked(ALIA_ERR_INVALID_ARGUMENT, "TTS stream arguments are invalid");
+        return ALIA_ERR_INVALID_ARGUMENT;
     }
     if (text_session_) {
-        set_error_locked(AILA_ERR_MODEL_CAPABILITY, "This text model does not support TTS");
-        return AILA_ERR_MODEL_CAPABILITY;
+        set_error_locked(ALIA_ERR_MODEL_CAPABILITY, "This text model does not support TTS");
+        return ALIA_ERR_MODEL_CAPABILITY;
     }
     stream_active_ = true;
     try {
@@ -1639,13 +1639,13 @@ int ProxyEngine::synthesize_stream(
             throw malformed_response("TTS stream result was invalid");
         }
         clear_error_locked();
-        return status == 0 ? AILA_OK : AILA_ERR_RUNTIME;
+        return status == 0 ? ALIA_OK : ALIA_ERR_RUNTIME;
     } catch (const std::exception& exception) {
         stream_active_ = false;
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, exception.what()); return AILA_ERR_RUNTIME;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, exception.what()); return ALIA_ERR_RUNTIME;
     } catch (...) {
         stream_active_ = false;
-        shutdown_locked(); set_error_locked(AILA_ERR_RUNTIME, "unknown TTS stream failure"); return AILA_ERR_RUNTIME;
+        shutdown_locked(); set_error_locked(ALIA_ERR_RUNTIME, "unknown TTS stream failure"); return ALIA_ERR_RUNTIME;
     }
 }
 
@@ -1665,7 +1665,7 @@ void ProxyEngine::record_invalid_argument(std::string message) {
         set_stream_busy_error_locked();
         return;
     }
-    set_error_locked(AILA_ERR_INVALID_ARGUMENT, std::move(message));
+    set_error_locked(ALIA_ERR_INVALID_ARGUMENT, std::move(message));
 }
 
 void ProxyEngine::record_runtime_error(std::string message) {
@@ -1674,7 +1674,7 @@ void ProxyEngine::record_runtime_error(std::string message) {
         set_stream_busy_error_locked();
         return;
     }
-    set_error_locked(AILA_ERR_RUNTIME, std::move(message));
+    set_error_locked(ALIA_ERR_RUNTIME, std::move(message));
 }
 
 ipc::Frame ProxyEngine::request_locked(std::string method, std::string payload_json) {
@@ -1701,7 +1701,7 @@ ipc::Frame ProxyEngine::request_locked(
         ipc::Frame response;
         response.header = request.header;
         response.header.kind = "error";
-        response.header.payload_json = std::string("{\"code\":") + std::to_string(AILA_ERR_MODEL_CAPABILITY) +
+        response.header.payload_json = std::string("{\"code\":") + std::to_string(ALIA_ERR_MODEL_CAPABILITY) +
             ",\"message\":\"This text model does not support the requested media capability\"}";
         return response;
     }
@@ -1747,11 +1747,11 @@ bool ProxyEngine::accept_error_response_locked(
     if (parser.parse(response.header.payload_json).get(payload) != simdjson::SUCCESS ||
         payload["code"].get_int64().get(code) != simdjson::SUCCESS ||
         payload["message"].get_string().get(message) != simdjson::SUCCESS ||
-        code < AILA_OK || code > (std::numeric_limits<int>::max)()) {
+        code < ALIA_OK || code > (std::numeric_limits<int>::max)()) {
         throw malformed_response("error payload requires integer code and string message");
     }
     set_error_locked(
-        code == AILA_OK ? AILA_ERR_RUNTIME : static_cast<int>(code),
+        code == ALIA_OK ? ALIA_ERR_RUNTIME : static_cast<int>(code),
         message.empty() ? std::string(fallback_message) : std::string(message));
     return false;
 }
@@ -1775,7 +1775,7 @@ bool ProxyEngine::accept_stream_error_response_locked(
         object["code"].get_int64().get(code) != simdjson::SUCCESS ||
         object["message"].get_string().get(message) != simdjson::SUCCESS ||
         object["eventCount"].get_uint64().get(event_count) != simdjson::SUCCESS ||
-        code < AILA_OK || code > (std::numeric_limits<int>::max)() ||
+        code < ALIA_OK || code > (std::numeric_limits<int>::max)() ||
         event_count == 0 || event_count > ipc::kMaxStreamEventCount) {
         throw malformed_response(
             "stream error payload requires code, message, and bounded eventCount");
@@ -1786,7 +1786,7 @@ bool ProxyEngine::accept_stream_error_response_locked(
         throw malformed_response("stream error payload contained unexpected fields");
     }
     set_error_locked(
-        code == AILA_OK ? AILA_ERR_RUNTIME : static_cast<int>(code),
+        code == ALIA_OK ? ALIA_ERR_RUNTIME : static_cast<int>(code),
         message.empty() ? std::string(fallback_message) : std::string(message));
     return false;
 }
@@ -1835,8 +1835,8 @@ bool ProxyEngine::generate_payload_locked(
 int ProxyEngine::stream_payload_locked(
     std::string_view method,
     std::string payload_json,
-    AilaTokenCallback token_callback,
-    AilaChatStreamCallback structured_callback,
+    AliaTokenCallback token_callback,
+    AliaChatStreamCallback structured_callback,
     void* user_data,
     std::unique_lock<std::mutex>& engine_lock) {
     ipc::Frame request;
@@ -1927,9 +1927,9 @@ int ProxyEngine::stream_payload_locked(
             uint64_t struct_size = 0;
             int64_t type = 0;
             if (object["structSize"].get_uint64().get(struct_size) != simdjson::SUCCESS ||
-                struct_size != sizeof(AilaChatStreamEvent) ||
+                struct_size != sizeof(AliaChatStreamEvent) ||
                 object["type"].get_int64().get(type) != simdjson::SUCCESS ||
-                type < AILA_CHAT_STREAM_REASONING_DELTA || type > AILA_CHAT_STREAM_FINAL) {
+                type < ALIA_CHAT_STREAM_REASONING_DELTA || type > ALIA_CHAT_STREAM_FINAL) {
                 throw malformed_response("structured stream event size or type was invalid");
             }
             auto optional_string = [&](const char* name) -> std::optional<std::string> {
@@ -1952,7 +1952,7 @@ int ProxyEngine::stream_payload_locked(
             const auto finish_reason = optional_string("finishReason");
             const auto warnings_json = optional_string("warningsJson");
             const auto tool_calls_json = optional_string("toolCallsJson");
-            AilaChatStreamEvent abi_event{};
+            AliaChatStreamEvent abi_event{};
             abi_event.struct_size = sizeof(abi_event);
             abi_event.type = static_cast<int>(type);
             abi_event.text = text ? text->c_str() : nullptr;
@@ -2019,12 +2019,12 @@ void ProxyEngine::set_error_locked(int code, std::string message) {
 
 void ProxyEngine::set_stream_busy_error_locked() {
     set_error_locked(
-        AILA_ERR_INVALID_ARGUMENT,
+        ALIA_ERR_INVALID_ARGUMENT,
         "engine operation is unavailable while a streaming callback is active");
 }
 
 void ProxyEngine::clear_error_locked() {
-    error_code_ = AILA_OK;
+    error_code_ = ALIA_OK;
     error_message_.clear();
 }
 
@@ -2122,4 +2122,4 @@ void ProxyEngine::set_log_level(int level) noexcept {
     }
 }
 
-} // namespace aila::proxy
+} // namespace alia::proxy

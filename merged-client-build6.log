@@ -4,19 +4,19 @@
 -- Aurex Level Zero loader : C:/Program Files/LevelZeroSDK/1.33.1/lib/ze_loader.lib
 -- Configuring done (1.2s)
 -- Generating done (0.5s)
--- Build files have been written to: E:/Aila-src/build-merged
+-- Build files have been written to: E:/Alia-src/build-merged
 :: build info ::
-   repo root    : E:\Aila-src
+   repo root    : E:\Alia-src
    git commit   : 57c1041 (local/1m-context)
-   build dir    : E:\Aila-src\build-merged
+   build dir    : E:\Alia-src\build-merged
    build type   : Release
    oneAPI stack : oneapi-2026.2 (candidate)
    compiler     : C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\bin\icx-cl.exe
    generator    : Ninja
    profile      : Release
    DG2 AOT      : ON (NO_RDC=ON, split=per_kernel, link_jobs=16)
-[1/49] Building CXX object CMakeFiles\AilaCoreOps.dir\src\ops\QsaIndexerOps.cpp.obj
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(237,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+[1/49] Building CXX object CMakeFiles\AliaCoreOps.dir\src\ops\QsaIndexerOps.cpp.obj
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(237,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   237 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -28,7 +28,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(243,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(243,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   243 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -40,7 +40,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(249,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(249,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   249 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -52,7 +52,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(436,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(436,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   436 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -64,7 +64,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(442,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(442,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   442 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -76,7 +76,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(448,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(448,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   448 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -88,7 +88,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(466,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(466,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   466 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -100,7 +100,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(542,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(542,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   542 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -112,7 +112,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(555,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(555,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   555 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -124,7 +124,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(600,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(600,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   600 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -136,7 +136,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(613,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(613,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   613 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -148,7 +148,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(616,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(616,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   616 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -160,7 +160,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(625,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(625,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   625 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -172,7 +172,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(647,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(647,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   647 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -184,7 +184,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1330,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1330,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1330 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -196,7 +196,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1444,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1444,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1444 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -208,7 +208,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1626,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1626,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1626 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -220,7 +220,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1639,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1639,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1639 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -232,7 +232,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1675,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1675,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1675 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -244,7 +244,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1692,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1692,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1692 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -256,7 +256,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1695,34): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1695,34): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1695 |                             item.barrier(sycl::access::fence_space::local_space);
       |                                  ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -268,7 +268,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1705,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1705,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1705 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -280,7 +280,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1823,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1823,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1823 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -292,7 +292,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1838,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1838,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1838 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -304,7 +304,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1855,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1855,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1855 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -316,7 +316,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1868,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1868,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1868 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -328,7 +328,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1871,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1871,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1871 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -340,7 +340,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1880,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1880,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1880 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -352,7 +352,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1900,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1900,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1900 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -364,7 +364,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1976,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1976,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1976 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -376,7 +376,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2008,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2008,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2008 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -388,7 +388,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2026,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2026,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2026 |                         item.barrier(
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -400,7 +400,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2056,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2056,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2056 |                     item.barrier(
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -412,7 +412,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2094,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2094,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2094 |                     item.barrier(
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -424,7 +424,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2121 |                     item.barrier(
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -436,7 +436,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2431,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2431,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2431 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -448,7 +448,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2437,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2437,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2437 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -460,7 +460,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2443,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2443,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2443 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -472,7 +472,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2580,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2580,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2580 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -484,7 +484,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2785,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2785,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2785 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -496,7 +496,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2798,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2798,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2798 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -508,7 +508,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2817,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2817,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2817 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -520,7 +520,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2830,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2830,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2830 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -532,7 +532,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2833,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2833,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2833 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -544,7 +544,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2842,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2842,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2842 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -556,7 +556,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2862,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2862,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2862 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -568,7 +568,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1115,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1115,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1115 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -580,7 +580,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1121 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -592,7 +592,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1127,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1127,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1127 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -604,7 +604,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1148,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1148,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1148 |                     item.barrier(
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -616,16 +616,16 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1115,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1115,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1115 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1070,40): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1070,40): note: while substituting into a lambda expression here
  1070 |             [=](sycl::nd_item<1> item) {
       |                                        ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1062,48): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1062,48): note: while substituting into a lambda expression here
  1062 |     ctx.queue().submit([&](sycl::handler& cgh) {
       |                                                ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1177,5): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_compress_key_blocks_impl<false>' requested here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1177,5): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_compress_key_blocks_impl<false>' requested here
  1177 |     qsa_compress_key_blocks_impl<false>(
       |     ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -637,7 +637,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1121 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -649,7 +649,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1127,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1127,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1127 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -661,16 +661,16 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1115,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1115,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1115 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1070,40): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1070,40): note: while substituting into a lambda expression here
  1070 |             [=](sycl::nd_item<1> item) {
       |                                        ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1062,48): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1062,48): note: while substituting into a lambda expression here
  1062 |     ctx.queue().submit([&](sycl::handler& cgh) {
       |                                                ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1227,5): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_compress_key_blocks_impl<true>' requested here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1227,5): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_compress_key_blocks_impl<true>' requested here
  1227 |     qsa_compress_key_blocks_impl<true>(
       |     ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -682,7 +682,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1121 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -694,7 +694,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1127,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1127,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1127 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -706,7 +706,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1148,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1148,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1148 |                     item.barrier(
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -718,7 +718,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
    82 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -730,7 +730,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   104 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -742,7 +742,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   118 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -754,16 +754,16 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
    82 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(62,74): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(62,74): note: while substituting into a lambda expression here
    62 |             [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(16)]] {
       |                                                                          ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(59,48): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(59,48): note: while substituting into a lambda expression here
    59 |     ctx.queue().submit([&](sycl::handler& cgh) {
       |                                                ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1572,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<4, 1>' requested here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1572,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<4, 1>' requested here
  1572 |             qsa_radix_select_blocks<4>(ctx, scores.data_as<float>(), active_blocks_out.data_as<int>(),
       |             ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -775,7 +775,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   104 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -787,7 +787,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   118 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -799,16 +799,16 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
    82 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(62,74): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(62,74): note: while substituting into a lambda expression here
    62 |             [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(16)]] {
       |                                                                          ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(59,48): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(59,48): note: while substituting into a lambda expression here
    59 |     ctx.queue().submit([&](sycl::handler& cgh) {
       |                                                ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1575,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<8, 1>' requested here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1575,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<8, 1>' requested here
  1575 |             qsa_radix_select_blocks<8>(ctx, scores.data_as<float>(), active_blocks_out.data_as<int>(),
       |             ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -820,7 +820,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   104 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -832,7 +832,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   118 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -844,16 +844,16 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
    82 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(62,74): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(62,74): note: while substituting into a lambda expression here
    62 |             [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(16)]] {
       |                                                                          ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(59,48): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(59,48): note: while substituting into a lambda expression here
    59 |     ctx.queue().submit([&](sycl::handler& cgh) {
       |                                                ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1578,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<8, 4>' requested here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1578,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<8, 4>' requested here
  1578 |             qsa_radix_select_blocks<8, 4>(ctx, scores.data_as<float>(), active_blocks_out.data_as<int>(),
       |             ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -865,7 +865,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   104 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -877,7 +877,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   118 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -942,7 +942,7 @@ Compilation from IR - skipping loading of FCL
 Build succeeded.
 Compilation from IR - skipping loading of FCL
 Build succeeded.
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(237,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(237,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   237 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -954,7 +954,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(243,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(243,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   243 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -966,7 +966,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(249,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(249,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   249 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -978,7 +978,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(436,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(436,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   436 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -990,7 +990,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(442,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(442,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   442 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1002,7 +1002,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(448,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(448,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   448 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1014,7 +1014,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(466,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(466,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   466 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1026,7 +1026,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(542,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(542,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   542 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1038,7 +1038,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(555,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(555,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   555 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1050,7 +1050,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(600,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(600,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   600 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1062,7 +1062,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(613,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(613,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   613 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1074,7 +1074,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(616,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(616,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   616 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1086,7 +1086,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(625,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(625,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   625 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1098,7 +1098,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(647,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(647,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   647 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1110,7 +1110,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1330,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1330,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1330 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1122,7 +1122,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1444,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1444,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1444 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1134,7 +1134,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1626,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1626,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1626 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1146,7 +1146,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1639,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1639,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1639 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1158,7 +1158,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1675,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1675,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1675 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1170,7 +1170,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1692,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1692,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1692 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1182,7 +1182,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1695,34): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1695,34): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1695 |                             item.barrier(sycl::access::fence_space::local_space);
       |                                  ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1194,7 +1194,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1705,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1705,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1705 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1206,7 +1206,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1823,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1823,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1823 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1218,7 +1218,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1838,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1838,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1838 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1230,7 +1230,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1855,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1855,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1855 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1242,7 +1242,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1868,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1868,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1868 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1254,7 +1254,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1871,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1871,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1871 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1266,7 +1266,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1880,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1880,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1880 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1278,7 +1278,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1900,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1900,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1900 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1290,7 +1290,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1976,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1976,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1976 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1302,7 +1302,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2008,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2008,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2008 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1314,7 +1314,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2026,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2026,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2026 |                         item.barrier(
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1326,7 +1326,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2056,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2056,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2056 |                     item.barrier(
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1338,7 +1338,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2094,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2094,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2094 |                     item.barrier(
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1350,7 +1350,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2121 |                     item.barrier(
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1362,7 +1362,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2431,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2431,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2431 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1374,7 +1374,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2437,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2437,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2437 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1386,7 +1386,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2443,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2443,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2443 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1398,7 +1398,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2580,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2580,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2580 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1410,7 +1410,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2785,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2785,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2785 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1422,7 +1422,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2798,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2798,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2798 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1434,7 +1434,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2817,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2817,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2817 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1446,7 +1446,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2830,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2830,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2830 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1458,7 +1458,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2833,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2833,30): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2833 |                         item.barrier(sycl::access::fence_space::local_space);
       |                              ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1470,7 +1470,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2842,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2842,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2842 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1482,7 +1482,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(2862,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(2862,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  2862 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1494,7 +1494,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1115,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1115,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1115 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1506,7 +1506,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1121 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1518,7 +1518,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1127,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1127,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1127 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1530,7 +1530,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1148,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1148,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1148 |                     item.barrier(
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1542,16 +1542,16 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1115,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1115,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1115 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1070,40): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1070,40): note: while substituting into a lambda expression here
  1070 |             [=](sycl::nd_item<1> item) {
       |                                        ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1062,48): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1062,48): note: while substituting into a lambda expression here
  1062 |     ctx.queue().submit([&](sycl::handler& cgh) {
       |                                                ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1177,5): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_compress_key_blocks_impl<false>' requested here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1177,5): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_compress_key_blocks_impl<false>' requested here
  1177 |     qsa_compress_key_blocks_impl<false>(
       |     ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1563,7 +1563,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1121 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1575,7 +1575,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1127,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1127,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1127 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1587,16 +1587,16 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1115,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1115,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1115 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1070,40): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1070,40): note: while substituting into a lambda expression here
  1070 |             [=](sycl::nd_item<1> item) {
       |                                        ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1062,48): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1062,48): note: while substituting into a lambda expression here
  1062 |     ctx.queue().submit([&](sycl::handler& cgh) {
       |                                                ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1227,5): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_compress_key_blocks_impl<true>' requested here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1227,5): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_compress_key_blocks_impl<true>' requested here
  1227 |     qsa_compress_key_blocks_impl<true>(
       |     ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1608,7 +1608,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1121,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1121 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1620,7 +1620,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1127,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1127,22): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1127 |                 item.barrier(sycl::access::fence_space::local_space);
       |                      ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1632,7 +1632,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1148,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1148,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
  1148 |                     item.barrier(
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1644,7 +1644,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
    82 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1656,7 +1656,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   104 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1668,7 +1668,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   118 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1680,16 +1680,16 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
    82 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(62,74): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(62,74): note: while substituting into a lambda expression here
    62 |             [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(16)]] {
       |                                                                          ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(59,48): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(59,48): note: while substituting into a lambda expression here
    59 |     ctx.queue().submit([&](sycl::handler& cgh) {
       |                                                ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1572,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<4, 1>' requested here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1572,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<4, 1>' requested here
  1572 |             qsa_radix_select_blocks<4>(ctx, scores.data_as<float>(), active_blocks_out.data_as<int>(),
       |             ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1701,7 +1701,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   104 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1713,7 +1713,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   118 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1725,16 +1725,16 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
    82 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(62,74): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(62,74): note: while substituting into a lambda expression here
    62 |             [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(16)]] {
       |                                                                          ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(59,48): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(59,48): note: while substituting into a lambda expression here
    59 |     ctx.queue().submit([&](sycl::handler& cgh) {
       |                                                ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1575,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<8, 1>' requested here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1575,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<8, 1>' requested here
  1575 |             qsa_radix_select_blocks<8>(ctx, scores.data_as<float>(), active_blocks_out.data_as<int>(),
       |             ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1746,7 +1746,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   104 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1758,7 +1758,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   118 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1770,16 +1770,16 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(82,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
    82 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(62,74): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(62,74): note: while substituting into a lambda expression here
    62 |             [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(16)]] {
       |                                                                          ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(59,48): note: while substituting into a lambda expression here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(59,48): note: while substituting into a lambda expression here
    59 |     ctx.queue().submit([&](sycl::handler& cgh) {
       |                                                ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(1578,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<8, 4>' requested here
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(1578,13): note: in instantiation of function template specialization 'ops::(anonymous namespace)::qsa_radix_select_blocks<8, 4>' requested here
  1578 |             qsa_radix_select_blocks<8, 4>(ctx, scores.data_as<float>(), active_blocks_out.data_as<int>(),
       |             ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1791,7 +1791,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(104,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   104 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1803,7 +1803,7 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_elementary.hpp(66,38): note: expanded from macro '__SYCL_DEPRECATED'
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
-E:\Aila-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
+E:\Alia-src\src\ops\QsaIndexerOps.cpp(118,26): warning: 'barrier' is deprecated: use sycl::group_barrier() free function instead [-Wdeprecated-declarations]
   118 |                     item.barrier(sycl::access::fence_space::local_space);
       |                          ^
 C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\nd_item.hpp(214,3): note: 'barrier' has been explicitly marked deprecated here
@@ -1816,52 +1816,52 @@ C:\Program Files (x86)\Intel\oneAPI\compiler\2026.2\include\sycl\detail\defines_
    66 | #define __SYCL_DEPRECATED(message) [[deprecated(message)]]
       |                                      ^
 69 warnings generated.
-[2/49] Linking CXX static library AilaCoreOps.lib
-[3/49] Linking CXX executable AilaYolo26InferRefAdapter.exe
-[4/49] Linking CXX executable AilaQwen4ExpArenaDmaBench.exe
-[5/49] Linking CXX executable AilaQwen4ExpHostReadBench.exe
-[6/49] Linking CXX executable AilaGdnChunkTests.exe
-[7/49] Linking CXX executable AilaQwen4ExpCpuMoePrefillBench.exe
-[8/49] Linking CXX executable AilaQwen4ExpPrefillBlockBench.exe
-[9/49] Linking CXX executable AilaLoraExecutionTests.exe
-[10/49] Linking CXX executable AilaQwen4ExpPrefillSupplyBench.exe
-[11/49] Linking CXX executable AilaQwen4ExpKernelTests.exe
-[12/49] Linking CXX executable AilaQwen4ExpGpuQ8Tests.exe
-[13/49] Linking CXX executable AilaDecodeRowProjectionTests.exe
-[14/49] Linking CXX executable AilaHybridBatchTests.exe
-[15/49] Linking CXX executable AilaQwen3BatchTests.exe
-[16/49] Linking CXX executable AilaQwen4ExpCpuExpertTests.exe
-[17/49] Linking CXX executable AilaQwen4ExpDecodeMiscBench.exe
-[18/49] Linking CXX executable AilaMoeExpertXmxTests.exe
-[19/49] Linking CXX executable AilaQwen4ExpMoeBench.exe
-[20/49] Linking CXX executable AilaQwen35GroupedBf16Tests.exe
-[21/49] Linking CXX executable AilaQwen4ExpGdnBench.exe
-[22/49] Linking CXX executable AilaQwen4ExpExpertReaderTests.exe
-[23/49] Linking CXX executable AilaQwen4ExpAdaptiveCacheTests.exe
-[24/49] Linking CXX executable AilaQwen4ExpHostArenaTests.exe
-[25/49] Linking CXX executable AilaQwen4ExpModuleTests.exe
-[26/49] Linking CXX executable AilaQwen4ExpDecodeMoeBench.exe
-[27/49] Linking CXX executable AilaLayerReferenceTests.exe
-[28/49] Linking CXX executable AilaBatchInferenceTests.exe
-[29/49] Linking CXX executable AilaQwen35SessionTests.exe
-[30/49] Linking CXX executable AilaModelAllocationTests.exe
-[31/49] Linking CXX executable AilaExecutionResourcesTests.exe
-[32/49] Linking CXX executable AilaQwen3SessionTests.exe
-[33/49] Linking CXX executable AilaQwen3SchedulerTests.exe
-[34/49] Linking CXX executable AilaQwen4ExpSessionTests.exe
-[35/49] Linking CXX executable AilaQwen4ExpGenerationTests.exe
-[36/49] Linking CXX executable AilaQwen4ExpToleranceTests.exe
-[37/49] Linking CXX executable AilaWorker.exe
-[38/49] Linking CXX executable AilaQwen4ExpArenaVerifyTests.exe
-[39/49] Linking CXX executable AilaEnvUtilsTests.exe
-[40/49] Linking CXX executable AilaLoraLoaderTests.exe
-[41/49] Linking CXX executable AilaSafeTensorsTests.exe
-[42/49] Linking CXX executable AilaMimiEncoderTests.exe
-[43/49] Linking CXX executable AilaDiffusionGemmaFusionTests.exe
-[44/49] Linking CXX executable AilaProjectionTests.exe
-[45/49] Linking CXX executable AilaDiffusionGemmaModelSpecTests.exe
-[46/49] Linking CXX executable AilaDiffusionGemmaVisionTests.exe
-[47/49] Linking CXX executable AilaTTSVoiceCloneAlignmentTests.exe
-[48/49] Linking CXX executable AilaQwen3IpcSessionTests.exe
-[49/49] Linking CXX executable Aila.exe
-:: build metadata written to E:\Aila-src\build-merged\build_info.json ::
+[2/49] Linking CXX static library AliaCoreOps.lib
+[3/49] Linking CXX executable AliaYolo26InferRefAdapter.exe
+[4/49] Linking CXX executable AliaQwen4ExpArenaDmaBench.exe
+[5/49] Linking CXX executable AliaQwen4ExpHostReadBench.exe
+[6/49] Linking CXX executable AliaGdnChunkTests.exe
+[7/49] Linking CXX executable AliaQwen4ExpCpuMoePrefillBench.exe
+[8/49] Linking CXX executable AliaQwen4ExpPrefillBlockBench.exe
+[9/49] Linking CXX executable AliaLoraExecutionTests.exe
+[10/49] Linking CXX executable AliaQwen4ExpPrefillSupplyBench.exe
+[11/49] Linking CXX executable AliaQwen4ExpKernelTests.exe
+[12/49] Linking CXX executable AliaQwen4ExpGpuQ8Tests.exe
+[13/49] Linking CXX executable AliaDecodeRowProjectionTests.exe
+[14/49] Linking CXX executable AliaHybridBatchTests.exe
+[15/49] Linking CXX executable AliaQwen3BatchTests.exe
+[16/49] Linking CXX executable AliaQwen4ExpCpuExpertTests.exe
+[17/49] Linking CXX executable AliaQwen4ExpDecodeMiscBench.exe
+[18/49] Linking CXX executable AliaMoeExpertXmxTests.exe
+[19/49] Linking CXX executable AliaQwen4ExpMoeBench.exe
+[20/49] Linking CXX executable AliaQwen35GroupedBf16Tests.exe
+[21/49] Linking CXX executable AliaQwen4ExpGdnBench.exe
+[22/49] Linking CXX executable AliaQwen4ExpExpertReaderTests.exe
+[23/49] Linking CXX executable AliaQwen4ExpAdaptiveCacheTests.exe
+[24/49] Linking CXX executable AliaQwen4ExpHostArenaTests.exe
+[25/49] Linking CXX executable AliaQwen4ExpModuleTests.exe
+[26/49] Linking CXX executable AliaQwen4ExpDecodeMoeBench.exe
+[27/49] Linking CXX executable AliaLayerReferenceTests.exe
+[28/49] Linking CXX executable AliaBatchInferenceTests.exe
+[29/49] Linking CXX executable AliaQwen35SessionTests.exe
+[30/49] Linking CXX executable AliaModelAllocationTests.exe
+[31/49] Linking CXX executable AliaExecutionResourcesTests.exe
+[32/49] Linking CXX executable AliaQwen3SessionTests.exe
+[33/49] Linking CXX executable AliaQwen3SchedulerTests.exe
+[34/49] Linking CXX executable AliaQwen4ExpSessionTests.exe
+[35/49] Linking CXX executable AliaQwen4ExpGenerationTests.exe
+[36/49] Linking CXX executable AliaQwen4ExpToleranceTests.exe
+[37/49] Linking CXX executable AliaWorker.exe
+[38/49] Linking CXX executable AliaQwen4ExpArenaVerifyTests.exe
+[39/49] Linking CXX executable AliaEnvUtilsTests.exe
+[40/49] Linking CXX executable AliaLoraLoaderTests.exe
+[41/49] Linking CXX executable AliaSafeTensorsTests.exe
+[42/49] Linking CXX executable AliaMimiEncoderTests.exe
+[43/49] Linking CXX executable AliaDiffusionGemmaFusionTests.exe
+[44/49] Linking CXX executable AliaProjectionTests.exe
+[45/49] Linking CXX executable AliaDiffusionGemmaModelSpecTests.exe
+[46/49] Linking CXX executable AliaDiffusionGemmaVisionTests.exe
+[47/49] Linking CXX executable AliaTTSVoiceCloneAlignmentTests.exe
+[48/49] Linking CXX executable AliaQwen3IpcSessionTests.exe
+[49/49] Linking CXX executable Alia.exe
+:: build metadata written to E:\Alia-src\build-merged\build_info.json ::

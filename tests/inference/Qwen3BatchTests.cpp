@@ -70,7 +70,7 @@ public:
         Expect(capacity > 0, "Fixture capacity must be positive");
         ModelSpec spec;
         std::string error;
-        Expect(aila::modelspec::load_from_dir(modelDirectory, spec, &error),
+        Expect(alia::modelspec::load_from_dir(modelDirectory, spec, &error),
                "Could not read model specification: " + error);
         Expect(spec.family == ModelFamily::Qwen3Dense && spec.is_bitsandbytes_4bit(),
                "The fixture requires Qwen3 NF4 weights");
@@ -79,7 +79,7 @@ public:
                "Could not load Qwen3 NF4: " + error);
         Expect(backend.vocab_size() > 4096, "Fixture token IDs exceed the model vocabulary");
         // Decode batch width is independent of each Session's context limit.
-        ids = Tensor::allocate(context, {std::max(capacity, 4)}, aila::DType::s32);
+        ids = Tensor::allocate(context, {std::max(capacity, 4)}, alia::DType::s32);
     }
 
     std::unique_ptr<Session> Create(int sequence, int prefixLength) {
@@ -99,7 +99,7 @@ public:
         const auto vocabulary = static_cast<size_t>(backend.vocab_size());
         Expect(output.ndim() == 2 && output.shape(0) == expectedRows &&
                    output.shape(1) == static_cast<int64_t>(vocabulary) &&
-                   output.dtype() == aila::DType::bf16,
+                   output.dtype() == alia::DType::bf16,
                "Forward returned the wrong dense logits layout");
         std::vector<bf16> raw(vocabulary);
         context.memcpy_d2h(raw.data(), output.data_as<bf16>() + static_cast<size_t>(row) * vocabulary,
@@ -412,7 +412,7 @@ int main(int argc, char** argv) {
         for (int i = 1; i < argc; ++i) {
             const std::string argument = argv[i];
             if (argument == "--help") {
-                std::cout << "AilaQwen3BatchTests --model DIR\n"
+                std::cout << "AliaQwen3BatchTests --model DIR\n"
                              "Short GPU correctness fixture. Run serially under the machine GPU guard.\n";
                 return 0;
             }
@@ -424,7 +424,7 @@ int main(int argc, char** argv) {
             std::cout << "SKIP: specify --model DIR under the machine GPU guard\n";
             return 77;
         }
-        Expect(!aila::env::read_flag("AILA_KV_QUANT", false), "Qwen3 batch fixture requires BF16 KV");
+        Expect(!alia::env::read_flag("ALIA_KV_QUANT", false), "Qwen3 batch fixture requires BF16 KV");
         std::cout << std::setprecision(9)
                   << "[CONTRACT] B1=bitwise B2..4=provisional_bf16 abs=" << AbsoluteTolerance
                   << " rel=" << RelativeTolerance << " normalized_rms=" << NormalizedRmsTolerance

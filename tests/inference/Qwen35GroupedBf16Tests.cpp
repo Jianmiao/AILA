@@ -25,8 +25,8 @@
 #include <vector>
 
 // Run the SAME executable twice, serially, in fresh processes:
-//   AilaQwen35GroupedBf16Tests --mode host --reference grouped-bf16.ref
-//   AilaQwen35GroupedBf16Tests --mode gpu  --reference grouped-bf16.ref
+//   AliaQwen35GroupedBf16Tests --mode host --reference grouped-bf16.ref
+//   AliaQwen35GroupedBf16Tests --mode gpu  --reference grouped-bf16.ref
 // Both modes use the GPU for the ordinary BF16 projections/norms. Only the
 // DeltaNet recurrence/causal convolution switches to the independent host
 // implementation in host mode. This is a correctness fixture, not a benchmark.
@@ -38,7 +38,7 @@
 // avoiding unrelated full-attention and multi-layer error accumulation. This
 // does not replace an end-to-end real-checkpoint Hybrid test.
 //
-// Do not enable AILA_DEBUG_Q35_LINEAR_COMPARE here: that helper mixes GPU ring
+// Do not enable ALIA_DEBUG_Q35_LINEAR_COMPARE here: that helper mixes GPU ring
 // storage and host chronological storage without restoring/normalizing the
 // ring head. Independent, exclusively host/GPU sessions avoid that ambiguity.
 
@@ -50,7 +50,7 @@ using Logits = std::vector<float>;
 using Plan = std::vector<Tokens>;
 using Backend = Qwen35HybridBackend;
 
-constexpr char FixtureId[] = "aila-q35-grouped-bf16-16x32-d128-k4-v1";
+constexpr char FixtureId[] = "alia-q35-grouped-bf16-16x32-d128-k4-v1";
 constexpr int Hidden = 128;
 constexpr int Intermediate = 128;
 constexpr int Vocab = 128;
@@ -113,11 +113,11 @@ public:
 
     template <typename Generator>
     void Bf16(const std::string& name, std::vector<int64_t> shape, Generator generate) {
-        Put<bf16>(name, std::move(shape), aila::DType::bf16, generate);
+        Put<bf16>(name, std::move(shape), alia::DType::bf16, generate);
     }
     template <typename Generator>
     void F32(const std::string& name, std::vector<int64_t> shape, Generator generate) {
-        Put<float>(name, std::move(shape), aila::DType::f32, generate);
+        Put<float>(name, std::move(shape), alia::DType::f32, generate);
     }
     void ZeroBf16(const std::string& name, std::vector<int64_t> shape) {
         Bf16(name, std::move(shape), [](size_t) { return 0.0f; });
@@ -128,7 +128,7 @@ public:
 private:
     template <typename T, typename Generator>
     void Put(const std::string& name, std::vector<int64_t> shape,
-             aila::DType dtype, Generator generate) {
+             alia::DType dtype, Generator generate) {
         size_t elements = 1;
         for (const auto dimension : shape) {
             Expect(dimension > 0 && static_cast<size_t>(dimension) <=
@@ -246,29 +246,29 @@ void SetEnvironment(const char* name, const char* value) {
 }
 
 void Configure(bool host) {
-    SetEnvironment("AILA_Q35_FORCE_HOST_GROUPED_LINEAR", host ? "1" : "0");
-    SetEnvironment("AILA_Q35_LINEAR_DELTA", "1");
-    SetEnvironment("AILA_Q35_EXPERIMENTAL_GROUPED_LINEAR_GPU", "0");
-    SetEnvironment("AILA_Q35_EXPERIMENTAL_GQA_FASTPATH", "0");
-    SetEnvironment("AILA_DEBUG_Q35_LINEAR_COMPARE", "0");
-    SetEnvironment("AILA_DEBUG_Q35_LAYER_STATS", "0");
-    SetEnvironment("AILA_DEBUG_Q35_LAYER_DETAIL", "-1");
-    SetEnvironment("AILA_PROFILE_Q35_DECODE", "0");
-    SetEnvironment("AILA_PROFILE_Q35_PREFILL", "0");
-    SetEnvironment("AILA_BF16_GEMV", "1");
-    SetEnvironment("AILA_KV_QUANT", "0");
-    SetEnvironment("AILA_VLM_KV_QUANT", "0");
-    aila::env::g_kv_quant_override = false;
-    aila::env::disable_persistent_sycl_cache();
+    SetEnvironment("ALIA_Q35_FORCE_HOST_GROUPED_LINEAR", host ? "1" : "0");
+    SetEnvironment("ALIA_Q35_LINEAR_DELTA", "1");
+    SetEnvironment("ALIA_Q35_EXPERIMENTAL_GROUPED_LINEAR_GPU", "0");
+    SetEnvironment("ALIA_Q35_EXPERIMENTAL_GQA_FASTPATH", "0");
+    SetEnvironment("ALIA_DEBUG_Q35_LINEAR_COMPARE", "0");
+    SetEnvironment("ALIA_DEBUG_Q35_LAYER_STATS", "0");
+    SetEnvironment("ALIA_DEBUG_Q35_LAYER_DETAIL", "-1");
+    SetEnvironment("ALIA_PROFILE_Q35_DECODE", "0");
+    SetEnvironment("ALIA_PROFILE_Q35_PREFILL", "0");
+    SetEnvironment("ALIA_BF16_GEMV", "1");
+    SetEnvironment("ALIA_KV_QUANT", "0");
+    SetEnvironment("ALIA_VLM_KV_QUANT", "0");
+    alia::env::g_kv_quant_override = false;
+    alia::env::disable_persistent_sycl_cache();
 }
 
 class PathEvidence {
 public:
     PathEvidence() {
-        aila::set_log_level(aila::LogLevel::Info);
-        aila::set_log_callback(&Receive, this);
+        alia::set_log_level(alia::LogLevel::Info);
+        alia::set_log_callback(&Receive, this);
     }
-    ~PathEvidence() { aila::set_log_callback(nullptr); }
+    ~PathEvidence() { alia::set_log_callback(nullptr); }
     void Check(bool host) const {
         Expect(host ? (hostPaths == 1 && gpuPaths == 0) : (gpuPaths == 1 && hostPaths == 0),
                "Backend log did not confirm the requested grouped DeltaNet implementation");
@@ -296,7 +296,7 @@ struct Fixture {
     std::string weightHash;
     size_t weightBytes = 0;
 
-    Fixture(std::optional<aila::ExecutionPolicy> policy = std::nullopt) {
+    Fixture(std::optional<alia::ExecutionPolicy> policy = std::nullopt) {
         Expect(context.queue().get_device().is_gpu(), "This regression must exercise a GPU device");
         WeightBuilder builder(context, weights);
         BuildWeights(builder);
@@ -308,7 +308,7 @@ struct Fixture {
         }
         std::string error;
         Expect(backend.load(context, weights, MakeSpec(), Capacity, &error), "Synthetic BF16 load failed: " + error);
-        tokens = Tensor::allocate(context, {MaxChunk}, aila::DType::s32);
+        tokens = Tensor::allocate(context, {MaxChunk}, alia::DType::s32);
         context.synchronize();
     }
     ~Fixture() {
@@ -326,7 +326,7 @@ struct Fixture {
         const int before = session.CurrentLength();
         context.memcpy_h2d(tokens.data(), input.data(), input.size() * sizeof(int));
         Tensor& output = backend.Forward(context, session, tokens.data_as<int>(), static_cast<int>(input.size()));
-        Expect(output.dtype() == aila::DType::bf16 && output.shape(0) == 1 &&
+        Expect(output.dtype() == alia::DType::bf16 && output.shape(0) == 1 &&
                    output.shape(1) == Vocab && output.numel() == Vocab,
                "Explicit Session did not expose exactly the last valid logits row");
         std::vector<bf16> host(Vocab);
@@ -659,8 +659,8 @@ void CompareReference(const Trace& actual, const Trace& expected) {
 }
 
 void PrintUsage() {
-    std::cout << "Usage: AilaQwen35GroupedBf16Tests --mode host|gpu --reference <file>\n"
-                 "       AilaQwen35GroupedBf16Tests --mode inprocess\n"
+    std::cout << "Usage: AliaQwen35GroupedBf16Tests --mode host|gpu --reference <file>\n"
+                 "       AliaQwen35GroupedBf16Tests --mode inprocess\n"
                  "Run host first, then gpu, in separate processes on the same GPU/driver,\n"
                  "or use --mode inprocess to switch ExecutionPolicy between two backends in one process.\n"
                  "No external model files are used. Host mode refuses an existing reference.\n";
@@ -693,9 +693,9 @@ int main(int argc, char** argv) {
                "Unknown --mode (expected host|gpu|inprocess)");
         if (mode == "inprocess") {
             Configure(false);
-            auto hostPolicy = aila::ExecutionPolicy::Resolve({}, "AILA_VLM_KV_QUANT");
+            auto hostPolicy = alia::ExecutionPolicy::Resolve({}, "ALIA_VLM_KV_QUANT");
             hostPolicy.q35_force_host_grouped_linear = true;
-            auto gpuPolicy = aila::ExecutionPolicy::Resolve({}, "AILA_VLM_KV_QUANT");
+            auto gpuPolicy = alia::ExecutionPolicy::Resolve({}, "ALIA_VLM_KV_QUANT");
             gpuPolicy.q35_force_host_grouped_linear = false;
 
             Trace hostTrace;
@@ -759,7 +759,7 @@ int main(int argc, char** argv) {
         }
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "AilaQwen35GroupedBf16Tests: " << error.what() << '\n';
+        std::cerr << "AliaQwen35GroupedBf16Tests: " << error.what() << '\n';
         return 1;
     }
 }

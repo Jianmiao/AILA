@@ -5,7 +5,7 @@
 #include <stdexcept>
 #include <string>
 
-namespace aila::memory {
+namespace alia::memory {
 
 class AllocationLimitExceeded final : public std::runtime_error {
 public:
@@ -54,4 +54,4 @@ private:
     size_t limit_ = 0;
 };
 
-} // namespace aila::memory
+} // namespace alia::memory

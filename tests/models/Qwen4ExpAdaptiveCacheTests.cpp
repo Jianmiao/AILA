@@ -40,7 +40,7 @@ struct Weight {
     }
 };
 
-static void check_payload(const uint8_t* p,int e,const aila::ExpertSlotGeometry& g,const Weight& gu,const Weight& dn) {
+static void check_payload(const uint8_t* p,int e,const alia::ExpertSlotGeometry& g,const Weight& gu,const Weight& dn) {
     require(std::memcmp(p,gu.packed.data()+size_t(e)*g.gu_packed_bytes,g.gu_packed_bytes)==0,"gate/up payload");
     require(std::memcmp(p+g.gu_absmax_offset,gu.codes.data()+size_t(e)*g.gu_absmax_count,g.gu_absmax_bytes)==0,"gate/up codes");
     require(std::memcmp(p+g.dn_packed_offset,dn.packed.data()+size_t(e)*g.dn_packed_bytes,g.dn_packed_bytes)==0,"down payload");
@@ -61,15 +61,15 @@ static double sample_median(const std::vector<double>& values) {
 }
 
 static int run_staging_copy_microbench() {
-    aila::test::set_env("AILA_Q4E_COLD_MODE","1");
-    aila::test::set_env("AILA_Q4E_CPU_THREADS","18");
-    aila::test::set_env("AILA_Q4E_CPU_TILE_POOL","0");
-    aila::test::set_env("AILA_Q4E_CPU_RESULT_HOST_READ","0");
+    alia::test::set_env("ALIA_Q4E_COLD_MODE","1");
+    alia::test::set_env("ALIA_Q4E_CPU_THREADS","18");
+    alia::test::set_env("ALIA_Q4E_CPU_TILE_POOL","0");
+    alia::test::set_env("ALIA_Q4E_CPU_RESULT_HOST_READ","0");
     constexpr int H=2560,I=640,count=16;
     Context ctx;
-    aila::HostArenaConfig hc; hc.num_layers=1; hc.num_experts_per_layer=count;
+    alia::HostArenaConfig hc; hc.num_layers=1; hc.num_experts_per_layer=count;
     hc.hidden_size=H; hc.moe_intermediate_size=I;
-    aila::Qwen4ExpHostArena arena;
+    alia::Qwen4ExpHostArena arena;
     std::string error;
     require(arena.Allocate(ctx,hc,&error),error.c_str());
     const size_t slot_bytes=arena.SlotBytes();
@@ -89,7 +89,7 @@ static int run_staging_copy_microbench() {
         ~HostRelease() { if (ptr) ctx.free_host(ptr); }
     } release{ctx,destination};
 
-    aila::Qwen4ExpExpertExecutor executor;
+    alia::Qwen4ExpExpertExecutor executor;
     executor.init(ctx,1,1,H,I);
     require(executor.cpu_overlap_enabled(),"bounded CPU worker arena must be enabled");
 
@@ -136,22 +136,22 @@ int main(int argc,char** argv) {
         } else if (argc!=1) {
             throw std::invalid_argument("Unknown AdaptiveCacheTests option");
         }
-        aila::test::set_env("AILA_Q4E_STAGE_COPY_PARALLEL","1");
-        aila::test::set_env("AILA_Q4E_CPU_TILE_POOL","0");
-        aila::test::set_env("AILA_Q4E_CPU_RESULT_HOST_READ","0");
-        aila::test::set_env("AILA_Q4E_COLD_MODE","2");
-        aila::test::set_env("AILA_Q4E_CPU_MAX_EXPERTS","16");
-        aila::test::set_env("AILA_Q4E_CPU_THREADS","18");
-        aila::test::set_env("AILA_Q4E_CPU_NF4_Q8","1");
-        aila::test::set_env("AILA_Q4E_CPU_Q8_ACTIVATION64","1");
-        aila::test::set_env("AILA_Q4E_CPU_SCALE_SHIFT","1");
+        alia::test::set_env("ALIA_Q4E_STAGE_COPY_PARALLEL","1");
+        alia::test::set_env("ALIA_Q4E_CPU_TILE_POOL","0");
+        alia::test::set_env("ALIA_Q4E_CPU_RESULT_HOST_READ","0");
+        alia::test::set_env("ALIA_Q4E_COLD_MODE","2");
+        alia::test::set_env("ALIA_Q4E_CPU_MAX_EXPERTS","16");
+        alia::test::set_env("ALIA_Q4E_CPU_THREADS","18");
+        alia::test::set_env("ALIA_Q4E_CPU_NF4_Q8","1");
+        alia::test::set_env("ALIA_Q4E_CPU_Q8_ACTIVATION64","1");
+        alia::test::set_env("ALIA_Q4E_CPU_SCALE_SHIFT","1");
         Context ctx;
         sycl::queue copy(ctx.queue().get_context(),ctx.queue().get_device(),sycl::property::queue::in_order{});
         constexpr int H=2560,I=640,E=4;
         Weight gu(E,2*I,H),dn(E,H,I);
-        aila::AdaptiveCacheConfig cfg; cfg.num_layers=1; cfg.num_experts_per_layer=E;
+        alia::AdaptiveCacheConfig cfg; cfg.num_layers=1; cfg.num_experts_per_layer=E;
         cfg.num_gpu_slots=2; cfg.staging_slots_per_buffer=2;
-        aila::Qwen4ExpAdaptiveCache cache;
+        alia::Qwen4ExpAdaptiveCache cache;
         std::string error; require(cache.Allocate(ctx,cfg,&error),error.c_str());
         const auto allocated_residency=cache.ResidencyGeneration();
         const auto allocated_descriptor=cache.DescriptorGeneration();
@@ -175,8 +175,8 @@ int main(int argc,char** argv) {
         require(cache.GetResidentEntry(0).layer==0 && cache.GetResidentEntry(0).expert_id==3 &&
                 cache.GetResidentEntry(1).layer==0 && cache.GetResidentEntry(1).expert_id==1,
                 "ranked initial prefix must preserve slot order");
-        aila::HostArenaConfig hc; hc.num_layers=1; hc.num_experts_per_layer=E;
-        aila::Qwen4ExpHostArena arena;
+        alia::HostArenaConfig hc; hc.num_layers=1; hc.num_experts_per_layer=E;
+        alia::Qwen4ExpHostArena arena;
         require(arena.Allocate(ctx,hc,&error,owners),error.c_str());
         arena.LoadLayerDirect(0,gu.Ref(),dn.Ref());
         const auto before_publish=cache.DescriptorGeneration();
@@ -239,7 +239,7 @@ int main(int argc,char** argv) {
         std::vector<float> expected(E*H),actual(2*E*H);
         ctx.memcpy_d2h(expected.data(),down,expected.size()*4);
         const auto& meta=arena.GetLayerNestedMetadata(0);
-        aila::Qwen4ExpExpertExecutor cpu;
+        alia::Qwen4ExpExpertExecutor cpu;
         cpu.init(ctx,1,E,H,I);
         for (int round=0;round<2;++round) {
             const int cold[2]={round ? 3:2,round ? 2:3};
@@ -294,7 +294,7 @@ int main(int argc,char** argv) {
         };
         check_cpu(2);
         const auto host_bytes=ctx.current_pinned_host_bytes(),device_bytes=ctx.current_allocated_bytes();
-        for (const auto& plan:std::array<aila::AdaptiveSwapPlan,2>{{{0,2,0,0,5},{0,0,2,0,5}}}) {
+        for (const auto& plan:std::array<alia::AdaptiveSwapPlan,2>{{{0,2,0,0,5},{0,0,2,0,5}}}) {
             const auto before_swap_residency=cache.ResidencyGeneration();
             const auto before_swap_descriptor=cache.DescriptorGeneration();
             cache.ExecuteSwapsAsync(arena,copy,{plan}).wait_and_throw();
@@ -318,7 +318,7 @@ int main(int argc,char** argv) {
         // Full key-space uniqueness without allocating or transferring 58 GiB.
         // Default CI checks 256 slots (covering full eviction/bijection logic);
         // pass --stress for the full 2800-slot residency map check.
-        aila::AdaptiveCacheConfig full; full.hidden_size=256; full.moe_intermediate_size=64;
+        alia::AdaptiveCacheConfig full; full.hidden_size=256; full.moe_intermediate_size=64;
         if (!stress_slots) full.num_gpu_slots=256;
         const size_t expected_slots = static_cast<size_t>(full.num_gpu_slots);
         require(cache.Allocate(ctx,full,&error),error.c_str());

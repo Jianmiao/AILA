@@ -29,10 +29,10 @@
 #include <utility>
 #include <vector>
 
-#ifndef AILA_IPC_WORKER_PATH
+#ifndef ALIA_IPC_WORKER_PATH
 #error "IPC benchmark requires the actual Worker target path"
 #endif
-#ifndef AILA_BUILD_ID
+#ifndef ALIA_BUILD_ID
 #error "IPC benchmark requires the Worker build identity"
 #endif
 
@@ -41,8 +41,8 @@
 // consume already buffered events, including several from one pipe read; these
 // intervals are not GPU kernel/decode latency. No SYCL Context is created here.
 namespace {
-namespace host = aila::runtime;
-namespace wire = aila::ipc::v2;
+namespace host = alia::runtime;
+namespace wire = alia::ipc::v2;
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
 using Tokens = std::vector<int32_t>;
@@ -304,7 +304,7 @@ bool LocalEmpty(const host::InferenceClientSnapshot& value) {
 class Runner {
 public:
     explicit Runner(Arguments args)
-        : args_(std::move(args)), executable_(fs::absolute(fs::u8path(AILA_IPC_WORKER_PATH)).lexically_normal()) {
+        : args_(std::move(args)), executable_(fs::absolute(fs::u8path(ALIA_IPC_WORKER_PATH)).lexically_normal()) {
         Expect(fs::is_regular_file(executable_), "Compiled Worker path does not exist");
         fs::create_directories(args_.output.parent_path());
         Expect(fs::create_directory(args_.output), "Output directory was already created by another run");
@@ -378,7 +378,7 @@ public:
             catch (...) { failure = FailureText(std::current_exception()); passed = false; }
         }
         auto result = Open(args_.output / "result.json");
-        result << "{\n  \"schema\":\"aila.ipc_benchmark.v1\",\n  \"passed\":" << (passed ? "true" : "false")
+        result << "{\n  \"schema\":\"alia.ipc_benchmark.v1\",\n  \"passed\":" << (passed ? "true" : "false")
                << ",\n  \"workload_passed\":" << (workloadPassed ? "true" : "false")
                << ",\n  \"clean_shutdown_and_zero_exit\":" << (cleanShutdown ? "true" : "false")
                << ",\n  \"model_loads\":" << modelLoads_ << ",\n  \"unique_session_ids\":" << sessionIds_.size()
@@ -447,12 +447,12 @@ private:
         auto output = Open(args_.output / "metadata.json");
         const auto wallNs = std::chrono::duration_cast<std::chrono::nanoseconds>(
             std::chrono::system_clock::now().time_since_epoch()).count();
-        output << "{\n  \"schema\":\"aila.ipc_benchmark.v1\",\n  \"backend\":" << Json(args_.backend)
+        output << "{\n  \"schema\":\"alia.ipc_benchmark.v1\",\n  \"backend\":" << Json(args_.backend)
                << ",\n  \"model_directory\":" << Json(args_.model.u8string())
                << ",\n  \"output_directory\":" << Json(args_.output.u8string())
                << ",\n  \"worker_executable\":" << Json(executable_.u8string())
                << ",\n  \"worker_runtime_directory\":" << Json(executable_.parent_path().u8string())
-               << ",\n  \"build_id\":" << Json(AILA_BUILD_ID)
+               << ",\n  \"build_id\":" << Json(ALIA_BUILD_ID)
                << ",\n  \"metadata_unix_ns\":" << wallNs << ",\n  \"context\":" << args_.context
                << ",\n  \"warmup_rounds_per_configuration\":" << args_.warmup
                << ",\n  \"measured_rounds_per_configuration\":" << args_.rounds
@@ -489,7 +489,7 @@ private:
             caps.erase(std::remove(caps.begin(), caps.end(), "qwen3_nf4_bf16_kv"), caps.end());
             caps.emplace_back("qwen35_nf4_bf16_kv");
         }
-        client_ = host::InferenceClient::Start(executable_.parent_path(), executable_, AILA_BUILD_ID, options);
+        client_ = host::InferenceClient::Start(executable_.parent_path(), executable_, ALIA_BUILD_ID, options);
         epoch_ = client_->Snapshot().epoch;
         Expect(wire::valid_epoch(epoch_), "Worker did not publish a valid epoch");
         host::InferenceModelOptions modelOptions;
@@ -510,7 +510,7 @@ private:
         }
         auto identity = Open(args_.output / "worker.json");
         identity << "{\"handshake_validated\":true,\"epoch\":" << Json(epoch_)
-                 << ",\"build_id\":" << Json(AILA_BUILD_ID) << ",\"model_id\":" << info.modelId
+                 << ",\"build_id\":" << Json(ALIA_BUILD_ID) << ",\"model_id\":" << info.modelId
                  << ",\"vocab_size\":" << info.vocabSize << ",\"context\":" << info.maxSequenceLength
                  << ",\"session_cache_bytes\":" << info.sessionReservationBytes << ",\"model_loads\":1}\n";
         WaitReclaimed("model-loaded");
@@ -847,7 +847,7 @@ int main(int argc, char** argv) {
                          "they are not GPU kernel latency. Run serially with all other GPU work.\n";
             return 0;
         }
-        aila::set_log_level(aila::LogLevel::Warning);
+        alia::set_log_level(alia::LogLevel::Warning);
         Runner runner(Parse(argc, argv));
         runner.Run();
         return 0;

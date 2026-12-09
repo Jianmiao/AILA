@@ -29,7 +29,7 @@ double InferenceEngine::benchmark_decode(int num_tokens, const GenerationConfig*
             return 0.0;
         }
         if (!benchmark_seed_ready_) {
-            AILA_LOG_WARN("[Bench] benchmark_decode called without a valid prefill seed, using BOS token as fallback");
+            ALIA_LOG_WARN("[Bench] benchmark_decode called without a valid prefill seed, using BOS token as fallback");
             benchmark_seed_token_ = config_.bos_token_id;
             if (benchmark_seed_token_ < 0 || benchmark_seed_token_ >= config_.vocab_size) {
                 benchmark_seed_token_ = std::max(0, config_.eos_token_id);

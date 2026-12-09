@@ -25,10 +25,10 @@ Worker把查询计入普通命令额度，保留取消/ACK等控制容量。生�
 公开C接口增加独立结构和函数，既有结构布局与ABI版本1保持不变：
 
 ```c
-AilaInferenceRuntimeMemoryInfo memory = {sizeof(memory), AILA_INFERENCE_ABI_VERSION};
-AilaInferenceError error = {sizeof(error), AILA_INFERENCE_ABI_VERSION};
-int32_t result = aila_inference_client_query_memory(client, 1000, &memory, &error);
-if (result == AILA_INFERENCE_OK && memory.state == AILA_INFERENCE_MEMORY_READY) {
+AliaInferenceRuntimeMemoryInfo memory = {sizeof(memory), ALIA_INFERENCE_ABI_VERSION};
+AliaInferenceError error = {sizeof(error), ALIA_INFERENCE_ABI_VERSION};
+int32_t result = alia_inference_client_query_memory(client, 1000, &memory, &error);
+if (result == ALIA_INFERENCE_OK && memory.state == ALIA_INFERENCE_MEMORY_READY) {
     /* device_bytes / pinned_host_bytes / *_allocations 属于 memory.epoch。 */
 }
 ```
@@ -37,7 +37,7 @@ if (result == AILA_INFERENCE_OK && memory.state == AILA_INFERENCE_MEMORY_READY) 
 
 ## Server 后台采样
 
-`AilaServer --memory-sample-ms N` 支持0关闭或100–60000ms；默认0（关闭时 `/health` 仍回显 `memory_sample_ms: 0`），不增加原有服务的查询流量，也不增加默认 `runtime_memory` 对象。显式启用非零间隔时才要求新Worker能力，且 `runtime_memory` 仅在 LLM Client 发布后出现。
+`AliaServer --memory-sample-ms N` 支持0关闭或100–60000ms；默认0（关闭时 `/health` 仍回显 `memory_sample_ms: 0`），不增加原有服务的查询流量，也不增加默认 `runtime_memory` 对象。显式启用非零间隔时才要求新Worker能力，且 `runtime_memory` 仅在 LLM Client 发布后出现。
 
 开启后，独立宿主线程发起最多一个在途内存RPC，每次1秒超时。`/health`和最终report只读取缓存，原来的`memory`加载信息保持不变，新增 `runtime_memory`：
 
@@ -57,7 +57,7 @@ if (result == AILA_INFERENCE_OK && memory.state == AILA_INFERENCE_MEMORY_READY) 
 协议、Worker、Client和C ABI的CPU用例覆盖三种状态、精确整数、非法快照、能力缺失、结构布局/尾部保留、生命周期忙和控制容量。专用HTTP用例覆盖关闭、未初始化、ready/busy、错误与超时停止、HTTP可用性和推理结果保持：
 
 ```powershell
-python tests/server/memory_socket_tests.py --server build-refactor-server/AilaServer.exe --worker build-refactor/AilaFakeInferenceWorker.exe --output tmp/refactor/memory-http
+python tests/server/memory_socket_tests.py --server build-refactor-server/AliaServer.exe --worker build-refactor/AliaFakeInferenceWorker.exe --output tmp/refactor/memory-http
 ```
 
-该命令仅接受CPU fake Worker。真实GPU验证由 `AilaModelAllocationTests` 与 `AilaExecutionResourcesTests` 覆盖：检查双预算、并发查询、取消恢复、Session 重复创建释放、Decode Graph 外部显存释放以及最后模型释放后的账本归零。
+该命令仅接受CPU fake Worker。真实GPU验证由 `AliaModelAllocationTests` 与 `AliaExecutionResourcesTests` 覆盖：检查双预算、并发查询、取消恢复、Session 重复创建释放、Decode Graph 外部显存释放以及最后模型释放后的账本归零。

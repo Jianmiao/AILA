@@ -10,9 +10,9 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'perf\PerfCommon.ps1')
-$script:AilaRegressionModelIdentityCache = @{}
+$script:AliaRegressionModelIdentityCache = @{}
 
-function Get-AilaRegressionTokenTrace {
+function Get-AliaRegressionTokenTrace {
     param([Parameter(Mandatory = $true)][string]$StderrText)
     $matches = [regex]::Matches($StderrText, '(?m)^.*\[DebugToken\] step=(?<step>\d+) id=(?<id>-?\d+)')
     $steps = @($matches | ForEach-Object { [int]$_.Groups['step'].Value })
@@ -30,11 +30,11 @@ function Get-AilaRegressionTokenTrace {
         steps = $steps
         generatedCount = $generatedCount
         complete = [bool]$complete
-        source = 'AILA_DEBUG_TOKEN_IDS'
+        source = 'ALIA_DEBUG_TOKEN_IDS'
     }
 }
 
-function Get-AilaRegressionProperty {
+function Get-AliaRegressionProperty {
     param(
         [Parameter(Mandatory = $true)]$Object,
         [Parameter(Mandatory = $true)][string]$Name,
@@ -48,28 +48,28 @@ function Get-AilaRegressionProperty {
     return $property.Value
 }
 
-function Get-AilaRegressionString {
+function Get-AliaRegressionString {
     param(
         [Parameter(Mandatory = $true)]$Object,
         [Parameter(Mandatory = $true)][string]$Name,
         [Parameter(Mandatory = $true)][string]$Context
     )
 
-    $value = Get-AilaRegressionProperty -Object $Object -Name $Name -Context $Context
+    $value = Get-AliaRegressionProperty -Object $Object -Name $Name -Context $Context
     if ($value -isnot [string] -or [string]::IsNullOrWhiteSpace($value)) {
         throw "$Context property '$Name' must be a non-empty string."
     }
     return [string]$value
 }
 
-function Get-AilaRegressionPositiveInt {
+function Get-AliaRegressionPositiveInt {
     param(
         [Parameter(Mandatory = $true)]$Object,
         [Parameter(Mandatory = $true)][string]$Name,
         [Parameter(Mandatory = $true)][string]$Context
     )
 
-    $value = Get-AilaRegressionProperty -Object $Object -Name $Name -Context $Context
+    $value = Get-AliaRegressionProperty -Object $Object -Name $Name -Context $Context
     $isInteger = $value -is [byte] -or $value -is [sbyte] -or $value -is [int16] -or
         $value -is [uint16] -or $value -is [int32] -or $value -is [uint32] -or
         $value -is [int64] -or $value -is [uint64]
@@ -79,7 +79,7 @@ function Get-AilaRegressionPositiveInt {
     return [int]$value
 }
 
-function Get-AilaRegressionMainRepoRoot {
+function Get-AliaRegressionMainRepoRoot {
     param([Parameter(Mandatory = $true)][string]$RepoRoot)
 
     $commonDirText = (& git -C $RepoRoot rev-parse --path-format=absolute --git-common-dir 2>$null | Out-String).Trim()
@@ -93,21 +93,21 @@ function Get-AilaRegressionMainRepoRoot {
     return $RepoRoot
 }
 
-function Test-AilaRegressionPathInApprovedRoots {
+function Test-AliaRegressionPathInApprovedRoots {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)][string[]]$Roots
     )
 
     foreach ($root in $Roots) {
-        if (Test-AilaPathWithinRoot -Path $Path -Root $root) {
+        if (Test-AliaPathWithinRoot -Path $Path -Root $root) {
             return $true
         }
     }
     return $false
 }
 
-function Resolve-AilaRegressionInputPath {
+function Resolve-AliaRegressionInputPath {
     param(
         [Parameter(Mandatory = $true)][string]$RepoRoot,
         [Parameter(Mandatory = $true)][string[]]$ApprovedRoots,
@@ -116,8 +116,8 @@ function Resolve-AilaRegressionInputPath {
         [Parameter(Mandatory = $true)][ValidateSet('Leaf', 'Container')][string]$PathType
     )
 
-    $resolved = Resolve-AilaPath -RepoRoot $RepoRoot -Path $Path
-    if (-not (Test-AilaRegressionPathInApprovedRoots -Path $resolved -Roots $ApprovedRoots)) {
+    $resolved = Resolve-AliaPath -RepoRoot $RepoRoot -Path $Path
+    if (-not (Test-AliaRegressionPathInApprovedRoots -Path $resolved -Roots $ApprovedRoots)) {
         throw "$Label resolves outside approved repository roots: $resolved"
     }
     if (-not (Test-Path -LiteralPath $resolved -PathType $PathType)) {
@@ -127,7 +127,7 @@ function Resolve-AilaRegressionInputPath {
     return [System.IO.Path]::GetFullPath($resolved)
 }
 
-function Get-AilaApprovedRegressionOutputDir {
+function Get-AliaApprovedRegressionOutputDir {
     param(
         [Parameter(Mandatory = $true)][string]$RepoRoot,
         [AllowEmptyString()][string]$RequestedOutputDir,
@@ -139,19 +139,19 @@ function Get-AilaApprovedRegressionOutputDir {
         Join-Path $tmpRoot ("perf\oneapi-compare\accuracy\{0}" -f $StackName)
     }
     else {
-        Resolve-AilaPath -RepoRoot $RepoRoot -Path $RequestedOutputDir
+        Resolve-AliaPath -RepoRoot $RepoRoot -Path $RequestedOutputDir
     }
     $candidate = [System.IO.Path]::GetFullPath($candidate)
 
     $tmpPrefix = $tmpRoot.TrimEnd('\') + '\'
     if (-not $candidate.StartsWith($tmpPrefix, [System.StringComparison]::OrdinalIgnoreCase) -or
-        -not (Test-AilaPathWithinRoot -Path $candidate -Root $tmpRoot)) {
+        -not (Test-AliaPathWithinRoot -Path $candidate -Root $tmpRoot)) {
         throw "Accuracy OutputDir must be inside repository tmp: $candidate"
     }
     return $candidate
 }
 
-function Assert-AilaRegressionBuildStack {
+function Assert-AliaRegressionBuildStack {
     param(
         [Parameter(Mandatory = $true)][string]$RepoRoot,
         [Parameter(Mandatory = $true)][string]$BuildDirPath,
@@ -165,12 +165,12 @@ function Assert-AilaRegressionBuildStack {
     if (-not (Test-Path -LiteralPath $buildInfoPath -PathType Leaf)) {
         throw "Build info file not found: $buildInfoPath"
     }
-    $exePath = Join-Path $BuildDirPath 'Aila.exe'
+    $exePath = Join-Path $BuildDirPath 'Alia.exe'
     if (-not (Test-Path -LiteralPath $exePath -PathType Leaf)) {
-        throw "Aila executable not found: $exePath"
+        throw "Alia executable not found: $exePath"
     }
 
-    $buildInfo = Read-AilaJsonFile -Path $buildInfoPath
+    $buildInfo = Read-AliaJsonFile -Path $buildInfoPath
     $schemaProperty = $buildInfo.PSObject.Properties['schemaVersion']
     if ($null -eq $schemaProperty) {
         throw "Unsupported build info schema in '$buildInfoPath': <missing>"
@@ -178,42 +178,42 @@ function Assert-AilaRegressionBuildStack {
     if ($schemaProperty.Value -ne 2) {
         throw "Unsupported build info schema in '$buildInfoPath': $($schemaProperty.Value)"
     }
-    $buildOneApi = Get-AilaRegressionProperty -Object $buildInfo -Name 'oneApi' -Context "Build info '$buildInfoPath'"
-    $recordedName = Get-AilaRegressionString -Object $buildOneApi -Name 'name' -Context 'Build info oneApi metadata'
+    $buildOneApi = Get-AliaRegressionProperty -Object $buildInfo -Name 'oneApi' -Context "Build info '$buildInfoPath'"
+    $recordedName = Get-AliaRegressionString -Object $buildOneApi -Name 'name' -Context 'Build info oneApi metadata'
     if (-not $recordedName.Equals($StackName, [System.StringComparison]::Ordinal)) {
         throw "Build '$BuildDirPath' belongs to '$recordedName', not '$StackName'."
     }
 
-    $stackConfig = Get-AilaOneApiStackConfig -RepoRoot $RepoRoot
-    $stack = Get-AilaOneApiStack -Config $stackConfig -Name $StackName
-    Assert-AilaBuildInfoMatchesOneApiStack -BuildDir $BuildDirPath -Stack $stack
-    Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $BuildDirPath -Stack $stack -RequireValues
+    $stackConfig = Get-AliaOneApiStackConfig -RepoRoot $RepoRoot
+    $stack = Get-AliaOneApiStack -Config $stackConfig -Name $StackName
+    Assert-AliaBuildInfoMatchesOneApiStack -BuildDir $BuildDirPath -Stack $stack
+    Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $BuildDirPath -Stack $stack -RequireValues
 
-    $stackEnvironment = Get-AilaOneApiStackEnvironment -Stack $stack
-    Set-AilaProcessEnvironment -Environment $stackEnvironment
-    $currentMetadata = Get-AilaOneApiStackMetadata -Stack $stack
+    $stackEnvironment = Get-AliaOneApiStackEnvironment -Stack $stack
+    Set-AliaProcessEnvironment -Environment $stackEnvironment
+    $currentMetadata = Get-AliaOneApiStackMetadata -Stack $stack
 
     foreach ($propertyName in @('name', 'role', 'compilerVersion', 'dnnlVersion', 'tbbVersion')) {
-        $recorded = [string](Get-AilaRegressionProperty -Object $buildOneApi -Name $propertyName -Context 'Build info oneApi metadata')
-        $current = [string](Get-AilaRegressionProperty -Object $currentMetadata -Name $propertyName -Context 'Current oneAPI stack metadata')
+        $recorded = [string](Get-AliaRegressionProperty -Object $buildOneApi -Name $propertyName -Context 'Build info oneApi metadata')
+        $current = [string](Get-AliaRegressionProperty -Object $currentMetadata -Name $propertyName -Context 'Current oneAPI stack metadata')
         if (-not $recorded.Equals($current, [System.StringComparison]::Ordinal)) {
             throw "Build info oneApi metadata mismatch for '$propertyName': recorded '$recorded', current '$current'."
         }
     }
     foreach ($propertyName in @('compilerPath', 'dnnlRoot', 'tbbRoot', 'umfRoot')) {
-        $recorded = Get-AilaWindowsPathKey -Path ([string](Get-AilaRegressionProperty -Object $buildOneApi -Name $propertyName -Context 'Build info oneApi metadata'))
-        $current = Get-AilaWindowsPathKey -Path ([string](Get-AilaRegressionProperty -Object $currentMetadata -Name $propertyName -Context 'Current oneAPI stack metadata'))
+        $recorded = Get-AliaWindowsPathKey -Path ([string](Get-AliaRegressionProperty -Object $buildOneApi -Name $propertyName -Context 'Build info oneApi metadata'))
+        $current = Get-AliaWindowsPathKey -Path ([string](Get-AliaRegressionProperty -Object $currentMetadata -Name $propertyName -Context 'Current oneAPI stack metadata'))
         if (-not $recorded.Equals($current, [System.StringComparison]::OrdinalIgnoreCase)) {
             throw "Build info oneApi metadata mismatch for '$propertyName'."
         }
     }
-    $recordedSycl = [string](Get-AilaRegressionProperty -Object $buildOneApi -Name 'expectedSyclDll' -Context 'Build info oneApi metadata')
-    $currentSycl = [string](Get-AilaRegressionProperty -Object $currentMetadata -Name 'expectedSyclDll' -Context 'Current oneAPI stack metadata')
+    $recordedSycl = [string](Get-AliaRegressionProperty -Object $buildOneApi -Name 'expectedSyclDll' -Context 'Build info oneApi metadata')
+    $currentSycl = [string](Get-AliaRegressionProperty -Object $currentMetadata -Name 'expectedSyclDll' -Context 'Current oneAPI stack metadata')
     if (-not $recordedSycl.Equals($currentSycl, [System.StringComparison]::OrdinalIgnoreCase)) {
         throw "Build info oneApi metadata mismatch for 'expectedSyclDll'."
     }
-    $recordedLegacy = Get-AilaRegressionProperty -Object $buildOneApi -Name 'allowLegacyCompiler' -Context 'Build info oneApi metadata'
-    $currentLegacy = Get-AilaRegressionProperty -Object $currentMetadata -Name 'allowLegacyCompiler' -Context 'Current oneAPI stack metadata'
+    $recordedLegacy = Get-AliaRegressionProperty -Object $buildOneApi -Name 'allowLegacyCompiler' -Context 'Build info oneApi metadata'
+    $currentLegacy = Get-AliaRegressionProperty -Object $currentMetadata -Name 'allowLegacyCompiler' -Context 'Current oneAPI stack metadata'
     if ($recordedLegacy -isnot [bool] -or $currentLegacy -isnot [bool] -or $recordedLegacy -ne $currentLegacy) {
         throw "Build info oneApi metadata mismatch for 'allowLegacyCompiler'."
     }
@@ -227,7 +227,7 @@ function Assert-AilaRegressionBuildStack {
     }
 }
 
-function Test-AilaRegressionIntegerValue {
+function Test-AliaRegressionIntegerValue {
     param($Value)
 
     return $Value -is [byte] -or $Value -is [sbyte] -or $Value -is [int16] -or
@@ -235,7 +235,7 @@ function Test-AilaRegressionIntegerValue {
         $Value -is [int64] -or $Value -is [uint64]
 }
 
-function Assert-AilaRegressionAllowedFields {
+function Assert-AliaRegressionAllowedFields {
     param(
         [Parameter(Mandatory = $true)]$Object,
         [Parameter(Mandatory = $true)][string[]]$AllowedFields,
@@ -253,13 +253,13 @@ function Assert-AilaRegressionAllowedFields {
     }
 }
 
-function Assert-AilaRegressionCaseSchema {
+function Assert-AliaRegressionCaseSchema {
     param([Parameter(Mandatory = $true)]$Case)
 
     if ($Case -isnot [pscustomobject]) { throw 'Each accuracy case must be a JSON object.' }
-    $name = Get-AilaRegressionString -Object $Case -Name 'name' -Context 'Accuracy case'
+    $name = Get-AliaRegressionString -Object $Case -Name 'name' -Context 'Accuracy case'
     $context = "Accuracy case '$name'"
-    $kind = (Get-AilaRegressionString -Object $Case -Name 'kind' -Context $context).ToLowerInvariant()
+    $kind = (Get-AliaRegressionString -Object $Case -Name 'kind' -Context $context).ToLowerInvariant()
     if ($kind -notin @('chat', 'asr', 'align', 'tts')) { throw "$context has unsupported kind '$kind'." }
 
     $specific = switch ($kind) {
@@ -268,46 +268,46 @@ function Assert-AilaRegressionCaseSchema {
         'align' { @('audio', 'text', 'language', 'timestampFrameMs', 'timestampToleranceMs') }
         'tts' { @('text', 'referenceAudio', 'language', 'maxTokens') }
     }
-    Assert-AilaRegressionAllowedFields -Object $Case -AllowedFields (@('name', 'kind', 'model') + $specific) -Context $context
-    $null = Get-AilaRegressionString -Object $Case -Name 'model' -Context $context
+    Assert-AliaRegressionAllowedFields -Object $Case -AllowedFields (@('name', 'kind', 'model') + $specific) -Context $context
+    $null = Get-AliaRegressionString -Object $Case -Name 'model' -Context $context
 
     switch ($kind) {
         'chat' {
-            $null = Get-AilaRegressionString -Object $Case -Name 'input' -Context $context
-            $null = Get-AilaRegressionPositiveInt -Object $Case -Name 'maxTokens' -Context $context
-            $mode = Get-AilaRegressionString -Object $Case -Name 'mode' -Context $context
+            $null = Get-AliaRegressionString -Object $Case -Name 'input' -Context $context
+            $null = Get-AliaRegressionPositiveInt -Object $Case -Name 'maxTokens' -Context $context
+            $mode = Get-AliaRegressionString -Object $Case -Name 'mode' -Context $context
             if ($mode -ne 'greedy') { throw "$context property 'mode' must be the string 'greedy'." }
             if ($null -ne $Case.PSObject.Properties['expectRegex']) {
-                $pattern = Get-AilaRegressionString -Object $Case -Name 'expectRegex' -Context $context
+                $pattern = Get-AliaRegressionString -Object $Case -Name 'expectRegex' -Context $context
                 try { $null = [regex]::new($pattern) } catch { throw "$context property 'expectRegex' is invalid: $($_.Exception.Message)" }
             }
         }
         'asr' {
-            foreach ($field in @('audio', 'forcedLanguage', 'expectedText')) { $null = Get-AilaRegressionString -Object $Case -Name $field -Context $context }
+            foreach ($field in @('audio', 'forcedLanguage', 'expectedText')) { $null = Get-AliaRegressionString -Object $Case -Name $field -Context $context }
         }
         'align' {
-            foreach ($field in @('audio', 'text', 'language')) { $null = Get-AilaRegressionString -Object $Case -Name $field -Context $context }
-            $null = Get-AilaRegressionPositiveInt -Object $Case -Name 'timestampFrameMs' -Context $context
-            $null = Get-AilaRegressionPositiveInt -Object $Case -Name 'timestampToleranceMs' -Context $context
+            foreach ($field in @('audio', 'text', 'language')) { $null = Get-AliaRegressionString -Object $Case -Name $field -Context $context }
+            $null = Get-AliaRegressionPositiveInt -Object $Case -Name 'timestampFrameMs' -Context $context
+            $null = Get-AliaRegressionPositiveInt -Object $Case -Name 'timestampToleranceMs' -Context $context
         }
         'tts' {
-            foreach ($field in @('text', 'referenceAudio', 'language')) { $null = Get-AilaRegressionString -Object $Case -Name $field -Context $context }
-            $null = Get-AilaRegressionPositiveInt -Object $Case -Name 'maxTokens' -Context $context
+            foreach ($field in @('text', 'referenceAudio', 'language')) { $null = Get-AliaRegressionString -Object $Case -Name $field -Context $context }
+            $null = Get-AliaRegressionPositiveInt -Object $Case -Name 'maxTokens' -Context $context
         }
     }
 }
 
-function Get-AilaRegressionSelection {
+function Get-AliaRegressionSelection {
     param(
         [Parameter(Mandatory = $true)]$CasesConfig,
         [string[]]$RequestedNames = @()
     )
 
     if ($CasesConfig -isnot [pscustomobject]) { throw 'Accuracy cases config must be a JSON object.' }
-    Assert-AilaRegressionAllowedFields -Object $CasesConfig -AllowedFields @('schemaVersion', 'cases') -Context 'Accuracy cases config' -TopLevel
+    Assert-AliaRegressionAllowedFields -Object $CasesConfig -AllowedFields @('schemaVersion', 'cases') -Context 'Accuracy cases config' -TopLevel
     $schemaProperty = $CasesConfig.PSObject.Properties['schemaVersion']
     if ($null -eq $schemaProperty) { throw 'Unsupported accuracy cases schema: <missing>' }
-    if (-not (Test-AilaRegressionIntegerValue -Value $schemaProperty.Value) -or $schemaProperty.Value -ne 1) {
+    if (-not (Test-AliaRegressionIntegerValue -Value $schemaProperty.Value) -or $schemaProperty.Value -ne 1) {
         throw "Unsupported accuracy cases schema: $($schemaProperty.Value)"
     }
     $casesProperty = $CasesConfig.PSObject.Properties['cases']
@@ -322,8 +322,8 @@ function Get-AilaRegressionSelection {
 
     $byName = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::OrdinalIgnoreCase)
     foreach ($case in $allCases) {
-        Assert-AilaRegressionCaseSchema -Case $case
-        $name = Get-AilaRegressionString -Object $case -Name 'name' -Context 'Accuracy case'
+        Assert-AliaRegressionCaseSchema -Case $case
+        $name = Get-AliaRegressionString -Object $case -Name 'name' -Context 'Accuracy case'
         if (-not $byName.TryAdd($name, $case)) {
             throw "Duplicate accuracy case name in cases file: '$name'."
         }
@@ -357,7 +357,7 @@ function Get-AilaRegressionSelection {
     return $selected.ToArray()
 }
 
-function Resolve-AilaRegressionCases {
+function Resolve-AliaRegressionCases {
     param(
         [Parameter(Mandatory = $true)][object[]]$Cases,
         [Parameter(Mandatory = $true)][string]$RepoRoot,
@@ -366,30 +366,30 @@ function Resolve-AilaRegressionCases {
 
     $resolvedCases = New-Object System.Collections.Generic.List[object]
     foreach ($case in $Cases) {
-        $name = Get-AilaRegressionString -Object $case -Name 'name' -Context 'Accuracy case'
+        $name = Get-AliaRegressionString -Object $case -Name 'name' -Context 'Accuracy case'
         $context = "Accuracy case '$name'"
         if ($name -notmatch '^[A-Za-z0-9][A-Za-z0-9._-]*$' -or $name.Contains('..')) {
             throw "$context has an unsafe name. Use only letters, digits, dot, underscore, and hyphen."
         }
-        $kind = (Get-AilaRegressionString -Object $case -Name 'kind' -Context $context).ToLowerInvariant()
+        $kind = (Get-AliaRegressionString -Object $case -Name 'kind' -Context $context).ToLowerInvariant()
         if ($kind -notin @('chat', 'asr', 'align', 'tts')) {
             throw "$context has unsupported kind '$kind'."
         }
-        $modelValue = Get-AilaRegressionString -Object $case -Name 'model' -Context $context
-        $modelPath = Resolve-AilaRegressionInputPath -RepoRoot $RepoRoot -ApprovedRoots $ApprovedRoots -Path $modelValue -Label "$context model" -PathType Container
+        $modelValue = Get-AliaRegressionString -Object $case -Name 'model' -Context $context
+        $modelPath = Resolve-AliaRegressionInputPath -RepoRoot $RepoRoot -ApprovedRoots $ApprovedRoots -Path $modelValue -Label "$context model" -PathType Container
 
         $resolved = [ordered]@{
             name          = $name
             kind          = $kind
             config        = $case
             modelPath     = $modelPath
-            modelIdentity = Get-AilaRegressionModelIdentity -ModelPath $modelPath -ApprovedRoots $ApprovedRoots
+            modelIdentity = Get-AliaRegressionModelIdentity -ModelPath $modelPath -ApprovedRoots $ApprovedRoots
         }
         switch ($kind) {
             'chat' {
-                $inputValue = Get-AilaRegressionString -Object $case -Name 'input' -Context $context
-                $resolved.inputPath = Resolve-AilaRegressionInputPath -RepoRoot $RepoRoot -ApprovedRoots $ApprovedRoots -Path $inputValue -Label "$context input" -PathType Leaf
-                $resolved.maxTokens = Get-AilaRegressionPositiveInt -Object $case -Name 'maxTokens' -Context $context
+                $inputValue = Get-AliaRegressionString -Object $case -Name 'input' -Context $context
+                $resolved.inputPath = Resolve-AliaRegressionInputPath -RepoRoot $RepoRoot -ApprovedRoots $ApprovedRoots -Path $inputValue -Label "$context input" -PathType Leaf
+                $resolved.maxTokens = Get-AliaRegressionPositiveInt -Object $case -Name 'maxTokens' -Context $context
                 $modeProperty = $case.PSObject.Properties['mode']
                 if ($null -ne $modeProperty -and ($modeProperty.Value -isnot [string] -or [string]$modeProperty.Value -ne 'greedy')) {
                     throw "$context property 'mode' must be the string 'greedy'."
@@ -404,28 +404,28 @@ function Resolve-AilaRegressionCases {
                 }
             }
             'asr' {
-                $audioValue = Get-AilaRegressionString -Object $case -Name 'audio' -Context $context
-                $resolved.audioPath = Resolve-AilaRegressionInputPath -RepoRoot $RepoRoot -ApprovedRoots $ApprovedRoots -Path $audioValue -Label "$context audio" -PathType Leaf
-                $resolved.forcedLanguage = Get-AilaRegressionString -Object $case -Name 'forcedLanguage' -Context $context
+                $audioValue = Get-AliaRegressionString -Object $case -Name 'audio' -Context $context
+                $resolved.audioPath = Resolve-AliaRegressionInputPath -RepoRoot $RepoRoot -ApprovedRoots $ApprovedRoots -Path $audioValue -Label "$context audio" -PathType Leaf
+                $resolved.forcedLanguage = Get-AliaRegressionString -Object $case -Name 'forcedLanguage' -Context $context
                 $expectedProperty = $case.PSObject.Properties['expectedText']
                 if ($null -ne $expectedProperty -and $expectedProperty.Value -isnot [string]) {
                     throw "$context property 'expectedText' must be a string."
                 }
             }
             'align' {
-                $audioValue = Get-AilaRegressionString -Object $case -Name 'audio' -Context $context
-                $resolved.audioPath = Resolve-AilaRegressionInputPath -RepoRoot $RepoRoot -ApprovedRoots $ApprovedRoots -Path $audioValue -Label "$context audio" -PathType Leaf
-                $resolved.text = Get-AilaRegressionString -Object $case -Name 'text' -Context $context
-                $resolved.language = Get-AilaRegressionString -Object $case -Name 'language' -Context $context
-                $resolved.timestampFrameMs = Get-AilaRegressionPositiveInt -Object $case -Name 'timestampFrameMs' -Context $context
-                $resolved.timestampToleranceMs = Get-AilaRegressionPositiveInt -Object $case -Name 'timestampToleranceMs' -Context $context
+                $audioValue = Get-AliaRegressionString -Object $case -Name 'audio' -Context $context
+                $resolved.audioPath = Resolve-AliaRegressionInputPath -RepoRoot $RepoRoot -ApprovedRoots $ApprovedRoots -Path $audioValue -Label "$context audio" -PathType Leaf
+                $resolved.text = Get-AliaRegressionString -Object $case -Name 'text' -Context $context
+                $resolved.language = Get-AliaRegressionString -Object $case -Name 'language' -Context $context
+                $resolved.timestampFrameMs = Get-AliaRegressionPositiveInt -Object $case -Name 'timestampFrameMs' -Context $context
+                $resolved.timestampToleranceMs = Get-AliaRegressionPositiveInt -Object $case -Name 'timestampToleranceMs' -Context $context
             }
             'tts' {
-                $referenceValue = Get-AilaRegressionString -Object $case -Name 'referenceAudio' -Context $context
-                $resolved.referenceAudioPath = Resolve-AilaRegressionInputPath -RepoRoot $RepoRoot -ApprovedRoots $ApprovedRoots -Path $referenceValue -Label "$context referenceAudio" -PathType Leaf
-                $resolved.text = Get-AilaRegressionString -Object $case -Name 'text' -Context $context
-                $resolved.language = Get-AilaRegressionString -Object $case -Name 'language' -Context $context
-                $resolved.maxTokens = Get-AilaRegressionPositiveInt -Object $case -Name 'maxTokens' -Context $context
+                $referenceValue = Get-AliaRegressionString -Object $case -Name 'referenceAudio' -Context $context
+                $resolved.referenceAudioPath = Resolve-AliaRegressionInputPath -RepoRoot $RepoRoot -ApprovedRoots $ApprovedRoots -Path $referenceValue -Label "$context referenceAudio" -PathType Leaf
+                $resolved.text = Get-AliaRegressionString -Object $case -Name 'text' -Context $context
+                $resolved.language = Get-AliaRegressionString -Object $case -Name 'language' -Context $context
+                $resolved.maxTokens = Get-AliaRegressionPositiveInt -Object $case -Name 'maxTokens' -Context $context
             }
         }
         $resolvedCases.Add([pscustomobject]$resolved)
@@ -433,14 +433,14 @@ function Resolve-AilaRegressionCases {
     return $resolvedCases.ToArray()
 }
 
-function Write-AilaRegressionAtomicText {
+function Write-AliaRegressionAtomicText {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [AllowEmptyString()][string]$Text
     )
 
     $parent = Split-Path -Parent $Path
-    Ensure-AilaDirectory -Path $parent
+    Ensure-AliaDirectory -Path $parent
     $tempPath = Join-Path $parent ('.' + (Split-Path $Path -Leaf) + '.' + [guid]::NewGuid().ToString('N') + '.tmp')
     try {
         [System.IO.File]::WriteAllText($tempPath, $Text, [System.Text.UTF8Encoding]::new($false))
@@ -453,16 +453,16 @@ function Write-AilaRegressionAtomicText {
     }
 }
 
-function Write-AilaRegressionAtomicJson {
+function Write-AliaRegressionAtomicJson {
     param(
         [Parameter(Mandatory = $true)][string]$Path,
         [Parameter(Mandatory = $true)]$Data
     )
 
-    Write-AilaRegressionAtomicText -Path $Path -Text ($Data | ConvertTo-Json -Depth 24)
+    Write-AliaRegressionAtomicText -Path $Path -Text ($Data | ConvertTo-Json -Depth 24)
 }
 
-function Get-AilaRegressionFileArtifact {
+function Get-AliaRegressionFileArtifact {
     param([Parameter(Mandatory = $true)][string]$Path)
 
     $item = Get-Item -LiteralPath $Path -ErrorAction Stop
@@ -473,15 +473,15 @@ function Get-AilaRegressionFileArtifact {
     }
 }
 
-function Get-AilaRegressionModelIdentity {
+function Get-AliaRegressionModelIdentity {
     param(
         [Parameter(Mandatory = $true)][string]$ModelPath,
         [Parameter(Mandatory = $true)][string[]]$ApprovedRoots
     )
 
-    $modelKey = Get-AilaCanonicalWindowsPathKey -Path $ModelPath
-    if ($script:AilaRegressionModelIdentityCache.ContainsKey($modelKey)) {
-        return $script:AilaRegressionModelIdentityCache[$modelKey]
+    $modelKey = Get-AliaCanonicalWindowsPathKey -Path $ModelPath
+    if ($script:AliaRegressionModelIdentityCache.ContainsKey($modelKey)) {
+        return $script:AliaRegressionModelIdentityCache[$modelKey]
     }
 
     $metadataNames = @(
@@ -493,7 +493,7 @@ function Get-AilaRegressionModelIdentity {
     foreach ($name in $metadataNames) {
         $path = Join-Path $ModelPath $name
         if (Test-Path -LiteralPath $path -PathType Leaf) {
-            $artifact = Get-AilaRegressionFileArtifact -Path $path
+            $artifact = Get-AliaRegressionFileArtifact -Path $path
             $artifact['name'] = $name
             $files.Add([pscustomobject]$artifact)
         }
@@ -501,7 +501,7 @@ function Get-AilaRegressionModelIdentity {
     foreach ($path in @(Get-ChildItem -LiteralPath $ModelPath -File -Filter '*.index.json' -ErrorAction SilentlyContinue | Select-Object -ExpandProperty FullName)) {
         $name = Split-Path $path -Leaf
         if ($metadataNames -contains $name) { continue }
-        $artifact = Get-AilaRegressionFileArtifact -Path $path
+        $artifact = Get-AliaRegressionFileArtifact -Path $path
         $artifact['name'] = $name
         $files.Add([pscustomobject]$artifact)
     }
@@ -510,8 +510,8 @@ function Get-AilaRegressionModelIdentity {
     $weightManifest = New-Object System.Collections.Generic.List[object]
     foreach ($directory in @(Get-ChildItem -LiteralPath $ModelPath -Directory -Recurse -Force -ErrorAction Stop)) {
         if (($directory.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0 -and
-            (-not (Test-AilaPathWithinRoot -Path $directory.FullName -Root $ModelPath) -or
-             -not (Test-AilaRegressionPathInApprovedRoots -Path $directory.FullName -Roots $ApprovedRoots))) {
+            (-not (Test-AliaPathWithinRoot -Path $directory.FullName -Root $ModelPath) -or
+             -not (Test-AliaRegressionPathInApprovedRoots -Path $directory.FullName -Roots $ApprovedRoots))) {
             throw "Model weight directory escapes approved model root: $($directory.FullName)"
         }
     }
@@ -523,8 +523,8 @@ function Get-AilaRegressionModelIdentity {
     }
     Write-Host (":: hashing {0} model weight file(s): {1} ::" -f $weightFiles.Count, $ModelPath)
     foreach ($weightFile in $weightFiles) {
-        if (-not (Test-AilaPathWithinRoot -Path $weightFile.FullName -Root $ModelPath) -or
-            -not (Test-AilaRegressionPathInApprovedRoots -Path $weightFile.FullName -Roots $ApprovedRoots)) {
+        if (-not (Test-AliaPathWithinRoot -Path $weightFile.FullName -Root $ModelPath) -or
+            -not (Test-AliaRegressionPathInApprovedRoots -Path $weightFile.FullName -Roots $ApprovedRoots)) {
             throw "Model weight escapes approved model root: $($weightFile.FullName)"
         }
         $relativePath = [System.IO.Path]::GetRelativePath($ModelPath, $weightFile.FullName).Replace('\', '/')
@@ -540,11 +540,11 @@ function Get-AilaRegressionModelIdentity {
         metadataFiles  = $files.ToArray()
         weightManifest = @($weightManifest.ToArray() | Sort-Object -Property relativePath)
     }
-    $script:AilaRegressionModelIdentityCache[$modelKey] = $identity
+    $script:AliaRegressionModelIdentityCache[$modelKey] = $identity
     return $identity
 }
 
-function Remove-AilaRegressionOwnedCaseFiles {
+function Remove-AliaRegressionOwnedCaseFiles {
     param(
         [Parameter(Mandatory = $true)]$Case,
         [Parameter(Mandatory = $true)][string]$LogsDir,
@@ -567,26 +567,26 @@ function Remove-AilaRegressionOwnedCaseFiles {
     }
 }
 
-$repoRoot = Get-AilaRepoRoot
-$mainRepoRoot = Get-AilaRegressionMainRepoRoot -RepoRoot $repoRoot
+$repoRoot = Get-AliaRepoRoot
+$mainRepoRoot = Get-AliaRegressionMainRepoRoot -RepoRoot $repoRoot
 $approvedInputRoots = @($repoRoot, $mainRepoRoot | Select-Object -Unique)
-$outputDirPath = Get-AilaApprovedRegressionOutputDir -RepoRoot $repoRoot -RequestedOutputDir $OutputDir -StackName $OneApiStack
-$buildDirPath = Resolve-AilaRegressionInputPath -RepoRoot $repoRoot -ApprovedRoots $approvedInputRoots -Path $BuildDir -Label 'Build directory' -PathType Container
-$casesPath = Resolve-AilaRegressionInputPath -RepoRoot $repoRoot -ApprovedRoots $approvedInputRoots -Path $CasesFile -Label 'Accuracy cases' -PathType Leaf
-$casesConfig = Read-AilaJsonFile -Path $casesPath
-$selectedCases = @(Get-AilaRegressionSelection -CasesConfig $casesConfig -RequestedNames $CaseNames)
-$resolvedCases = @(Resolve-AilaRegressionCases -Cases $selectedCases -RepoRoot $repoRoot -ApprovedRoots $approvedInputRoots)
-$buildContext = Assert-AilaRegressionBuildStack -RepoRoot $repoRoot -BuildDirPath $buildDirPath -StackName $OneApiStack
+$outputDirPath = Get-AliaApprovedRegressionOutputDir -RepoRoot $repoRoot -RequestedOutputDir $OutputDir -StackName $OneApiStack
+$buildDirPath = Resolve-AliaRegressionInputPath -RepoRoot $repoRoot -ApprovedRoots $approvedInputRoots -Path $BuildDir -Label 'Build directory' -PathType Container
+$casesPath = Resolve-AliaRegressionInputPath -RepoRoot $repoRoot -ApprovedRoots $approvedInputRoots -Path $CasesFile -Label 'Accuracy cases' -PathType Leaf
+$casesConfig = Read-AliaJsonFile -Path $casesPath
+$selectedCases = @(Get-AliaRegressionSelection -CasesConfig $casesConfig -RequestedNames $CaseNames)
+$resolvedCases = @(Resolve-AliaRegressionCases -Cases $selectedCases -RepoRoot $repoRoot -ApprovedRoots $approvedInputRoots)
+$buildContext = Assert-AliaRegressionBuildStack -RepoRoot $repoRoot -BuildDirPath $buildDirPath -StackName $OneApiStack
 
 $logsDir = Join-Path $outputDirPath 'case_logs'
 $outputsDir = Join-Path $outputDirPath 'outputs'
 $resultsDir = Join-Path $outputDirPath 'case_results'
-Ensure-AilaDirectory -Path $outputDirPath
-Ensure-AilaDirectory -Path $logsDir
-Ensure-AilaDirectory -Path $outputsDir
-Ensure-AilaDirectory -Path $resultsDir
+Ensure-AliaDirectory -Path $outputDirPath
+Ensure-AliaDirectory -Path $logsDir
+Ensure-AliaDirectory -Path $outputsDir
+Ensure-AliaDirectory -Path $resultsDir
 foreach ($case in $resolvedCases) {
-    Remove-AilaRegressionOwnedCaseFiles -Case $case -LogsDir $logsDir -OutputsDir $outputsDir -ResultsDir $resultsDir
+    Remove-AliaRegressionOwnedCaseFiles -Case $case -LogsDir $logsDir -OutputsDir $outputsDir -ResultsDir $resultsDir
 }
 $accuracyPath = Join-Path $outputDirPath 'accuracy.json'
 if (Test-Path -LiteralPath $accuracyPath -PathType Leaf) {
@@ -622,14 +622,14 @@ foreach ($case in $resolvedCases) {
         # flag.  It is bounded to the first 64 generated steps by the engine;
         # the result records availability so comparison never claims strict
         # token equality when the trace is incomplete.
-        $envOverrides['AILA_DEBUG_TOKEN_IDS'] = '1'
+        $envOverrides['ALIA_DEBUG_TOKEN_IDS'] = '1'
     }
-    $run = Invoke-AilaProcess -Executable '.\Aila.exe' -ArgumentList $args -WorkingDirectory $buildDirPath -EnvOverrides $envOverrides -TimeoutSeconds $CaseTimeoutSeconds
-    Write-AilaRegressionAtomicText -Path $stdoutPath -Text ([string]$run.stdoutText)
-    Write-AilaRegressionAtomicText -Path $stderrPath -Text ([string]$run.stderrText)
+    $run = Invoke-AliaProcess -Executable '.\Alia.exe' -ArgumentList $args -WorkingDirectory $buildDirPath -EnvOverrides $envOverrides -TimeoutSeconds $CaseTimeoutSeconds
+    Write-AliaRegressionAtomicText -Path $stdoutPath -Text ([string]$run.stdoutText)
+    Write-AliaRegressionAtomicText -Path $stderrPath -Text ([string]$run.stderrText)
     $logArtifacts = [ordered]@{
-        stdout = Get-AilaRegressionFileArtifact -Path $stdoutPath
-        stderr = Get-AilaRegressionFileArtifact -Path $stderrPath
+        stdout = Get-AliaRegressionFileArtifact -Path $stdoutPath
+        stderr = Get-AliaRegressionFileArtifact -Path $stderrPath
     }
     $processResult = [ordered]@{
         executable     = $buildContext.executable
@@ -656,7 +656,7 @@ foreach ($case in $resolvedCases) {
             logs                 = $logArtifacts
             diagnostic           = "Case exceeded timeout of $CaseTimeoutSeconds second(s); the process tree was terminated."
         }
-        Write-AilaRegressionAtomicJson -Path $caseResultPath -Data $diagnostic
+        Write-AliaRegressionAtomicJson -Path $caseResultPath -Data $diagnostic
         Write-Host (":: accuracy TIMED OUT {0} ({1}) ::" -f $case.name, $case.kind) -ForegroundColor Red
         throw "Accuracy case '$($case.name)' timed out after $CaseTimeoutSeconds second(s). See '$caseResultPath'."
     }
@@ -688,14 +688,14 @@ foreach ($case in $resolvedCases) {
                 throw "Accuracy chat case '$($case.name)' produced no response text on stdout."
             }
             $textPath = Join-Path $outputsDir "$($case.name).txt"
-            Write-AilaRegressionAtomicText -Path $textPath -Text $responseText
-            $outputArtifact = Get-AilaRegressionFileArtifact -Path $textPath
+            Write-AliaRegressionAtomicText -Path $textPath -Text $responseText
+            $outputArtifact = Get-AliaRegressionFileArtifact -Path $textPath
             $outputArtifact['rawText'] = $responseText
-            $result['input'] = Get-AilaRegressionFileArtifact -Path $case.inputPath
+            $result['input'] = Get-AliaRegressionFileArtifact -Path $case.inputPath
             $result['rawText'] = $responseText
-            $result['normalizedText'] = Normalize-AilaText -Text $responseText
+            $result['normalizedText'] = Normalize-AliaText -Text $responseText
             $result['output'] = $outputArtifact
-            $tokenTrace = Get-AilaRegressionTokenTrace -StderrText ([string]$run.stderrText)
+            $tokenTrace = Get-AliaRegressionTokenTrace -StderrText ([string]$run.stderrText)
             $result['generatedTokenIds'] = @($tokenTrace.tokenIds)
             $result['tokenSequenceAvailable'] = [bool]$tokenTrace.complete
             $result['tokenSequenceTrace'] = [ordered]@{ source = $tokenTrace.source; tracedCount = $tokenTrace.tokenIds.Count; generatedCount = if ($tokenTrace.generatedCount -ge 0) { $tokenTrace.generatedCount } else { $null }; steps = @($tokenTrace.steps); complete = [bool]$tokenTrace.complete }
@@ -706,48 +706,48 @@ foreach ($case in $resolvedCases) {
         }
         'asr' {
             try {
-                $parsed = Parse-AilaAsrOutput -OutputText ([string]$run.stdoutText)
+                $parsed = Parse-AliaAsrOutput -OutputText ([string]$run.stdoutText)
             }
             catch {
-                $parsed = Parse-AilaAsrOutput -OutputText $combinedOutput
+                $parsed = Parse-AliaAsrOutput -OutputText $combinedOutput
             }
             if ([string]::IsNullOrWhiteSpace([string]$parsed.text)) {
                 throw "Accuracy ASR case '$($case.name)' produced no transcript text."
             }
             $textPath = Join-Path $outputsDir "$($case.name).txt"
-            Write-AilaRegressionAtomicText -Path $textPath -Text ([string]$parsed.text)
-            $outputArtifact = Get-AilaRegressionFileArtifact -Path $textPath
+            Write-AliaRegressionAtomicText -Path $textPath -Text ([string]$parsed.text)
+            $outputArtifact = Get-AliaRegressionFileArtifact -Path $textPath
             $outputArtifact['rawText'] = [string]$parsed.text
-            $result['audio'] = Get-AilaRegressionFileArtifact -Path $case.audioPath
+            $result['audio'] = Get-AliaRegressionFileArtifact -Path $case.audioPath
             $result['rawText'] = [string]$parsed.text
-            $result['normalizedText'] = Normalize-AilaText -Text ([string]$parsed.text)
+            $result['normalizedText'] = Normalize-AliaText -Text ([string]$parsed.text)
             $result['asr'] = $parsed
             $result['output'] = $outputArtifact
             $expectedProperty = $case.config.PSObject.Properties['expectedText']
             $result['expectation'] = if ($null -eq $expectedProperty) { $null } else {
-                $expectedNormalized = Normalize-AilaText -Text ([string]$expectedProperty.Value)
+                $expectedNormalized = Normalize-AliaText -Text ([string]$expectedProperty.Value)
                 [ordered]@{ type = 'normalized_text'; expected = $expectedNormalized; passed = ($result.normalizedText -eq $expectedNormalized) }
             }
         }
         'align' {
-            $alignment = @(Parse-AilaAlignmentOutput -OutputText $combinedOutput)
+            $alignment = @(Parse-AliaAlignmentOutput -OutputText $combinedOutput)
             if ($alignment.Count -eq 0) {
                 throw "Accuracy alignment case '$($case.name)' produced no alignment rows."
             }
             $alignmentPath = Join-Path $outputsDir "$($case.name).alignment.json"
-            Write-AilaRegressionAtomicJson -Path $alignmentPath -Data $alignment
-            $result['audio'] = Get-AilaRegressionFileArtifact -Path $case.audioPath
+            Write-AliaRegressionAtomicJson -Path $alignmentPath -Data $alignment
+            $result['audio'] = Get-AliaRegressionFileArtifact -Path $case.audioPath
             $result['alignment'] = $alignment
-            $result['output'] = Get-AilaRegressionFileArtifact -Path $alignmentPath
+            $result['output'] = Get-AliaRegressionFileArtifact -Path $alignmentPath
         }
         'tts' {
             if (-not (Test-Path -LiteralPath $wavPath -PathType Leaf) -or (Get-Item -LiteralPath $wavPath).Length -le 0) {
                 throw "Accuracy TTS case '$($case.name)' did not produce a non-empty WAV file: $wavPath"
             }
-            $wavMetadata = Get-AilaWavMetadata -Path $wavPath
-            $result['referenceAudio'] = Get-AilaRegressionFileArtifact -Path $case.referenceAudioPath
+            $wavMetadata = Get-AliaWavMetadata -Path $wavPath
+            $result['referenceAudio'] = Get-AliaRegressionFileArtifact -Path $case.referenceAudioPath
             $result['wav'] = $wavMetadata
-            $result['output'] = Get-AilaRegressionFileArtifact -Path $wavPath
+            $result['output'] = Get-AliaRegressionFileArtifact -Path $wavPath
         }
     }
 
@@ -756,8 +756,8 @@ foreach ($case in $resolvedCases) {
     $result['passed'] = ($expectationPassed -ne $false)
     $result['status'] = if ($expectationPassed -eq $false) { 'expectation-failed' } else { 'passed' }
     $result['manualReviewRequired'] = ($expectationPassed -eq $false)
-    Write-AilaRegressionAtomicJson -Path $caseResultPath -Data $result
-    $result['caseResult'] = Get-AilaRegressionFileArtifact -Path $caseResultPath
+    Write-AliaRegressionAtomicJson -Path $caseResultPath -Data $result
+    $result['caseResult'] = Get-AliaRegressionFileArtifact -Path $caseResultPath
     $results.Add([pscustomobject]$result)
     if ($expectationPassed -eq $false) {
         Write-Host (":: accuracy EXPECTATION FAILED {0} ({1}) ::" -f $case.name, $case.kind) -ForegroundColor Yellow
@@ -767,7 +767,7 @@ foreach ($case in $resolvedCases) {
     }
 }
 
-$gitInfo = Get-AilaGitInfo -RepoRoot $repoRoot
+$gitInfo = Get-AliaGitInfo -RepoRoot $repoRoot
 $expectationValues = @($results | ForEach-Object { $_.expectationPassed } | Where-Object { $null -ne $_ })
 $combinedExpectationPassed = if (@($expectationValues | Where-Object { $_ -eq $false }).Count -gt 0) {
     $false
@@ -793,15 +793,15 @@ $payload = [ordered]@{
         branch      = $gitInfo.branch
     }
     build             = $buildContext.buildInfo.build
-    buildInfo         = Get-AilaRegressionFileArtifact -Path $buildContext.buildInfoPath
-    executable        = Get-AilaRegressionFileArtifact -Path $buildContext.executable
+    buildInfo         = Get-AliaRegressionFileArtifact -Path $buildContext.buildInfoPath
+    executable        = Get-AliaRegressionFileArtifact -Path $buildContext.executable
     oneApi            = $buildContext.buildInfo.oneApi
     currentOneApi     = $buildContext.currentOneApi
-    casesFile         = Get-AilaRegressionFileArtifact -Path $casesPath
+    casesFile         = Get-AliaRegressionFileArtifact -Path $casesPath
     selectedCaseNames = @($resolvedCases | ForEach-Object { $_.name })
     cases             = $results.ToArray()
 }
-Write-AilaRegressionAtomicJson -Path $accuracyPath -Data $payload
+Write-AliaRegressionAtomicJson -Path $accuracyPath -Data $payload
 if ($combinedPassed) {
     Write-Host (":: accuracy PASSED; results written to {0} ::" -f $accuracyPath) -ForegroundColor Green
 }

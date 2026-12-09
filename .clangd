@@ -5,7 +5,7 @@ CompileFlags:
     - "-IC:/Program Files (x86)/Intel/oneAPI/mkl/latest/include"
     - "-IC:/Program Files (x86)/Intel/oneAPI/dnnl/latest/include"
     - "-IC:/Program Files (x86)/Intel/oneAPI/tbb/latest/include"
-    - "-IE:/RiderProjects/Aila/src/include"
+    - "-IE:/RiderProjects/Alia/src/include"
     - "-Wno-unknown-attributes"
     - "-Wno-ignored-attributes"
   Remove:
@@ -14,6 +14,6 @@ CompileFlags:
     - "-fno-exceptions"
     - "-fno-cxx-exceptions"
     - "/Fo*"
-  CompilationDatabase: "E:\\RiderProjects\\Aila\\build\\compile_commands.json"
+  CompilationDatabase: "E:\\RiderProjects\\Alia\\build\\compile_commands.json"
 Index:
   Background: Build

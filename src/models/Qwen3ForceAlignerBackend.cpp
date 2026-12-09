@@ -30,7 +30,7 @@ bool Qwen3ForceAlignerBackend::load(Context& ctx, ModelWeights& weights,
     // Re-allocate logits buffer: parent allocated [1, vocab_size], we need [1, classify_num].
     buf_.logits = Tensor::allocate(ctx, {1, classify_num_});
 
-    AILA_LOG_INFO("[ForceAligner] Backend loaded: classify_num=%d hidden=%d layers=%d",
+    ALIA_LOG_INFO("[ForceAligner] Backend loaded: classify_num=%d hidden=%d layers=%d",
                   classify_num_, cfg_.hidden_size, cfg_.num_hidden_layers);
 
     return true;

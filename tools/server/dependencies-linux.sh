@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the pinned, patched Drogon/Trantor stack for AilaServer on Linux.
+# Build the pinned, patched Drogon/Trantor stack for AliaServer on Linux.
 # JsonCpp, zlib and libuuid come from the system package manager.
 # Usage: tools/server/dependencies-linux.sh [dependency-root] [parallelism]
 set -euo pipefail
@@ -25,7 +25,7 @@ fetch() {
     if [[ ! -f $source/CMakeLists.txt ]]; then
         mkdir -p "$source"
         tar -xzf "$archive" -C "$source" --strip-components=1
-        git -C "$source" init --quiet --initial-branch=aila-server-dependency
+        git -C "$source" init --quiet --initial-branch=alia-server-dependency
     fi
 }
 

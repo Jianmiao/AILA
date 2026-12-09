@@ -119,7 +119,7 @@ std::string qwen4exp_sample_config() {
 }
 
 void test_synthetic_qwen4exp_modelspec() {
-    fs::path temp_dir = fs::temp_directory_path() / "aila_qwen4exp_modelspec_test";
+    fs::path temp_dir = fs::temp_directory_path() / "alia_qwen4exp_modelspec_test";
     fs::remove_all(temp_dir);
     fs::create_directories(temp_dir);
 
@@ -130,7 +130,7 @@ void test_synthetic_qwen4exp_modelspec() {
 
     ModelSpec spec;
     std::string err;
-    bool ok = aila::modelspec::load_from_dir(temp_dir.string(), spec, &err);
+    bool ok = alia::modelspec::load_from_dir(temp_dir.string(), spec, &err);
     expect(ok, "failed to load config.json: " + err);
     expect(spec.family == ModelFamily::Qwen4Exp, "model family should be Qwen4Exp");
     expect(spec.model_type == "qwen4_exp", "model_type mismatch");
@@ -207,7 +207,7 @@ void test_synthetic_qwen4exp_modelspec() {
 }
 
 static std::string resolve_qwen4exp_model_dir() {
-    const char* env_dir = std::getenv("AILA_QWEN4EXP_MODEL_DIR");
+    const char* env_dir = std::getenv("ALIA_QWEN4EXP_MODEL_DIR");
     if (env_dir && fs::exists(env_dir)) return env_dir;
     const std::string candidate_d = "D:/QwenModels/Qwen3.8-Flash-Next-BNB-NF4-v2";
     if (std::filesystem::exists(candidate_d)) return candidate_d;
@@ -227,7 +227,7 @@ void test_real_qwen4exp_modelspec_if_present() {
 
     ModelSpec spec;
     std::string err;
-    bool ok = aila::modelspec::load_from_dir(model_dir, spec, &err);
+    bool ok = alia::modelspec::load_from_dir(model_dir, spec, &err);
     expect(ok, "failed to load real config.json: " + err);
     expect(spec.family == ModelFamily::Qwen4Exp, "real model family should be Qwen4Exp");
     expect(spec.model_type == "qwen4_exp", "real model_type mismatch");
@@ -255,10 +255,10 @@ int main() {
     try {
         test_synthetic_qwen4exp_modelspec();
         test_real_qwen4exp_modelspec_if_present();
-        std::cout << "AilaQwen4ExpModelSpecTests: ALL PASSED\n";
+        std::cout << "AliaQwen4ExpModelSpecTests: ALL PASSED\n";
         return 0;
     } catch (const std::exception& e) {
-        std::cerr << "AilaQwen4ExpModelSpecTests FAILED: " << e.what() << "\n";
+        std::cerr << "AliaQwen4ExpModelSpecTests FAILED: " << e.what() << "\n";
         return 1;
     }
 }

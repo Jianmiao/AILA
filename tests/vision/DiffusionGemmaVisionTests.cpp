@@ -14,15 +14,15 @@ int main() {
     ModelSpec spec;
     spec.family = ModelFamily::DiffusionGemma;
 
-    aila::vision::Gemma4VisionEncoder encoder;
+    alia::vision::Gemma4VisionEncoder encoder;
 
-    std::string model_dir = "E:/RiderProjects/Aila/models/DiffusionGemma-26B-A4B-it-BNB-NF4";
+    std::string model_dir = "E:/RiderProjects/Alia/models/DiffusionGemma-26B-A4B-it-BNB-NF4";
     ModelWeights weights = LoadModelWeightsFromDir(model_dir, ctx);
     std::string err;
     if (weights.size() > 0) {
         if (encoder.load(ctx, weights, spec, model_dir, &err)) {
-            aila::vision::VisionEncodeResult res;
-            if (encoder.encode_image("E:/RiderProjects/Aila/test_multimodal.png", res, &err)) {
+            alia::vision::VisionEncodeResult res;
+            if (encoder.encode_image("E:/RiderProjects/Alia/test_multimodal.png", res, &err)) {
                 std::cout << "[Test] Encoded tokens: " << res.token_count << " (grid: " << res.llm_grid_w << "x" << res.llm_grid_h << ")" << std::endl;
                 float min_v = 1e9f, max_v = -1e9f, sum_v = 0.0f, sum_sq = 0.0f;
                 for (auto bf : res.embeddings) {

@@ -1,4 +1,4 @@
-$p = 'E:\Aila-src\src\ops\QsaIndexerOps.cpp'
+$p = 'E:\Alia-src\src\ops\QsaIndexerOps.cpp'
 $t = Get-Content $p -Raw
 
 $startMarker = "// XMX (joint_matrix / DPAS) block scoring."
@@ -105,16 +105,16 @@ void qsa_scores_mq_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
 $t = $t.Substring(0, $nsStart) + $newBlock + $t.Substring($end)
 $t = $t.Replace("#include <sycl/ext/oneapi/matrix/matrix.hpp>`r`n", "")
 $t = $t.Replace("#include <sycl/ext/oneapi/matrix/matrix.hpp>`n", "")
-$t = $t.Replace('static const bool s_scores_xmx = aila::env::read_flag("AILA_QSA_SCORES_XMX", false);
+$t = $t.Replace('static const bool s_scores_xmx = alia::env::read_flag("ALIA_QSA_SCORES_XMX", false);
     if (s_scores_xmx && compress_ratio == 4 && max_complete_blocks >= 16) {
         qsa_scores_xmx_launch(ctx, q_ptr, comp_k_ptr, scores_ptr, query_count,
                               max_complete_blocks, start_pos, compress_ratio);
         return;
-    }', 'static const bool s_scores_mq = aila::env::read_flag("AILA_QSA_SCORES_MQ", false);
+    }', 'static const bool s_scores_mq = alia::env::read_flag("ALIA_QSA_SCORES_MQ", false);
     if (s_scores_mq && compress_ratio == 4) {
         qsa_scores_mq_launch(ctx, q_ptr, comp_k_ptr, scores_ptr, query_count,
                              max_complete_blocks, start_pos, compress_ratio);
         return;
     }')
 Set-Content -LiteralPath $p -Value $t -Encoding UTF8 -NoNewline
-Select-String -Path $p -Pattern 'qsa_scores_mq_launch|AILA_QSA_SCORES_MQ|joint_matrix|matrix/matrix.hpp' | ForEach-Object { "$($_.LineNumber): $($_.Line.Trim())" }
+Select-String -Path $p -Pattern 'qsa_scores_mq_launch|ALIA_QSA_SCORES_MQ|joint_matrix|matrix/matrix.hpp' | ForEach-Object { "$($_.LineNumber): $($_.Line.Trim())" }

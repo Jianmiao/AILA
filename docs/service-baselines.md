@@ -23,8 +23,8 @@
 
 > [!NOTE]
 > **当前工具链边界提示**：
-> - **前缀复用**：`AilaServer.exe` 默认开启 LCP 会话前缀复用（`--reuse-sessions 1`），命中后 `usage` 会新增 `cached_tokens`。`service_benchmark.py` 当前未自动固定 `--reuse-sessions 0`，却按完整 `usage` 与冷参考做等值比对；基线测试时请确认 `/health` 状态并在需要冷参考比对时确保前缀复用策略一致。
-> - **同目录配置文件**：`service_benchmark.py` 未自动传受控 `--config` 或 `--memory-sample-ms 0`；若 `AilaServer.exe` 同目录存在 `aila-server.json`，Server 会自动读取并可能注入环境变量（包括 trace 路径）或内存采样。正式基线前请确保 EXE 目录无残留配置。
+> - **前缀复用**：`AliaServer.exe` 默认开启 LCP 会话前缀复用（`--reuse-sessions 1`），命中后 `usage` 会新增 `cached_tokens`。`service_benchmark.py` 当前未自动固定 `--reuse-sessions 0`，却按完整 `usage` 与冷参考做等值比对；基线测试时请确认 `/health` 状态并在需要冷参考比对时确保前缀复用策略一致。
+> - **同目录配置文件**：`service_benchmark.py` 未自动传受控 `--config` 或 `--memory-sample-ms 0`；若 `AliaServer.exe` 同目录存在 `alia-server.json`，Server 会自动读取并可能注入环境变量（包括 trace 路径）或内存采样。正式基线前请确保 EXE 目录无残留配置。
 > - **离线批宽身份**：`service_benchmark.py` 在线核对 `max_decode_batch_size`，但 `service_baseline.py` 离线 `load_run` 的跨轮 identity 目前不含 `decode_batch_size`，请勿将不同 `--decode-batch-size` 的归档混入同一次 `service_baseline.py` 汇总。
 > - **多行 Trace 入口**：`service_benchmark.py --execution-trace` 仅允许 `--mode probe`（强制 `sessions=1`、`concurrency=[1]`），验证 2–4 行 `decode_batch` 证据请使用 `tests/server/batching_gpu_tests.py` 或独立并发测试。
 
@@ -35,10 +35,10 @@ mixed 的单并发 20 轮交替两种输入，分开后每种只有 10 个批次
 单后端 benchmark 示例，`--output` 是父目录，runner 创建唯一运行子目录：
 
 ```powershell
-python tools/server/service_benchmark.py --server build-refactor-server/AilaServer.exe --worker build-refactor/AilaWorker.exe --model models/qwen3-0.6B-bnb-nf4-offline --backend qwen3_nf4 --output tmp/refactor/service-q3-run1 --mode benchmark --allow-stress --context 2048 --sessions 4 --concurrency 1 2 4 --profiles short mixed --rounds 20 --warmup 2 --new-tokens 64 --long-prompt-repeat 90 --max-run-seconds 600 --max-device-bytes 8589934592 --max-pinned-host-bytes 16777216 --max-session-host-bytes 268435456
+python tools/server/service_benchmark.py --server build-refactor-server/AliaServer.exe --worker build-refactor/AliaWorker.exe --model models/qwen3-0.6B-bnb-nf4-offline --backend qwen3_nf4 --output tmp/refactor/service-q3-run1 --mode benchmark --allow-stress --context 2048 --sessions 4 --concurrency 1 2 4 --profiles short mixed --rounds 20 --warmup 2 --new-tokens 64 --long-prompt-repeat 90 --max-run-seconds 600 --max-device-bytes 8589934592 --max-pinned-host-bytes 16777216 --max-session-host-bytes 268435456
 ```
 
-`--decode-batch-size` 默认 1，可设 1..4 且不得超过 `--sessions`；它直接传给 AilaServer，使同一进程可按该上限执行合批 decode。runner 会核对 health、ready 与最终 report 回报的 `max_decode_batch_size` 与请求值一致，因此漏传或错值不会静默退回默认单请求路径。该字段是配置上限，不是实际批宽；实际执行的批宽须由执行 trace 的 `decode_batch` 记录单独证明，不能由吞吐提高反推。
+`--decode-batch-size` 默认 1，可设 1..4 且不得超过 `--sessions`；它直接传给 AliaServer，使同一进程可按该上限执行合批 decode。runner 会核对 health、ready 与最终 report 回报的 `max_decode_batch_size` 与请求值一致，因此漏传或错值不会静默退回默认单请求路径。该字段是配置上限，不是实际批宽；实际执行的批宽须由执行 trace 的 `decode_batch` 记录单独证明，不能由吞吐提高反推。
 
 `--allow-stress` 不清除机器守卫的故障记录。退出非零、超时、设备丢失或新增系统证据后先审查并保留原始结果；不把失败轮从样本中静默剔除后继续重试。
 

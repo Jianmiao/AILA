@@ -31,23 +31,23 @@
 #include <utility>
 #include <vector>
 
-#ifndef AILA_BUILD_ID
-#error "The fake inference Worker must use the same AILA_BUILD_ID as its host test"
+#ifndef ALIA_BUILD_ID
+#error "The fake inference Worker must use the same ALIA_BUILD_ID as its host test"
 #endif
 
 // The fake worker links Request.cpp (which includes EnvUtils.hpp) but not the
 // main library that defines the CLI-driven KV-quant override. Follow the other
 // test binaries and provide the default locally.
-namespace aila::env {
+namespace alia::env {
 bool g_kv_quant_override = false;
 }
 
 namespace {
 
 namespace fs = std::filesystem;
-namespace core = aila::inference;
-namespace worker = aila::worker;
-namespace diagnostics = aila::diagnostics;
+namespace core = alia::inference;
+namespace worker = alia::worker;
+namespace diagnostics = alia::diagnostics;
 using namespace std::chrono_literals;
 
 // Kept outside the normal output range so only an explicit test prompt can
@@ -58,7 +58,7 @@ constexpr int VocabularySize = 2048;
 
 bool FixtureLogsEnabled() {
     static const bool enabled = [] {
-        const auto value = std::getenv("AILA_FAKE_WORKER_LOGS");
+        const auto value = std::getenv("ALIA_FAKE_WORKER_LOGS");
         return value && std::string_view(value) == "1";
     }();
     return enabled;
@@ -236,10 +236,10 @@ public:
         // parallel CTest (-j 8) while still ~5x faster than a 15.6 ms tick.
         std::this_thread::sleep_for(3ms);
         if (ids.size() > 1 && FixtureLogsEnabled()) {
-            AILA_LOG_DEBUG("[FakeLog] debug");
-            AILA_LOG_INFO(u8"[FakeLog] 信息 α");
-            AILA_LOG_WARN("[FakeLog] warning");
-            AILA_LOG_ERROR("[FakeLog] error");
+            ALIA_LOG_DEBUG("[FakeLog] debug");
+            ALIA_LOG_INFO(u8"[FakeLog] 信息 α");
+            ALIA_LOG_WARN("[FakeLog] warning");
+            ALIA_LOG_ERROR("[FakeLog] error");
         }
         // Opt-in CPU seam for an overlapping blocking Read/release. Normal
         // pipe/socket fixtures never use this input token.
@@ -322,11 +322,11 @@ private:
 
 class FakeModel final : public worker::InferenceModel, public std::enable_shared_from_this<FakeModel> {
 public:
-    FakeModel(int capacity, std::optional<aila::ipc::v2::AllocationLimits> limits, bool legacyText = false, bool httpTools = false)
+    FakeModel(int capacity, std::optional<alia::ipc::v2::AllocationLimits> limits, bool legacyText = false, bool httpTools = false)
         : capacity(capacity), legacyText(legacyText), httpTools(httpTools) {
         // This CPU fixture has no USM or Hybrid host mirrors. It acknowledges
         // limits on the real protocol while keeping its synthetic cache size.
-        if (limits) memory = aila::ipc::v2::ModelMemoryInfo{*limits, 0, 0};
+        if (limits) memory = alia::ipc::v2::ModelMemoryInfo{*limits, 0, 0};
     }
     std::shared_ptr<core::SessionState> CreateSession() override {
         return std::make_shared<core::SessionState>(std::make_unique<FakeBackend>(capacity, shared_from_this(), legacyText, httpTools));
@@ -334,10 +334,10 @@ public:
     int VocabSize() const noexcept override { return VocabularySize; }
     int MaxSequenceLength() const noexcept override { return capacity; }
     size_t SessionReservationBytes() const noexcept override { return static_cast<size_t>(capacity) * 16; }
-    std::optional<aila::ipc::v2::ModelMemoryInfo> MemoryInfo() const override { return memory; }
+    std::optional<alia::ipc::v2::ModelMemoryInfo> MemoryInfo() const override { return memory; }
 private:
     const int capacity;
-    std::optional<aila::ipc::v2::ModelMemoryInfo> memory;
+    std::optional<alia::ipc::v2::ModelMemoryInfo> memory;
     bool legacyText;
     bool httpTools;
 };
@@ -357,8 +357,8 @@ private:
 
 class FakeFactory final : public worker::InferenceModelFactory {
 public:
-    aila::ipc::v2::RuntimeMemoryInfo QueryRuntimeMemory() const override {
-        using namespace aila::ipc::v2;
+    alia::ipc::v2::RuntimeMemoryInfo QueryRuntimeMemory() const override {
+        using namespace alia::ipc::v2;
         if (!memoryMode) return {};
         const auto query = ++memoryQueries;
         if (memoryMode == 3) std::this_thread::sleep_for(std::chrono::milliseconds(1500));
@@ -421,11 +421,11 @@ private:
         if (closeFailure && !shutdownTrace)
             shutdownTrace = std::make_unique<diagnostics::ExecutionTrace>(
                 std::make_unique<FinalCloseFlushFailureSink>());
-        if (FixtureLogsEnabled()) AILA_LOG_INFO("[FakeLog] model-load");
+        if (FixtureLogsEnabled()) ALIA_LOG_INFO("[FakeLog] model-load");
         auto model = std::make_shared<FakeModel>(options.maxSequenceLength, options.allocationLimits, legacyText, httpTools);
         memoryMode = observe;
         memoryQueries = 0;
-        memoryLimits = options.allocationLimits.value_or(aila::ipc::v2::AllocationLimits{});
+        memoryLimits = options.allocationLimits.value_or(alia::ipc::v2::AllocationLimits{});
         memoryModel = model;
         return model;
     }
@@ -435,7 +435,7 @@ private:
     std::unique_ptr<diagnostics::ExecutionTrace> shutdownTrace;
     int memoryMode = 0;
     mutable uint64_t memoryQueries = 0; // Accessed only by the lifecycle executor.
-    aila::ipc::v2::AllocationLimits memoryLimits;
+    alia::ipc::v2::AllocationLimits memoryLimits;
     std::weak_ptr<FakeModel> memoryModel;
 };
 
@@ -458,8 +458,8 @@ int wmain(int argc, wchar_t** argv) {
         Handles handles;
         ParseArguments(argc, argv, handles);
         const auto executable = ModulePath();
-        aila::ipc::v2::Hello identity;
-        identity.buildId = AILA_BUILD_ID;
+        alia::ipc::v2::Hello identity;
+        identity.buildId = ALIA_BUILD_ID;
         identity.executable = Utf8(executable.wstring());
         identity.runtimeDirectory = Utf8(executable.parent_path().wstring());
         identity.currentDirectory = Utf8(fs::current_path().lexically_normal().wstring());
@@ -477,8 +477,8 @@ int main(int argc, char** argv) {
         Handles handles;
         ParseArguments(argc, argv, handles);
         const auto executable = ModulePath();
-        aila::ipc::v2::Hello identity;
-        identity.buildId = AILA_BUILD_ID;
+        alia::ipc::v2::Hello identity;
+        identity.buildId = ALIA_BUILD_ID;
         identity.executable = executable.string();
         identity.runtimeDirectory = executable.parent_path().string();
         identity.currentDirectory = fs::current_path().lexically_normal().string();

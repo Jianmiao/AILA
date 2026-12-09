@@ -116,10 +116,10 @@ int main(int argc, char** argv) {
         }
 
         Context context;
-        Tensor input = Tensor::allocate(context, input_host.shape, aila::DType::f16);
-        Tensor weights = Tensor::allocate(context, weight_host.shape, aila::DType::f16);
-        Tensor bias = Tensor::allocate(context, bias_host.shape, aila::DType::f16);
-        Tensor output = Tensor::allocate(context, output_shape.shape, aila::DType::f16);
+        Tensor input = Tensor::allocate(context, input_host.shape, alia::DType::f16);
+        Tensor weights = Tensor::allocate(context, weight_host.shape, alia::DType::f16);
+        Tensor bias = Tensor::allocate(context, bias_host.shape, alia::DType::f16);
+        Tensor output = Tensor::allocate(context, output_shape.shape, alia::DType::f16);
         context.memcpy_h2d(input.data(), input_host.payload.data(), input_host.payload.size());
         context.memcpy_h2d(weights.data(), weight_host.payload.data(), weight_host.payload.size());
         context.memcpy_h2d(bias.data(), bias_host.payload.data(), bias_host.payload.size());

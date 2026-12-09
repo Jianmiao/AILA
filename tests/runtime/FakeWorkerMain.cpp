@@ -124,7 +124,7 @@ std::wstring environment_value(const wchar_t* name) {
 }
 
 void attempt_unrelated_handle_signal() {
-    const std::wstring value = environment_value(L"AILA_TEST_UNRELATED_HANDLE");
+    const std::wstring value = environment_value(L"ALIA_TEST_UNRELATED_HANDLE");
     if (value.empty() || value.front() == L'-') {
         return;
     }
@@ -144,7 +144,7 @@ std::string inspection_payload() {
     const fs::path runtime = executable.parent_path().lexically_normal();
     const fs::path cwd = fs::absolute(current_directory()).lexically_normal();
     const std::wstring configured_build_id =
-        environment_value(L"AILA_FAKE_WORKER_BUILD_ID");
+        environment_value(L"ALIA_FAKE_WORKER_BUILD_ID");
     const std::string build_id = configured_build_id.empty()
         ? "fake-worker-v1"
         : utf8(configured_build_id);
@@ -154,14 +154,14 @@ std::string inspection_payload() {
         "\"runtimeDirectory\":" + json_string(utf8(runtime.wstring())) + "," +
         "\"currentDirectory\":" + json_string(utf8(cwd.wstring())) + "," +
         "\"path\":" + json_string(utf8(environment_value(L"PATH"))) + "," +
-        "\"sentinel\":" + json_string(utf8(environment_value(L"AILA_TEST_SENTINEL"))) + "," +
+        "\"sentinel\":" + json_string(utf8(environment_value(L"ALIA_TEST_SENTINEL"))) + "," +
         "\"xptiSubscribers\":" + json_string(utf8(environment_value(L"XPTI_SUBSCRIBERS"))) + "," +
         "\"urLayers\":" + json_string(utf8(environment_value(L"UR_ENABLE_LAYERS"))) +
         "}";
 }
 
 void append_lifecycle_marker(std::string_view model, int max_seq_len) {
-    const std::wstring marker = environment_value(L"AILA_FAKE_WORKER_LIFECYCLE_MARKER");
+    const std::wstring marker = environment_value(L"ALIA_FAKE_WORKER_LIFECYCLE_MARKER");
     if (marker.empty()) {
         return;
     }
@@ -193,11 +193,11 @@ void append_lifecycle_marker(std::string_view model, int max_seq_len) {
     }
 }
 
-aila::ipc::Frame lifecycle_error(
-    const aila::ipc::Frame& command,
+alia::ipc::Frame lifecycle_error(
+    const alia::ipc::Frame& command,
     int code,
     std::string_view message) {
-    aila::ipc::Frame response = command;
+    alia::ipc::Frame response = command;
     response.header.kind = "error";
     response.header.payload_json = std::string("{\"code\":") + std::to_string(code) +
         ",\"message\":" + json_string(message) + "}";
@@ -218,11 +218,11 @@ bool is_stream_generation_method(std::string_view method) {
         method == "generate.chat_json_stream_ex";
 }
 
-aila::ipc::Frame stream_event(
-    const aila::ipc::Frame& command,
+alia::ipc::Frame stream_event(
+    const alia::ipc::Frame& command,
     std::string payload,
     std::string_view attachment = {}) {
-    aila::ipc::Frame event = command;
+    alia::ipc::Frame event = command;
     event.header.kind = "event";
     event.header.payload_json = std::move(payload);
     event.attachment.clear();
@@ -232,7 +232,7 @@ aila::ipc::Frame stream_event(
     return event;
 }
 
-void attach_text(aila::ipc::Frame& frame, std::string_view text) {
+void attach_text(alia::ipc::Frame& frame, std::string_view text) {
     frame.attachment.clear();
     frame.attachment.reserve(text.size());
     for (const unsigned char byte : text) {
@@ -242,7 +242,7 @@ void attach_text(aila::ipc::Frame& frame, std::string_view text) {
         std::string("{\"byteCount\":") + std::to_string(text.size()) + "}";
 }
 
-void attach_floats(aila::ipc::Frame& frame, const std::vector<float>& values) {
+void attach_floats(alia::ipc::Frame& frame, const std::vector<float>& values) {
     frame.attachment.resize(values.size() * sizeof(float));
     if (!values.empty()) std::memcpy(frame.attachment.data(), values.data(), frame.attachment.size());
     frame.header.payload_json =
@@ -301,23 +301,23 @@ Handles parse_arguments(int argc, wchar_t** argv) {
     return handles;
 }
 
-void send_frame(HANDLE handle, const aila::ipc::Frame& frame) {
+void send_frame(HANDLE handle, const alia::ipc::Frame& frame) {
     std::string error;
-    if (!aila::ipc::write_frame(handle, frame, error)) {
+    if (!alia::ipc::write_frame(handle, frame, error)) {
         throw std::runtime_error(error);
     }
 }
 
 void send_partial_frame_and_exit(
     HANDLE handle,
-    const aila::ipc::Frame& frame,
+    const alia::ipc::Frame& frame,
     UINT exit_code) {
-    const std::vector<std::byte> encoded = aila::ipc::encode_frame(frame);
+    const std::vector<std::byte> encoded = alia::ipc::encode_frame(frame);
     if (encoded.size() < 12) {
         throw std::runtime_error("encoded fake frame was unexpectedly short");
     }
     std::string error;
-    if (!aila::ipc::write_all(handle, encoded.data(), 12, error)) {
+    if (!alia::ipc::write_all(handle, encoded.data(), 12, error)) {
         throw std::runtime_error(error);
     }
     Sleep(3000);
@@ -337,21 +337,21 @@ int exit_code_from_payload(const std::string& payload_json) {
 }
 
 int run(const Handles& handles) {
-    aila::ipc::Frame handshake;
+    alia::ipc::Frame handshake;
     handshake.header.kind = "handshake";
     handshake.header.payload_json = inspection_payload();
-    if (environment_value(L"AILA_FAKE_WORKER_MODE") == L"partial-handshake") {
+    if (environment_value(L"ALIA_FAKE_WORKER_MODE") == L"partial-handshake") {
         send_partial_frame_and_exit(handles.response_write, handshake, 87);
     }
     send_frame(handles.response_write, handshake);
 
-    aila::ipc::Frame event;
+    alia::ipc::Frame event;
     event.header.kind = "event";
     event.header.method = "log";
     event.header.payload_json = "{\"level\":1,\"message\":\"fake worker ready\"}";
     send_frame(handles.event_write, event);
 
-    if (environment_value(L"AILA_FAKE_WORKER_MODE") == L"stop-reading") {
+    if (environment_value(L"ALIA_FAKE_WORKER_MODE") == L"stop-reading") {
         Sleep(3000);
         ExitProcess(89);
     }
@@ -367,9 +367,9 @@ int run(const Handles& handles) {
     };
     std::vector<AsrStreamState> asr_streams;
     for (;;) {
-        aila::ipc::Frame command;
+        alia::ipc::Frame command;
         std::string error;
-        if (!aila::ipc::read_frame(handles.command_read, command, error)) {
+        if (!alia::ipc::read_frame(handles.command_read, command, error)) {
             return error.find("end of pipe") != std::string::npos ? 0 : 3;
         }
         if (command.header.method == "test.exit") {
@@ -380,7 +380,7 @@ int run(const Handles& handles) {
             continue;
         }
 
-        aila::ipc::Frame response = command;
+        alia::ipc::Frame response = command;
         response.header.kind = "result";
         if (command.header.method == "test.partial-response") {
             send_partial_frame_and_exit(handles.response_write, response, 88);
@@ -391,7 +391,7 @@ int run(const Handles& handles) {
         }
         if (command.header.method == "test.invalid-event-protocol" ||
             command.header.method == "test.invalid-event-abi") {
-            aila::ipc::Frame invalid;
+            alia::ipc::Frame invalid;
             invalid.header.kind = "event";
             invalid.header.method = "log";
             invalid.header.payload_json = R"({"message":"invalid transport event"})";
@@ -406,7 +406,7 @@ int run(const Handles& handles) {
             response.attachment.clear();
         }
         if (command.header.method == "test.log") {
-            aila::ipc::Frame log;
+            alia::ipc::Frame log;
             log.header.kind = "event";
             log.header.method = "log";
             log.header.payload_json = R"({"level":2,"message":"worker warning"})";
@@ -415,7 +415,7 @@ int run(const Handles& handles) {
             response.attachment.clear();
         }
         if (command.header.method == "test.malformed-log") {
-            aila::ipc::Frame log;
+            alia::ipc::Frame log;
             log.header.kind = "event";
             log.header.method = "log";
             log.header.payload_json = R"({"level":1,"message":"bad","extra":true})";
@@ -485,11 +485,11 @@ int run(const Handles& handles) {
             }
             size_t event_count = 0;
             const bool all_empty =
-                command.header.payload_json.find("__aila_asr_all_empty__") != std::string::npos;
-            aila::ipc::Frame first_asr_event = all_empty
+                command.header.payload_json.find("__alia_asr_all_empty__") != std::string::npos;
+            alia::ipc::Frame first_asr_event = all_empty
                 ? stream_event(command, R"({"event":"token","byteCount":0})", {})
                 : stream_event(command, R"({"event":"token","byteCount":6})", u8"识别");
-            if (command.header.payload_json.find("__aila_asr_bad_event_protocol__") !=
+            if (command.header.payload_json.find("__alia_asr_bad_event_protocol__") !=
                 std::string::npos) {
                 ++first_asr_event.header.protocol;
             }
@@ -505,10 +505,10 @@ int run(const Handles& handles) {
                 command, "{\"event\":\"end\",\"eventCount\":" +
                     std::to_string(terminal_count) + "}"));
             const std::string transcript =
-                all_empty || command.header.payload_json.find("__aila_asr_empty__") != std::string::npos
+                all_empty || command.header.payload_json.find("__alia_asr_empty__") != std::string::npos
                     ? std::string{} : std::string(u8"完整转录|") + command.header.payload_json;
             const std::string language =
-                all_empty || command.header.payload_json.find("__aila_asr_empty_language__") != std::string::npos
+                all_empty || command.header.payload_json.find("__alia_asr_empty_language__") != std::string::npos
                     ? std::string{} : "Chinese";
             response.header.payload_json =
                 "{\"transcriptBytes\":" + std::to_string(transcript.size()) +
@@ -517,11 +517,11 @@ int run(const Handles& handles) {
             response.attachment.clear();
             for (unsigned char byte : transcript) response.attachment.push_back(static_cast<std::byte>(byte));
             for (unsigned char byte : language) response.attachment.push_back(static_cast<std::byte>(byte));
-            if (command.header.payload_json.find("__aila_asr_bad_lengths__") != std::string::npos) {
+            if (command.header.payload_json.find("__alia_asr_bad_lengths__") != std::string::npos) {
                 response.header.payload_json =
                     "{\"transcriptBytes\":999,\"languageBytes\":0,\"eventCount\":" +
                     std::to_string(terminal_count) + "}";
-            } else if (command.header.payload_json.find("__aila_asr_bad_utf8__") != std::string::npos) {
+            } else if (command.header.payload_json.find("__alia_asr_bad_utf8__") != std::string::npos) {
                 response.attachment = {std::byte{0xc3}, std::byte{0x28}};
                 response.header.payload_json =
                     "{\"transcriptBytes\":2,\"languageBytes\":0,\"eventCount\":" +
@@ -635,7 +635,7 @@ int run(const Handles& handles) {
             }
             size_t event_count = 0;
             auto send_audio = [&](const std::vector<float>& values) {
-                aila::ipc::Frame chunk = stream_event(
+                alia::ipc::Frame chunk = stream_event(
                     command,
                     std::string("{\"event\":\"audio\",\"sampleCount\":") +
                         std::to_string(values.size()) +
@@ -649,10 +649,10 @@ int run(const Handles& handles) {
             send_audio({0.25f, -0.5f});
             bool cancelled = false;
             const bool reentrant_destroy = command.header.payload_json.find(
-                "__aila_tts_reentrant_destroy__") != std::string::npos;
+                "__alia_tts_reentrant_destroy__") != std::string::npos;
             const bool ignore_cancel =
-                command.header.payload_json.find("__aila_tts_ignore_cancel__") != std::string::npos;
-            const bool slow = command.header.payload_json.find("__aila_tts_slow__") != std::string::npos;
+                command.header.payload_json.find("__alia_tts_ignore_cancel__") != std::string::npos;
+            const bool slow = command.header.payload_json.find("__alia_tts_slow__") != std::string::npos;
             if (reentrant_destroy) {
                 Sleep(100);
                 send_audio({1.0f});
@@ -662,8 +662,8 @@ int run(const Handles& handles) {
                 DWORD pending = 0;
                 if (!ignore_cancel &&
                     PeekNamedPipe(handles.command_read, nullptr, 0, nullptr, &pending, nullptr) && pending) {
-                    aila::ipc::Frame control;
-                    if (aila::ipc::read_frame(handles.command_read, control, error) &&
+                    alia::ipc::Frame control;
+                    if (alia::ipc::read_frame(handles.command_read, control, error) &&
                         control.header.method == "cancel") cancelled = true;
                 }
                 if (!cancelled) Sleep(5);
@@ -687,49 +687,49 @@ int run(const Handles& handles) {
                 continue;
             }
             size_t event_count = 0;
-            auto send_stream_event = [&](const aila::ipc::Frame& value) {
+            auto send_stream_event = [&](const alia::ipc::Frame& value) {
                 send_frame(handles.event_write, value);
                 ++event_count;
             };
             if (command.header.method == "generate.chat_json_stream_ex") {
-                aila::ipc::Frame structured = stream_event(
+                alia::ipc::Frame structured = stream_event(
                     command,
                     u8R"({"event":"structured","structSize":64,"type":2,"text":"工具","toolCallId":null,"toolName":"search","argumentsDelta":"","finishReason":null,"warningsJson":"[]","toolCallsJson":null})");
-                if (command.header.payload_json.find("__aila_stream_bad_type__") != std::string::npos) {
+                if (command.header.payload_json.find("__alia_stream_bad_type__") != std::string::npos) {
                     structured.header.payload_json =
                         R"({"event":"structured","structSize":64,"type":99,"text":null,"toolCallId":null,"toolName":null,"argumentsDelta":null,"finishReason":null,"warningsJson":null,"toolCallsJson":null})";
                 }
                 send_stream_event(structured);
             } else {
-                aila::ipc::Frame first = stream_event(
+                alia::ipc::Frame first = stream_event(
                     command, R"({"event":"token","byteCount":5})", "first");
-                if (command.header.payload_json.find("__aila_stream_bad_byte_count__") != std::string::npos) {
+                if (command.header.payload_json.find("__alia_stream_bad_byte_count__") != std::string::npos) {
                     first.header.payload_json = R"({"event":"token","byteCount":6})";
-                } else if (command.header.payload_json.find("__aila_stream_bad_utf8__") != std::string::npos) {
+                } else if (command.header.payload_json.find("__alia_stream_bad_utf8__") != std::string::npos) {
                     const std::string invalid("\xc3\x28", 2);
                     first = stream_event(command, R"({"event":"token","byteCount":2})", invalid);
-                } else if (command.header.payload_json.find("__aila_stream_bad_identity__") != std::string::npos) {
+                } else if (command.header.payload_json.find("__alia_stream_bad_identity__") != std::string::npos) {
                     first.header.method = "wrong.stream";
-                } else if (command.header.payload_json.find("__aila_stream_bad_request_id__") != std::string::npos) {
+                } else if (command.header.payload_json.find("__alia_stream_bad_request_id__") != std::string::npos) {
                     ++first.header.request_id;
-                } else if (command.header.payload_json.find("__aila_stream_bad_protocol__") != std::string::npos) {
+                } else if (command.header.payload_json.find("__alia_stream_bad_protocol__") != std::string::npos) {
                     ++first.header.protocol;
-                } else if (command.header.payload_json.find("__aila_stream_bad_nul__") != std::string::npos) {
+                } else if (command.header.payload_json.find("__alia_stream_bad_nul__") != std::string::npos) {
                     first = stream_event(
                         command, R"({"event":"token","byteCount":3})",
                         std::string_view("a\0b", 3));
-                } else if (command.header.payload_json.find("__aila_stream_bad_schema__") != std::string::npos) {
+                } else if (command.header.payload_json.find("__alia_stream_bad_schema__") != std::string::npos) {
                     first.header.payload_json = R"({"event":"token"})";
                 }
                 send_stream_event(first);
             }
 
-            if (command.header.payload_json.find("__aila_stream_early_exit__") != std::string::npos) {
+            if (command.header.payload_json.find("__alia_stream_early_exit__") != std::string::npos) {
                 ExitProcess(91);
             }
 
             const bool response_before_end =
-                command.header.payload_json.find("__aila_stream_response_before_end__") !=
+                command.header.payload_json.find("__alia_stream_response_before_end__") !=
                 std::string::npos;
             if (response_before_end) {
                 response.header.payload_json = "{\"status\":0,\"eventCount\":3}";
@@ -738,11 +738,11 @@ int run(const Handles& handles) {
             }
 
             const bool short_abort_race =
-                command.header.payload_json.find("__aila_stream_short_abort__") !=
+                command.header.payload_json.find("__alia_stream_short_abort__") !=
                 std::string::npos;
             if (!short_abort_race) {
                 const bool slow_response =
-                    command.header.payload_json.find("__aila_stream_slow_response__") !=
+                    command.header.payload_json.find("__alia_stream_slow_response__") !=
                     std::string::npos;
                 Sleep(slow_response ? 250 : 30);
             }
@@ -751,8 +751,8 @@ int run(const Handles& handles) {
             if (!short_abort_race &&
                 PeekNamedPipe(handles.command_read, nullptr, 0, nullptr, &pending, nullptr) &&
                 pending != 0) {
-                aila::ipc::Frame control;
-                if (aila::ipc::read_frame(handles.command_read, control, error) &&
+                alia::ipc::Frame control;
+                if (alia::ipc::read_frame(handles.command_read, control, error) &&
                     control.header.method == "cancel" &&
                     control.header.request_id == command.header.request_id) {
                     cancelled = true;
@@ -767,16 +767,16 @@ int run(const Handles& handles) {
                 command,
                 std::string("{\"event\":\"end\",\"eventCount\":") +
                     std::to_string(terminal_count) + "}"));
-            if (command.header.payload_json.find("__aila_stream_duplicate_end__") !=
+            if (command.header.payload_json.find("__alia_stream_duplicate_end__") !=
                 std::string::npos) {
                 send_stream_event(stream_event(
                     command,
                     std::string("{\"event\":\"end\",\"eventCount\":") +
                         std::to_string(event_count + 1) + "}"));
             }
-            if (command.header.payload_json.find("__aila_stream_post_end_data__") !=
+            if (command.header.payload_json.find("__alia_stream_post_end_data__") !=
                     std::string::npos ||
-                command.header.payload_json.find("__aila_stream_error_post_end__") !=
+                command.header.payload_json.find("__alia_stream_error_post_end__") !=
                     std::string::npos) {
                 send_stream_event(
                     stream_event(command, R"({"event":"token","byteCount":4})", "late"));
@@ -784,24 +784,24 @@ int run(const Handles& handles) {
             if (response_before_end) {
                 continue;
             }
-            if (command.header.payload_json.find("__aila_stream_engine_error__") !=
+            if (command.header.payload_json.find("__alia_stream_engine_error__") !=
                     std::string::npos ||
-                command.header.payload_json.find("__aila_stream_error_") !=
+                command.header.payload_json.find("__alia_stream_error_") !=
                     std::string::npos) {
                 response.header.kind = "error";
-                if (command.header.payload_json.find("__aila_stream_error_missing_count__") !=
+                if (command.header.payload_json.find("__alia_stream_error_missing_count__") !=
                     std::string::npos) {
                     response.header.payload_json =
                         R"({"code":5,"message":"synthetic stream failure"})";
-                } else if (command.header.payload_json.find("__aila_stream_error_bad_count_type__") !=
+                } else if (command.header.payload_json.find("__alia_stream_error_bad_count_type__") !=
                            std::string::npos) {
                     response.header.payload_json =
                         R"({"code":5,"message":"synthetic stream failure","eventCount":"bad"})";
-                } else if (command.header.payload_json.find("__aila_stream_error_oversized_count__") !=
+                } else if (command.header.payload_json.find("__alia_stream_error_oversized_count__") !=
                            std::string::npos) {
                     response.header.payload_json =
                         R"({"code":5,"message":"synthetic stream failure","eventCount":1000001})";
-                } else if (command.header.payload_json.find("__aila_stream_error_zero_count__") !=
+                } else if (command.header.payload_json.find("__alia_stream_error_zero_count__") !=
                            std::string::npos) {
                     response.header.payload_json =
                         R"({"code":5,"message":"synthetic stream failure","eventCount":0})";
@@ -817,7 +817,7 @@ int run(const Handles& handles) {
             response.header.payload_json =
                 std::string("{\"status\":") +
                 ((cancelled || command.header.payload_json.find(
-                    "__aila_stream_unsolicited_abort__") != std::string::npos) ? "1" : "0") +
+                    "__alia_stream_unsolicited_abort__") != std::string::npos) ? "1" : "0") +
                 ",\"eventCount\":" + std::to_string(event_count) + "}";
             response.attachment.clear();
             send_frame(handles.response_write, response);
@@ -830,17 +830,17 @@ int run(const Handles& handles) {
                     lifecycle_error(command, 1, "engine is not initialized"));
                 continue;
             }
-            if (command.header.payload_json.find("__aila_error__") != std::string::npos) {
+            if (command.header.payload_json.find("__alia_error__") != std::string::npos) {
                 send_frame(
                     handles.response_write,
                     lifecycle_error(command, 5, "synthetic generation failure"));
                 continue;
             }
-            if (command.header.payload_json.find("__aila_logs__") != std::string::npos) {
+            if (command.header.payload_json.find("__alia_logs__") != std::string::npos) {
                 constexpr const char* messages[] = {
                     "debug message", "info message", "warning message", "error message"};
                 for (int level = log_level; level <= 3; ++level) {
-                    aila::ipc::Frame log;
+                    alia::ipc::Frame log;
                     log.header.kind = "event";
                     log.header.method = "log";
                     log.header.payload_json =
@@ -849,9 +849,9 @@ int run(const Handles& handles) {
                     send_frame(handles.event_write, log);
                 }
             }
-            if (command.header.payload_json.find("__aila_log_flood__") != std::string::npos) {
+            if (command.header.payload_json.find("__alia_log_flood__") != std::string::npos) {
                 for (int index = 0; index != 512; ++index) {
-                    aila::ipc::Frame log;
+                    alia::ipc::Frame log;
                     log.header.kind = "event";
                     log.header.method = "log";
                     log.header.payload_json =
@@ -860,19 +860,19 @@ int run(const Handles& handles) {
                     send_frame(handles.event_write, log);
                 }
             }
-            if (command.header.payload_json.find("__aila_proxy_partial_response__") !=
+            if (command.header.payload_json.find("__alia_proxy_partial_response__") !=
                 std::string::npos) {
                 send_partial_frame_and_exit(handles.response_write, response, 88);
             }
-            if (command.header.payload_json.find("__aila_malformed_attachment__") !=
+            if (command.header.payload_json.find("__alia_malformed_attachment__") !=
                 std::string::npos) {
                 const std::string malformed("left\0right", 10);
                 attach_text(response, malformed);
-            } else if (command.header.payload_json.find("__aila_invalid_utf8__") !=
+            } else if (command.header.payload_json.find("__alia_invalid_utf8__") !=
                        std::string::npos) {
                 const std::string invalid_utf8("\xc3\x28", 2);
                 attach_text(response, invalid_utf8);
-            } else if (command.header.payload_json.find("__aila_empty__") !=
+            } else if (command.header.payload_json.find("__alia_empty__") !=
                        std::string::npos) {
                 attach_text(response, {});
             } else {
@@ -902,7 +902,7 @@ int run(const Handles& handles) {
             }
             const std::string marker = command.header.payload_json;
             response.attachment.clear();
-            if (marker.find("__aila_align_empty__") != std::string::npos) {
+            if (marker.find("__alia_align_empty__") != std::string::npos) {
                 response.header.payload_json =
                     R"({"wordCount":0,"textByteCount":0,"words":[]})";
             } else {
@@ -912,31 +912,31 @@ int run(const Handles& handles) {
                 response.header.payload_json =
                     R"({"wordCount":3,"textByteCount":12,"words":[{"textOffset":0,"textBytes":6,"startMs":-7,"endMs":11},{"textOffset":6,"textBytes":6,"startMs":12,"endMs":24},{"textOffset":12,"textBytes":0,"startMs":25,"endMs":25}]})";
             }
-            if (marker.find("__aila_align_count_overflow__") != std::string::npos) {
+            if (marker.find("__alia_align_count_overflow__") != std::string::npos) {
                 response.header.payload_json =
                     R"({"wordCount":2147483648,"textByteCount":0,"words":[]})";
                 response.attachment.clear();
-            } else if (marker.find("__aila_align_count_mismatch__") != std::string::npos) {
+            } else if (marker.find("__alia_align_count_mismatch__") != std::string::npos) {
                 response.header.payload_json =
                     R"({"wordCount":2,"textByteCount":0,"words":[{"textOffset":0,"textBytes":0,"startMs":0,"endMs":0}]})";
                 response.attachment.clear();
-            } else if (marker.find("__aila_align_bad_utf8__") != std::string::npos) {
+            } else if (marker.find("__alia_align_bad_utf8__") != std::string::npos) {
                 response.header.payload_json =
                     R"({"wordCount":1,"textByteCount":2,"words":[{"textOffset":0,"textBytes":2,"startMs":0,"endMs":1}]})";
                 response.attachment = {std::byte{0xc3}, std::byte{0x28}};
-            } else if (marker.find("__aila_align_bad_nul__") != std::string::npos) {
+            } else if (marker.find("__alia_align_bad_nul__") != std::string::npos) {
                 response.header.payload_json =
                     R"({"wordCount":1,"textByteCount":3,"words":[{"textOffset":0,"textBytes":3,"startMs":0,"endMs":1}]})";
                 response.attachment = {std::byte{'a'}, std::byte{0}, std::byte{'b'}};
-            } else if (marker.find("__aila_align_missing_text__") != std::string::npos) {
+            } else if (marker.find("__alia_align_missing_text__") != std::string::npos) {
                 response.header.payload_json =
                     R"({"wordCount":1,"textByteCount":0,"words":[{"textOffset":0,"startMs":0,"endMs":1}]})";
                 response.attachment.clear();
-            } else if (marker.find("__aila_align_bad_attachment__") != std::string::npos) {
+            } else if (marker.find("__alia_align_bad_attachment__") != std::string::npos) {
                 response.header.payload_json =
                     R"({"wordCount":0,"textByteCount":99,"words":[]})";
                 response.attachment.clear();
-            } else if (marker.find("__aila_align_bad_identity__") != std::string::npos) {
+            } else if (marker.find("__alia_align_bad_identity__") != std::string::npos) {
                 response.header.method = "wrong.align";
             }
         }
@@ -949,7 +949,7 @@ int run(const Handles& handles) {
                            lifecycle_error(command, 1, "engine is not initialized"));
                 continue;
             }
-            if (command.header.payload_json.find("__aila_expect_empty_embedding__") !=
+            if (command.header.payload_json.find("__alia_expect_empty_embedding__") !=
                     std::string::npos &&
                 (command.header.payload_json.find("\"embeddingCount\":0") ==
                      std::string::npos ||
@@ -961,16 +961,16 @@ int run(const Handles& handles) {
                 continue;
             }
             attach_floats(response, {0.25f, -0.5f, 1.0f});
-            if (command.header.payload_json.find("__aila_audio_bad_count__") != std::string::npos) {
+            if (command.header.payload_json.find("__alia_audio_bad_count__") != std::string::npos) {
                 response.header.payload_json =
                     "{\"sampleCount\":4,\"elementSize\":4,\"byteCount\":12}";
-            } else if (command.header.payload_json.find("__aila_audio_bad_element__") != std::string::npos) {
+            } else if (command.header.payload_json.find("__alia_audio_bad_element__") != std::string::npos) {
                 response.header.payload_json =
                     "{\"sampleCount\":3,\"elementSize\":8,\"byteCount\":12}";
-            } else if (command.header.payload_json.find("__aila_audio_nan__") != std::string::npos) {
+            } else if (command.header.payload_json.find("__alia_audio_nan__") != std::string::npos) {
                 const uint32_t nan_bits = 0x7fc00000u;
                 std::memcpy(response.attachment.data(), &nan_bits, sizeof(nan_bits));
-            } else if (command.header.payload_json.find("__aila_audio_bad_identity__") != std::string::npos) {
+            } else if (command.header.payload_json.find("__alia_audio_bad_identity__") != std::string::npos) {
                 response.header.method = "wrong.audio";
             }
         }
@@ -985,7 +985,7 @@ int run(const Handles& handles) {
         }
         send_frame(handles.response_write, response);
         if (command.header.method == "shutdown") {
-            if (environment_value(L"AILA_FAKE_WORKER_MODE") == L"ignore-shutdown") {
+            if (environment_value(L"ALIA_FAKE_WORKER_MODE") == L"ignore-shutdown") {
                 Sleep(3000);
             }
             return 0;

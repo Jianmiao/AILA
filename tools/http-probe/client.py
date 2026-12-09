@@ -1,7 +1,7 @@
 """Socket-level acceptance checks using Python's standard HTTP client.
 
 HTTP/chunked parsing is provided by http.client; this code parses only SSE.
-The server and all endpoints are synthetic, local, and independent of Aila/GPU.
+The server and all endpoints are synthetic, local, and independent of Alia/GPU.
 """
 
 import argparse

@@ -37,7 +37,7 @@ inline int32_t moe_q8_dot_acc(int32_t packed_a, int32_t packed_b, int32_t acc) {
 }
 
 bool moe_q8_fast_rte_enabled() {
-    static const bool enabled = aila::env::read_flag("AILA_Q4E_GPU_Q8_FAST_RTE", false);
+    static const bool enabled = alia::env::read_flag("ALIA_Q4E_GPU_Q8_FAST_RTE", false);
     return enabled;
 }
 
@@ -992,9 +992,9 @@ sycl::event moe_decode_gate_up_swiglu_grouped_q8(
         throw std::invalid_argument("Adaptive Q8 gate/up needs work-group size >=256");
     // WG1024 fuses SwiGLU quantization into the projection; smaller devices
     // write the BF16 boundary first and quantize it in a second pass.
-    // AILA_Q4E_GPU_Q8_ADAPTIVE_WG is an opt-in experiment knob: 0 keeps the
+    // ALIA_Q4E_GPU_Q8_ADAPTIVE_WG is an opt-in experiment knob: 0 keeps the
     // automatic choice, 256 forces the two-pass WG256 grid.
-    static const int wg_override = aila::env::read_int("AILA_Q4E_GPU_Q8_ADAPTIVE_WG", 0);
+    static const int wg_override = alia::env::read_int("ALIA_Q4E_GPU_Q8_ADAPTIVE_WG", 0);
     const bool fused = wg_override == 0 ? (max_group >= 1024)
                                         : (wg_override >= 1024 && max_group >= 1024);
 

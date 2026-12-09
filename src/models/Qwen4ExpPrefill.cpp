@@ -21,7 +21,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
     auto& cache = session.layerCaches_[L];
     const int cached_len = start_pos + count;
     constexpr int full_rotary_dim = 64;
-    static const bool s_small_rows_decode = aila::env::read_flag("AILA_Q4E_SMALL_ROWS_DECODE", false);
+    static const bool s_small_rows_decode = alia::env::read_flag("ALIA_Q4E_SMALL_ROWS_DECODE", false);
     const bool small_rows_decode =
         (s_small_rows_decode || verify_rows_alignment_ || verify_decode_kernels_) &&
         count >= 2 && count <= 4;
@@ -42,7 +42,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 buf_.attn_xs.data_as<float>(), y.data_as<bf16>())) {
                 ++attentionNf4Q8ProjectionCounts_[kind];
                 if (!attentionNf4Q8Logged_) {
-                    AILA_LOG_DEBUG("[Q4E Attention NF4Q8] actual_enabled=1 layer=%d projection=%d input=%d output=%d activation_block=64",
+                    ALIA_LOG_DEBUG("[Q4E Attention NF4Q8] actual_enabled=1 layer=%d projection=%d input=%d output=%d activation_block=64",
                         L, kind, features, projection.out_features());
                     attentionNf4Q8Logged_ = true;
                 }
@@ -85,7 +85,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
             const bf16* a_ptr = linear_all_ptr + linear_qkv_dim_ + linear_z_dim_;
             const bf16* b_ptr = linear_all_ptr + linear_qkv_dim_ + linear_z_dim_ + linear_kv_heads_;
 
-            static const bool s_gdn_history_fused = aila::env::read_flag("AILA_Q4E_GDN_HISTORY_FUSED", true);
+            static const bool s_gdn_history_fused = alia::env::read_flag("ALIA_Q4E_GDN_HISTORY_FUSED", true);
             const bool defer_history =
                 s_gdn_history_fused && allowQ8 && !use_device_conv_head &&
                 !attention_q8 && !interior &&
@@ -120,7 +120,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
             if (defer_history && layer.linear_o_proj.TryForwardDecodeCommitHistory(ctx, buf_.attn_out, output,
                 qkv_ptr, d_state.conv_state, layer.geom.qkv_dim, history_row)) {
                 if (gdnHistoryFusionCount_++ == 0)
-                    AILA_LOG_DEBUG("[Q4E GDN History Fused] actual_enabled=1 layer=%d channels=%d original_projection_math=1", L, layer.geom.qkv_dim);
+                    ALIA_LOG_DEBUG("[Q4E GDN History Fused] actual_enabled=1 layer=%d channels=%d original_projection_math=1", L, layer.geom.qkv_dim);
             } else {
                 // Includes LoRA/nonpacked fallback: the deferred ring write
                 // still completes exactly once, before any subsequent reader.
@@ -141,8 +141,8 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
             auto component_start = component_begin();
             project_prefill(layer.linear_all_proj, input, buf_.linear_all);
             component_end(0,component_start);
-            static const bool s_gdn_history_fused = aila::env::read_flag("AILA_Q4E_GDN_HISTORY_FUSED", true);
-            static const bool verify_gdn_order = aila::env::read_flag("AILA_Q4E_VERIFY_GDN_ORDER", false);
+            static const bool s_gdn_history_fused = alia::env::read_flag("ALIA_Q4E_GDN_HISTORY_FUSED", true);
+            static const bool verify_gdn_order = alia::env::read_flag("ALIA_Q4E_VERIFY_GDN_ORDER", false);
             const bool defer_verify_history =
                 s_gdn_history_fused && small_rows_decode && allowQ8 && !interior &&
                 !verify_gdn_order && !gpuNf4Q8ReferenceForTest_ && !decodeHcReferenceForTest_ &&
@@ -161,7 +161,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 const bf16* input = buf_.linear_all.data_as<bf16>() + static_cast<size_t>(offset) * linear_all_dim_;
                 bf16* output = buf_.attn_out.data_as<bf16>() + static_cast<size_t>(offset) * linear_kv_dim_;
                 const bool use_gdn_xmx = (length >= 512) && !interior &&
-                    aila::env::read_flag("AILA_Q4E_GDN_XMX_SCAN", true);
+                    alia::env::read_flag("ALIA_Q4E_GDN_XMX_SCAN", true);
                 if (gdn_chunk_mode_ > 0 && (count > 64 || !cold_epoch_enabled_) &&
                     ops::try_linear_delta_prefill_chunked(ctx, layer.geom, d_weights, d_state,
                         gdn_chunk_scratch_, input, output, length, use_gdn_xmx)) {
@@ -285,9 +285,9 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 const int visible_len = start_pos + 1;
                 const int num_complete_blocks = visible_len / compress_ratio;
 
-                static const bool s_qsa_compressed_k = aila::env::read_flag("AILA_QSA_COMPRESSED_K", true);
-                static const bool s_qsa_k_only_proj = aila::env::read_flag("AILA_QSA_K_ONLY_PROJ", true);
-                static const bool s_qsa_block_native = aila::env::read_flag("AILA_QSA_BLOCK_NATIVE", true);
+                static const bool s_qsa_compressed_k = alia::env::read_flag("ALIA_QSA_COMPRESSED_K", true);
+                static const bool s_qsa_k_only_proj = alia::env::read_flag("ALIA_QSA_K_ONLY_PROJ", true);
+                static const bool s_qsa_block_native = alia::env::read_flag("ALIA_QSA_BLOCK_NATIVE", true);
                 const bool dense_phase = (num_complete_blocks <= block_topk);
 
                 const int idx_k_base = cache.indexer_k_tail_only
@@ -401,8 +401,8 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
             const bool sparse_prefill = has_qsa_indexer &&
                 (start_pos + count) / compress_ratio > block_topk;
 
-            static const bool s_qsa_compressed_k = aila::env::read_flag("AILA_QSA_COMPRESSED_K", true);
-            static const bool s_qsa_k_only_proj = aila::env::read_flag("AILA_QSA_K_ONLY_PROJ", true);
+            static const bool s_qsa_compressed_k = alia::env::read_flag("ALIA_QSA_COMPRESSED_K", true);
+            static const bool s_qsa_k_only_proj = alia::env::read_flag("ALIA_QSA_K_ONLY_PROJ", true);
             const bool use_direct_tail_buf = cache.indexer_k_tail_only &&
                 ((start_pos % compress_ratio) + count <= static_cast<int>(cache.indexer_k.shape(0))) &&
                 allowQ8;
@@ -452,7 +452,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                                         1, k_dim, hidden_size_);
                         }
                     } else if (cache.kv_stream_enabled && !cache.indexer_k_tail_only && count > 1) {
-                        Tensor k_dev = Tensor::view(ctx, buf_.indexer_qk.data(), {count, k_dim}, aila::DType::bf16);
+                        Tensor k_dev = Tensor::view(ctx, buf_.indexer_qk.data(), {count, k_dim}, alia::DType::bf16);
                         DenseLinear(ctx, layer.index_k_proj, &layer.index_k_weight, input, k_dev,
                                     count, k_dim, hidden_size_);
                         ctx.queue().memcpy(
@@ -483,7 +483,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
             }
 
             project_prefill(layer.qkv_proj, input, buf_.full_qkv);
-            static const bool verify_decode_prepare = aila::env::read_flag("AILA_Q4E_VERIFY_DECODE_PREPARE", true);
+            static const bool verify_decode_prepare = alia::env::read_flag("ALIA_Q4E_VERIFY_DECODE_PREPARE", true);
             if (verify_decode_prepare && allowQ8 && !interior && count >= 2 && count <= 4 && start_pos > 0) {
                 // The same per-row RMSNorm/RoPE arithmetic and KV writes as decode,
                 // launched in one multi-row grid.
@@ -551,10 +551,10 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 bf16* z_base = buf_.z.data_as<bf16>();
                 bf16* attn_out_base = buf_.attn_out.data_as<bf16>();
 
-                static const bool s_batched_qsa_prefill = aila::env::read_flag("AILA_QSA_BATCHED_PREFILL", true);
-                // AILA_Q4E_PROFILE_QSA=1 serializes the QSA prefill stages and logs
+                static const bool s_batched_qsa_prefill = alia::env::read_flag("ALIA_QSA_BATCHED_PREFILL", true);
+                // ALIA_Q4E_PROFILE_QSA=1 serializes the QSA prefill stages and logs
                 // their wall time per chunk for one full-attention layer.
-                static const bool s_qsa_prof = aila::env::read_flag("AILA_Q4E_PROFILE_QSA", false);
+                static const bool s_qsa_prof = alia::env::read_flag("ALIA_Q4E_PROFILE_QSA", false);
                 const auto qsa_now = [] { return std::chrono::steady_clock::now(); };
                 const auto qsa_ms = [](std::chrono::steady_clock::time_point a,
                                        std::chrono::steady_clock::time_point b) {
@@ -580,7 +580,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                     // Dynamic query tiling: the block-score buffer bounds how
                     // many rows one tile may score at this window's block count.
                     // Growing the tile toward that bound cuts the three
-                    // launches per tile; an explicit AILA_QSA_QUERY_TILE still
+                    // launches per tile; an explicit ALIA_QSA_QUERY_TILE still
                     // wins because it may deliberately shrink the tile.
                     const int window_max_blocks = std::max(1, (start_pos + count) / compress_ratio);
                     const int max_tile_rows = static_cast<int>(buf_.qsa_tile_active_blocks.shape(0));
@@ -588,11 +588,11 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                         static_cast<size_t>(buf_.qsa_tile_block_scores.numel()) /
                         static_cast<size_t>(window_max_blocks));
                     static const int s_qsa_query_tile_env =
-                        aila::env::read_int_raw("AILA_QSA_QUERY_TILE", 0);
+                        alia::env::read_int_raw("ALIA_QSA_QUERY_TILE", 0);
                     static const bool verify_decode_attention =
-                        aila::env::read_flag("AILA_Q4E_VERIFY_DECODE_ATTN", true);
+                        alia::env::read_flag("ALIA_Q4E_VERIFY_DECODE_ATTN", true);
                     static const bool s_qsa_block_native =
-                        aila::env::read_flag("AILA_QSA_BLOCK_NATIVE", true);
+                        alia::env::read_flag("ALIA_QSA_BLOCK_NATIVE", true);
                     const bool use_verify_decode_attn =
                         verify_decode_attention && allowQ8 && !interior && count >= 2 && count <= 4 &&
                         (s_qsa_block_native || cache.kv_stream_enabled) && !verify_rows_alignment_;
@@ -600,7 +600,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                     double stage_ms = 0.0;
                     if (cache.kv_stream_enabled && !use_verify_decode_attn) {
                         const auto t_stage0 = qsa_now();
-                        const bool int8_kv = (cache.k.dtype() == aila::DType::s8);
+                        const bool int8_kv = (cache.k.dtype() == alia::DType::s8);
                         PrepareKvStagingBuffers(ctx, start_pos + count, int8_kv, true,
                                                 stage_k, stage_v, stage_k_scale, stage_v_scale);
                         ops::qsa_kv_stream_stage_from_host(
@@ -636,7 +636,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                             {tile_count, 2});
 
                         static const bool s_skip_dense_scores =
-                            aila::env::read_flag("AILA_QSA_SKIP_DENSE_SCORES", true);
+                            alia::env::read_flag("ALIA_QSA_SKIP_DENSE_SCORES", true);
                         const auto t_score0 = qsa_now();
                         if (!s_skip_dense_scores || tile_max_blocks > block_topk) {
                             ops::qsa_compute_block_scores_compressed_batched(
@@ -721,7 +721,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                         if (s_qsa_prof && L == 3) {
                             ctx.queue().wait();
                             const auto t_attn1 = qsa_now();
-                            AILA_LOG_INFO(
+                            ALIA_LOG_INFO(
                                 "[QSAProf] chunk_start=%d rows=%d tile=%d blocks=%d stage=%.1f score=%.1f select=%.1f attn=%.1f ms",
                                 start_pos, tile_count, query_tile, tile_max_blocks, stage_ms,
                                 qsa_ms(t_score0, t_score1), qsa_ms(t_score1, t_select1),
@@ -748,7 +748,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                     }
                     Tensor fb_stage_k, fb_stage_v, fb_stage_k_scale, fb_stage_v_scale;
                     if (cache.kv_stream_enabled) {
-                        const bool int8_kv = (cache.k.dtype() == aila::DType::s8);
+                        const bool int8_kv = (cache.k.dtype() == alia::DType::s8);
                         PrepareKvStagingBuffers(ctx, start_pos + count, int8_kv, true,
                                                 fb_stage_k, fb_stage_v, fb_stage_k_scale, fb_stage_v_scale);
                         ops::qsa_kv_stream_stage_from_host(
@@ -761,12 +761,12 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                     // The upstream indexer builds a separate mask from each query's
                     // causal visible prefix. Keep this row-wise path as the correctness
                     // oracle for chunked prefill and appends across the sparse threshold.
-                    // AILA_Q4E_QSA_SELECT_REUSE_ROWS=N > 0 reuses one top-k selection for
+                    // ALIA_Q4E_QSA_SELECT_REUSE_ROWS=N > 0 reuses one top-k selection for
                     // N consecutive queries (the first row of each group still selects),
                     // which trades a negligible amount of indexer precision for an N-fold
                     // reduction in block-scoring work.
                     static const int qsa_select_reuse_rows =
-                        aila::env::read_int_raw("AILA_Q4E_QSA_SELECT_REUSE_ROWS", 0);
+                        alia::env::read_int_raw("ALIA_Q4E_QSA_SELECT_REUSE_ROWS", 0);
                     int cached_select_tokens = -1;
                     for (int row = 0; row < count; ++row) {
                         const int pos = start_pos + row;
@@ -853,18 +853,18 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                     }
                     sync_indexer_tail_out();
                 }
-                static const bool verify_decode_attention = aila::env::read_flag("AILA_Q4E_VERIFY_DECODE_ATTN", true);
-                static const bool verify_attention_pair = aila::env::read_flag("AILA_Q4E_VERIFY_ATTN_PAIR", true);
-                static const int decode_window = aila::env::read_int_raw("AILA_ATTN_DECODE_WINDOW", 0);
-                static const int decode_sink = aila::env::read_int_raw("AILA_ATTN_DECODE_SINK", 0);
+                static const bool verify_decode_attention = alia::env::read_flag("ALIA_Q4E_VERIFY_DECODE_ATTN", true);
+                static const bool verify_attention_pair = alia::env::read_flag("ALIA_Q4E_VERIFY_ATTN_PAIR", true);
+                static const int decode_window = alia::env::read_int_raw("ALIA_ATTN_DECODE_WINDOW", 0);
+                static const int decode_sink = alia::env::read_int_raw("ALIA_ATTN_DECODE_SINK", 0);
                 if (verify_decode_attention && verify_attention_pair && allowQ8 && full_q_heads_ == 24 && count >= 2 && count <= 4 &&
                     start_pos + 1 >= 1 && !interior && decode_window <= 0 && decode_sink <= 0 &&
                     !cache.kv_stream_enabled &&
-                    cache.k.dtype()==aila::DType::bf16 &&
+                    cache.k.dtype()==alia::DType::bf16 &&
                     (start_pos + count - 1 < 1024 || buf_.incr_scores.numel()>=2*full_q_heads_*((session.Capacity()+127)/128)*272) &&
                     !verify_rows_alignment_) {
                     static const bool logged=[] {
-                        AILA_LOG_DEBUG("[Q4E VerifyAttentionPair] active=1 rows=2 bf16_kv_reuse=1 phase_scratch_reuse=1");
+                        ALIA_LOG_DEBUG("[Q4E VerifyAttentionPair] active=1 rows=2 bf16_kv_reuse=1 phase_scratch_reuse=1");
                         return true;
                     }();
                     (void)logged;
@@ -939,7 +939,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 } else {
                     if (cache.kv_stream_enabled) {
                         Tensor stage_k, stage_v, stage_k_scale, stage_v_scale;
-                        const bool int8_kv = (cache.k.dtype() == aila::DType::s8);
+                        const bool int8_kv = (cache.k.dtype() == alia::DType::s8);
                         PrepareKvStagingBuffers(ctx, start_pos + count, int8_kv, false,
                                                 stage_k, stage_v, stage_k_scale, stage_v_scale);
                         ops::qsa_kv_stream_stage_from_host(

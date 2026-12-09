@@ -539,8 +539,8 @@ inline __m128 a64_nested_scale4_ptrs(const uint8_t* codes, const float* nested_a
 
 inline A64ScaleMode a64_scale_mode(const float* absmax,
     const MoeNestedScaleHost& nested, bool nf4_scale_shift) {
-    static const bool registerScale = aila::env::read_flag("AILA_Q4E_CPU_SCALE_REGISTER", true);
-    static const bool byteShuffle = aila::env::read_flag("AILA_Q4E_CPU_BYTE_SHUFFLE", false);
+    static const bool registerScale = alia::env::read_flag("ALIA_Q4E_CPU_SCALE_REGISTER", true);
+    static const bool byteShuffle = alia::env::read_flag("ALIA_Q4E_CPU_BYTE_SHUFFLE", false);
     if (nested.codes == nullptr && absmax != nullptr) return A64ScaleMode::FlatF32;
     if (nf4_scale_shift && nested.codes != nullptr && nested.blocksize == 256 &&
         nested.nested_absmax != nullptr && nested.nested_quant_map != nullptr)
@@ -556,7 +556,7 @@ inline void mark_a64_specialize_enabled(A64ScaleMode mode) {
     static std::atomic<bool> reported{false};
     if (!reported.load(std::memory_order_relaxed) &&
         !reported.exchange(true, std::memory_order_relaxed))
-        AILA_LOG_DEBUG("[Q4E A64SpecializeEnabled] source=%s",
+        ALIA_LOG_DEBUG("[Q4E A64SpecializeEnabled] source=%s",
             mode == A64ScaleMode::FlatF32 ? "flat_f32" : "nested256");
 }
 
@@ -905,7 +905,7 @@ inline void mark_a64_row2_enabled() {
     static std::atomic<bool> reported{false};
     if (!reported.load(std::memory_order_relaxed) &&
         !reported.exchange(true, std::memory_order_relaxed))
-        AILA_LOG_DEBUG("[Q4E A64Row2Enabled] rows=2");
+        ALIA_LOG_DEBUG("[Q4E A64Row2Enabled] rows=2");
 }
 
 template <int HiddenDim, int IntermediateDim, A64ScaleMode Mode>
@@ -1052,7 +1052,7 @@ static inline __attribute__((always_inline)) void nf4_q8_dot_rows4(const uint8_t
 }
 
 int nf4_q8_chunk_factor() {
-    static const int factor = std::clamp(aila::env::read_int_raw("AILA_Q4E_CPU_Q8_CHUNKS", 0), 0, 8);
+    static const int factor = std::clamp(alia::env::read_int_raw("ALIA_Q4E_CPU_Q8_CHUNKS", 0), 0, 8);
     return factor;
 }
 
@@ -1214,7 +1214,7 @@ static void nf4_q8_batch_forward_impl(const CpuExpertTask* tasks, int count,
         }
         static std::atomic<bool> reported{false};
         if(!reported.exchange(true,std::memory_order_relaxed))
-            AILA_LOG_DEBUG("[Q4E CpuExpertDagEnabled] actual=1 gate_tile=16 down_tile=32 expert_dependency=1");
+            ALIA_LOG_DEBUG("[Q4E CpuExpertDagEnabled] actual=1 gate_tile=16 down_tile=32 expert_dependency=1");
         nf4_q8_activation64_dag_tiles<HiddenDim, IntermediateDim>(tasks,count,input,input_scales,h,out,
             intermediate,intermediate_scales,lut,lut_scale,nf4_scale_shift,a64_specialize,a64_row2,dag_test_hooks);
         return;
@@ -1433,7 +1433,7 @@ static void nf4_q8_batch_forward_impl(const CpuExpertTask* tasks, int count,
     const int unit_count = group_count > 0 ? group_count : count;
     const bool inline_gate_quant = activation64 && !timings;
     static const bool s_completion_single_pass =
-        aila::env::read_int_raw("AILA_Q4E_CPU_COMPLETION_SINGLE_PASS", 1) != 0;
+        alia::env::read_int_raw("ALIA_Q4E_CPU_COMPLETION_SINGLE_PASS", 1) != 0;
     const bool use_completion_single_pass =
         inline_gate_quant && s_completion_single_pass && currentTilePool != nullptr && unit_count >= 1;
     if (inline_gate_quant) {
@@ -2068,9 +2068,9 @@ void cpu_expert_batch_forward(const CpuExpertTask* tasks, int count,
 #if defined(__AVX2__)
     if (backend == CpuKernelBackend::Nf4Q8Activation64Avx2 || backend == CpuKernelBackend::Nf4Q8Avx2 || backend == CpuKernelBackend::Nf4Q8Row4Avx2 ||
         backend == CpuKernelBackend::Nf4Q8Block64Avx2) {
-        static const bool a64_specialize = aila::env::read_flag("AILA_Q4E_CPU_A64_SPECIALIZE", true);
-        static const bool a64_row2 = aila::env::read_flag("AILA_Q4E_CPU_A64_ROW2", true);
-        static const bool per_expert_dag = aila::env::read_flag("AILA_Q4E_CPU_PER_EXPERT_DAG", false);
+        static const bool a64_specialize = alia::env::read_flag("ALIA_Q4E_CPU_A64_SPECIALIZE", true);
+        static const bool a64_row2 = alia::env::read_flag("ALIA_Q4E_CPU_A64_ROW2", true);
+        static const bool per_expert_dag = alia::env::read_flag("ALIA_Q4E_CPU_PER_EXPERT_DAG", false);
         nf4_q8_batch_forward(tasks, count, x, tokens, h, out, resolve_quant_map(quant_map),
             backend == CpuKernelBackend::Nf4Q8Row4Avx2, backend == CpuKernelBackend::Nf4Q8Block64Avx2,
             backend == CpuKernelBackend::Nf4Q8Activation64Avx2, timings, nf4_scale_shift,
@@ -2187,9 +2187,9 @@ void cpu_expert_batch_forward_groups(const CpuExpertGroup* groups, int group_cou
             std::nullopt, std::nullopt, std::nullopt, nullptr, hidden_dim, intermediate_dim);
         return;
     }
-    static const bool a64_specialize = aila::env::read_flag("AILA_Q4E_CPU_A64_SPECIALIZE", true);
-    static const bool a64_row2 = aila::env::read_flag("AILA_Q4E_CPU_A64_ROW2", true);
-    static const bool per_expert_dag = aila::env::read_flag("AILA_Q4E_CPU_PER_EXPERT_DAG", false);
+    static const bool a64_specialize = alia::env::read_flag("ALIA_Q4E_CPU_A64_SPECIALIZE", true);
+    static const bool a64_row2 = alia::env::read_flag("ALIA_Q4E_CPU_A64_ROW2", true);
+    static const bool per_expert_dag = alia::env::read_flag("ALIA_Q4E_CPU_PER_EXPERT_DAG", false);
     nf4_q8_batch_forward(tasks, pair_count, x, tokens, h, out, resolve_quant_map(quant_map),
         backend == CpuKernelBackend::Nf4Q8Row4Avx2, backend == CpuKernelBackend::Nf4Q8Block64Avx2,
         backend == CpuKernelBackend::Nf4Q8Activation64Avx2, timings, nf4_scale_shift,

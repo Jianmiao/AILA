@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace aila {
+namespace alia {
 namespace utils {
 
 // 判断给定的字符串是否是 data: 格式的 Data URI
@@ -18,4 +18,4 @@ bool parse_data_uri(const std::string& uri, std::string& out_format, std::vector
 std::vector<uint8_t> decode_base64(const std::string_view& base64_str);
 
 } // namespace utils
-} // namespace aila
+} // namespace alia

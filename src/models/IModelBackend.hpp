@@ -37,7 +37,7 @@ public:
                       int max_seq_len,
                       std::string* error_message) = 0;
 
-    virtual bool apply_lora(Context&, const aila::lora::LoraAdapter&,
+    virtual bool apply_lora(Context&, const alia::lora::LoraAdapter&,
                             std::string* error_message = nullptr) {
         if (error_message) {
             *error_message = "LoRA is not supported by this model backend";

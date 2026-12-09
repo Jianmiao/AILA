@@ -3,7 +3,7 @@
 #include <cstddef>
 #include <utility>
 
-namespace aila::chat {
+namespace alia::chat {
 
 void ChatSessionState::clear() {
     messages_.clear();
@@ -92,4 +92,4 @@ size_t ChatSessionState::turn_count() const {
     return count;
 }
 
-} // namespace aila::chat
+} // namespace alia::chat

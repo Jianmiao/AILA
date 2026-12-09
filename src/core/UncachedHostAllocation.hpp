@@ -5,12 +5,12 @@
 #include <string>
 #include <sycl/sycl.hpp>
 
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
 #include <level_zero/ze_api.h>
 #include <sycl/ext/oneapi/backend/level_zero.hpp>
 #endif
 
-namespace aila::memory {
+namespace alia::memory {
 
 struct UncachedHostAllocation {
     void* ptr = nullptr;
@@ -25,7 +25,7 @@ inline UncachedHostAllocation AllocateUncachedHost(
         throw std::invalid_argument(
             "Uncached host allocation must have positive size");
     }
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
     if (context.get_backend() != sycl::backend::ext_oneapi_level_zero) {
         throw std::runtime_error(
             "Uncached host allocation requires the Level Zero SYCL backend");
@@ -63,7 +63,7 @@ inline void FreeUncachedHost(void* native_context, void* ptr) noexcept {
     if (!ptr) {
         return;
     }
-#if defined(AILA_HAS_LEVEL_ZERO)
+#if defined(ALIA_HAS_LEVEL_ZERO)
     if (native_context) {
         (void)zeMemFree(
             reinterpret_cast<ze_context_handle_t>(native_context), ptr);
@@ -73,4 +73,4 @@ inline void FreeUncachedHost(void* native_context, void* ptr) noexcept {
 #endif
 }
 
-} // namespace aila::memory
+} // namespace alia::memory

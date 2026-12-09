@@ -5,7 +5,7 @@
 #include <mutex>
 #include <utility>
 
-namespace aila {
+namespace alia {
 
 // Shared with a SYCL async_handler, whose lifetime may extend to queue teardown.
 // Recording never formats/logs the error or invokes application callbacks. The
@@ -50,4 +50,4 @@ private:
     std::atomic<bool> failed{false};
 };
 
-} // namespace aila
+} // namespace alia

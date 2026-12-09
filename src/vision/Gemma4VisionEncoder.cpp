@@ -23,7 +23,7 @@
 #include <wincodec.h>
 #endif
 
-namespace aila {
+namespace alia {
 namespace vision {
 
 namespace {
@@ -204,7 +204,7 @@ bool Gemma4VisionEncoder::load(Context& ctx,
     }
 
     loaded_ = true;
-    AILA_LOG_INFO("[Gemma4 Vision] Loaded vision tower: depth=%d hidden=%d intermediate=%d heads=%d head_dim=%d out_hidden=%d out_tokens=%d",
+    ALIA_LOG_INFO("[Gemma4 Vision] Loaded vision tower: depth=%d hidden=%d intermediate=%d heads=%d head_dim=%d out_hidden=%d out_tokens=%d",
                   depth_, hidden_size_, intermediate_size_, num_heads_, head_dim_, out_hidden_size_, default_output_length_);
     return true;
 }
@@ -353,16 +353,16 @@ bool Gemma4VisionEncoder::encode_rgb(int width,
 
     // Allocate runtime device buffers (ops::attention_bidi uses online softmax
     // and ignores scores_buf, so avoid allocating a ~340 MB f32 score matrix).
-    buf_.patch_input = Tensor::allocate(*ctx_, {num_patches, patch_dim}, aila::DType::bf16);
-    buf_.hidden_a = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-    buf_.normed = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-    buf_.q = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-    buf_.k = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-    buf_.v = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-    buf_.attn_out = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
-    buf_.gate = Tensor::allocate(*ctx_, {num_patches, intermediate_size_}, aila::DType::bf16);
-    buf_.up = Tensor::allocate(*ctx_, {num_patches, intermediate_size_}, aila::DType::bf16);
-    buf_.ffn_out = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, aila::DType::bf16);
+    buf_.patch_input = Tensor::allocate(*ctx_, {num_patches, patch_dim}, alia::DType::bf16);
+    buf_.hidden_a = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+    buf_.normed = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+    buf_.q = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+    buf_.k = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+    buf_.v = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+    buf_.attn_out = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
+    buf_.gate = Tensor::allocate(*ctx_, {num_patches, intermediate_size_}, alia::DType::bf16);
+    buf_.up = Tensor::allocate(*ctx_, {num_patches, intermediate_size_}, alia::DType::bf16);
+    buf_.ffn_out = Tensor::allocate(*ctx_, {num_patches, hidden_size_}, alia::DType::bf16);
 
     // Prepare scaled patch rows on host (Gemma4 scales 2 * (x - 0.5))
     std::vector<bf16> patch_rows(static_cast<size_t>(num_patches) * static_cast<size_t>(patch_dim));
@@ -480,8 +480,8 @@ bool Gemma4VisionEncoder::encode_rgb(int width,
     const int pooled_h = grid_h / pooling_kernel_size_; // e.g. 48 / 3 = 16
     const int out_tokens = pooled_w * pooled_h;         // e.g. 256 soft tokens
 
-    buf_.pooled = Tensor::allocate(*ctx_, {out_tokens, hidden_size_}, aila::DType::bf16);
-    buf_.embed_out = Tensor::allocate(*ctx_, {out_tokens, out_hidden_size_}, aila::DType::bf16);
+    buf_.pooled = Tensor::allocate(*ctx_, {out_tokens, hidden_size_}, alia::DType::bf16);
+    buf_.embed_out = Tensor::allocate(*ctx_, {out_tokens, out_hidden_size_}, alia::DType::bf16);
 
     bf16* pooled_p = static_cast<bf16*>(buf_.pooled.data());
     const bf16* src_p = static_cast<const bf16*>(cur->data());
@@ -878,4 +878,4 @@ void Gemma4VisionEncoder::resize_rgb_bicubic(const std::vector<uint8_t>& src,
 }
 
 } // namespace vision
-} // namespace aila
+} // namespace alia

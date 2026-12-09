@@ -1,6 +1,6 @@
 """InferRef reference for DiffusionGemma/Gemma 4 proportional RoPE.
 
-The input is an Aila raw-bf16 q_norm dump plus the layer dump metadata. The
+The input is an Alia raw-bf16 q_norm dump plus the layer dump metadata. The
 module deliberately mirrors Transformers' full-head cos/sin construction:
 only the leading quarter has non-zero frequencies, while rotate_half pairs it
 with the second half of the complete 512-wide head.

@@ -1,6 +1,6 @@
 #pragma once
 
-namespace aila::chat {
+namespace alia::chat {
 
 class ThinkingBudgetController {
 public:
@@ -61,4 +61,4 @@ private:
     bool forced_close_ = false;
 };
 
-} // namespace aila::chat
+} // namespace alia::chat

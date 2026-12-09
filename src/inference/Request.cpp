@@ -7,7 +7,7 @@
 #include <cstdint>
 #include <utility>
 
-namespace aila::inference {
+namespace alia::inference {
 namespace {
 
 void ValidateOptions(const std::shared_ptr<SessionState>& session,
@@ -67,7 +67,7 @@ void ValidateOptions(const std::shared_ptr<SessionState>& session,
                     "Thinking budgets require explicit marker and closing-token metadata");
     }
     if (options.thinkingBudget) {
-        if (const char* error = aila::generation::ValidateThinkingBudget(
+        if (const char* error = alia::generation::ValidateThinkingBudget(
                 *options.thinkingBudget, static_cast<uint32_t>(session->VocabSize()), options.stopTokenIds)) {
             throw Error(ErrorCode::InvalidArgument, error);
         }
@@ -77,7 +77,7 @@ void ValidateOptions(const std::shared_ptr<SessionState>& session,
         }
     }
     if (options.toolCallGuard) {
-        if (const char* error = aila::generation::ValidateToolCallGuard(
+        if (const char* error = alia::generation::ValidateToolCallGuard(
                 *options.toolCallGuard, static_cast<uint32_t>(session->VocabSize()), options.stopTokenIds)) {
             throw Error(ErrorCode::InvalidArgument, error);
         }
@@ -185,11 +185,11 @@ StepResult RequestState::Finish(RequestStatus status, std::string_view error,
     // time so the MTP window path can be compared with plain T1 decode.
     // Raw int read: keep this TU free of the CLI-driven KV-quant override
     // symbol so lightweight worker/test targets can link it without CLI.cpp.
-    static const bool s_account_log = aila::env::read_int_raw("AILA_Q4E_WINDOW_ACCOUNT_LOG", 0) != 0;
+    static const bool s_account_log = alia::env::read_int_raw("ALIA_Q4E_WINDOW_ACCOUNT_LOG", 0) != 0;
     if (s_account_log) {
         int ctx = -1;
         try { if (session) ctx = session->ContextLength(); } catch (...) {}
-        AILA_LOG_INFO("[Q4E Account] status=%d emitted=%llu ctx=%d used_window=%d",
+        ALIA_LOG_INFO("[Q4E Account] status=%d emitted=%llu ctx=%d used_window=%d",
             static_cast<int>(status),
             static_cast<unsigned long long>(snapshot.generatedIds.size()), ctx, int(usedDecodeWindow));
     }
@@ -213,7 +213,7 @@ StepResult RequestState::Step(size_t outputSlots) {
     StepFlagRelease releaseFlag(stepInProgress);
     // Flush after releasing the snapshot/session/device locks, but while the
     // step guard still rejects recursive Step calls from a logging callback.
-    aila::ScopedLogDeferral deferLogs;
+    alia::ScopedLogDeferral deferLogs;
     std::lock_guard<std::mutex> lock(stepMutex);
 
     return StepLocked(outputSlots);
@@ -352,7 +352,7 @@ StepResult RequestState::StepLocked(size_t outputSlots) {
                 ? session->VocabSize() : g.top_k;
             const bool sampleWindowOk = !g.do_sample ||
                 (effTopK > 0 && effTopK <= 64 && g.temperature > 0.0f && g.top_p > 0.0f &&
-                 aila::env::read_int_raw("AILA_DEVICE_SAMPLING", 1) != 0);
+                 alia::env::read_int_raw("ALIA_DEVICE_SAMPLING", 1) != 0);
             size_t maxWindowLimit = std::min<size_t>(4, size_t(g.max_new_tokens) - snapshot.generatedIds.size());
             bool thinkingWindowOk = !forcingThinkingClose && !closeExceedsRemaining;
             if (thinkingWindowOk && options.thinkingBudget && insideThinking &&
@@ -475,7 +475,7 @@ std::vector<StepResult> RequestState::StepDecodeBatch(
         }
         releaseFlags.flags[releaseFlags.count++] = &request->stepInProgress;
     }
-    aila::ScopedLogDeferral deferLogs;
+    alia::ScopedLogDeferral deferLogs;
     std::array<std::unique_lock<std::mutex>, MaxBatchSize> locks;
     for (size_t i = 0; i < retained.size(); ++i) {
         locks[i] = std::unique_lock<std::mutex>(retained[i]->stepMutex);
@@ -582,4 +582,4 @@ RequestProgress RequestState::Progress() const {
     return result;
 }
 
-} // namespace aila::inference
+} // namespace alia::inference

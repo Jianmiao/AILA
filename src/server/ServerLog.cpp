@@ -15,7 +15,7 @@
 #include <iostream>
 #include <sstream>
 
-namespace aila::server {
+namespace alia::server {
 namespace {
 
 std::string LowerAscii(std::string_view value) {
@@ -78,39 +78,39 @@ std::string SanitizeLogText(std::string_view raw) {
     return out;
 }
 
-void BridgeAilaLogCallback(int level, const char* message, void*) {
+void BridgeAliaLogCallback(int level, const char* message, void*) {
     if (!message) return;
-    DefaultServerLog().Log(ClampWorkerLogLevel(level), "aila", message);
+    DefaultServerLog().Log(ClampWorkerLogLevel(level), "alia", message);
 }
 
-trantor::Logger::LogLevel ToTrantorLevel(aila::LogLevel level) noexcept {
+trantor::Logger::LogLevel ToTrantorLevel(alia::LogLevel level) noexcept {
     switch (level) {
-        case aila::LogLevel::Verbose: return trantor::Logger::kTrace;
-        case aila::LogLevel::Debug:   return trantor::Logger::kDebug;
-        case aila::LogLevel::Info:    return trantor::Logger::kInfo;
-        case aila::LogLevel::Warning: return trantor::Logger::kWarn;
-        case aila::LogLevel::Error:   return trantor::Logger::kError;
+        case alia::LogLevel::Verbose: return trantor::Logger::kTrace;
+        case alia::LogLevel::Debug:   return trantor::Logger::kDebug;
+        case alia::LogLevel::Info:    return trantor::Logger::kInfo;
+        case alia::LogLevel::Warning: return trantor::Logger::kWarn;
+        case alia::LogLevel::Error:   return trantor::Logger::kError;
     }
     return trantor::Logger::kWarn;
 }
 
-aila::LogLevel ParseTrantorLogLevel(std::string_view line) noexcept {
+alia::LogLevel ParseTrantorLogLevel(std::string_view line) noexcept {
     if (line.find(" FATAL ") != std::string_view::npos || line.find(" ERROR ") != std::string_view::npos) {
-        return aila::LogLevel::Error;
+        return alia::LogLevel::Error;
     }
     if (line.find(" WARN ") != std::string_view::npos) {
-        return aila::LogLevel::Warning;
+        return alia::LogLevel::Warning;
     }
     if (line.find(" INFO ") != std::string_view::npos) {
-        return aila::LogLevel::Info;
+        return alia::LogLevel::Info;
     }
     if (line.find(" DEBUG ") != std::string_view::npos) {
-        return aila::LogLevel::Debug;
+        return alia::LogLevel::Debug;
     }
     if (line.find(" TRACE ") != std::string_view::npos) {
-        return aila::LogLevel::Verbose;
+        return alia::LogLevel::Verbose;
     }
-    return aila::LogLevel::Info;
+    return alia::LogLevel::Info;
 }
 
 } // namespace
@@ -120,37 +120,37 @@ bool IsValidLogLevelName(std::string_view value) noexcept {
            value == "warning" || value == "error";
 }
 
-std::optional<aila::LogLevel> TryParseLogLevel(std::string_view value) noexcept {
+std::optional<alia::LogLevel> TryParseLogLevel(std::string_view value) noexcept {
     const std::string lower = LowerAscii(value);
-    if (lower == "verbose" || lower == "trace" || lower == "-1") return aila::LogLevel::Verbose;
-    if (lower == "debug" || lower == "0") return aila::LogLevel::Debug;
-    if (lower == "info" || lower == "1") return aila::LogLevel::Info;
-    if (lower == "warning" || lower == "warn" || lower == "2") return aila::LogLevel::Warning;
-    if (lower == "error" || lower == "3") return aila::LogLevel::Error;
+    if (lower == "verbose" || lower == "trace" || lower == "-1") return alia::LogLevel::Verbose;
+    if (lower == "debug" || lower == "0") return alia::LogLevel::Debug;
+    if (lower == "info" || lower == "1") return alia::LogLevel::Info;
+    if (lower == "warning" || lower == "warn" || lower == "2") return alia::LogLevel::Warning;
+    if (lower == "error" || lower == "3") return alia::LogLevel::Error;
     return std::nullopt;
 }
 
-std::string CanonicalLogLevelName(aila::LogLevel level) noexcept {
-    return aila::log_level_name(level);
+std::string CanonicalLogLevelName(alia::LogLevel level) noexcept {
+    return alia::log_level_name(level);
 }
 
-std::string UpperLogLevelName(aila::LogLevel level) noexcept {
+std::string UpperLogLevelName(alia::LogLevel level) noexcept {
     switch (level) {
-        case aila::LogLevel::Verbose: return "VERBOSE";
-        case aila::LogLevel::Debug:   return "DEBUG";
-        case aila::LogLevel::Info:    return "INFO";
-        case aila::LogLevel::Warning: return "WARNING";
-        case aila::LogLevel::Error:   return "ERROR";
+        case alia::LogLevel::Verbose: return "VERBOSE";
+        case alia::LogLevel::Debug:   return "DEBUG";
+        case alia::LogLevel::Info:    return "INFO";
+        case alia::LogLevel::Warning: return "WARNING";
+        case alia::LogLevel::Error:   return "ERROR";
     }
     return "INFO";
 }
 
-aila::LogLevel ClampWorkerLogLevel(int rawLevel) noexcept {
-    if (rawLevel <= static_cast<int>(aila::LogLevel::Verbose)) return aila::LogLevel::Verbose;
-    if (rawLevel == static_cast<int>(aila::LogLevel::Debug)) return aila::LogLevel::Debug;
-    if (rawLevel == static_cast<int>(aila::LogLevel::Info)) return aila::LogLevel::Info;
-    if (rawLevel == static_cast<int>(aila::LogLevel::Warning)) return aila::LogLevel::Warning;
-    return aila::LogLevel::Error;
+alia::LogLevel ClampWorkerLogLevel(int rawLevel) noexcept {
+    if (rawLevel <= static_cast<int>(alia::LogLevel::Verbose)) return alia::LogLevel::Verbose;
+    if (rawLevel == static_cast<int>(alia::LogLevel::Debug)) return alia::LogLevel::Debug;
+    if (rawLevel == static_cast<int>(alia::LogLevel::Info)) return alia::LogLevel::Info;
+    if (rawLevel == static_cast<int>(alia::LogLevel::Warning)) return alia::LogLevel::Warning;
+    return alia::LogLevel::Error;
 }
 
 ServerLog::ServerLog(size_t maxEntries, bool stderrEnabled)
@@ -160,12 +160,12 @@ ServerLog::~ServerLog() {
     CloseFile();
 }
 
-void ServerLog::SetLevel(aila::LogLevel level) noexcept {
+void ServerLog::SetLevel(alia::LogLevel level) noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
     minLevel_ = level;
 }
 
-aila::LogLevel ServerLog::Level() const noexcept {
+alia::LogLevel ServerLog::Level() const noexcept {
     std::lock_guard<std::mutex> lock(mutex_);
     return minLevel_;
 }
@@ -217,7 +217,7 @@ std::filesystem::path ServerLog::FilePath() const {
     return filePath_;
 }
 
-void ServerLog::Log(aila::LogLevel level, std::string_view source, std::string_view message) {
+void ServerLog::Log(alia::LogLevel level, std::string_view source, std::string_view message) {
     const std::string cleanMsg = SanitizeLogText(message);
     if (cleanMsg.empty()) {
         return;
@@ -283,7 +283,7 @@ void ServerLog::Log(aila::LogLevel level, std::string_view source, std::string_v
 
 std::vector<ServerLogEntry> ServerLog::Query(uint64_t sinceSeq,
                                              size_t limit,
-                                             std::optional<aila::LogLevel> minLevel,
+                                             std::optional<alia::LogLevel> minLevel,
                                              uint64_t* latestSeqOut) const {
     std::lock_guard<std::mutex> lock(mutex_);
     if (latestSeqOut) {
@@ -309,7 +309,7 @@ std::vector<ServerLogEntry> ServerLog::Query(uint64_t sinceSeq,
 
 Json::Value ServerLog::QueryJson(uint64_t sinceSeq,
                                  size_t limit,
-                                 std::optional<aila::LogLevel> minLevel) const {
+                                 std::optional<alia::LogLevel> minLevel) const {
     uint64_t latestSeq = 0;
     const auto items = Query(sinceSeq, limit, minLevel, &latestSeq);
     Json::Value root(Json::objectValue);
@@ -350,8 +350,8 @@ ServerLog& DefaultServerLog() {
     return instance;
 }
 
-void InstallAilaLogBridge() {
-    aila::set_log_callback(&BridgeAilaLogCallback, nullptr);
+void InstallAliaLogBridge() {
+    alia::set_log_callback(&BridgeAliaLogCallback, nullptr);
 }
 
 void InstallTrantorLogBridge() {
@@ -365,15 +365,15 @@ void InstallTrantorLogBridge() {
         []() {});
 }
 
-void SyncLogLevelsToRuntime(aila::LogLevel level) {
+void SyncLogLevelsToRuntime(alia::LogLevel level) {
     DefaultServerLog().SetLevel(level);
-    aila::set_log_level(level);
+    alia::set_log_level(level);
     // Keep Trantor at Warn unless server is Info/Debug/Verbose, where Info is still noisy?
     // Actually Trantor kInfo logs socket/drogon info; let's map Warning/Error -> kWarn/kError,
     // Info -> kWarn (to avoid noisy Drogon startup/connection spam at Info), Debug -> kDebug, Verbose -> kTrace!
     const trantor::Logger::LogLevel trantorLv =
-        (level == aila::LogLevel::Info) ? trantor::Logger::kWarn : ToTrantorLevel(level);
+        (level == alia::LogLevel::Info) ? trantor::Logger::kWarn : ToTrantorLevel(level);
     trantor::Logger::setLogLevel(trantorLv);
 }
 
-} // namespace aila::server
+} // namespace alia::server

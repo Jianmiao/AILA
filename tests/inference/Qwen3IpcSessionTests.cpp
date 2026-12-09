@@ -19,18 +19,18 @@
 #include <utility>
 #include <vector>
 
-#ifndef AILA_IPC_WORKER_PATH
+#ifndef ALIA_IPC_WORKER_PATH
 #error "Shared inference IPC tests require the actual Worker target path"
 #endif
-#ifndef AILA_BUILD_ID
+#ifndef ALIA_BUILD_ID
 #error "Shared inference IPC tests require the Worker build identity"
 #endif
 
 namespace {
 
-namespace core = aila::inference;
-namespace host = aila::runtime;
-namespace wire = aila::ipc::v2;
+namespace core = alia::inference;
+namespace host = alia::runtime;
+namespace wire = alia::ipc::v2;
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 using Tokens = std::vector<int32_t>;
@@ -51,8 +51,8 @@ const char* BackendName(Backend backend) {
 }
 
 const char* ModelEnvironment(Backend backend) {
-    if (backend == Backend::Qwen35Bf16) return "AILA_QWEN35_BF16_TEST_MODEL";
-    return backend == Backend::Qwen35 ? "AILA_QWEN35_TEST_MODEL" : "AILA_QWEN3_TEST_MODEL";
+    if (backend == Backend::Qwen35Bf16) return "ALIA_QWEN35_BF16_TEST_MODEL";
+    return backend == Backend::Qwen35 ? "ALIA_QWEN35_TEST_MODEL" : "ALIA_QWEN3_TEST_MODEL";
 }
 
 bool IsHybrid(Backend backend) { return backend != Backend::Qwen3; }
@@ -384,7 +384,7 @@ ReferenceSet References(const std::string& directory, Backend backend, const Fix
         budget.closeTokenIds = {budget.closeTokenId};
         const auto suffix = tokenizer.encode("\n\n");
         budget.closeTokenIds.insert(budget.closeTokenIds.end(), suffix.begin(), suffix.end());
-        Expect(!aila::generation::ValidateThinkingBudget(budget, reference.vocabSize, {}),
+        Expect(!alia::generation::ValidateThinkingBudget(budget, reference.vocabSize, {}),
                "Thinking fixture tokenizer has no valid closing sequence");
         Expect(budget.closeTokenIds.size() > 1, "Thinking boundary fixture requires a closing suffix");
         const auto prompt = tokenizer.encode(
@@ -1006,7 +1006,7 @@ void TestParentReleaseAndShutdown(const std::shared_ptr<host::InferenceClient>& 
 }
 
 std::shared_ptr<host::InferenceClient> StartWorker(Backend backend) {
-    const std::filesystem::path executable(AILA_IPC_WORKER_PATH);
+    const std::filesystem::path executable(ALIA_IPC_WORKER_PATH);
     host::InferenceClientOptions options;
     options.handshakeTimeout = 10s;
     options.commandTimeout = 120s;
@@ -1016,7 +1016,7 @@ std::shared_ptr<host::InferenceClient> StartWorker(Backend backend) {
         capabilities.erase(std::remove(capabilities.begin(), capabilities.end(), "qwen3_nf4_bf16_kv"), capabilities.end());
         capabilities.emplace_back(wire::model_capability(BackendName(backend)));
     }
-    return host::InferenceClient::Start(executable.parent_path(), executable, AILA_BUILD_ID, options);
+    return host::InferenceClient::Start(executable.parent_path(), executable, ALIA_BUILD_ID, options);
 }
 
 std::shared_ptr<host::InferenceModel> LoadModel(const std::shared_ptr<host::InferenceClient>& client,
@@ -1043,7 +1043,7 @@ std::shared_ptr<host::InferenceModel> LoadModel(const std::shared_ptr<host::Infe
 
 void Run(const std::string& directory, Backend backend, const std::set<std::string>& selected,
          const FixtureOptions& fixture) {
-    aila::set_log_level(aila::LogLevel::Warning);
+    alia::set_log_level(alia::LogLevel::Warning);
     const bool longContext = selected.count("long-context") != 0;
     const bool soak = selected.count("soak") != 0;
     const bool thinking = selected.count("thinking-budget") != 0;
@@ -1116,7 +1116,7 @@ int main(int argc, char** argv) {
                 std::cout << "Usage: " << argv[0] << " [--backend qwen3_nf4|qwen35_nf4|qwen35_bf16] [--model <directory>]\n"
                              "       [--context 512|2048|4096] [--case <name> ...] [--soak-rounds 20..10000]\n"
                              "Defaults: Qwen3, context 512, the original five lightweight cases.\n"
-                             "Environment: AILA_QWEN3_TEST_MODEL / AILA_QWEN35_TEST_MODEL / AILA_QWEN35_BF16_TEST_MODEL by backend.\n"
+                             "Environment: ALIA_QWEN3_TEST_MODEL / ALIA_QWEN35_TEST_MODEL / ALIA_QWEN35_BF16_TEST_MODEL by backend.\n"
                              "Default cases:";
                 for (const auto* name : DefaultCaseNames) std::cout << ' ' << name;
                 std::cout << "\nOpt-in cases:";

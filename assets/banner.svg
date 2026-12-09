@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="Aila — An inference engine leveraging Arc graphics">
-  <title>Aila — An inference engine leveraging Arc graphics</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="Alia — An inference engine leveraging Arc graphics">
+  <title>Alia — An inference engine leveraging Arc graphics</title>
   <defs>
     <!-- Banner chamfered octagonal frame -->
     <polygon id="banner-frame" points="58,16 1222,16 1264,58 1264,302 1222,344 58,344 16,302 16,58"/>
@@ -17,7 +17,7 @@
     </clipPath>
 
     <!-- ================================================================ -->
-    <!-- EMBEDDED AILA LOGO (exact geometry from assets/logo.svg v8)      -->
+    <!-- EMBEDDED ALIA LOGO (exact geometry from assets/logo.svg v8)      -->
     <!-- ================================================================ -->
     <polygon id="logo-shield" points="110,34 402,34 478,110 478,402 402,478 110,478 34,402 34,110"/>
     <clipPath id="logo-clip-dark">
@@ -44,10 +44,10 @@
     </mask>
 
     <!-- ================================================================ -->
-    <!-- CUSTOM RAZOR-GEOMETRIC WORDMARK 'AILA' (optically kerned paths)  -->
+    <!-- CUSTOM RAZOR-GEOMETRIC WORDMARK 'ALIA' (optically kerned paths)  -->
     <!-- Height: 112px (y = 92..204), x = 368..804                        -->
     <!-- ================================================================ -->
-    <g id="wordmark-aila">
+    <g id="wordmark-alia">
       <!-- 'A' (x = 368..486, center 427) -->
       <path d="M 427 92 L 486 204 L 460 204 L 427 140 L 394 204 L 368 204 Z"/>
       <polygon points="410,172 444,172 451,188 403,188"/>
@@ -88,7 +88,7 @@
           <polygon points="462,36 472,36 464,42 454,42"/>
         </g>
 
-        <!-- Embedded Aila Emblem on the left -->
+        <!-- Embedded Alia Emblem on the left -->
         <g transform="translate(66, 55) scale(0.488)">
           <g transform="translate(5.5, -2.42)">
             <g clip-path="url(#logo-clip-dark)">
@@ -135,8 +135,8 @@
         <rect x="335" y="88" width="6" height="14" fill="#FFFFFF"/>
         <rect x="335" y="260" width="6" height="14" fill="#FFFFFF"/>
 
-        <!-- Pure-white custom wordmark 'AILA' -->
-        <use href="#wordmark-aila" fill="#FFFFFF"/>
+        <!-- Pure-white custom wordmark 'ALIA' -->
+        <use href="#wordmark-alia" fill="#FFFFFF"/>
 
         <!-- Tagline cleanly inside the dark field with generous right margin -->
         <text x="368" y="242" fill="#FFFFFF" font-family="'JetBrains Mono', 'Cascadia Mono', 'Consolas', 'SFMono-Regular', ui-monospace, monospace" font-size="13" font-weight="600" letter-spacing="1.9">AN INFERENCE ENGINE LEVERAGING ARC GRAPHICS</text>
@@ -161,7 +161,7 @@
         </g>
 
         <!-- Bottom-left serial tag -->
-        <text x="102" y="328" fill="#FFFFFF" font-family="'JetBrains Mono', 'Cascadia Mono', 'Consolas', ui-monospace, monospace" font-size="10.5" letter-spacing="2.4">AILA // GPU INFERENCE RUNTIME</text>
+        <text x="102" y="328" fill="#FFFFFF" font-family="'JetBrains Mono', 'Cascadia Mono', 'Consolas', ui-monospace, monospace" font-size="10.5" letter-spacing="2.4">ALIA // GPU INFERENCE RUNTIME</text>
       </g>
 
       <!-- Crisp white outline on dark hemisphere -->

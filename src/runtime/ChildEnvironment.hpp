@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace aila::runtime {
+namespace alia::runtime {
 
 struct CaseInsensitiveLess {
     bool operator()(const std::wstring& left, const std::wstring& right) const noexcept;
@@ -20,7 +20,7 @@ EnvironmentMap current_environment();
 // True when `name` belongs to a GPU-runtime instrumentation family that the
 // isolated worker must not inherit from its host process (XPTI/UR tracing
 // layers, Level Zero sysman/metrics toggles, OpenCL ICD overrides). Hosts that
-// need one of these forwarded can list it in AILA_WORKER_ENV_PASSTHROUGH.
+// need one of these forwarded can list it in ALIA_WORKER_ENV_PASSTHROUGH.
 bool is_scrubbed_runtime_variable(const std::wstring& name) noexcept;
 
 std::filesystem::path system_root_directory();
@@ -30,4 +30,4 @@ std::vector<wchar_t> build_isolated_environment(
     const std::filesystem::path& runtime_directory,
     const std::filesystem::path& system_root);
 
-} // namespace aila::runtime
+} // namespace alia::runtime

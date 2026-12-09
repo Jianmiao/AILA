@@ -82,7 +82,7 @@ struct Qwen4ExpGenerationTestAccess {
     static void ReserveVerifyLogits(InferenceEngine& e, int rows) {
         auto& b = Backend(e);
         if (b.buf_.logits.shape(0) < rows)
-            b.buf_.logits = Tensor::allocate(Ctx(e), {rows, b.cfg_.vocab_size}, aila::DType::bf16);
+            b.buf_.logits = Tensor::allocate(Ctx(e), {rows, b.cfg_.vocab_size}, alia::DType::bf16);
     }
     static const ops::DeltaNetGeometry& FrontGeometry(Qwen4ExpBnb4Backend& b) { return b.layers_.at(0).geom; }
     static void PrepareVerification(Qwen4ExpBnb4Backend& b, Context& c) { b.PrepareDecodeVerification(c); }
@@ -273,9 +273,9 @@ void evaluate_mock_shape_tolerance(Context& ctx, int K, int N, const std::string
     for (auto& v : packed_host) v = static_cast<uint8_t>(u8_dist(rng));
     for (auto& v : absmax_host) v = f_dist(rng);
 
-    Tensor packed_dev = Tensor::allocate(ctx, {static_cast<int64_t>(packed_bytes)}, aila::DType::u8);
-    Tensor absmax_dev = Tensor::allocate(ctx, {static_cast<int64_t>(absmax_count)}, aila::DType::f32);
-    Tensor qmap_dev = Tensor::allocate(ctx, {16}, aila::DType::f32);
+    Tensor packed_dev = Tensor::allocate(ctx, {static_cast<int64_t>(packed_bytes)}, alia::DType::u8);
+    Tensor absmax_dev = Tensor::allocate(ctx, {static_cast<int64_t>(absmax_count)}, alia::DType::f32);
+    Tensor qmap_dev = Tensor::allocate(ctx, {16}, alia::DType::f32);
 
     ctx.memcpy_h2d(packed_dev.data(), packed_host.data(), packed_bytes);
     ctx.memcpy_h2d(absmax_dev.data(), absmax_host.data(), absmax_count * sizeof(float));
@@ -301,11 +301,11 @@ void evaluate_mock_shape_tolerance(Context& ctx, int K, int N, const std::string
     for (int M : m_values) {
         std::vector<bf16> x_host(static_cast<size_t>(M) * K);
         for (auto& v : x_host) v = bf16(in_dist(rng));
-        Tensor x_dev = Tensor::allocate(ctx, {M, K}, aila::DType::bf16);
+        Tensor x_dev = Tensor::allocate(ctx, {M, K}, alia::DType::bf16);
         ctx.memcpy_h2d(x_dev.data(), x_host.data(), x_host.size() * sizeof(bf16));
 
-        Tensor out_ref = Tensor::allocate(ctx, {M, N}, aila::DType::bf16);
-        Tensor out_cand = Tensor::allocate(ctx, {M, N}, aila::DType::bf16);
+        Tensor out_ref = Tensor::allocate(ctx, {M, N}, alia::DType::bf16);
+        Tensor out_cand = Tensor::allocate(ctx, {M, N}, alia::DType::bf16);
 
         linear.set_allow_dense_xmx(false);
         linear.set_force_dense_xmx(false);
@@ -383,7 +383,7 @@ void test_mock_prefill_tolerance(Context& ctx) {
 }
 
 std::vector<float> extract_bf16_to_f32(Context& ctx, const Tensor& tensor) {
-    expect(tensor.valid() && tensor.dtype() == aila::DType::bf16, "Expected BF16 tensor");
+    expect(tensor.valid() && tensor.dtype() == alia::DType::bf16, "Expected BF16 tensor");
     const size_t count = static_cast<size_t>(tensor.numel());
     std::vector<bf16> host_bf16(count);
     ctx.memcpy_d2h(host_bf16.data(), tensor.data(), count * sizeof(bf16));
@@ -414,14 +414,14 @@ void test_real_model_tolerance(const std::string& model_dir) {
     config.thinking_budget_tokens = 0;
     config.max_new_tokens = 48;
 
-    aila::chat::ChatRequest request;
+    alia::chat::ChatRequest request;
     std::string error;
-    expect(aila::chat::parse_chat_request_json(
+    expect(alia::chat::parse_chat_request_json(
         R"([{"role":"user","content":"Write a short paragraph (about 80 words) describing a sunrise over the ocean."}])",
         config, request, &error), "Failed to parse chat request");
 
-    aila::chat::ChatFormatTextResult rendered;
-    aila::chat::ChatFormatter formatter;
+    alia::chat::ChatFormatTextResult rendered;
+    alia::chat::ChatFormatter formatter;
     expect(formatter.render_text(engine.make_chat_format_input(request), true, rendered, &error),
            "Failed to render chat text");
 
@@ -435,7 +435,7 @@ void test_real_model_tolerance(const std::string& model_dir) {
     // ------------------------------------------------------------------------
     std::cout << "\n--- Measuring Prefill Logits Parity (M=26 prefix and M=30 full) ---\n";
 
-    Tensor token_buf = Tensor::allocate(ctx, {num_prompt_tokens}, aila::DType::s32);
+    Tensor token_buf = Tensor::allocate(ctx, {num_prompt_tokens}, alia::DType::s32);
     ctx.memcpy_h2d(token_buf.data(), ids.data(), num_prompt_tokens * sizeof(int));
     const int* dev_ids = token_buf.data_as<int>();
 
@@ -624,7 +624,7 @@ int main(int argc, char** argv) {
         return EXCEPTION_EXECUTE_HANDLER;
     });
 #endif
-    aila::env::enable_l0_copy_engine();
+    alia::env::enable_l0_copy_engine();
     try {
         if (argc == 3 && std::string(argv[1]) == "--checkpoint-model") {
             test_checkpoint_acceptance(argv[2]);

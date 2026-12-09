@@ -13,7 +13,7 @@
 #include <dxgi1_4.h>
 #endif
 
-namespace aila {
+namespace alia {
 
 struct DxgiLocalVramInfo {
     bool valid = false;
@@ -100,4 +100,4 @@ inline DxgiLocalVramInfo QueryDxgiLocalVram() noexcept {
     return result;
 }
 
-} // namespace aila
+} // namespace alia

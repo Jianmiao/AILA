@@ -147,7 +147,7 @@ std::vector<float> load_or_extract_speaker_embedding(InferenceEngine* engine, co
     if (is_audio) {
         // Determine the model's embedding dimension first (fast mmap load)
         std::string safetensors_path = engine->model_dir() + "/model.safetensors";
-        aila::audio::SpeakerEncoder encoder;
+        alia::audio::SpeakerEncoder encoder;
         std::string error;
         if (!encoder.loadWeights(safetensors_path, &error)) {
             std::cerr << "[TTS] Error: Failed to load speaker encoder weights: " << error << std::endl;
@@ -209,13 +209,13 @@ std::vector<float> load_or_extract_speaker_embedding(InferenceEngine* engine, co
 
 void print_help() {
     std::cout <<
-R"(Aila - SYCL + Aurex LLM Inference Engine
+R"(Alia - SYCL + Aurex LLM Inference Engine
 
-Usage: aila [options]
+Usage: alia [options]
 
 Options:
-  -m, --model <path>       Model directory (required, or set AILA_MODEL_DIR)
-  -s, --max-seq <N>        Maximum sequence length (default: 4096, or AILA_MAX_SEQ_LEN)
+  -m, --model <path>       Model directory (required, or set ALIA_MODEL_DIR)
+  -s, --max-seq <N>        Maximum sequence length (default: 4096, or ALIA_MAX_SEQ_LEN)
   -t, --temperature <F>    Sampling temperature (default: 0.7)
   -k, --top-k <N>          Top-K sampling (default: 15)
   -p, --top-p <F>          Top-P (nucleus) sampling (default: 0.95)
@@ -248,7 +248,7 @@ Options:
   --messages-json <path>   Single-shot generation from OpenAI-style messages JSON file ('-' = stdin)
   --chat-output-json       With --messages-json, print structured assistant JSON instead of raw text
   --chat-stream-jsonl      With --messages-json, print structured stream events as JSONL
-  --lora <path>              LoRA adapter directory (or set AILA_LORA_DIR)
+  --lora <path>              LoRA adapter directory (or set ALIA_LORA_DIR)
   --forced-lang <lang>     Force ASR language (e.g. Chinese, English)
   --asr-system <prompt>    ASR system prompt text bias
   --asr-segment <sec>      ASR segment split duration in seconds (default: 0.0, disabled)
@@ -280,19 +280,19 @@ Options:
   -v, --version            Show version
 
 Environment Variables:
-  AILA_MODEL_DIR           Default model directory
-  AILA_MAX_SEQ_LEN         Default max sequence length
-  AILA_MAX_NEW_TOKENS      Default max new tokens (0/auto or 1..262144, default: auto)
-  AILA_LOG_LEVEL           Default log level (debug/info/warning/error, default: info)
-  AILA_STREAM_OUTPUT       Force stream mode (0/1)
-  AILA_DECODE_CHUNK_SIZE   Default decode chunk size
-  AILA_STREAM_CHUNK_SIZE   Default stream chunk size
-  AILA_THINKING_BUDGET     Default thinking budget (-1=off, 0=no-think)
-  AILA_Q35_PREFILL_STEP    Default Qwen3.5 prefill checkpoint step (default: 64)
-  AILA_KV_QUANT            Enable global KV cache quantization (0/1, default: 0)
-  AILA_ASR_KV_QUANT        ASR KV quant override, inherits AILA_KV_QUANT
-  AILA_TTS_KV_QUANT        TTS KV quant override, inherits AILA_KV_QUANT
-  AILA_VLM_KV_QUANT        Qwen3.5 VLM KV quant override, inherits AILA_KV_QUANT
+  ALIA_MODEL_DIR           Default model directory
+  ALIA_MAX_SEQ_LEN         Default max sequence length
+  ALIA_MAX_NEW_TOKENS      Default max new tokens (0/auto or 1..262144, default: auto)
+  ALIA_LOG_LEVEL           Default log level (debug/info/warning/error, default: info)
+  ALIA_STREAM_OUTPUT       Force stream mode (0/1)
+  ALIA_DECODE_CHUNK_SIZE   Default decode chunk size
+  ALIA_STREAM_CHUNK_SIZE   Default stream chunk size
+  ALIA_THINKING_BUDGET     Default thinking budget (-1=off, 0=no-think)
+  ALIA_Q35_PREFILL_STEP    Default Qwen3.5 prefill checkpoint step (default: 64)
+  ALIA_KV_QUANT            Enable global KV cache quantization (0/1, default: 0)
+  ALIA_ASR_KV_QUANT        ASR KV quant override, inherits ALIA_KV_QUANT
+  ALIA_TTS_KV_QUANT        TTS KV quant override, inherits ALIA_KV_QUANT
+  ALIA_VLM_KV_QUANT        Qwen3.5 VLM KV quant override, inherits ALIA_KV_QUANT
 
 Interactive Commands:
   /help                    Show available commands
@@ -314,20 +314,20 @@ Interactive Commands:
 }
 
 void print_version() {
-#ifdef AILA_VERSION
-    std::cout << "Aila v" << AILA_VERSION << std::endl;
+#ifdef ALIA_VERSION
+    std::cout << "Alia v" << ALIA_VERSION << std::endl;
 #else
-    std::cout << "Aila v0.3.0" << std::endl;
+    std::cout << "Alia v0.3.0" << std::endl;
 #endif
 }
 
 bool parse_cli_args(int argc, char** argv, CLIOptions& opts) {
     // Load defaults from environment
-    opts.model_dir = aila::env::read_string("AILA_MODEL_DIR", "");
-    opts.lora_dir = aila::env::read_string("AILA_LORA_DIR", "");
-    opts.max_seq_len = aila::env::read_int("AILA_MAX_SEQ_LEN", 4096);
+    opts.model_dir = alia::env::read_string("ALIA_MODEL_DIR", "");
+    opts.lora_dir = alia::env::read_string("ALIA_LORA_DIR", "");
+    opts.max_seq_len = alia::env::read_int("ALIA_MAX_SEQ_LEN", 4096);
     {
-        const std::string max_new_env = aila::env::read_string("AILA_MAX_NEW_TOKENS", "");
+        const std::string max_new_env = alia::env::read_string("ALIA_MAX_NEW_TOKENS", "");
         if (!max_new_env.empty()) {
             int parsed = 0;
             if (parse_max_new_tokens_value(max_new_env, parsed)) {
@@ -335,17 +335,17 @@ bool parse_cli_args(int argc, char** argv, CLIOptions& opts) {
             }
         }
     }
-    opts.decode_chunk_size = aila::env::read_int("AILA_DECODE_CHUNK_SIZE", 12);
-    opts.stream_chunk_size = aila::env::read_int("AILA_STREAM_CHUNK_SIZE", 4);
-    opts.thinking_budget_tokens = aila::env::read_int("AILA_THINKING_BUDGET", -1);
+    opts.decode_chunk_size = alia::env::read_int("ALIA_DECODE_CHUNK_SIZE", 12);
+    opts.stream_chunk_size = alia::env::read_int("ALIA_STREAM_CHUNK_SIZE", 4);
+    opts.thinking_budget_tokens = alia::env::read_int("ALIA_THINKING_BUDGET", -1);
     if (opts.thinking_budget_tokens < -1) {
         opts.thinking_budget_tokens = -1;
     }
-    opts.q35_prefill_step = aila::env::read_int("AILA_Q35_PREFILL_STEP", 64);
+    opts.q35_prefill_step = alia::env::read_int("ALIA_Q35_PREFILL_STEP", 64);
     {
-        std::string log_level_env = aila::env::read_string("AILA_LOG_LEVEL", "");
+        std::string log_level_env = alia::env::read_string("ALIA_LOG_LEVEL", "");
         if (!log_level_env.empty()) {
-            opts.log_level = aila::log_level_from_string(log_level_env);
+            opts.log_level = alia::log_level_from_string(log_level_env);
         }
     }
 
@@ -590,7 +590,7 @@ bool parse_cli_args(int argc, char** argv, CLIOptions& opts) {
             continue;
         }
         if (arg == "--log-level" && i + 1 < argc) {
-            opts.log_level = aila::log_level_from_string(argv[++i]);
+            opts.log_level = alia::log_level_from_string(argv[++i]);
             continue;
         }
         if (arg == "--messages-json" && i + 1 < argc) {
@@ -703,8 +703,8 @@ bool parse_cli_args(int argc, char** argv, CLIOptions& opts) {
         return false;
     }
 
-    aila::env::g_q35_prefill_step_override = opts.q35_prefill_step;
-    aila::env::g_kv_quant_override = opts.kv_quant;
+    alia::env::g_q35_prefill_step_override = opts.q35_prefill_step;
+    alia::env::g_kv_quant_override = opts.kv_quant;
     return true;
 }
 
@@ -1078,11 +1078,11 @@ CommandRegistry build_default_commands(GenerationConfig& gen_config, bool& strea
 
     registry.register_command("/log_level", "Set log level (debug/info/warning/error)", [&](const std::string& args) {
         if (!args.empty()) {
-            aila::LogLevel lv = aila::log_level_from_string(args);
-            aila::set_log_level(lv);
-            std::cout << "[Config] log_level=" << aila::log_level_name(lv) << std::endl;
+            alia::LogLevel lv = alia::log_level_from_string(args);
+            alia::set_log_level(lv);
+            std::cout << "[Config] log_level=" << alia::log_level_name(lv) << std::endl;
         } else {
-            std::cout << "[Config] log_level=" << aila::log_level_name(aila::get_log_level()) << std::endl;
+            std::cout << "[Config] log_level=" << alia::log_level_name(alia::get_log_level()) << std::endl;
             std::cout << "[Config] Usage: /log_level <debug|info|warning|error>" << std::endl;
         }
         return true;
@@ -1124,7 +1124,7 @@ CommandRegistry build_default_commands(GenerationConfig& gen_config, bool& strea
         std::cout << "  stream_chunk_size:  " << gen_config.stream_chunk_size << std::endl;
         std::cout << "  thinking_budget:    " << gen_config.thinking_budget_tokens << std::endl;
         std::cout << "  stream_output:      " << (stream_output ? "true" : "false") << std::endl;
-        std::cout << "  log_level:          " << aila::log_level_name(aila::get_log_level()) << std::endl;
+        std::cout << "  log_level:          " << alia::log_level_name(alia::get_log_level()) << std::endl;
         std::cout << "  rep_penalty:        " << gen_config.repetition_penalty << std::endl;
         std::cout << "  pres_penalty:       " << gen_config.presence_penalty << std::endl;
         std::cout << "  freq_penalty:       " << gen_config.frequency_penalty << std::endl;
@@ -1162,7 +1162,7 @@ int run_interactive(InferenceEngine& engine, GenerationConfig& gen_config, bool 
         stream_output = true;
     }
     // Environment override
-    stream_output = aila::env::read_flag("AILA_STREAM_OUTPUT", stream_output);
+    stream_output = alia::env::read_flag("ALIA_STREAM_OUTPUT", stream_output);
 
     bool should_quit = false;
     auto registry = build_default_commands(gen_config, stream_output, should_quit, &engine, default_reference_path);
@@ -1180,7 +1180,7 @@ int run_interactive(InferenceEngine& engine, GenerationConfig& gen_config, bool 
 
         std::string model_input = normalize_input_for_model(input);
 
-        std::cout << "\nAila: ";
+        std::cout << "\nAlia: ";
         auto t_start = std::chrono::high_resolution_clock::now();
         int token_count = 0;
         double ttft_ms = 0.0;

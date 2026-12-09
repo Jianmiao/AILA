@@ -1,4 +1,4 @@
-#include "aila_inference.h"
+#include "alia_inference.h"
 #include "runtime/InferenceClient.hpp"
 
 #include <Windows.h>
@@ -12,13 +12,13 @@
 #include <string_view>
 #include <utility>
 
-#ifndef AILA_BUILD_ID
+#ifndef ALIA_BUILD_ID
 #error "The public inference DLL requires the Worker build identity"
 #endif
 
 namespace {
-namespace host = aila::runtime;
-namespace wire = aila::ipc::v2;
+namespace host = alia::runtime;
+namespace wire = alia::ipc::v2;
 using Milliseconds = std::chrono::milliseconds;
 
 struct ApiError {
@@ -26,12 +26,12 @@ struct ApiError {
     const char* message;
 };
 void Require(bool value, const char* message) {
-    if (!value) throw ApiError{AILA_INFERENCE_INVALID_ARGUMENT, message};
+    if (!value) throw ApiError{ALIA_INFERENCE_INVALID_ARGUMENT, message};
 }
 
 template <typename T>
 bool ValidHeader(const T* value) noexcept {
-    return value && value->struct_size >= sizeof(T) && value->abi_version == AILA_INFERENCE_ABI_VERSION;
+    return value && value->struct_size >= sizeof(T) && value->abi_version == ALIA_INFERENCE_ABI_VERSION;
 }
 template <typename T>
 void CheckHeader(const T* value) {
@@ -45,7 +45,7 @@ template <typename T>
 T Output(const T* destination) noexcept {
     T result{};
     result.struct_size = destination->struct_size;
-    result.abi_version = AILA_INFERENCE_ABI_VERSION;
+    result.abi_version = ALIA_INFERENCE_ABI_VERSION;
     return result;
 }
 template <size_t N>
@@ -61,54 +61,54 @@ void CopyText(char (&destination)[N], std::string_view text) noexcept {
 
 uint32_t RemoteCode(wire::ErrorCode code) noexcept {
     switch (code) {
-    case wire::ErrorCode::InvalidArgument: return AILA_INFERENCE_REMOTE_INVALID_ARGUMENT;
-    case wire::ErrorCode::Busy: return AILA_INFERENCE_REMOTE_BUSY;
-    case wire::ErrorCode::ContextOverflow: return AILA_INFERENCE_REMOTE_CONTEXT_OVERFLOW;
-    case wire::ErrorCode::UnsupportedModel: return AILA_INFERENCE_REMOTE_UNSUPPORTED_MODEL;
-    case wire::ErrorCode::ResourceLimit: return AILA_INFERENCE_REMOTE_RESOURCE_LIMIT;
-    case wire::ErrorCode::RuntimeFault: return AILA_INFERENCE_REMOTE_RUNTIME_FAULT;
-    case wire::ErrorCode::SchedulerStopped: return AILA_INFERENCE_REMOTE_SCHEDULER_STOPPED;
-    case wire::ErrorCode::UnsupportedProtocol: return AILA_INFERENCE_REMOTE_UNSUPPORTED_PROTOCOL;
-    case wire::ErrorCode::UnsupportedCapability: return AILA_INFERENCE_REMOTE_UNSUPPORTED_CAPABILITY;
-    case wire::ErrorCode::StaleEpoch: return AILA_INFERENCE_REMOTE_STALE_EPOCH;
-    case wire::ErrorCode::InvalidHandle: return AILA_INFERENCE_REMOTE_INVALID_HANDLE;
-    case wire::ErrorCode::ProtocolError: return AILA_INFERENCE_REMOTE_PROTOCOL_ERROR;
-    case wire::ErrorCode::RequestFailed: return AILA_INFERENCE_REMOTE_REQUEST_FAILED;
-    case wire::ErrorCode::TransportError: return AILA_INFERENCE_REMOTE_TRANSPORT_ERROR;
+    case wire::ErrorCode::InvalidArgument: return ALIA_INFERENCE_REMOTE_INVALID_ARGUMENT;
+    case wire::ErrorCode::Busy: return ALIA_INFERENCE_REMOTE_BUSY;
+    case wire::ErrorCode::ContextOverflow: return ALIA_INFERENCE_REMOTE_CONTEXT_OVERFLOW;
+    case wire::ErrorCode::UnsupportedModel: return ALIA_INFERENCE_REMOTE_UNSUPPORTED_MODEL;
+    case wire::ErrorCode::ResourceLimit: return ALIA_INFERENCE_REMOTE_RESOURCE_LIMIT;
+    case wire::ErrorCode::RuntimeFault: return ALIA_INFERENCE_REMOTE_RUNTIME_FAULT;
+    case wire::ErrorCode::SchedulerStopped: return ALIA_INFERENCE_REMOTE_SCHEDULER_STOPPED;
+    case wire::ErrorCode::UnsupportedProtocol: return ALIA_INFERENCE_REMOTE_UNSUPPORTED_PROTOCOL;
+    case wire::ErrorCode::UnsupportedCapability: return ALIA_INFERENCE_REMOTE_UNSUPPORTED_CAPABILITY;
+    case wire::ErrorCode::StaleEpoch: return ALIA_INFERENCE_REMOTE_STALE_EPOCH;
+    case wire::ErrorCode::InvalidHandle: return ALIA_INFERENCE_REMOTE_INVALID_HANDLE;
+    case wire::ErrorCode::ProtocolError: return ALIA_INFERENCE_REMOTE_PROTOCOL_ERROR;
+    case wire::ErrorCode::RequestFailed: return ALIA_INFERENCE_REMOTE_REQUEST_FAILED;
+    case wire::ErrorCode::TransportError: return ALIA_INFERENCE_REMOTE_TRANSPORT_ERROR;
     }
-    return AILA_INFERENCE_REMOTE_PROTOCOL_ERROR;
+    return ALIA_INFERENCE_REMOTE_PROTOCOL_ERROR;
 }
 int32_t ResultCode(const host::InferenceClientError& error) noexcept {
     switch (error.Code()) {
-    case host::ClientErrorCode::Timeout: return AILA_INFERENCE_TIMEOUT;
-    case host::ClientErrorCode::InvalidHandle: return AILA_INFERENCE_INVALID_HANDLE;
-    case host::ClientErrorCode::ResourceLimit: return AILA_INFERENCE_RESOURCE_LIMIT;
-    case host::ClientErrorCode::Closed: return AILA_INFERENCE_CLOSED;
-    case host::ClientErrorCode::ProtocolError: return AILA_INFERENCE_PROTOCOL_ERROR;
+    case host::ClientErrorCode::Timeout: return ALIA_INFERENCE_TIMEOUT;
+    case host::ClientErrorCode::InvalidHandle: return ALIA_INFERENCE_INVALID_HANDLE;
+    case host::ClientErrorCode::ResourceLimit: return ALIA_INFERENCE_RESOURCE_LIMIT;
+    case host::ClientErrorCode::Closed: return ALIA_INFERENCE_CLOSED;
+    case host::ClientErrorCode::ProtocolError: return ALIA_INFERENCE_PROTOCOL_ERROR;
     case host::ClientErrorCode::RemoteError: break;
     }
     if (error.RemoteCode()) {
         switch (*error.RemoteCode()) {
-        case wire::ErrorCode::InvalidArgument: return AILA_INFERENCE_INVALID_ARGUMENT;
-        case wire::ErrorCode::Busy: return AILA_INFERENCE_BUSY;
-        case wire::ErrorCode::ContextOverflow: return AILA_INFERENCE_CONTEXT_OVERFLOW;
+        case wire::ErrorCode::InvalidArgument: return ALIA_INFERENCE_INVALID_ARGUMENT;
+        case wire::ErrorCode::Busy: return ALIA_INFERENCE_BUSY;
+        case wire::ErrorCode::ContextOverflow: return ALIA_INFERENCE_CONTEXT_OVERFLOW;
         case wire::ErrorCode::UnsupportedModel:
         case wire::ErrorCode::UnsupportedProtocol:
-        case wire::ErrorCode::UnsupportedCapability: return AILA_INFERENCE_UNSUPPORTED;
-        case wire::ErrorCode::ResourceLimit: return AILA_INFERENCE_RESOURCE_LIMIT;
-        case wire::ErrorCode::RuntimeFault: return AILA_INFERENCE_RUNTIME_FAULT;
+        case wire::ErrorCode::UnsupportedCapability: return ALIA_INFERENCE_UNSUPPORTED;
+        case wire::ErrorCode::ResourceLimit: return ALIA_INFERENCE_RESOURCE_LIMIT;
+        case wire::ErrorCode::RuntimeFault: return ALIA_INFERENCE_RUNTIME_FAULT;
         case wire::ErrorCode::SchedulerStopped:
-        case wire::ErrorCode::TransportError: return AILA_INFERENCE_CLOSED;
-        case wire::ErrorCode::StaleEpoch: return AILA_INFERENCE_STALE_EPOCH;
-        case wire::ErrorCode::InvalidHandle: return AILA_INFERENCE_INVALID_HANDLE;
-        case wire::ErrorCode::ProtocolError: return AILA_INFERENCE_PROTOCOL_ERROR;
-        case wire::ErrorCode::RequestFailed: return AILA_INFERENCE_REQUEST_FAILED;
+        case wire::ErrorCode::TransportError: return ALIA_INFERENCE_CLOSED;
+        case wire::ErrorCode::StaleEpoch: return ALIA_INFERENCE_STALE_EPOCH;
+        case wire::ErrorCode::InvalidHandle: return ALIA_INFERENCE_INVALID_HANDLE;
+        case wire::ErrorCode::ProtocolError: return ALIA_INFERENCE_PROTOCOL_ERROR;
+        case wire::ErrorCode::RequestFailed: return ALIA_INFERENCE_REQUEST_FAILED;
         }
     }
-    return AILA_INFERENCE_INTERNAL_ERROR;
+    return ALIA_INFERENCE_INTERNAL_ERROR;
 }
-int32_t Report(AilaInferenceError* error, int32_t code, std::string_view message = {},
-               uint32_t remote = AILA_INFERENCE_REMOTE_NONE) noexcept {
+int32_t Report(AliaInferenceError* error, int32_t code, std::string_view message = {},
+               uint32_t remote = ALIA_INFERENCE_REMOTE_NONE) noexcept {
     if (error) {
         auto result = Output(error);
         result.code = code;
@@ -119,23 +119,23 @@ int32_t Report(AilaInferenceError* error, int32_t code, std::string_view message
     return code;
 }
 template <typename Function>
-int32_t Boundary(AilaInferenceError* error, Function&& function) noexcept {
-    if (error && !ValidHeader(error)) return AILA_INFERENCE_INVALID_ARGUMENT;
+int32_t Boundary(AliaInferenceError* error, Function&& function) noexcept {
+    if (error && !ValidHeader(error)) return ALIA_INFERENCE_INVALID_ARGUMENT;
     try {
         return Report(error, function());
     } catch (const ApiError& failure) {
         return Report(error, failure.code, failure.message);
     } catch (const host::InferenceClientError& failure) {
         return Report(error, ResultCode(failure), failure.what(),
-                      failure.RemoteCode() ? RemoteCode(*failure.RemoteCode()) : AILA_INFERENCE_REMOTE_NONE);
+                      failure.RemoteCode() ? RemoteCode(*failure.RemoteCode()) : ALIA_INFERENCE_REMOTE_NONE);
     } catch (const std::bad_alloc&) {
-        return Report(error, AILA_INFERENCE_OUT_OF_MEMORY, "Host allocation failed");
+        return Report(error, ALIA_INFERENCE_OUT_OF_MEMORY, "Host allocation failed");
     } catch (const std::invalid_argument& failure) {
-        return Report(error, AILA_INFERENCE_INVALID_ARGUMENT, failure.what());
+        return Report(error, ALIA_INFERENCE_INVALID_ARGUMENT, failure.what());
     } catch (const std::exception& failure) {
-        return Report(error, AILA_INFERENCE_INTERNAL_ERROR, failure.what());
+        return Report(error, ALIA_INFERENCE_INTERNAL_ERROR, failure.what());
     } catch (...) {
-        return Report(error, AILA_INFERENCE_INTERNAL_ERROR, "Unknown host exception");
+        return Report(error, ALIA_INFERENCE_INTERNAL_ERROR, "Unknown host exception");
     }
 }
 
@@ -223,7 +223,7 @@ public:
             slot.occupied = true;
             return Reservation(*this, index, (slot.generation << 16) | ((index + 1) << 3) | static_cast<uint64_t>(kind));
         }
-        throw ApiError{AILA_INFERENCE_RESOURCE_LIMIT, "Public inference handle registry is full"};
+        throw ApiError{ALIA_INFERENCE_RESOURCE_LIMIT, "Public inference handle registry is full"};
     }
     template <typename T>
     std::shared_ptr<T> Acquire(uint64_t id, Kind kind) {
@@ -246,21 +246,21 @@ private:
     Slot& Find(uint64_t id, Kind kind) {
         const auto number = (id >> 3) & 0x1fff;
         if (number == 0 || number > slots.size() || (id & 7) != static_cast<uint64_t>(kind))
-            throw ApiError{AILA_INFERENCE_INVALID_HANDLE, "Invalid or wrong-type inference handle"};
+            throw ApiError{ALIA_INFERENCE_INVALID_HANDLE, "Invalid or wrong-type inference handle"};
         auto& slot = slots[number - 1];
         if (!slot.occupied || !slot.value || slot.kind != kind || slot.generation != (id >> 16))
-            throw ApiError{AILA_INFERENCE_INVALID_HANDLE, "Stale or released inference handle"};
+            throw ApiError{ALIA_INFERENCE_INVALID_HANDLE, "Stale or released inference handle"};
         return slot;
     }
     std::mutex mutex;
-    std::array<Slot, AILA_INFERENCE_MAX_HANDLES> slots;
+    std::array<Slot, ALIA_INFERENCE_MAX_HANDLES> slots;
 };
 Registry& Handles() {
     static Registry registry;
     return registry;
 }
 
-host::InferenceClientOptions ClientOptions(const AilaInferenceClientOptions* input, uint32_t maxDecodeBatchSize = 1) {
+host::InferenceClientOptions ClientOptions(const AliaInferenceClientOptions* input, uint32_t maxDecodeBatchSize = 1) {
     host::InferenceClientOptions result;
     result.maxDecodeBatchSize = maxDecodeBatchSize;
     if (input) {
@@ -290,7 +290,7 @@ host::InferenceClientOptions ClientOptions(const AilaInferenceClientOptions* inp
         throw host::InferenceClientError(host::ClientErrorCode::RemoteError, error.message, wire::ErrorCode::InvalidArgument);
     return result;
 }
-host::InferenceModelOptions ModelOptions(const AilaInferenceModelOptions* input) {
+host::InferenceModelOptions ModelOptions(const AliaInferenceModelOptions* input) {
     host::InferenceModelOptions result;
     if (!input) return result;
     CheckHeader(input);
@@ -314,7 +314,7 @@ std::vector<int32_t> Tokens(const int32_t* ids, uint32_t count, uint32_t maximum
     if (!count) return {};
     return {ids, ids + count};
 }
-host::InferenceRequestOptions RequestOptions(const AilaInferenceRequestOptions* input, const wire::Limits& limits) {
+host::InferenceRequestOptions RequestOptions(const AliaInferenceRequestOptions* input, const wire::Limits& limits) {
     host::InferenceRequestOptions result;
     if (!input) return result;
     CheckHeader(input);
@@ -342,7 +342,7 @@ host::InferenceRequestOptions RequestOptions(const AilaInferenceRequestOptions* 
         thinking.closeTokenId = input->thinking_close_token_id;
         thinking.promptOpensThink = input->prompt_opens_think != 0;
         thinking.closeTokenIds = Tokens(input->thinking_close_token_ids, input->thinking_close_token_count,
-                                       static_cast<uint32_t>(aila::generation::kMaxThinkingCloseTokens));
+                                       static_cast<uint32_t>(alia::generation::kMaxThinkingCloseTokens));
         result.thinkingBudget = std::move(thinking);
     } else {
         Require(!input->prompt_opens_think && !input->thinking_close_token_count && !input->thinking_close_token_ids &&
@@ -353,51 +353,51 @@ host::InferenceRequestOptions RequestOptions(const AilaInferenceRequestOptions* 
 }
 uint32_t Status(wire::RequestStatus value) noexcept {
     switch (value) {
-    case wire::RequestStatus::Queued: return AILA_INFERENCE_QUEUED;
-    case wire::RequestStatus::Prefill: return AILA_INFERENCE_PREFILL;
-    case wire::RequestStatus::Decode: return AILA_INFERENCE_DECODE;
-    case wire::RequestStatus::Finalizing: return AILA_INFERENCE_FINALIZING;
-    case wire::RequestStatus::Completed: return AILA_INFERENCE_COMPLETED;
-    case wire::RequestStatus::Cancelled: return AILA_INFERENCE_CANCELLED;
-    case wire::RequestStatus::Failed: return AILA_INFERENCE_FAILED;
+    case wire::RequestStatus::Queued: return ALIA_INFERENCE_QUEUED;
+    case wire::RequestStatus::Prefill: return ALIA_INFERENCE_PREFILL;
+    case wire::RequestStatus::Decode: return ALIA_INFERENCE_DECODE;
+    case wire::RequestStatus::Finalizing: return ALIA_INFERENCE_FINALIZING;
+    case wire::RequestStatus::Completed: return ALIA_INFERENCE_COMPLETED;
+    case wire::RequestStatus::Cancelled: return ALIA_INFERENCE_CANCELLED;
+    case wire::RequestStatus::Failed: return ALIA_INFERENCE_FAILED;
     }
-    return AILA_INFERENCE_FAILED;
+    return ALIA_INFERENCE_FAILED;
 }
 uint32_t Reason(wire::EndReason value) noexcept {
     switch (value) {
-    case wire::EndReason::None: return AILA_INFERENCE_END_NONE;
-    case wire::EndReason::Length: return AILA_INFERENCE_END_LENGTH;
-    case wire::EndReason::StopToken: return AILA_INFERENCE_END_STOP_TOKEN;
-    case wire::EndReason::Cancelled: return AILA_INFERENCE_END_CANCELLED;
-    case wire::EndReason::OutputBackpressure: return AILA_INFERENCE_END_OUTPUT_BACKPRESSURE;
-    case wire::EndReason::SchedulerStopped: return AILA_INFERENCE_END_SCHEDULER_STOPPED;
-    case wire::EndReason::RuntimeFault: return AILA_INFERENCE_END_RUNTIME_FAULT;
-    case wire::EndReason::Failed: return AILA_INFERENCE_END_FAILED;
+    case wire::EndReason::None: return ALIA_INFERENCE_END_NONE;
+    case wire::EndReason::Length: return ALIA_INFERENCE_END_LENGTH;
+    case wire::EndReason::StopToken: return ALIA_INFERENCE_END_STOP_TOKEN;
+    case wire::EndReason::Cancelled: return ALIA_INFERENCE_END_CANCELLED;
+    case wire::EndReason::OutputBackpressure: return ALIA_INFERENCE_END_OUTPUT_BACKPRESSURE;
+    case wire::EndReason::SchedulerStopped: return ALIA_INFERENCE_END_SCHEDULER_STOPPED;
+    case wire::EndReason::RuntimeFault: return ALIA_INFERENCE_END_RUNTIME_FAULT;
+    case wire::EndReason::Failed: return ALIA_INFERENCE_END_FAILED;
     }
-    return AILA_INFERENCE_END_FAILED;
+    return ALIA_INFERENCE_END_FAILED;
 }
 uint32_t DomainStatus(wire::DomainStatus value) noexcept {
     switch (value) {
-    case wire::DomainStatus::Starting: return AILA_INFERENCE_DOMAIN_STARTING;
-    case wire::DomainStatus::Ready: return AILA_INFERENCE_DOMAIN_READY;
-    case wire::DomainStatus::Stopping: return AILA_INFERENCE_DOMAIN_STOPPING;
-    case wire::DomainStatus::Faulted: return AILA_INFERENCE_DOMAIN_FAULTED;
-    case wire::DomainStatus::Closed: return AILA_INFERENCE_DOMAIN_CLOSED;
+    case wire::DomainStatus::Starting: return ALIA_INFERENCE_DOMAIN_STARTING;
+    case wire::DomainStatus::Ready: return ALIA_INFERENCE_DOMAIN_READY;
+    case wire::DomainStatus::Stopping: return ALIA_INFERENCE_DOMAIN_STOPPING;
+    case wire::DomainStatus::Faulted: return ALIA_INFERENCE_DOMAIN_FAULTED;
+    case wire::DomainStatus::Closed: return ALIA_INFERENCE_DOMAIN_CLOSED;
     }
-    return AILA_INFERENCE_DOMAIN_FAULTED;
+    return ALIA_INFERENCE_DOMAIN_FAULTED;
 }
-AilaInferenceProgress Progress(const wire::Summary& summary) noexcept {
-    AilaInferenceProgress result{};
+AliaInferenceProgress Progress(const wire::Summary& summary) noexcept {
+    AliaInferenceProgress result{};
     result.status = Status(summary.status);
     result.end_reason = Reason(summary.endReason);
-    result.remote_error = summary.errorCode ? RemoteCode(*summary.errorCode) : AILA_INFERENCE_REMOTE_NONE;
+    result.remote_error = summary.errorCode ? RemoteCode(*summary.errorCode) : ALIA_INFERENCE_REMOTE_NONE;
     result.prompt_tokens_processed = summary.promptTokensProcessed;
     result.generated_tokens = summary.generatedTokens;
     result.event_count = summary.eventCount;
     CopyText(result.message, summary.message);
     return result;
 }
-void SessionInfo(AilaInferenceSessionInfo* output, const wire::SessionInfo& info,
+void SessionInfo(AliaInferenceSessionInfo* output, const wire::SessionInfo& info,
                  std::string_view epoch) noexcept {
     auto result = Output(output);
     result.session_id = info.sessionId;
@@ -416,14 +416,14 @@ void CheckHandleOutput(uint64_t* output) {
 }
 } // namespace
 
-uint32_t AILA_INFERENCE_CALL aila_inference_abi_version(void) noexcept { return AILA_INFERENCE_ABI_VERSION; }
-const char* AILA_INFERENCE_CALL aila_inference_build_id(void) noexcept { return AILA_BUILD_ID; }
+uint32_t ALIA_INFERENCE_CALL alia_inference_abi_version(void) noexcept { return ALIA_INFERENCE_ABI_VERSION; }
+const char* ALIA_INFERENCE_CALL alia_inference_build_id(void) noexcept { return ALIA_BUILD_ID; }
 
-int32_t AILA_INFERENCE_CALL aila_inference_default_client_options(AilaInferenceClientOptions* options, uint32_t size) noexcept {
-    if (!options || size < sizeof(*options)) return AILA_INFERENCE_INVALID_ARGUMENT;
-    AilaInferenceClientOptions result{};
+int32_t ALIA_INFERENCE_CALL alia_inference_default_client_options(AliaInferenceClientOptions* options, uint32_t size) noexcept {
+    if (!options || size < sizeof(*options)) return ALIA_INFERENCE_INVALID_ARGUMENT;
+    AliaInferenceClientOptions result{};
     result.struct_size = size;
-    result.abi_version = AILA_INFERENCE_ABI_VERSION;
+    result.abi_version = ALIA_INFERENCE_ABI_VERSION;
     result.handshake_timeout_ms = 2000;
     result.command_timeout_ms = 30000;
     result.shutdown_timeout_ms = 10000;
@@ -440,25 +440,25 @@ int32_t AILA_INFERENCE_CALL aila_inference_default_client_options(AilaInferenceC
     result.max_outstanding_tokens = defaults.maxOutstandingTokens;
     result.max_session_cache_bytes = defaults.maxSessionCacheBytes;
     *options = result;
-    return AILA_INFERENCE_OK;
+    return ALIA_INFERENCE_OK;
 }
-int32_t AILA_INFERENCE_CALL aila_inference_default_model_options(AilaInferenceModelOptions* options, uint32_t size) noexcept {
-    if (!options || size < sizeof(*options)) return AILA_INFERENCE_INVALID_ARGUMENT;
-    AilaInferenceModelOptions result{};
+int32_t ALIA_INFERENCE_CALL alia_inference_default_model_options(AliaInferenceModelOptions* options, uint32_t size) noexcept {
+    if (!options || size < sizeof(*options)) return ALIA_INFERENCE_INVALID_ARGUMENT;
+    AliaInferenceModelOptions result{};
     result.struct_size = size;
-    result.abi_version = AILA_INFERENCE_ABI_VERSION;
+    result.abi_version = ALIA_INFERENCE_ABI_VERSION;
     const host::InferenceModelOptions defaults;
     result.max_sequence_length = defaults.maxSequenceLength;
     result.max_sessions = defaults.maxSessions;
     result.max_session_cache_bytes = defaults.maxSessionCacheBytes;
     *options = result;
-    return AILA_INFERENCE_OK;
+    return ALIA_INFERENCE_OK;
 }
-int32_t AILA_INFERENCE_CALL aila_inference_default_request_options(AilaInferenceRequestOptions* options, uint32_t size) noexcept {
-    if (!options || size < sizeof(*options)) return AILA_INFERENCE_INVALID_ARGUMENT;
-    AilaInferenceRequestOptions result{};
+int32_t ALIA_INFERENCE_CALL alia_inference_default_request_options(AliaInferenceRequestOptions* options, uint32_t size) noexcept {
+    if (!options || size < sizeof(*options)) return ALIA_INFERENCE_INVALID_ARGUMENT;
+    AliaInferenceRequestOptions result{};
     result.struct_size = size;
-    result.abi_version = AILA_INFERENCE_ABI_VERSION;
+    result.abi_version = ALIA_INFERENCE_ABI_VERSION;
     const wire::GenerationOptions defaults;
     result.max_new_tokens = defaults.maxNewTokens;
     result.prefill_chunk_size = 512;
@@ -475,17 +475,17 @@ int32_t AILA_INFERENCE_CALL aila_inference_default_request_options(AilaInference
     result.thinking_open_token_id = -1;
     result.thinking_close_token_id = -1;
     *options = result;
-    return AILA_INFERENCE_OK;
+    return ALIA_INFERENCE_OK;
 }
 
-int32_t AILA_INFERENCE_CALL aila_inference_client_start(
-    const char* runtime, const char* executable, const AilaInferenceClientOptions* options,
-    AilaInferenceClientHandle* output, AilaInferenceError* error) noexcept {
-    return aila_inference_client_start_with_batching(runtime, executable, options, 1, output, error);
+int32_t ALIA_INFERENCE_CALL alia_inference_client_start(
+    const char* runtime, const char* executable, const AliaInferenceClientOptions* options,
+    AliaInferenceClientHandle* output, AliaInferenceError* error) noexcept {
+    return alia_inference_client_start_with_batching(runtime, executable, options, 1, output, error);
 }
-int32_t AILA_INFERENCE_CALL aila_inference_client_start_with_batching(
-    const char* runtime, const char* executable, const AilaInferenceClientOptions* options,
-    uint32_t maxDecodeBatchSize, AilaInferenceClientHandle* output, AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_client_start_with_batching(
+    const char* runtime, const char* executable, const AliaInferenceClientOptions* options,
+    uint32_t maxDecodeBatchSize, AliaInferenceClientHandle* output, AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHandleOutput(output);
         const auto directory = std::filesystem::u8path(Utf8Path(runtime));
@@ -495,13 +495,13 @@ int32_t AILA_INFERENCE_CALL aila_inference_client_start_with_batching(
         auto entry = std::make_shared<ClientEntry>();
         entry->limits = settings.limits;
         auto reservation = Handles().Reserve(Kind::Client);
-        entry->value = host::InferenceClient::Start(directory, worker, AILA_BUILD_ID, std::move(settings));
+        entry->value = host::InferenceClient::Start(directory, worker, ALIA_BUILD_ID, std::move(settings));
         *output = reservation.Commit(std::move(entry));
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_client_snapshot(
-    AilaInferenceClientHandle handle, AilaInferenceClientInfo* output, AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_client_snapshot(
+    AliaInferenceClientHandle handle, AliaInferenceClientInfo* output, AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHeader(output);
         const auto entry = Handles().Acquire<ClientEntry>(handle, Kind::Client);
@@ -521,21 +521,21 @@ int32_t AILA_INFERENCE_CALL aila_inference_client_snapshot(
         CopyText(result.epoch, snapshot.epoch);
         CopyText(result.message, snapshot.error);
         *output = result;
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_client_query_memory(
-    AilaInferenceClientHandle handle, uint32_t timeout, AilaInferenceRuntimeMemoryInfo* output,
-    AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_client_query_memory(
+    AliaInferenceClientHandle handle, uint32_t timeout, AliaInferenceRuntimeMemoryInfo* output,
+    AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHeader(output);
         const auto entry = Handles().Acquire<ClientEntry>(handle, Kind::Client);
         const auto memory = entry->value->QueryMemory(Milliseconds(timeout));
         auto result = Output(output);
         switch (memory.state) {
-        case wire::RuntimeMemoryState::Uninitialized: result.state = AILA_INFERENCE_MEMORY_UNINITIALIZED; break;
-        case wire::RuntimeMemoryState::Busy: result.state = AILA_INFERENCE_MEMORY_BUSY; break;
-        case wire::RuntimeMemoryState::Ready: result.state = AILA_INFERENCE_MEMORY_READY; break;
+        case wire::RuntimeMemoryState::Uninitialized: result.state = ALIA_INFERENCE_MEMORY_UNINITIALIZED; break;
+        case wire::RuntimeMemoryState::Busy: result.state = ALIA_INFERENCE_MEMORY_BUSY; break;
+        case wire::RuntimeMemoryState::Ready: result.state = ALIA_INFERENCE_MEMORY_READY; break;
         }
         if (memory.usage) {
             const auto& usage = *memory.usage;
@@ -550,25 +550,25 @@ int32_t AILA_INFERENCE_CALL aila_inference_client_query_memory(
         }
         CopyText(result.epoch, entry->value->Snapshot().epoch);
         *output = result;
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
 
-int32_t AILA_INFERENCE_CALL aila_inference_client_read_log(
-    AilaInferenceClientHandle handle, uint32_t timeout, AilaInferenceLogEvent* output,
-    AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_client_read_log(
+    AliaInferenceClientHandle handle, uint32_t timeout, AliaInferenceLogEvent* output,
+    AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
-        static_assert(AILA_INFERENCE_MESSAGE_BYTES > wire::kMaxErrorBytes, "Log output must fit the entire wire message");
+        static_assert(ALIA_INFERENCE_MESSAGE_BYTES > wire::kMaxErrorBytes, "Log output must fit the entire wire message");
         CheckHeader(output);
         const auto entry = Handles().Acquire<ClientEntry>(handle, Kind::Client);
         std::unique_lock<std::mutex> consumer(entry->logReader, std::try_to_lock);
-        if (!consumer.owns_lock()) throw ApiError{AILA_INFERENCE_BUSY, "Client already has an active log reader"};
+        if (!consumer.owns_lock()) throw ApiError{ALIA_INFERENCE_BUSY, "Client already has an active log reader"};
         const auto read = entry->value->ReadLog(Milliseconds(timeout));
         auto result = Output(output);
         result.dropped_logs = read.droppedLogs;
         if (read.status != host::InferenceReadStatus::Event) {
             *output = result;
-            return read.status == host::InferenceReadStatus::Timeout ? AILA_INFERENCE_TIMEOUT : AILA_INFERENCE_END_OF_STREAM;
+            return read.status == host::InferenceReadStatus::Timeout ? ALIA_INFERENCE_TIMEOUT : ALIA_INFERENCE_END_OF_STREAM;
         }
         const auto& event = *read.event;
         result.event_ordinal = event.eventOrdinal;
@@ -577,54 +577,54 @@ int32_t AILA_INFERENCE_CALL aila_inference_client_read_log(
         CopyText(result.epoch, event.epoch);
         CopyText(result.message, event.message);
         *output = result;
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_client_set_log_level(
-    AilaInferenceClientHandle handle, uint32_t level, uint32_t timeout, AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_client_set_log_level(
+    AliaInferenceClientHandle handle, uint32_t level, uint32_t timeout, AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         Require(level <= 3, "Log level must be in 0..3");
         Handles().Acquire<ClientEntry>(handle, Kind::Client)->value->SetLogLevel(level, Milliseconds(timeout));
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_client_shutdown(
-    AilaInferenceClientHandle handle, uint32_t timeout, AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_client_shutdown(
+    AliaInferenceClientHandle handle, uint32_t timeout, AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         Handles().Acquire<ClientEntry>(handle, Kind::Client)->value->Shutdown(Milliseconds(timeout));
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_model_load(
-    AilaInferenceClientHandle client, uint32_t backend, const char* directory,
-    const AilaInferenceModelOptions* options, uint32_t timeout,
-    AilaInferenceModelHandle* output, AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_model_load(
+    AliaInferenceClientHandle client, uint32_t backend, const char* directory,
+    const AliaInferenceModelOptions* options, uint32_t timeout,
+    AliaInferenceModelHandle* output, AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHandleOutput(output);
         const auto path = Utf8Path(directory);
         const auto settings = ModelOptions(options);
-        Require(backend >= AILA_INFERENCE_QWEN3_NF4 && backend <= AILA_INFERENCE_QWEN3_BF16, "Unknown model backend");
+        Require(backend >= ALIA_INFERENCE_QWEN3_NF4 && backend <= ALIA_INFERENCE_QWEN3_BF16, "Unknown model backend");
         const auto parent = Handles().Acquire<ClientEntry>(client, Kind::Client);
         auto entry = std::make_shared<ModelEntry>();
         entry->limits = parent->limits;
         entry->backend = backend;
         auto reservation = Handles().Reserve(Kind::Model);
-        if (backend == AILA_INFERENCE_QWEN3_NF4)
+        if (backend == ALIA_INFERENCE_QWEN3_NF4)
             entry->value = parent->value->LoadQwen3(path, settings, Milliseconds(timeout));
-        else if (backend == AILA_INFERENCE_QWEN35_NF4)
+        else if (backend == ALIA_INFERENCE_QWEN35_NF4)
             entry->value = parent->value->LoadQwen35(path, settings, Milliseconds(timeout));
-        else if (backend == AILA_INFERENCE_QWEN35_BF16)
+        else if (backend == ALIA_INFERENCE_QWEN35_BF16)
             entry->value = parent->value->LoadQwen35Bf16(path, settings, Milliseconds(timeout));
-        else if (backend == AILA_INFERENCE_QWEN4EXP_NF4)
+        else if (backend == ALIA_INFERENCE_QWEN4EXP_NF4)
             entry->value = parent->value->LoadQwen4Exp(path, settings, Milliseconds(timeout));
         else
             entry->value = parent->value->LoadQwen3Bf16(path, settings, Milliseconds(timeout));
         *output = reservation.Commit(std::move(entry));
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_model_info(
-    AilaInferenceModelHandle handle, AilaInferenceModelInfo* output, AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_model_info(
+    AliaInferenceModelHandle handle, AliaInferenceModelInfo* output, AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHeader(output);
         const auto entry = Handles().Acquire<ModelEntry>(handle, Kind::Model);
@@ -645,12 +645,12 @@ int32_t AILA_INFERENCE_CALL aila_inference_model_info(
         }
         CopyText(result.epoch, entry->value->Epoch());
         *output = result;
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_session_create(
-    AilaInferenceModelHandle model, uint32_t timeout, AilaInferenceSessionHandle* output,
-    AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_session_create(
+    AliaInferenceModelHandle model, uint32_t timeout, AliaInferenceSessionHandle* output,
+    AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHandleOutput(output);
         const auto parent = Handles().Acquire<ModelEntry>(model, Kind::Model);
@@ -659,57 +659,57 @@ int32_t AILA_INFERENCE_CALL aila_inference_session_create(
         auto reservation = Handles().Reserve(Kind::Session);
         entry->value = parent->value->CreateSession(Milliseconds(timeout));
         *output = reservation.Commit(std::move(entry));
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_session_query(
-    AilaInferenceSessionHandle handle, uint32_t timeout, AilaInferenceSessionInfo* output,
-    AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_session_query(
+    AliaInferenceSessionHandle handle, uint32_t timeout, AliaInferenceSessionInfo* output,
+    AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHeader(output);
         const auto entry = Handles().Acquire<SessionEntry>(handle, Kind::Session);
         SessionInfo(output, entry->value->Query(Milliseconds(timeout)), entry->value->Epoch());
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_session_reset(
-    AilaInferenceSessionHandle handle, uint32_t timeout, AilaInferenceSessionInfo* output,
-    AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_session_reset(
+    AliaInferenceSessionHandle handle, uint32_t timeout, AliaInferenceSessionInfo* output,
+    AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHeader(output);
         const auto entry = Handles().Acquire<SessionEntry>(handle, Kind::Session);
         SessionInfo(output, entry->value->Reset(Milliseconds(timeout)), entry->value->Epoch());
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_session_truncate(
-    AilaInferenceSessionHandle handle, uint32_t length, uint32_t timeout,
-    AilaInferenceSessionInfo* output, AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_session_truncate(
+    AliaInferenceSessionHandle handle, uint32_t length, uint32_t timeout,
+    AliaInferenceSessionInfo* output, AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHeader(output);
         const auto entry = Handles().Acquire<SessionEntry>(handle, Kind::Session);
         SessionInfo(output, entry->value->Truncate(length, Milliseconds(timeout)), entry->value->Epoch());
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_request_submit(
-    AilaInferenceSessionHandle session, const int32_t* prompt, uint32_t count,
-    const AilaInferenceRequestOptions* options, uint32_t timeout,
-    AilaInferenceRequestHandle* output, AilaInferenceError* error) noexcept {
-    return aila_inference_request_submit_with_policy(session, prompt, count, options,
+int32_t ALIA_INFERENCE_CALL alia_inference_request_submit(
+    AliaInferenceSessionHandle session, const int32_t* prompt, uint32_t count,
+    const AliaInferenceRequestOptions* options, uint32_t timeout,
+    AliaInferenceRequestHandle* output, AliaInferenceError* error) noexcept {
+    return alia_inference_request_submit_with_policy(session, prompt, count, options,
         nullptr, timeout, output, error);
 }
-int32_t AILA_INFERENCE_CALL aila_inference_request_submit_with_policy(
-    AilaInferenceSessionHandle session, const int32_t* prompt, uint32_t count,
-    const AilaInferenceRequestOptions* options, const AilaInferenceRequestPolicy* policy, uint32_t timeout,
-    AilaInferenceRequestHandle* output, AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_request_submit_with_policy(
+    AliaInferenceSessionHandle session, const int32_t* prompt, uint32_t count,
+    const AliaInferenceRequestOptions* options, const AliaInferenceRequestPolicy* policy, uint32_t timeout,
+    AliaInferenceRequestHandle* output, AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHandleOutput(output);
         if (policy) {
             CheckHeader(policy);
-            Require(policy->thinking_policy <= AILA_INFERENCE_THINKING_CLOSE_ONCE, "Unknown thinking policy");
-            Require(policy->sampling_policy <= AILA_INFERENCE_SAMPLING_HOST, "Unknown sampling policy");
-            Require(policy->prefill_logits_policy <= AILA_INFERENCE_PREFILL_LOGITS_LEGACY, "Unknown prefill logits policy");
+            Require(policy->thinking_policy <= ALIA_INFERENCE_THINKING_CLOSE_ONCE, "Unknown thinking policy");
+            Require(policy->sampling_policy <= ALIA_INFERENCE_SAMPLING_HOST, "Unknown sampling policy");
+            Require(policy->prefill_logits_policy <= ALIA_INFERENCE_PREFILL_LOGITS_LEGACY, "Unknown prefill logits policy");
             for (uint32_t field : policy->reserved) Require(field == 0, "Reserved policy fields must be zero");
         }
         const auto parent = Handles().Acquire<SessionEntry>(session, Kind::Session);
@@ -718,21 +718,21 @@ int32_t AILA_INFERENCE_CALL aila_inference_request_submit_with_policy(
         auto settings = RequestOptions(options, parent->limits);
         if (policy) {
             if (settings.thinkingBudget)
-                settings.thinkingBudget->closeOnce = policy->thinking_policy == AILA_INFERENCE_THINKING_CLOSE_ONCE;
-            settings.forceHostSampling = policy->sampling_policy == AILA_INFERENCE_SAMPLING_HOST;
-            settings.legacyPrefillLogits = policy->prefill_logits_policy == AILA_INFERENCE_PREFILL_LOGITS_LEGACY;
+                settings.thinkingBudget->closeOnce = policy->thinking_policy == ALIA_INFERENCE_THINKING_CLOSE_ONCE;
+            settings.forceHostSampling = policy->sampling_policy == ALIA_INFERENCE_SAMPLING_HOST;
+            settings.legacyPrefillLogits = policy->prefill_logits_policy == ALIA_INFERENCE_PREFILL_LOGITS_LEGACY;
         }
         auto entry = std::make_shared<RequestEntry>();
         auto reservation = Handles().Reserve(Kind::Request);
         entry->value = parent->value->Submit(std::move(tokens), std::move(settings), Milliseconds(timeout));
         *output = reservation.Commit(std::move(entry));
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_request_prefill(
-    AilaInferenceSessionHandle session, const int32_t* prompt, uint32_t count,
-    uint32_t chunkSize, uint32_t timeout, AilaInferenceRequestHandle* output,
-    AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_request_prefill(
+    AliaInferenceSessionHandle session, const int32_t* prompt, uint32_t count,
+    uint32_t chunkSize, uint32_t timeout, AliaInferenceRequestHandle* output,
+    AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHandleOutput(output);
         const auto parent = Handles().Acquire<SessionEntry>(session, Kind::Session);
@@ -744,26 +744,26 @@ int32_t AILA_INFERENCE_CALL aila_inference_request_prefill(
         auto reservation = Handles().Reserve(Kind::Request);
         entry->value = parent->value->Prefill(std::move(tokens), chunkSize, Milliseconds(timeout));
         *output = reservation.Commit(std::move(entry));
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_request_read(
-    AilaInferenceRequestHandle handle, uint32_t timeout, AilaInferenceEvent* output,
-    AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_request_read(
+    AliaInferenceRequestHandle handle, uint32_t timeout, AliaInferenceEvent* output,
+    AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHeader(output); // Never lose a token because an output buffer is invalid.
         const auto entry = Handles().Acquire<RequestEntry>(handle, Kind::Request);
         std::unique_lock<std::mutex> consumer(entry->reader, std::try_to_lock);
-        if (!consumer.owns_lock()) throw ApiError{AILA_INFERENCE_BUSY, "Request already has an active reader"};
+        if (!consumer.owns_lock()) throw ApiError{ALIA_INFERENCE_BUSY, "Request already has an active reader"};
         const auto read = entry->value->Read(Milliseconds(timeout));
         auto result = Output(output);
         result.token_id = -1;
         if (read.status != host::InferenceReadStatus::Event) {
             *output = result;
-            return read.status == host::InferenceReadStatus::Timeout ? AILA_INFERENCE_TIMEOUT : AILA_INFERENCE_END_OF_STREAM;
+            return read.status == host::InferenceReadStatus::Timeout ? ALIA_INFERENCE_TIMEOUT : ALIA_INFERENCE_END_OF_STREAM;
         }
         const auto& event = *read.event;
-        result.kind = event.terminal ? AILA_INFERENCE_EVENT_TERMINAL : AILA_INFERENCE_EVENT_TOKEN;
+        result.kind = event.terminal ? ALIA_INFERENCE_EVENT_TERMINAL : ALIA_INFERENCE_EVENT_TOKEN;
         result.local_failure = event.localFailure;
         result.sequence = event.sequence;
         result.token_id = event.tokenId;
@@ -772,21 +772,21 @@ int32_t AILA_INFERENCE_CALL aila_inference_request_read(
         result.discarded_published_tokens = event.discardedPublishedTokens;
         result.progress = Progress(event.summary);
         *output = result;
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_request_cancel(
-    AilaInferenceRequestHandle handle, uint32_t timeout, uint32_t* output, AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_request_cancel(
+    AliaInferenceRequestHandle handle, uint32_t timeout, uint32_t* output, AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         Require(output != nullptr, "A cancellation output pointer is required");
         *output = 0;
         *output = Handles().Acquire<RequestEntry>(handle, Kind::Request)->value->Cancel(Milliseconds(timeout));
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
-int32_t AILA_INFERENCE_CALL aila_inference_request_query(
-    AilaInferenceRequestHandle handle, uint32_t timeout, AilaInferenceRequestInfo* output,
-    AilaInferenceError* error) noexcept {
+int32_t ALIA_INFERENCE_CALL alia_inference_request_query(
+    AliaInferenceRequestHandle handle, uint32_t timeout, AliaInferenceRequestInfo* output,
+    AliaInferenceError* error) noexcept {
     return Boundary(error, [&] {
         CheckHeader(output);
         const auto entry = Handles().Acquire<RequestEntry>(handle, Kind::Request);
@@ -800,16 +800,16 @@ int32_t AILA_INFERENCE_CALL aila_inference_request_query(
         CopyText(result.epoch, entry->value->Epoch());
         result.progress = Progress(info.summary);
         *output = result;
-        return AILA_INFERENCE_OK;
+        return ALIA_INFERENCE_OK;
     });
 }
 
-#define AILA_DEFINE_RELEASE(name, type, kind) \
-    int32_t AILA_INFERENCE_CALL name(type handle, AilaInferenceError* error) noexcept { \
-        return Boundary(error, [&] { Handles().Release(handle, Kind::kind); return AILA_INFERENCE_OK; }); \
+#define ALIA_DEFINE_RELEASE(name, type, kind) \
+    int32_t ALIA_INFERENCE_CALL name(type handle, AliaInferenceError* error) noexcept { \
+        return Boundary(error, [&] { Handles().Release(handle, Kind::kind); return ALIA_INFERENCE_OK; }); \
     }
-AILA_DEFINE_RELEASE(aila_inference_client_release, AilaInferenceClientHandle, Client)
-AILA_DEFINE_RELEASE(aila_inference_model_release, AilaInferenceModelHandle, Model)
-AILA_DEFINE_RELEASE(aila_inference_session_release, AilaInferenceSessionHandle, Session)
-AILA_DEFINE_RELEASE(aila_inference_request_release, AilaInferenceRequestHandle, Request)
-#undef AILA_DEFINE_RELEASE
+ALIA_DEFINE_RELEASE(alia_inference_client_release, AliaInferenceClientHandle, Client)
+ALIA_DEFINE_RELEASE(alia_inference_model_release, AliaInferenceModelHandle, Model)
+ALIA_DEFINE_RELEASE(alia_inference_session_release, AliaInferenceSessionHandle, Session)
+ALIA_DEFINE_RELEASE(alia_inference_request_release, AliaInferenceRequestHandle, Request)
+#undef ALIA_DEFINE_RELEASE

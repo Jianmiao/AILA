@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace aila::chat {
+namespace alia::chat {
 
 struct ChatTemplateRenderInput {
     std::string template_source;
@@ -25,4 +25,4 @@ public:
                 std::string* error_message = nullptr) const;
 };
 
-} // namespace aila::chat
+} // namespace alia::chat

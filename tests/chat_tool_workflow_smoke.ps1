@@ -1,5 +1,5 @@
 param(
-    [string]$AilaExe = ".\build\Aila.exe",
+    [string]$AliaExe = ".\build\Alia.exe",
     [string]$ModelDir = ".\models\qwen3.5-4B-bnb-nf4-offline"
 )
 
@@ -7,7 +7,7 @@ $ErrorActionPreference = "Stop"
 
 $repoRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot ".."))
 . (Join-Path $repoRoot "perf\PerfCommon.ps1")
-Initialize-AilaOneApiEnvironment
+Initialize-AliaOneApiEnvironment
 
 function Resolve-ToolSmokePath {
     param(
@@ -22,7 +22,7 @@ function Resolve-ToolSmokePath {
     return [System.IO.Path]::GetFullPath((Join-Path $repoRoot $Path))
 }
 
-$resolvedAilaExe = Resolve-ToolSmokePath -Path $AilaExe
+$resolvedAliaExe = Resolve-ToolSmokePath -Path $AliaExe
 $resolvedModelDir = Resolve-ToolSmokePath -Path $ModelDir
 
 function Invoke-ChatJson {
@@ -32,9 +32,9 @@ function Invoke-ChatJson {
     )
 
     $json = $Request | ConvertTo-Json -Depth 32 -Compress
-    $out = $json | & $resolvedAilaExe -m $resolvedModelDir --greedy --no-stream --messages-json - --chat-output-json --log-level error
+    $out = $json | & $resolvedAliaExe -m $resolvedModelDir --greedy --no-stream --messages-json - --chat-output-json --log-level error
     if ($LASTEXITCODE -ne 0) {
-        throw "Aila exited with code $LASTEXITCODE. Output: $out"
+        throw "Alia exited with code $LASTEXITCODE. Output: $out"
     }
 
     $line = $out | Where-Object { $_.Trim().StartsWith("{") } | Select-Object -Last 1
@@ -52,9 +52,9 @@ function Invoke-ChatJsonStream {
     )
 
     $json = $Request | ConvertTo-Json -Depth 32 -Compress
-    $out = $json | & $resolvedAilaExe -m $resolvedModelDir --greedy --messages-json - --chat-stream-jsonl --log-level error
+    $out = $json | & $resolvedAliaExe -m $resolvedModelDir --greedy --messages-json - --chat-stream-jsonl --log-level error
     if ($LASTEXITCODE -ne 0) {
-        throw "Aila stream exited with code $LASTEXITCODE. Output: $out"
+        throw "Alia stream exited with code $LASTEXITCODE. Output: $out"
     }
 
     $events = @($out | Where-Object { $_.Trim().StartsWith("{") } | ForEach-Object { $_ | ConvertFrom-Json })

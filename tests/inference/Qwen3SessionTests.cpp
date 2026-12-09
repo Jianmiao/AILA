@@ -23,7 +23,7 @@
 
 namespace {
 
-using namespace aila::inference;
+using namespace alia::inference;
 using Tokens = std::vector<int>;
 using Plan = std::vector<Tokens>;
 using LogitsTrace = std::vector<std::vector<float>>;
@@ -104,11 +104,11 @@ struct LogReadProbe {
 class ScopedReadLogCallback {
 public:
     explicit ScopedReadLogCallback(LogReadProbe& probe)
-        : originalLevel(aila::get_log_level()) {
+        : originalLevel(alia::get_log_level()) {
         // This standalone program has installed no earlier custom handler.
         // Restore that known default and the captured level on every exit.
-        aila::set_log_level(aila::LogLevel::Info);
-        aila::set_log_callback(&LogReadProbe::Callback, &probe);
+        alia::set_log_level(alia::LogLevel::Info);
+        alia::set_log_callback(&LogReadProbe::Callback, &probe);
     }
 
     ~ScopedReadLogCallback() { Restore(); }
@@ -117,27 +117,27 @@ public:
 
     void Restore() {
         if (!installed) return;
-        aila::set_log_callback(nullptr, nullptr);
-        aila::set_log_level(originalLevel);
+        alia::set_log_callback(nullptr, nullptr);
+        alia::set_log_level(originalLevel);
         installed = false;
     }
 
-    aila::LogLevel OriginalLevel() const { return originalLevel; }
+    alia::LogLevel OriginalLevel() const { return originalLevel; }
 
 private:
-    aila::LogLevel originalLevel;
+    alia::LogLevel originalLevel;
     bool installed = true;
 };
 
 class ScopedKvQuantOverride {
 public:
     explicit ScopedKvQuantOverride(bool enabled)
-        : original(aila::env::g_kv_quant_override) {
+        : original(alia::env::g_kv_quant_override) {
         // This fixture submits all work on one thread. Avoid changing the
         // process environment while exercising the effective configuration.
-        aila::env::g_kv_quant_override = enabled;
+        alia::env::g_kv_quant_override = enabled;
     }
-    ~ScopedKvQuantOverride() { aila::env::g_kv_quant_override = original; }
+    ~ScopedKvQuantOverride() { alia::env::g_kv_quant_override = original; }
     ScopedKvQuantOverride(const ScopedKvQuantOverride&) = delete;
     ScopedKvQuantOverride& operator=(const ScopedKvQuantOverride&) = delete;
 
@@ -167,7 +167,7 @@ void expect_quantized_kv_rejection(Function&& operation, const std::string& labe
                label + ": quantized KV rejection used the wrong error code");
         const std::string message = error.what();
         expect(message.find("BF16") != std::string::npos &&
-               message.find("AILA_KV_QUANT=0") != std::string::npos,
+               message.find("ALIA_KV_QUANT=0") != std::string::npos,
                label + ": rejection did not explain the supported KV configuration");
         return;
     }
@@ -729,7 +729,7 @@ void run_tests(const std::string& modelDirectory) {
     test_request_log_reentry(logProbe, a, promptA, loggingRequest);
     logProbe.Check("Completed log callback checks");
     logRegistration.Restore();
-    expect(aila::get_log_level() == logRegistration.OriginalLevel(), "Log level was not restored");
+    expect(alia::get_log_level() == logRegistration.OriginalLevel(), "Log level was not restored");
     test_request_mode(a, b, promptA, promptB, false, false, "Greedy request interleaving");
     test_request_mode(a, b, promptA, promptB, true, false, "Fixed-seed sampling without penalties");
     const auto sampled = test_request_mode(a, b, promptA, promptB, true, true, "Fixed-seed sampling with penalties");
@@ -745,12 +745,12 @@ std::string model_directory_from_environment() {
 #ifdef _WIN32
     char* value = nullptr;
     size_t size = 0;
-    const auto error = _dupenv_s(&value, &size, "AILA_QWEN3_TEST_MODEL");
+    const auto error = _dupenv_s(&value, &size, "ALIA_QWEN3_TEST_MODEL");
     const std::unique_ptr<char, decltype(&std::free)> owned(value, &std::free);
-    expect(error == 0, "Could not read AILA_QWEN3_TEST_MODEL");
+    expect(error == 0, "Could not read ALIA_QWEN3_TEST_MODEL");
     return owned ? owned.get() : "";
 #else
-    const char* value = std::getenv("AILA_QWEN3_TEST_MODEL");
+    const char* value = std::getenv("ALIA_QWEN3_TEST_MODEL");
     return value ? value : "";
 #endif
 }
@@ -764,7 +764,7 @@ int main(int argc, char** argv) {
             const std::string argument = argv[i];
             if (argument == "--help") {
                 std::cout << "Usage: Qwen3SessionTests --model <Qwen3-0.6B NF4 directory>\n"
-                             "Fallback environment variable: AILA_QWEN3_TEST_MODEL\n";
+                             "Fallback environment variable: ALIA_QWEN3_TEST_MODEL\n";
                 return 0;
             }
             if (argument != "--model" || i + 1 >= argc || !modelDirectory.empty()) {
@@ -776,7 +776,7 @@ int main(int argc, char** argv) {
             modelDirectory = model_directory_from_environment();
         }
         if (modelDirectory.empty()) {
-            std::cout << "[SKIP] Specify --model <directory> or AILA_QWEN3_TEST_MODEL for the real-model GPU test.\n";
+            std::cout << "[SKIP] Specify --model <directory> or ALIA_QWEN3_TEST_MODEL for the real-model GPU test.\n";
             return 77;
         }
         expect(std::filesystem::is_directory(modelDirectory), "Model directory does not exist: " + modelDirectory);

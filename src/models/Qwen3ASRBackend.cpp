@@ -47,7 +47,7 @@ struct StageProfileTotals {
 
 Qwen3ASRBackend::~Qwen3ASRBackend() = default;
 
-bool Qwen3ASRBackend::apply_lora(Context& ctx, const aila::lora::LoraAdapter& adapter,
+bool Qwen3ASRBackend::apply_lora(Context& ctx, const alia::lora::LoraAdapter& adapter,
                                  std::string* error_message) {
     if (!is_nf4_) {
         if (error_message) {
@@ -70,7 +70,7 @@ bool Qwen3ASRBackend::apply_lora(Context& ctx, const aila::lora::LoraAdapter& ad
             bf16_data[i] = bf16(f32_data[i]);
         }
         Tensor t = Tensor::allocate(ctx, {static_cast<int64_t>(rows), static_cast<int64_t>(cols)},
-                                    aila::DType::bf16);
+                                    alia::DType::bf16);
         ctx.memcpy_h2d(t.data(), bf16_data.data(), n * sizeof(bf16));
         return t;
     };
@@ -143,7 +143,7 @@ bool Qwen3ASRBackend::apply_lora(Context& ctx, const aila::lora::LoraAdapter& ad
         }
     }
 
-    AILA_LOG_INFO("[Qwen3ASR] LoRA adapter applied: r=%d alpha=%d scaling=%.2f",
+    ALIA_LOG_INFO("[Qwen3ASR] LoRA adapter applied: r=%d alpha=%d scaling=%.2f",
                   adapter.config.r, adapter.config.lora_alpha, adapter.config.scaling);
     if (error_message) *error_message = "";
     return true;
@@ -172,7 +172,7 @@ void Qwen3ASRBackend::ensure_prefill_scores(Context& ctx, int seq_len) {
     if (seq_len <= prefill_scores_capacity_) return;
     int cap = std::min(max_seq_len_, round_up_seq(seq_len, 64));
     buf_.scores = Tensor::allocate(ctx,
-        {cfg_.num_attention_heads, cap, cap}, aila::DType::f32);
+        {cfg_.num_attention_heads, cap, cap}, alia::DType::f32);
     prefill_scores_capacity_ = cap;
 }
 
@@ -181,7 +181,7 @@ void Qwen3ASRBackend::ensure_incr_prefill_scores(Context& ctx, int seq_len, int 
     int sc = round_up_seq(std::max(seq_len, incr_prefill_seq_cap_), 16);
     int tc = round_up_seq(std::max(total_len, incr_prefill_total_cap_), 64);
     buf_.incr_scores = Tensor::allocate(ctx,
-        {cfg_.num_attention_heads, sc, tc}, aila::DType::f32);
+        {cfg_.num_attention_heads, sc, tc}, alia::DType::f32);
     incr_prefill_seq_cap_ = sc; incr_prefill_total_cap_ = tc;
 }
 
@@ -191,9 +191,9 @@ void Qwen3ASRBackend::upload_mrope_positions(Context& ctx) {
     int n = static_cast<int>(mrope_pos_t_.size());
     if (n == 0) return;
     if (n > mrope_pos_capacity_) {
-        mrope_pos_t_dev_ = Tensor::allocate(ctx, {n}, aila::DType::s32);
-        mrope_pos_h_dev_ = Tensor::allocate(ctx, {n}, aila::DType::s32);
-        mrope_pos_w_dev_ = Tensor::allocate(ctx, {n}, aila::DType::s32);
+        mrope_pos_t_dev_ = Tensor::allocate(ctx, {n}, alia::DType::s32);
+        mrope_pos_h_dev_ = Tensor::allocate(ctx, {n}, alia::DType::s32);
+        mrope_pos_w_dev_ = Tensor::allocate(ctx, {n}, alia::DType::s32);
         mrope_pos_capacity_ = n;
     }
     ctx.memcpy_h2d(mrope_pos_t_dev_.data(), mrope_pos_t_.data(), n * sizeof(int));
@@ -431,7 +431,7 @@ bool Qwen3ASRBackend::load(Context& ctx, ModelWeights& weights, const ModelSpec&
     final_norm_weight_ = &weights.get("thinker.model.norm.weight");
     if (weights.has("thinker.lm_head.weight") &&
         !weights.has("thinker.lm_head.weight.quant_state.bitsandbytes__nf4") &&
-        weights.get("thinker.lm_head.weight").dtype() != aila::DType::u8) {
+        weights.get("thinker.lm_head.weight").dtype() != alia::DType::u8) {
         Tensor* lm_w = transpose_weight("thinker.lm_head.weight");
         const int lm_out_features = static_cast<int>(lm_w->shape(1));
         lm_head_.init(ctx, *lm_w, hidden_size_, lm_out_features, true);
@@ -446,7 +446,7 @@ bool Qwen3ASRBackend::load(Context& ctx, ModelWeights& weights, const ModelSpec&
     }
 
     // KV Cache
-    kv_cache_.init(ctx, cfg_, max_seq_len_, "AILA_ASR_KV_QUANT");
+    kv_cache_.init(ctx, cfg_, max_seq_len_, "ALIA_ASR_KV_QUANT");
 
     runtime_seq_capacity_ = prefill_scores_capacity_ = 0;
     incr_prefill_seq_cap_ = incr_prefill_total_cap_ = 0;
@@ -454,7 +454,7 @@ bool Qwen3ASRBackend::load(Context& ctx, ModelWeights& weights, const ModelSpec&
 
     buf_.logits = Tensor::allocate(ctx, {1, cfg_.vocab_size});
     buf_.decode_scores = Tensor::allocate(ctx,
-        {cfg_.num_attention_heads, max_seq_len}, aila::DType::f32);
+        {cfg_.num_attention_heads, max_seq_len}, alia::DType::f32);
     if (cfg_.head_dim == 256 || cfg_.head_dim == 128) {
         constexpr int kDecodeExactTile = 128;
         const int partial_stride = (cfg_.head_dim == 256) ? 272 : 144;
@@ -462,11 +462,11 @@ bool Qwen3ASRBackend::load(Context& ctx, ModelWeights& weights, const ModelSpec&
         buf_.decode_attn_partials = Tensor::allocate(
             ctx,
             {(int64_t)cfg_.num_attention_heads, (int64_t)max_tiles, (int64_t)partial_stride},
-            aila::DType::f32);
+            alia::DType::f32);
     }
     override_buf_ = Tensor();
 
-    AILA_LOG_INFO("[Qwen3ASR] Model loaded (%s)", is_nf4_ ? "nf4" : "bf16");
+    ALIA_LOG_INFO("[Qwen3ASR] Model loaded (%s)", is_nf4_ ? "nf4" : "bf16");
     return true;
 }
 
@@ -476,11 +476,11 @@ Tensor& Qwen3ASRBackend::forward(Context& ctx, const int* token_ids_device, int 
     if (seq_len <= 0)
         throw std::runtime_error("Qwen3ASRBackend::forward: seq_len must be positive");
 
-    static const bool s_profile_decode = aila::env::read_flag("AILA_PROFILE_Q3_DECODE", false);
-    static const bool s_profile_prefill = aila::env::read_flag("AILA_PROFILE_Q3_PREFILL", false);
-    static const int s_decode_every = std::max(1, aila::env::read_int_raw("AILA_PROFILE_Q3_DECODE_EVERY", 32));
-    static const int s_prefill_every = std::max(1, aila::env::read_int_raw("AILA_PROFILE_Q3_PREFILL_EVERY", 1));
-    static const bool s_profile_host_only = aila::env::read_flag("AILA_PROFILE_Q3_HOST_ONLY", false);
+    static const bool s_profile_decode = alia::env::read_flag("ALIA_PROFILE_Q3_DECODE", false);
+    static const bool s_profile_prefill = alia::env::read_flag("ALIA_PROFILE_Q3_PREFILL", false);
+    static const int s_decode_every = std::max(1, alia::env::read_int_raw("ALIA_PROFILE_Q3_DECODE_EVERY", 32));
+    static const int s_prefill_every = std::max(1, alia::env::read_int_raw("ALIA_PROFILE_Q3_PREFILL_EVERY", 1));
+    static const bool s_profile_host_only = alia::env::read_flag("ALIA_PROFILE_Q3_HOST_ONLY", false);
     bool profile_decode = (seq_len == 1) && s_profile_decode;
     bool profile_prefill = (seq_len > 1) && s_profile_prefill;
     int profile_every = profile_decode ? s_decode_every : s_prefill_every;
@@ -528,7 +528,7 @@ Tensor& Qwen3ASRBackend::forward(Context& ctx, const int* token_ids_device, int 
             // Upload positions to persistent device buffer
             if (!override_pos_buf_.valid() || override_pos_buf_.numel() < static_cast<int64_t>(n_override)) {
                 override_pos_buf_ = Tensor::allocate(ctx, {static_cast<int64_t>(n_override)},
-                                                      aila::DType::s32);
+                                                      alia::DType::s32);
             }
             ctx.memcpy_h2d(override_pos_buf_.data(), override_positions_.data(),
                            n_override * sizeof(int));
@@ -733,7 +733,7 @@ Tensor& Qwen3ASRBackend::forward(Context& ctx, const int* token_ids_device, int 
             double total_ms = 0.0;
             for (double v : totals.stage_ms) total_ms += v;
             const char* tag = profile_decode ? "[Q3ASRDecodeProfile]" : "[Q3ASRPrefillProfile]";
-            AILA_LOG_INFO(
+            ALIA_LOG_INFO(
                 "%s tokens=%d total=%.3f embed=%.3f full_qkv=%.3f full_split=%.3f qk_rope=%.3f "
                 "kv_copy=%.3f attn=%.3f o_proj=%.3f post_attn=%.3f ffn_proj=%.3f ffn_act=%.3f "
                 "down=%.3f post_mlp=%.3f lm_head=%.3f",

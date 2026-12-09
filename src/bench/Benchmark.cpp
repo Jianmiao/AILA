@@ -53,23 +53,23 @@ static double compute_stddev(const std::vector<double>& v, double mean) {
 // ============================================================
 
 BenchmarkResult run_benchmark(InferenceEngine& engine, const BenchmarkConfig& cfg) {
-    AILA_LOG_INFO("========================================");
-    AILA_LOG_INFO("  Aila Benchmark");
-    AILA_LOG_INFO("========================================");
-    AILA_LOG_INFO("  pp (prompt tokens):  %d", cfg.prompt_length);
-    AILA_LOG_INFO("  tg (gen tokens):     %d", cfg.gen_length);
-    AILA_LOG_INFO("  decode mode:         %s", cfg.decode_do_sample ? "sampling" : "greedy");
+    ALIA_LOG_INFO("========================================");
+    ALIA_LOG_INFO("  Alia Benchmark");
+    ALIA_LOG_INFO("========================================");
+    ALIA_LOG_INFO("  pp (prompt tokens):  %d", cfg.prompt_length);
+    ALIA_LOG_INFO("  tg (gen tokens):     %d", cfg.gen_length);
+    ALIA_LOG_INFO("  decode mode:         %s", cfg.decode_do_sample ? "sampling" : "greedy");
     if (cfg.decode_do_sample) {
-        AILA_LOG_INFO("  sampling params:     temp=%.3f top_k=%d top_p=%.3f seed=%llu fixed_seed=%s",
+        ALIA_LOG_INFO("  sampling params:     temp=%.3f top_k=%d top_p=%.3f seed=%llu fixed_seed=%s",
                       cfg.decode_gen_config.temperature,
                       cfg.decode_gen_config.top_k,
                       cfg.decode_gen_config.top_p,
                       static_cast<unsigned long long>(cfg.decode_gen_config.sampling_seed),
                       cfg.decode_gen_config.use_fixed_seed ? "true" : "false");
     }
-    AILA_LOG_INFO("  warmup iterations:   %d", cfg.warmup_iters);
-    AILA_LOG_INFO("  bench iterations:    %d", cfg.bench_iters);
-    AILA_LOG_INFO("========================================");
+    ALIA_LOG_INFO("  warmup iterations:   %d", cfg.warmup_iters);
+    ALIA_LOG_INFO("  bench iterations:    %d", cfg.bench_iters);
+    ALIA_LOG_INFO("========================================");
 
     // Generate synthetic prompt
     auto prompt = generate_synthetic_prompt(engine, cfg.prompt_length);
@@ -81,7 +81,7 @@ BenchmarkResult run_benchmark(InferenceEngine& engine, const BenchmarkConfig& cf
     // STATUS_STACK_BUFFER_OVERRUN instead of reporting an actionable error.
     const int max_context = engine.max_context_length();
     if (max_context > 0 && actual_pp + cfg.gen_length > max_context) {
-        AILA_LOG_ERROR(
+        ALIA_LOG_ERROR(
             "[Bench] prompt %d + gen %d = %d tokens exceeds the model context of %d; "
             "reduce --bench-pp or --bench-tg",
             actual_pp, cfg.gen_length, actual_pp + cfg.gen_length, max_context);
@@ -93,28 +93,28 @@ BenchmarkResult run_benchmark(InferenceEngine& engine, const BenchmarkConfig& cf
     }
 
     // --- Warmup ---
-    AILA_LOG_INFO("[Bench] Running %d warmup iteration(s)...", cfg.warmup_iters);
+    ALIA_LOG_INFO("[Bench] Running %d warmup iteration(s)...", cfg.warmup_iters);
     for (int i = 0; i < cfg.warmup_iters; i++) {
         engine.benchmark_prefill(prompt);
         engine.benchmark_decode(std::min(cfg.gen_length, 16),
                                 cfg.decode_do_sample ? &cfg.decode_gen_config : nullptr);
     }
-    AILA_LOG_INFO("[Bench] Warmup complete");
+    ALIA_LOG_INFO("[Bench] Warmup complete");
 
     // --- Prefill benchmark ---
-    AILA_LOG_INFO("[Bench] Measuring prefill (%d iterations)...", cfg.bench_iters);
+    ALIA_LOG_INFO("[Bench] Measuring prefill (%d iterations)...", cfg.bench_iters);
     std::vector<double> pp_times;
     pp_times.reserve(cfg.bench_iters);
 
     for (int i = 0; i < cfg.bench_iters; i++) {
         double ms = engine.benchmark_prefill(prompt);
         pp_times.push_back(ms);
-        AILA_LOG_INFO("  pp iter %d: %.2f ms (%.1f tok/s)",
+        ALIA_LOG_INFO("  pp iter %d: %.2f ms (%.1f tok/s)",
                       i + 1, ms, actual_pp / (ms / 1000.0));
     }
 
     // --- Decode benchmark ---
-    AILA_LOG_INFO("[Bench] Measuring decode (%d iterations)...", cfg.bench_iters);
+    ALIA_LOG_INFO("[Bench] Measuring decode (%d iterations)...", cfg.bench_iters);
     std::vector<double> tg_times;
     tg_times.reserve(cfg.bench_iters);
 
@@ -124,7 +124,7 @@ BenchmarkResult run_benchmark(InferenceEngine& engine, const BenchmarkConfig& cf
         double ms = engine.benchmark_decode(cfg.gen_length,
                                             cfg.decode_do_sample ? &cfg.decode_gen_config : nullptr);
         tg_times.push_back(ms);
-        AILA_LOG_INFO("  tg iter %d: %.2f ms (%.1f tok/s)",
+        ALIA_LOG_INFO("  tg iter %d: %.2f ms (%.1f tok/s)",
                       i + 1, ms, cfg.gen_length / (ms / 1000.0));
     }
 

@@ -770,19 +770,19 @@ class ExecutionTraceRunnerTests(unittest.TestCase):
         self.directory = Path(temporary.name)
 
     def test_disabled_trace_scrubs_inherited_path_without_creating_directory(self):
-        inherited = {"AILA_EXECUTION_TRACE_DIR": "old", "aila_execution_trace_dir": "other", "KEEP": "value"}
+        inherited = {"ALIA_EXECUTION_TRACE_DIR": "old", "alia_execution_trace_dir": "other", "KEEP": "value"}
         with mock.patch.object(bench.os, "environ", inherited):
             result = bench.child_environment(SimpleNamespace(execution_trace=False), self.directory)
-        self.assertNotIn("AILA_EXECUTION_TRACE_DIR", result)
-        self.assertNotIn("aila_execution_trace_dir", result)
-        self.assertEqual(inherited["AILA_EXECUTION_TRACE_DIR"], "old")
+        self.assertNotIn("ALIA_EXECUTION_TRACE_DIR", result)
+        self.assertNotIn("alia_execution_trace_dir", result)
+        self.assertEqual(inherited["ALIA_EXECUTION_TRACE_DIR"], "old")
         self.assertEqual(result["KEEP"], "value")
         self.assertFalse((self.directory / "execution-trace").exists())
 
     def test_enabled_trace_uses_fresh_run_directory(self):
         args = SimpleNamespace(execution_trace=True)
         environment = bench.child_environment(args, self.directory)
-        self.assertEqual(environment["AILA_EXECUTION_TRACE_DIR"], str((self.directory / "execution-trace").resolve()))
+        self.assertEqual(environment["ALIA_EXECUTION_TRACE_DIR"], str((self.directory / "execution-trace").resolve()))
         with self.assertRaises(FileExistsError):
             bench.child_environment(args, self.directory)
 
@@ -941,7 +941,7 @@ class NativeWindowsOwnershipTests(unittest.TestCase):
                         bench.stop_owned_process(process, directory / "shutdown.flag", 0.1)
 
     def test_python_only_owned_parent_child_sampling_and_cleanup(self):
-        # No Aila binary, runtime, model or GPU is loaded. The child belongs to
+        # No Alia binary, runtime, model or GPU is loaded. The child belongs to
         # the Job before it can run, and cleanup retains that Job throughout.
         parent = Path(__file__).resolve().parents[2] / "tmp" / "refactor" / "service-benchmark-cpu"
         parent.mkdir(parents=True, exist_ok=True)
