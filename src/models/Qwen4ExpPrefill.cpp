@@ -610,6 +610,10 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                         (s_qsa_block_native || cache.kv_stream_enabled) && !verify_rows_alignment_;
                     Tensor stage_k, stage_v, stage_k_scale, stage_v_scale;
                     double stage_ms = 0.0;
+                    // Drain whatever the previous tile left in the in-order queue
+                    // before the first timestamp, otherwise the stage interval
+                    // absorbs that tile's attention and reads far too slow.
+                    if (s_qsa_prof) ctx.queue().wait();
                     if (cache.kv_stream_enabled && !use_verify_decode_attn) {
                         const auto t_stage0 = qsa_now();
                         const bool int8_kv = (cache.k.dtype() == aila::DType::s8);
