@@ -14,18 +14,18 @@ if ($ExtraEnv) {
     if ($pair -match '^\s*([^=]+)=(.*)$') { Set-Item -Path ("env:" + $matches[1].Trim()) -Value $matches[2].Trim() }
   }
 }
-$out = "E:\Aila-src\server-sweep-$Tag.out"
-$err = "E:\Aila-src\server-sweep-$Tag.err"
-$args = @('--model','E:\Aila\models\Qwen4-35B-A3B-BNB-NF4','--worker','E:\Aila-src\build-test\AilaWorker.exe',
+$out = "C:\Aila\src\server-sweep-$Tag.out"
+$err = "C:\Aila\src\server-sweep-$Tag.err"
+$args = @('--model','C:\Aila\models\Qwen4-35B-A3B-BNB-NF4','--worker','C:\Aila\src\build-test\AilaWorker.exe',
   '--context',"$Context",'--no-mtp','--ple-host-ram','--host','127.0.0.1','--port','8080','--log-level','info')
-$p = Start-Process -FilePath 'E:\Aila-src\build-test-server\AilaServer.exe' -ArgumentList $args -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -WindowStyle Hidden
+$p = Start-Process -FilePath 'C:\Aila\src\build-test-server\AilaServer.exe' -ArgumentList $args -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -WindowStyle Hidden
 $ready = $false
 for ($i = 0; $i -lt 40; $i++) {
   Start-Sleep -Seconds 5
   if ((Get-Content $out -Raw -ErrorAction SilentlyContinue) -match '"event":"ready"') { $ready = $true; break }
 }
 if (-not $ready) { "启动失败，见 $err"; exit 1 }
-& pwsh -NoProfile -File 'E:\Aila-src\bench-decode.ps1' -Repeat $Repeat -MaxTokens $MaxTokens -Out "E:\Aila-src\bench-$Tag.json"
+& pwsh -NoProfile -File 'C:\Aila\src\bench-decode.ps1' -Repeat $Repeat -MaxTokens $MaxTokens -Out "C:\Aila\src\bench-$Tag.json"
 Get-Process -Name 'AilaServer','AilaWorker' -ErrorAction SilentlyContinue | Stop-Process -Force
-"== $Tag 结果 =="; Get-Content "E:\Aila-src\bench-$Tag.json" -Raw
+"== $Tag 结果 =="; Get-Content "C:\Aila\src\bench-$Tag.json" -Raw
 "== DecodeTrim/KV 日志 =="; Select-String -Path $err -Pattern 'DecodeTrim|KV Streaming AutoTier|expert_mmap_fallback' | Select-Object -ExpandProperty Line

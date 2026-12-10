@@ -83,13 +83,28 @@ stage 25.9s（53%）、score 4.8s、select 7.9s、attn 10.5s。
 
 ```powershell
 # 探针
-icx -fsycl -EHsc -O3 /std:c++17 E:\Aila-src\tools\dual_gpu_probe\probe2.cpp /Fe:E:\Aila-src\tools\dual_gpu_probe\probe2.exe
-E:\Aila-src\tools\dual_gpu_probe\probe2.exe
+icx -fsycl -EHsc -O3 /std:c++17 C:\Aila\src\tools\dual_gpu_probe\probe2.cpp /Fe:C:\Aila\src\tools\dual_gpu_probe\probe2.exe
+C:\Aila\src\tools\dual_gpu_probe\probe2.exe
 
 # 双实例（各绑一卡）
 $env:ZE_AFFINITY_MASK='0'; AilaServer.exe --model ... --port 8080 ...
 $env:ZE_AFFINITY_MASK='1'; AilaServer.exe --model ... --port 8081 ...
 
 # 并发压测
-python E:\Aila-src\dual_bench.py 8080 300 E:\Aila-src\dual-pair.json pair
+python C:\Aila\src\dual_bench.py 8080 300 C:\Aila\src\dual-pair.json pair
 ```
+## 7. 工程根目录（2026-12-10 迁移）
+
+全部组件与权重已集中到 **`C:\Aila`**（原 E 盘副本已删除，E 盘归还约 38 GB）：
+
+| 路径 | 内容 |
+| --- | --- |
+| `C:\Aila\src` | 源码仓库（git，分支 `local/1m-context`） |
+| `C:\Aila\src\build` | 客户端 / worker 构建（`Aila.exe`、`AilaWorker.exe`） |
+| `C:\Aila\src\build-server` | 服务端构建（`AilaServer.exe`） |
+| `C:\Aila\src\build-server-deps` | 服务端 drogon/trantor 依赖 |
+| `C:\Aila\models` | Qwen4-35B-A3B-BNB-NF4 / Dflash2 / qwen35-0.8b-nf4 |
+| `C:\Aila\Aurex` | Aurex BF16/量化算子库 |
+
+构建目录必须在仓库内（`Assert-AilaPathWithinRepo` 会拦），所以 `build` 挂在 `src` 下而不是单独的 `C:\Aila\build`。
+双卡冒烟启动脚本：`C:\Aila\src\run-c-smoke.ps1`（内含 `AILA_TP_ATTN=2`）。

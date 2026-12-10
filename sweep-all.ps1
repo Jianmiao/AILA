@@ -1,8 +1,8 @@
-param([string]$Summary = 'E:\Aila-src\sweep-summary.json')
+param([string]$Summary = 'C:\Aila\src\sweep-summary.json')
 $ErrorActionPreference = 'Stop'
-$exe = 'E:\Aila-src\build-test-server\AilaServer.exe'
-$worker = 'E:\Aila-src\build-test\AilaWorker.exe'
-$model = 'E:\Aila\models\Qwen4-35B-A3B-BNB-NF4'
+$exe = 'C:\Aila\src\build-test-server\AilaServer.exe'
+$worker = 'C:\Aila\src\build-test\AilaWorker.exe'
+$model = 'C:\Aila\models\Qwen4-35B-A3B-BNB-NF4'
 $ctx = 524288
 $repeat = 2100
 
@@ -18,8 +18,8 @@ foreach ($v in $variants) {
   Get-Process -Name 'AilaServer','AilaWorker' -ErrorAction SilentlyContinue | Stop-Process -Force
   Start-Sleep -Seconds 8
   foreach ($k in $v.env.Keys) { Set-Item -Path ("env:" + $k) -Value $v.env[$k] }
-  $out = "E:\Aila-src\sweep-$($v.tag).out"
-  $err = "E:\Aila-src\sweep-$($v.tag).err"
+  $out = "C:\Aila\src\sweep-$($v.tag).out"
+  $err = "C:\Aila\src\sweep-$($v.tag).err"
   $args = @('--model',$model,'--worker',$worker,'--context',"$ctx",'--sessions','1','--no-mtp','--ple-host-ram','--host','127.0.0.1','--port','8080','--log-level','info')
   $p = Start-Process -FilePath $exe -ArgumentList $args -RedirectStandardOutput $out -RedirectStandardError $err -PassThru -WindowStyle Hidden
   $ready = $false
@@ -34,9 +34,9 @@ foreach ($v in $variants) {
     $results += [ordered]@{ tag = $v.tag; ok = $false; stage = 'startup' }
     continue
   }
-  $benchOut = "E:\Aila-src\bench-$($v.tag).json"
+  $benchOut = "C:\Aila\src\bench-$($v.tag).json"
   if (Test-Path $benchOut) { Remove-Item $benchOut -Force }
-  & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File 'E:\Aila-src\bench-decode.ps1' -Repeat $repeat -MaxTokens 96 -Out $benchOut
+  & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -File 'C:\Aila\src\bench-decode.ps1' -Repeat $repeat -MaxTokens 96 -Out $benchOut
   $bench = $null
   if (Test-Path $benchOut) { $bench = Get-Content $benchOut -Raw | ConvertFrom-Json }
   $kvLine = (Select-String -Path $err -Pattern 'KV Streaming AutoTier' | Select-Object -Last 1).Line

@@ -1,4 +1,4 @@
-$p = 'E:\Aila-src\src\ops\QsaIndexerOps.cpp'
+$p = 'C:\Aila\src\src\ops\QsaIndexerOps.cpp'
 $t = Get-Content $p -Raw
 
 $startMarker = "// XMX (joint_matrix / DPAS) block scoring."

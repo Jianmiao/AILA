@@ -3,7 +3,7 @@ import json, sys, time, urllib.request, threading, os
 # usage: dual_bench.py <port> <repeat> <out.json> [solo|pair]
 port = int(sys.argv[1]) if len(sys.argv) > 1 else 8080
 repeat = int(sys.argv[2]) if len(sys.argv) > 2 else 300
-out = sys.argv[3] if len(sys.argv) > 3 else rf"E:\Aila-src\dual-{port}.json"
+out = sys.argv[3] if len(sys.argv) > 3 else rf"C:\Aila\src\dual-{port}.json"
 mode = sys.argv[4] if len(sys.argv) > 4 else "solo"
 
 para = "长上下文推理测试段落。这里放置一些普通叙述文本，用于占用上下文窗口。模型需要在很长的输入中保持注意力，随后回答末尾提出的问题。"
