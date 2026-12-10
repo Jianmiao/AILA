@@ -25,6 +25,10 @@ class TpGroup {
 public:
     // AILA_TP_ATTN >= 2 时开启注意力双卡切分。
     static bool requested();
+    // 进程内当前生效的 TpGroup（worker 单线程，模型层深处直接取用）。
+    // 未开双卡时为 nullptr。
+    static TpGroup* active();
+    static void set_active(TpGroup* group);
     // 返回参与 TP 的设备，[0] 为主卡；不足两卡时返回空。
     static std::vector<sycl::device> select_devices();
     // "Intel(R) Arc(TM) A770 Graphics @0000:05:00.0" 形式的日志描述。

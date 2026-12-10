@@ -1,4 +1,6 @@
 #include "Qwen4ExpBnb4Backend.hpp"
+#include "../core/TpGroup.hpp"
+#include "../core/TpAttn.hpp"
 #include "../ops/AttentionOps.hpp"
 #include "../ops/QsaIndexerOps.hpp"
 #include "../ops/Qwen4ExpAttentionPair.hpp"
@@ -19,6 +21,9 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
     int count, int start_pos, StateSnapshot* interior, int checkpoint_after, bool allowQ8) {
     auto& layer = layers_[L];
     auto& cache = session.layerCaches_[L];
+    // 双卡：本会话的 KV 已按 KV head 二分（主卡 head 0，peer head 1）。
+    const bool tp_kv = cache.k_peer.valid();
+    Context* tp_peer_ctx = tp_kv ? &TpGroup::active()->peer() : nullptr;
     const int cached_len = start_pos + count;
     constexpr int full_rotary_dim = 64;
     static const bool s_small_rows_decode = aila::env::read_flag("AILA_Q4E_SMALL_ROWS_DECODE", false);
@@ -269,6 +274,44 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
             Tensor k_view = Tensor::view(ctx, fused_ptr + full_q_proj_dim_, {1, (int64_t)full_kv_dim_});
             Tensor v_view = Tensor::view(ctx, fused_ptr + full_q_proj_dim_ + full_kv_dim_, {1, (int64_t)full_kv_dim_});
 
+            if (tp_kv) {
+                // 双卡：融合 prepare 只能整块写 2 个 KV head，先落 bf16 暂存，
+                // 再按 head 分别拷进各卡的 1-head cache。
+                ops::decode_prepare_qgkv_packed_partial(
+                    ctx, q_gate_view, k_view, v_view,
+                    buf_.q, buf_.z,
+                    *layer.q_norm_weight, *layer.k_norm_weight,
+                    session.tp_k_stage_, session.tp_v_stage_, start_pos,
+                    full_q_heads_, full_kv_heads_, full_head_dim_,
+                    cfg_.rms_norm_eps, full_rotary_dim,
+                    cfg_.rope.rope_theta,
+                    cfg_.rope.mrope_interleaved,
+                    (session.mropePosT_.valid() ? session.mropePosT_.data_as<int>() : nullptr), (session.mropePosH_.valid() ? session.mropePosH_.data_as<int>() : nullptr), (session.mropePosW_.valid() ? session.mropePosW_.data_as<int>() : nullptr),
+                    session.mropePromptLength_, session.mropeTextPositionDelta_,
+                    cfg_.rope.mrope_section[0],
+                    cfg_.rope.mrope_section[1],
+                    cfg_.rope.mrope_section[2],
+                    nullptr, nullptr,
+                    1, 0, nullptr);
+                for (int kvh = 0; kvh < full_kv_heads_; ++kvh) {
+                    Context& target = kvh == 0 ? ctx : *tp_peer_ctx;
+                    Tensor& dst_k = kvh == 0 ? cache.k : cache.k_peer;
+                    Tensor& dst_v = kvh == 0 ? cache.v : cache.v_peer;
+                    Tensor* dst_ks = kvh == 0
+                        ? (cache.k_scale.valid() ? &cache.k_scale : nullptr)
+                        : (cache.k_scale_peer.valid() ? &cache.k_scale_peer : nullptr);
+                    Tensor* dst_vs = kvh == 0
+                        ? (cache.v_scale.valid() ? &cache.v_scale : nullptr)
+                        : (cache.v_scale_peer.valid() ? &cache.v_scale_peer : nullptr);
+                    const int stride = static_cast<int>(dst_k.shape(1));
+                    Tensor k_head = tp_attn::stage_kv_row(ctx, target, session.tp_k_stage_, 0, kvh, start_pos);
+                    ops::copy_to_cache(target, k_head, dst_k, 1, start_pos, 1, full_head_dim_, stride,
+                                       dst_ks, nullptr, nullptr, nullptr, nullptr, kvh);
+                    Tensor v_head = tp_attn::stage_kv_row(ctx, target, session.tp_v_stage_, 1, kvh, start_pos);
+                    ops::copy_to_cache(target, v_head, dst_v, 1, start_pos, 1, full_head_dim_, stride,
+                                       dst_vs, nullptr, nullptr, nullptr, nullptr, kvh);
+                }
+            } else {
             ops::decode_prepare_qgkv_packed_partial(
                 ctx, q_gate_view, k_view, v_view,
                 buf_.q, buf_.z,
@@ -286,6 +329,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 cache.k_scale.valid() ? &cache.k_scale : nullptr,
                 cache.v_scale.valid() ? &cache.v_scale : nullptr,
                 1, 0, stream_write_ptr);
+            }
 
             const int* active_indices = nullptr;
             int num_active_tokens = 0;
@@ -396,13 +440,25 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 }
             }
 
-            ops::attention_decode(
-                ctx, buf_.q, cache.k, cache.v, buf_.attn_out, buf_.decode_scores,
-                full_q_heads_, full_kv_heads_, full_head_dim_, cached_len,
-                &buf_.decode_attn_partials, &buf_.z, active_indices, num_active_tokens,
-                active_blocks, num_active_blocks,
-                cache.k_scale.valid() ? &cache.k_scale : nullptr,
-                cache.v_scale.valid() ? &cache.v_scale : nullptr);
+            if (tp_kv) {
+                tp_attn::decode(ctx, buf_.q, cache.k, cache.v, buf_.attn_out, buf_.decode_scores,
+                                cached_len, &buf_.decode_attn_partials, &buf_.z,
+                                active_indices, num_active_tokens, active_blocks, num_active_blocks,
+                                cache.k_scale.valid() ? &cache.k_scale : nullptr,
+                                cache.v_scale.valid() ? &cache.v_scale : nullptr,
+                                cache.k_peer, cache.v_peer,
+                                cache.k_scale_peer.valid() ? &cache.k_scale_peer : nullptr,
+                                cache.v_scale_peer.valid() ? &cache.v_scale_peer : nullptr,
+                                full_q_heads_, full_kv_heads_, full_head_dim_);
+            } else {
+                ops::attention_decode(
+                    ctx, buf_.q, cache.k, cache.v, buf_.attn_out, buf_.decode_scores,
+                    full_q_heads_, full_kv_heads_, full_head_dim_, cached_len,
+                    &buf_.decode_attn_partials, &buf_.z, active_indices, num_active_tokens,
+                    active_blocks, num_active_blocks,
+                    cache.k_scale.valid() ? &cache.k_scale : nullptr,
+                    cache.v_scale.valid() ? &cache.v_scale : nullptr);
+            }
 
             project_decode(layer.o_proj, buf_.attn_out, output, 3);
         } else {
@@ -496,7 +552,8 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
 
             project_prefill(layer.qkv_proj, input, buf_.full_qkv);
             static const bool verify_decode_prepare = aila::env::read_flag("AILA_Q4E_VERIFY_DECODE_PREPARE", true);
-            if (verify_decode_prepare && allowQ8 && !interior && count >= 2 && count <= 4 && start_pos > 0) {
+            if (verify_decode_prepare && allowQ8 && !interior && count >= 2 && count <= 4 && start_pos > 0 &&
+                !cache.k_peer.valid()) {
                 // The same per-row RMSNorm/RoPE arithmetic and KV writes as decode,
                 // launched in one multi-row grid.
                 bf16* packed = buf_.full_qkv.data_as<bf16>();
@@ -538,18 +595,47 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 if (count > 1) {
                     const int cache_stride = cache.kv_stream_enabled
                         ? static_cast<int>(cache.k.shape(1)) : session.Capacity();
-                    ops::copy_to_cache(ctx, buf_.k, cache.k, count, start_pos, full_kv_heads_, full_head_dim_, cache_stride,
-                                       cache.k_scale.valid() ? &cache.k_scale : nullptr,
-                                       nullptr,
-                                       cache.kv_stream_enabled ? &cache.kv_stream_map.page_table : nullptr,
-                                       nullptr,
-                                       cache.kv_stream_enabled ? &stream_k_segs : nullptr);
-                    ops::copy_to_cache(ctx, buf_.v, cache.v, count, start_pos, full_kv_heads_, full_head_dim_, cache_stride,
-                                       cache.v_scale.valid() ? &cache.v_scale : nullptr,
-                                       nullptr,
-                                       cache.kv_stream_enabled ? &cache.kv_stream_map.page_table : nullptr,
-                                       nullptr,
-                                       cache.kv_stream_enabled ? &stream_v_segs : nullptr);
+                    if (tp_kv) {
+                        // 各卡只写自己那一个 KV head；host 段仍按 head 序号落位。
+                        const int peer_stride = static_cast<int>(cache.k_peer.shape(1));
+                        for (int kvh = 0; kvh < full_kv_heads_; ++kvh) {
+                            Context& target = kvh == 0 ? ctx : *tp_peer_ctx;
+                            Tensor& dst_k = kvh == 0 ? cache.k : cache.k_peer;
+                            Tensor& dst_v = kvh == 0 ? cache.v : cache.v_peer;
+                            Tensor* dst_ks = kvh == 0
+                                ? (cache.k_scale.valid() ? &cache.k_scale : nullptr)
+                                : (cache.k_scale_peer.valid() ? &cache.k_scale_peer : nullptr);
+                            Tensor* dst_vs = kvh == 0
+                                ? (cache.v_scale.valid() ? &cache.v_scale : nullptr)
+                                : (cache.v_scale_peer.valid() ? &cache.v_scale_peer : nullptr);
+                            const int stride = kvh == 0 ? cache_stride : peer_stride;
+                            Tensor k_head = tp_attn::stage_kv_head(ctx, target, buf_.k, 0, kvh, count, full_kv_heads_);
+                            ops::copy_to_cache(target, k_head, dst_k, count, start_pos, 1, full_head_dim_, stride,
+                                               dst_ks, nullptr,
+                                               cache.kv_stream_enabled ? &cache.kv_stream_map.page_table : nullptr,
+                                               nullptr,
+                                               cache.kv_stream_enabled ? &stream_k_segs : nullptr, kvh);
+                            Tensor v_head = tp_attn::stage_kv_head(ctx, target, buf_.v, 1, kvh, count, full_kv_heads_);
+                            ops::copy_to_cache(target, v_head, dst_v, count, start_pos, 1, full_head_dim_, stride,
+                                               dst_vs, nullptr,
+                                               cache.kv_stream_enabled ? &cache.kv_stream_map.page_table : nullptr,
+                                               nullptr,
+                                               cache.kv_stream_enabled ? &stream_v_segs : nullptr, kvh);
+                        }
+                    } else {
+                        ops::copy_to_cache(ctx, buf_.k, cache.k, count, start_pos, full_kv_heads_, full_head_dim_, cache_stride,
+                                           cache.k_scale.valid() ? &cache.k_scale : nullptr,
+                                           nullptr,
+                                           cache.kv_stream_enabled ? &cache.kv_stream_map.page_table : nullptr,
+                                           nullptr,
+                                           cache.kv_stream_enabled ? &stream_k_segs : nullptr);
+                        ops::copy_to_cache(ctx, buf_.v, cache.v, count, start_pos, full_kv_heads_, full_head_dim_, cache_stride,
+                                           cache.v_scale.valid() ? &cache.v_scale : nullptr,
+                                           nullptr,
+                                           cache.kv_stream_enabled ? &cache.kv_stream_map.page_table : nullptr,
+                                           nullptr,
+                                           cache.kv_stream_enabled ? &stream_v_segs : nullptr);
+                    }
                 }
             }
 
@@ -607,7 +693,8 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                         aila::env::read_flag("AILA_QSA_BLOCK_NATIVE", true);
                     const bool use_verify_decode_attn =
                         verify_decode_attention && allowQ8 && !interior && count >= 2 && count <= 4 &&
-                        (s_qsa_block_native || cache.kv_stream_enabled) && !verify_rows_alignment_;
+                        (s_qsa_block_native || cache.kv_stream_enabled) && !verify_rows_alignment_ &&
+                        !tp_kv;
                     Tensor stage_k, stage_v, stage_k_scale, stage_v_scale;
                     double stage_ms = 0.0;
                     // Drain whatever the previous tile left in the in-order queue
@@ -742,11 +829,23 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                             Tensor& attn_v = cache.kv_stream_enabled ? stage_v : cache.v;
                             const Tensor* attn_ks = cache.kv_stream_enabled ? &stage_k_scale : &cache.k_scale;
                             const Tensor* attn_vs = cache.kv_stream_enabled ? &stage_v_scale : &cache.v_scale;
-                            ops::attention_prefill_qsa_batched(
-                                ctx, q_full_tile, attn_k, attn_v, buf_.qsa_tile_active_blocks, attn_out_tile,
-                                tile_count, tile_start_pos, full_q_heads_, full_kv_heads_, full_head_dim_,
-                                block_topk, compress_ratio, &z_tile, &valid_counts_tile,
-                                attn_ks, attn_vs);
+                            if (tp_kv) {
+                                tp_attn::prefill_qsa(
+                                    ctx, q_full_tile, cache.k, cache.v, buf_.qsa_tile_active_blocks,
+                                    attn_out_tile, tile_count, tile_start_pos, full_q_heads_, full_kv_heads_,
+                                    full_head_dim_, block_topk, compress_ratio, &z_tile, &valid_counts_tile,
+                                    cache.k_scale.valid() ? &cache.k_scale : nullptr,
+                                    cache.v_scale.valid() ? &cache.v_scale : nullptr,
+                                    cache.k_peer, cache.v_peer,
+                                    cache.k_scale_peer.valid() ? &cache.k_scale_peer : nullptr,
+                                    cache.v_scale_peer.valid() ? &cache.v_scale_peer : nullptr);
+                            } else {
+                                ops::attention_prefill_qsa_batched(
+                                    ctx, q_full_tile, attn_k, attn_v, buf_.qsa_tile_active_blocks, attn_out_tile,
+                                    tile_count, tile_start_pos, full_q_heads_, full_kv_heads_, full_head_dim_,
+                                    block_topk, compress_ratio, &z_tile, &valid_counts_tile,
+                                    attn_ks, attn_vs);
+                            }
                         }
                         if (s_qsa_prof && L == 3) {
                             ctx.queue().wait();
@@ -956,6 +1055,20 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                         auto q_row = Tensor::view(ctx, buf_.q.data_as<bf16>() + size_t(row) * q_dim, {1, q_dim});
                         auto z_row = Tensor::view(ctx, buf_.z.data_as<bf16>() + size_t(row) * q_dim, {1, q_dim});
                         auto out_row = Tensor::view(ctx, buf_.attn_out.data_as<bf16>() + size_t(row) * q_dim, {1, q_dim});
+                        if (tp_kv) {
+                            // 双卡：逐行走拆分 decode（KV 已按 head 二分，主卡读不到 head 1）。
+                            tp_attn::decode(ctx, q_row, cache.k, cache.v, out_row, buf_.decode_scores,
+                                            row_len, &buf_.decode_attn_partials, &z_row,
+                                            row_active_indices, row_active_tokens,
+                                            row_active_blocks, row_active_block_count,
+                                            cache.k_scale.valid() ? &cache.k_scale : nullptr,
+                                            cache.v_scale.valid() ? &cache.v_scale : nullptr,
+                                            cache.k_peer, cache.v_peer,
+                                            cache.k_scale_peer.valid() ? &cache.k_scale_peer : nullptr,
+                                            cache.v_scale_peer.valid() ? &cache.v_scale_peer : nullptr,
+                                            full_q_heads_, full_kv_heads_, full_head_dim_);
+                            continue;
+                        }
                         ops::attention_decode(ctx, q_row, cache.k, cache.v, out_row, buf_.decode_scores,
                             full_q_heads_, full_kv_heads_, full_head_dim_, row_len,
                             &buf_.decode_attn_partials, &z_row,
@@ -965,7 +1078,26 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                             cache.v_scale.valid() ? &cache.v_scale : nullptr);
                     }
                 } else if (start_pos == 0) {
+                    // 首块只看本 chunk 的 buf_.k/v（不读切分后的 KV cache），主卡整卡算即可。
                     ops::attention_prefill(ctx, buf_.q, buf_.k, buf_.v, buf_.attn_out, buf_.scores, count, full_q_heads_, full_kv_heads_, full_head_dim_, &buf_.z);
+                } else if (tp_kv) {
+                    // 双卡：非稀疏增量（短上下文）按行走拆分 decode。
+                    const int q_dim = full_q_heads_ * full_head_dim_;
+                    for (int row = 0; row < count; ++row) {
+                        const int row_len = start_pos + row + 1;
+                        auto q_row = Tensor::view(ctx, buf_.q.data_as<bf16>() + size_t(row) * q_dim, {1, q_dim});
+                        auto z_row = Tensor::view(ctx, buf_.z.data_as<bf16>() + size_t(row) * q_dim, {1, q_dim});
+                        auto out_row = Tensor::view(ctx, buf_.attn_out.data_as<bf16>() + size_t(row) * q_dim, {1, q_dim});
+                        tp_attn::decode(ctx, q_row, cache.k, cache.v, out_row, buf_.decode_scores,
+                                        row_len, &buf_.decode_attn_partials, &z_row,
+                                        nullptr, 0, nullptr, 0,
+                                        cache.k_scale.valid() ? &cache.k_scale : nullptr,
+                                        cache.v_scale.valid() ? &cache.v_scale : nullptr,
+                                        cache.k_peer, cache.v_peer,
+                                        cache.k_scale_peer.valid() ? &cache.k_scale_peer : nullptr,
+                                        cache.v_scale_peer.valid() ? &cache.v_scale_peer : nullptr,
+                                        full_q_heads_, full_kv_heads_, full_head_dim_);
+                    }
                 } else {
                     if (cache.kv_stream_enabled) {
                         Tensor stage_k, stage_v, stage_k_scale, stage_v_scale;

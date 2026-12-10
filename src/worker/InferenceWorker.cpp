@@ -651,7 +651,10 @@ struct InferenceWorker::State : std::enable_shared_from_this<State> {
                     self->CheckLifecycleFault();
                     self->RequireReady();
                     if (!record->session || record->session->CacheBytes() != reservation)
-                        throw core::Error(core::ErrorCode::RuntimeFault, "Session cache reservation did not match allocation");
+                        throw core::Error(core::ErrorCode::RuntimeFault,
+                                          "Session cache reservation did not match allocation (reservation=" +
+                                              std::to_string(reservation) + " actual=" +
+                                              std::to_string(record->session ? record->session->CacheBytes() : 0) + ")");
                 } catch (...) {
                     failure = std::current_exception();
                     record->session.reset();

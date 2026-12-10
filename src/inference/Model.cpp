@@ -105,6 +105,7 @@ struct DeviceState {
         tp_peer = std::make_unique<Context>(nullptr, false, tp_plan->shared,
                                             tp_plan->devices[1]);
         tp_group = std::make_unique<TpGroup>(context, *tp_peer);
+        TpGroup::set_active(tp_group.get());
         AILA_LOG_INFO("[TP] 双卡就绪: primary=%s peer=%s 中转块=%zu MB",
                       TpGroup::describe_device(tp_plan->devices[0]).c_str(),
                       TpGroup::describe_device(tp_plan->devices[1]).c_str(),
@@ -1510,9 +1511,13 @@ std::shared_ptr<LoadedModel> LoadedModel::Load(
             // same layout or the worker rejects the session at creation.
             const size_t kvElementBytes =
                 (quantizedCache && aila::env::kv_quant_format_is_int8()) ? 1 : 2;
+            // 双卡 TP 下会话强制常驻 KV（每卡 1 个 head），预留必须按常驻口径算，
+            // 否则 worker 的 CacheBytes == reservation 校验会失败。
+            const int kvResidentTokens =
+                TpGroup::active() ? options.maxSequenceLength : 0;
             reservation = aila::memory::qwen4exp_session_memory(
                 config, options.maxSequenceLength, options.maxRecurrentSnapshots,
-                kvElementBytes);
+                kvElementBytes, kvResidentTokens);
             loaded->vocabSize = config.vocab_size;
         } else {
             const auto& config = spec.qwen3;
@@ -1674,7 +1679,9 @@ std::shared_ptr<LoadedModel> LoadedModel::Load(
             const size_t kvElementBytes =
                 (quantizedCache && aila::env::kv_quant_format_is_int8()) ? 1 : 2;
             const int resolvedKvResident =
-                static_cast<const Qwen4ExpBnb4Backend&>(*loaded->backend).ResolvedKvResidentTokens();
+                TpGroup::active()
+                    ? options.maxSequenceLength
+                    : static_cast<const Qwen4ExpBnb4Backend&>(*loaded->backend).ResolvedKvResidentTokens();
             auto updatedRes = aila::memory::qwen4exp_session_memory(
                 spec.qwen4exp_text, options.maxSequenceLength, options.maxRecurrentSnapshots,
                 kvElementBytes, resolvedKvResident);

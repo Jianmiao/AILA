@@ -1,6 +1,7 @@
 #include "core/TpGroup.hpp"
 
 #include "core/Context.hpp"
+#include "core/TpAttn.hpp"
 #include "profile/Profiling.hpp"
 #include "utils/EnvUtils.hpp"
 
@@ -11,6 +12,13 @@
 bool TpGroup::requested() {
     return aila::env::read_int("AILA_TP_ATTN", 0) >= 2;
 }
+
+namespace {
+TpGroup* g_active_group = nullptr;
+}
+
+TpGroup* TpGroup::active() { return g_active_group; }
+void TpGroup::set_active(TpGroup* group) { g_active_group = group; }
 
 std::vector<sycl::device> TpGroup::select_devices() {
     std::vector<sycl::device> level_zero_gpus;
@@ -62,6 +70,8 @@ TpGroup::~TpGroup() {
         synchronize();
     } catch (...) {
     }
+    tp_attn::release();
+    if (g_active_group == this) g_active_group = nullptr;
     for (auto& slot : stage_) {
         if (!slot) continue;
         sycl::free(slot, primary_.context());

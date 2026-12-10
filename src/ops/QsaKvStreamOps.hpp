@@ -117,8 +117,11 @@ void qsa_kv_stream_stage_from_host(
     const Tensor& host_v,
     const Tensor* host_k_scale,
     const Tensor* host_v_scale,
-    int stage_len);
+    int stage_len,
+    int head_base = 0);
 
+// head_base > 0 时只 stage 那一个 KV head：主机段仍按 head_base 取源，
+// stage 目标按本卡的 1-head 布局落。
 void qsa_kv_stream_stage_from_host(
     Context& ctx,
     Tensor& stage_k,
@@ -126,7 +129,8 @@ void qsa_kv_stream_stage_from_host(
     Tensor* stage_k_scale,
     Tensor* stage_v_scale,
     const QsaKvHostSegments& host_segs,
-    int stage_len);
+    int stage_len,
+    int head_base = 0);
 
 QsaKvStreamCounters qsa_kv_stream_counters(Context& ctx, const QsaKvStreamMap& map);
 

@@ -297,6 +297,7 @@ set(CORE_CPU_SOURCES
 set(CORE_OPS_SOURCES
     src/core/ContextAurex.cpp
     src/core/TpGroup.cpp
+    src/core/TpAttn.cpp
     src/memory/KVCache.cpp
     src/utils/SafeTensors.cpp
     src/lora/LoraLoader.cpp

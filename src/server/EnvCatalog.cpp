@@ -64,6 +64,8 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "Allow GPU device-side sampling (0=force host fallback, 1=GPU).", ""},
         {"AILA_TP_ATTN", "General & Logging", "int", "0",
          "Dual-GPU attention split: 0/1=single device, 2=split QSA attention across two A770s.", ""},
+        {"AILA_TP_DEBUG", "General & Logging", "bool", "0",
+         "Log per-call TP attention sanity sums (debug only).", ""},
 
         // 2. KV Quantization
         {"AILA_KV_QUANT", "KV Quantization", "bool", "0",

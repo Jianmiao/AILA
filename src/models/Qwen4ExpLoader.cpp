@@ -2,6 +2,7 @@
 #include "Qwen4ExpL0Decode.hpp"
 #include "Qwen4ExpMtpRuntime.hpp"
 #include "../core/AurexBridge.hpp"
+#include "../core/TpGroup.hpp"
 #include "../ops/CpuTilePool.hpp"
 #include "../memory/SessionMemory.hpp"
 #include "../ops/QsaIndexerOps.hpp"
@@ -614,7 +615,9 @@ bool Qwen4ExpBnb4Backend::load(
     const bool mtp_enabled = !dflash2_enabled &&
                              (aila::env::read_flag("AILA_Q4E_MTP_DRAFT", false) ||
                               aila::env::read_flag("AILA_Q4E_SERVER_MTP", false));
-    const auto kv_stream_plan = aila::memory::qwen4exp_kv_stream_plan(max_seq_len_, 0, kv_element_bytes);
+    // 双卡 TP 下会话强制 KV 常驻（每卡 1 个 head），预算也要按常驻口径，否则会超支挤爆专家缓存。
+    const int kv_plan_resident_hint = TpGroup::active() ? max_seq_len_ : 0;
+    const auto kv_stream_plan = aila::memory::qwen4exp_kv_stream_plan(max_seq_len_, kv_plan_resident_hint, kv_element_bytes);
     const bool dxgi_budget_enabled = aila::env::read_flag("AILA_Q4E_DXGI_BUDGET", true);
     const auto dxgi_info = dxgi_budget_enabled ? aila::QueryDxgiLocalVram() : aila::DxgiLocalVramInfo{};
     size_t auto_vram_ceiling = 0;
@@ -1663,3 +1666,5 @@ void Qwen4ExpBnb4Backend::PrepareKvStagingBuffers(
         stageVScale = Tensor::view(ctx, buf_.kv_stream_stage_v_scale.data(), {full_kv_heads_, stageLen}, aila::DType::f32);
     }
 }
+
+

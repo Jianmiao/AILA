@@ -3324,7 +3324,8 @@ void copy_to_cache_impl(Context &ctx, Tensor &new_kv, Tensor &cache, int seq_len
                         int start_pos, int num_heads, int head_dim,
                         int max_seq_len, float *scale = nullptr,
                         const QsaKvSingleHostSegments &host_segs = {},
-                        const int32_t *page_table = nullptr) {
+                        const int32_t *page_table = nullptr,
+                        int head_base = 0) {
   bf16 *src = static_cast<bf16 *>(new_kv.data());
   void *dst_void = cache.data();
   int total_dim = num_heads * head_dim;
@@ -3377,7 +3378,7 @@ void copy_to_cache_impl(Context &ctx, Tensor &new_kv, Tensor &cache, int seq_len
             const bool write_slot = (!Streamed) || (sl >= 0);
             if (lid == 0) {
               if constexpr (Streamed) {
-                host_segs.scale[host_seg][static_cast<size_t>(h) * host_seg_stride + host_local_pos] = row_scale;
+                host_segs.scale[host_seg][static_cast<size_t>(h + head_base) * host_seg_stride + host_local_pos] = row_scale;
               }
               if (write_slot) {
                 scale[static_cast<size_t>(h) * max_seq_len + phys_pos] = row_scale;
@@ -3386,7 +3387,7 @@ void copy_to_cache_impl(Context &ctx, Tensor &new_kv, Tensor &cache, int seq_len
             const size_t dst_base =
                 static_cast<size_t>(h) * max_seq_len * head_dim + static_cast<size_t>(phys_pos) * head_dim;
             const size_t host_base = Streamed
-                ? (static_cast<size_t>(h) * host_seg_stride * head_dim + static_cast<size_t>(host_local_pos) * head_dim)
+                ? (static_cast<size_t>(h + head_base) * host_seg_stride * head_dim + static_cast<size_t>(host_local_pos) * head_dim)
                 : 0u;
             for (int d = lid; d < head_dim; d += wg_size) {
               const int8_t qv =
@@ -3431,7 +3432,7 @@ void copy_to_cache_impl(Context &ctx, Tensor &new_kv, Tensor &cache, int seq_len
                              const size_t dst_idx = static_cast<size_t>(h) * max_seq_len * head_dim +
                                                     static_cast<size_t>(phys_pos) * head_dim + d;
                              const size_t host_idx = Streamed
-                                 ? (static_cast<size_t>(h) * host_seg_stride * head_dim +
+                                 ? (static_cast<size_t>(h + head_base) * host_seg_stride * head_dim +
                                     static_cast<size_t>(host_local_pos) * head_dim + d)
                                  : 0u;
                              if constexpr (Quantized == kKvFmtFp8) {
@@ -3459,7 +3460,8 @@ void copy_to_cache(Context &ctx, Tensor &new_kv, Tensor &cache, int seq_len,
                    int max_seq_len, Tensor* scale_arg,
                    Tensor* host_cache, const Tensor* page_table,
                    Tensor* host_scale_arg,
-                   const QsaKvSingleHostSegments* host_segments) {
+                   const QsaKvSingleHostSegments* host_segments,
+                   int head_base) {
   const int fmt = kv_cache_format_of(cache);
   // copy_to_cache writes a single tensor, so the caller passes that tensor's
   // own scale (k_scale for K, v_scale for V).
@@ -3500,20 +3502,20 @@ void copy_to_cache(Context &ctx, Tensor &new_kv, Tensor &cache, int seq_len,
     }
     const int32_t *pt_ptr = page_table->data_as<int32_t>();
     if (fmt == kKvFmtInt8) {
-      copy_to_cache_impl<kKvFmtInt8, true>(ctx, new_kv, cache, seq_len, start_pos, num_heads, head_dim, max_seq_len, scale, segs, pt_ptr);
+      copy_to_cache_impl<kKvFmtInt8, true>(ctx, new_kv, cache, seq_len, start_pos, num_heads, head_dim, max_seq_len, scale, segs, pt_ptr, head_base);
     } else if (fmt == kKvFmtFp8) {
-      copy_to_cache_impl<kKvFmtFp8, true>(ctx, new_kv, cache, seq_len, start_pos, num_heads, head_dim, max_seq_len, nullptr, segs, pt_ptr);
+      copy_to_cache_impl<kKvFmtFp8, true>(ctx, new_kv, cache, seq_len, start_pos, num_heads, head_dim, max_seq_len, nullptr, segs, pt_ptr, head_base);
     } else {
-      copy_to_cache_impl<kKvFmtBf16, true>(ctx, new_kv, cache, seq_len, start_pos, num_heads, head_dim, max_seq_len, nullptr, segs, pt_ptr);
+      copy_to_cache_impl<kKvFmtBf16, true>(ctx, new_kv, cache, seq_len, start_pos, num_heads, head_dim, max_seq_len, nullptr, segs, pt_ptr, head_base);
     }
     return;
   }
   if (fmt == kKvFmtInt8) {
     // Share the exact same -ffast-math quantization codegen as the streamed QsaKvStream
     // path (Streamed=true) so non-streamed vs. staged-from-host INT8 caches stay bitwise identical.
-    copy_to_cache_impl<kKvFmtInt8, false>(ctx, new_kv, cache, seq_len, start_pos, num_heads, head_dim, max_seq_len, scale);
+    copy_to_cache_impl<kKvFmtInt8, false>(ctx, new_kv, cache, seq_len, start_pos, num_heads, head_dim, max_seq_len, scale, {}, nullptr, head_base);
   } else if (fmt == kKvFmtFp8) {
-    copy_to_cache_impl<kKvFmtFp8, false>(ctx, new_kv, cache, seq_len, start_pos, num_heads, head_dim, max_seq_len);
+    copy_to_cache_impl<kKvFmtFp8, false>(ctx, new_kv, cache, seq_len, start_pos, num_heads, head_dim, max_seq_len, nullptr, {}, nullptr, head_base);
   } else {
     aurex::copy_to_kv_cache_bf16(
         ctx.aurex(),
@@ -4977,3 +4979,4 @@ void attention_prefill_qsa_batched_host(
   }
 }
 } // namespace ops
+

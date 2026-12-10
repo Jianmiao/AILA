@@ -209,6 +209,8 @@ namespace ops {
     // cache: [num_kv_heads, max_seq_len, head_dim] (预分配)
     // scale: [num_kv_heads, max_seq_len] f32, required only when the cache
     // dtype is s8 (INT8 KV, opt-in).
+    // head_base > 0 时，只把那一个 KV head 写进本卡 cache（cache 只有 1 个 head），
+    // 而 host 段/主机侧仍按 head_base 定位，供双卡各写自己那一半。
     void copy_to_cache(Context& ctx, Tensor& new_kv, Tensor& cache,
                        int seq_len, int start_pos,
                        int num_heads, int head_dim, int max_seq_len,
@@ -216,7 +218,8 @@ namespace ops {
                        Tensor* host_cache = nullptr,
                        const Tensor* page_table = nullptr,
                        Tensor* host_scale = nullptr,
-                       const QsaKvSingleHostSegments* host_segments = nullptr);
+                       const QsaKvSingleHostSegments* host_segments = nullptr,
+                       int head_base = 0);
 
     // Decode fused prep (seq_len=1):
     // Q/K per-head RMSNorm + RoPE, and write K/V to cache at start_pos.

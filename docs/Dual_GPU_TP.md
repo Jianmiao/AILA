@@ -108,3 +108,49 @@ python C:\Aila\src\dual_bench.py 8080 300 C:\Aila\src\dual-pair.json pair
 
 构建目录必须在仓库内（`Assert-AilaPathWithinRepo` 会拦），所以 `build` 挂在 `src` 下而不是单独的 `C:\Aila\build`。
 双卡冒烟启动脚本：`C:\Aila\src\run-c-smoke.ps1`（内含 `AILA_TP_ATTN=2`）。
+
+## 8. P2：注意力按 KV head 二分（2026-12-10）
+
+模型是 16 Q head / 2 KV head 的 GQA，`kv_head = head / 8`，所以按 KV head 二分无损：
+主卡跑 head 0..7（KV head 0），卡 B 跑 head 8..15（KV head 1）。
+
+实现方式是「打包—卸载—回收」，因为 QSA kernel family 只接受连续布局：
+
+1. `TpAttn.cpp` 的 `pack_heads` / `scatter_heads` 把一半 head 在 `[rows][16*256]` 与
+   `[rows][8*256]` 之间搬运；`prefill_qsa` / `decode` 各自跑两边原 kernel
+   （`num_heads=8, num_kv_heads=1`），输出再散回。
+2. KV cache 每卡只留 1 个 head（`[1][capacity][256]`），另一份是 peer 张量
+   （`k_peer/v_peer` 及其 int8 scale）。
+3. 本版**强制关掉 KV host 流式**（`qsa_kv_stream_resolve` 要求设备 slot 池与
+   host 段同 head 数），384K 常驻 int8 KV 约 2GB/卡，会挤掉同等专家缓存。
+
+### 8.1 P2 踩到的五个坑（都已修）
+
+| 现象 | 根因 | 修法 |
+| --- | --- | --- |
+| 编译失败 | `Tensor` 移动-only、`data()` 返回 `const void*` | `Tensor::view` 重建视图 + `const_cast` |
+| 生成 2 个 token 后 nonfinite logits | `Qwen4ExpL0Decode` 第 2 个单步 decode 启用的快路径按 `full_kv_heads_=2` 直读 `cache.k/v`，越界 | `TryForwardL0Decode` 入口 TP 直接 return false |
+| 同上 | 融合 prepare `decode_prepare_qgkv_packed_partial` 整块写 2 个 KV head，写穿 1-head cache | 新增 `tp_k_stage_/tp_v_stage_`（bf16 `[2][cap][256]`）暂存，再由 `stage_kv_row` 按 head 分发 |
+| 16K 能开、128K 报 `Session cache reservation did not match allocation` | `qwen4exp_session_memory` 在 Model.cpp 两处（1514 / 1683 行）按流式口径预留 | TP 时 `kvResidentTokens = capacity`，预留与分配同口径 |
+| 118K 慢到 142s（2.7×） | 显存预算按 resident 16384 算、实际分配常驻全量 KV，超支约 1GB 挤爆专家缓存 | `Qwen4ExpLoader` 里 `kv_plan_resident_hint = TpGroup::active() ? max_seq_len_ : 0` |
+
+### 8.2 实测（同 prompt，prefill + 少量 token）
+
+| 场景 | 耗时 |
+| --- | --- |
+| 9.6K 单卡 | 4.61s |
+| 9.6K 双卡 TP | 5.66s |
+| 118K 单卡流式（resident 16K） | 53.1s |
+| 118K 单卡全常驻 int8 | 51.8s |
+| 118K 双卡 TP | 53.6s |
+
+正确性：9.6K 与 118K 的长文输出与单卡**逐字一致**。
+
+结论：118K 以内注意力份额小，打包/中转/禁用 L0 的开销抵消了切分收益，TP 与单卡持平。
+真正的收益点在 384K（stage 25.9s/层、score+select+attn 23.2s/层，占 318s 的绝大部分），
+但必须先做 P2b：把 host 流式也按 head 切开，让两卡各 stage 一半，
+且给慢槽卡 B（H2D 5.1 GB/s 对卡 A 9.9 GB/s）少分 head。
+
+`AILA_TP_DEBUG=1` 可打每层 `local_out/peer_out/peer_k/peer_v` 的绝对值和与 NaN 计数，
+已加入 `EnvCatalog` 白名单。
+

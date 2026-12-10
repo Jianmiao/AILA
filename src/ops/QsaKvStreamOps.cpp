@@ -492,7 +492,8 @@ void qsa_kv_stream_stage_from_host(
     Tensor* stage_k_scale,
     Tensor* stage_v_scale,
     const QsaKvHostSegments& host_segs,
-    int stage_len) {
+    int stage_len,
+    int head_base) {
     if (stage_len <= 0) return;
     if (!stage_k.valid() || !stage_v.valid() ||
         stage_k.dtype() != stage_v.dtype() ||
@@ -549,9 +550,9 @@ void qsa_kv_stream_stage_from_host(
             for (int h = 0; h < kv_heads; ++h) {
                 const size_t host_head_bytes = static_cast<size_t>(seg_stride) * token_bytes;
                 const auto* src_k = static_cast<const uint8_t*>(segs.k[s]) +
-                    static_cast<size_t>(h) * host_head_bytes;
+                    static_cast<size_t>(h + head_base) * host_head_bytes;
                 const auto* src_v = static_cast<const uint8_t*>(segs.v[s]) +
-                    static_cast<size_t>(h) * host_head_bytes;
+                    static_cast<size_t>(h + head_base) * host_head_bytes;
                 const size_t dst_off = static_cast<size_t>(h) * stage_head_bytes +
                     static_cast<size_t>(tok0) * token_bytes;
                 ctx.queue().memcpy(dk_ptr + dst_off, src_k, row_bytes);
@@ -559,7 +560,7 @@ void qsa_kv_stream_stage_from_host(
             }
             if (is_int8) {
                 for (int h = 0; h < kv_heads; ++h) {
-                    const size_t src_off = static_cast<size_t>(h) * seg_stride;
+                    const size_t src_off = static_cast<size_t>(h + head_base) * seg_stride;
                     const size_t dst_off = static_cast<size_t>(h) * stage_stride +
                         static_cast<size_t>(tok0);
                     ctx.queue().memcpy(dks_ptr + dst_off, segs.k_scale[s] + src_off,
@@ -591,10 +592,10 @@ void qsa_kv_stream_stage_from_host(
             const size_t host_head_bytes = static_cast<size_t>(seg_stride) * token_bytes;
             const auto* src_k = reinterpret_cast<const sycl::uint4*>(
                 static_cast<const uint8_t*>(segs.k[seg]) +
-                static_cast<size_t>(h) * host_head_bytes + local_tok * token_bytes);
+                static_cast<size_t>(h + head_base) * host_head_bytes + local_tok * token_bytes);
             const auto* src_v = reinterpret_cast<const sycl::uint4*>(
                 static_cast<const uint8_t*>(segs.v[seg]) +
-                static_cast<size_t>(h) * host_head_bytes + local_tok * token_bytes);
+                static_cast<size_t>(h + head_base) * host_head_bytes + local_tok * token_bytes);
             auto* dst_k = reinterpret_cast<sycl::uint4*>(
                 dk_ptr + static_cast<size_t>(h) * stage_head_bytes +
                 static_cast<size_t>(tok) * token_bytes);
@@ -608,7 +609,7 @@ void qsa_kv_stream_stage_from_host(
             if (is_int8) {
                 const size_t s_off = static_cast<size_t>(h) * stage_stride +
                     static_cast<size_t>(tok);
-                const size_t h_off = static_cast<size_t>(h) * seg_stride;
+                const size_t h_off = static_cast<size_t>(h + head_base) * seg_stride;
                 dks_ptr[s_off] = segs.k_scale[seg][h_off + local_tok];
                 dvs_ptr[s_off] = segs.v_scale[seg][h_off + local_tok];
             }
@@ -625,11 +626,13 @@ void qsa_kv_stream_stage_from_host(
     const Tensor& host_v,
     const Tensor* host_k_scale,
     const Tensor* host_v_scale,
-    int stage_len) {
+    int stage_len,
+    int head_base) {
     if (stage_len <= 0) return;
     if (!stage_k.valid() || !stage_v.valid() || !host_k.valid() || !host_v.valid() ||
         stage_k.dtype() != host_k.dtype() || stage_v.dtype() != host_v.dtype() ||
-        stage_k.shape(0) != host_k.shape(0) || stage_k.shape(2) != host_k.shape(2) ||
+        head_base + stage_k.shape(0) > host_k.shape(0) ||
+        stage_k.shape(2) != host_k.shape(2) ||
         stage_k.shape(1) < stage_len || host_k.shape(1) < stage_len) {
         throw std::invalid_argument("qsa_kv_stream_stage_from_host: invalid tensor shapes");
     }
@@ -650,7 +653,7 @@ void qsa_kv_stream_stage_from_host(
         segs.v_scale[0] = const_cast<float*>(host_v_scale->data_as<float>());
     }
     qsa_kv_stream_stage_from_host(
-        ctx, stage_k, stage_v, stage_k_scale, stage_v_scale, segs, stage_len);
+        ctx, stage_k, stage_v, stage_k_scale, stage_v_scale, segs, stage_len, head_base);
 }
 
 QsaKvStreamCounters qsa_kv_stream_counters(Context& ctx, const QsaKvStreamMap& map) {

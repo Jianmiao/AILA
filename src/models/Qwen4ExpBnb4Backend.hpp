@@ -91,6 +91,12 @@ struct Qwen4ExpLayerCache {
     // Full Attention
     Tensor k;
     Tensor v;
+    // 双卡切分：本卡只存自己那一半 KV head（[1][cap][256]），peer 卡那份另存。
+    // 只有 AILA_TP_ATTN>=2 时有效，单卡时这两个 Tensor 为空。
+    Tensor k_peer;
+    Tensor v_peer;
+    Tensor k_scale_peer; // int8 KV 时 peer 卡那份 scale
+    Tensor v_scale_peer;
     // Opt-in INT8 KV: per-(kv_head, token) f32 dequantization scale for k/v.
     // Only allocated when AILA_KV_QUANT=1 AILA_KV_QUANT_FORMAT=int8.
     Tensor k_scale; // [2, capacity]
@@ -339,6 +345,11 @@ public:
                 int linearConvChannels = 10240);
 
         Context* context_ = nullptr;
+        // 双卡时指向 peer 卡的 Context（AILA_TP_ATTN>=2 才有），否则为空。
+        Context* tp_peer_ctx_ = nullptr;
+        // TP 专用：融合 prepare 只能整流写 2 个 KV head，故先落到这块 bf16
+        // 暂存（[2][capacity][256]，主卡），再按 head 拷到各卡。
+        Tensor tp_k_stage_, tp_v_stage_;
         std::shared_ptr<const SessionOwner> owner_;
         uint64_t session_instance_id_ = 0;
         int currentLength_ = 0;

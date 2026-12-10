@@ -1,5 +1,6 @@
 #include "Qwen4ExpBnb4Backend.hpp"
 #include "../core/AurexBridge.hpp"
+#include "../core/TpGroup.hpp"
 #include "../ops/CpuTilePool.hpp"
 #include "../memory/SessionMemory.hpp"
 #include "../ops/QsaIndexerOps.hpp"
@@ -55,6 +56,11 @@ Qwen4ExpBnb4Backend::Session::Session(
     const bool int8_kv = aila::env::read_flag("AILA_KV_QUANT", false) &&
                          aila::env::kv_quant_format_is_int8();
     kv_host_int8_ = int8_kv;
+    if (auto* tp_group = TpGroup::active()) tp_peer_ctx_ = &tp_group->peer();
+    const bool tp_split = tp_peer_ctx_ != nullptr;
+    if (tp_split) {
+        AILA_LOG_INFO("[TP] 本会话按 KV head 二分：每卡 1 个 KV head（capacity=%d）", capacity);
+    }
     if (aila::env::read_flag("AILA_KV_QUANT", false)) {
         AILA_LOG_INFO("[Q4E KV] AILA_KV_QUANT=1 format=%s",
                       int8_kv ? "int8" : "fp8(ignored: Qwen4Exp keeps bf16 KV)");
@@ -91,8 +97,15 @@ Qwen4ExpBnb4Backend::Session::Session(
         } else {
             const auto kv_dtype = int8_kv ? aila::DType::s8
                                           : aila::DType::bf16;
-            const auto kv_stream_plan = aila::memory::qwen4exp_kv_stream_plan(
+            auto kv_stream_plan = aila::memory::qwen4exp_kv_stream_plan(
                 capacity, kvStreamResidentTokens, int8_kv ? 1 : 2);
+            if (tp_split && kv_stream_plan.enabled) {
+                // 双卡第一版：KV 常驻、每卡各存自己那一半 head。
+                // host 流式切分（每卡各 stage 一半）留到 P2b，先把切分算对。
+                AILA_LOG_INFO("[TP] AILA_TP_ATTN 生效：本会话改用常驻 KV（每卡 1 个 KV head），"
+                              "host 流式暂关");
+                kv_stream_plan.enabled = false;
+            }
             if (kv_stream_plan.enabled) {
                 cache.kv_stream_enabled = true;
                 kv_host_int8_ = int8_kv;
@@ -123,13 +136,28 @@ Qwen4ExpBnb4Backend::Session::Session(
                     cache.indexer_k = Tensor::allocate_host(ctx, {capacity, 128}, aila::DType::bf16);
                 }
             } else {
-                cache.k = Tensor::allocate(ctx, {2, capacity, 256}, kv_dtype);
-                cache.v = Tensor::allocate(ctx, {2, capacity, 256}, kv_dtype);
+                const int64_t kv_heads_local = tp_split ? 1 : 2;
+                cache.k = Tensor::allocate(ctx, {kv_heads_local, capacity, 256}, kv_dtype);
+                cache.v = Tensor::allocate(ctx, {kv_heads_local, capacity, 256}, kv_dtype);
                 if (int8_kv) {
-                    cache.k_scale = Tensor::allocate(ctx, {2, capacity}, aila::DType::f32);
-                    cache.v_scale = Tensor::allocate(ctx, {2, capacity}, aila::DType::f32);
+                    cache.k_scale = Tensor::allocate(ctx, {kv_heads_local, capacity}, aila::DType::f32);
+                    cache.v_scale = Tensor::allocate(ctx, {kv_heads_local, capacity}, aila::DType::f32);
                 }
                 cache.indexer_k = Tensor::allocate(ctx, {capacity, 128}, aila::DType::bf16);
+                if (tp_split) {
+                    // peer 卡的半边 KV：同样只存 1 个 KV head。
+                    cache.k_peer = Tensor::allocate(*tp_peer_ctx_, {1, capacity, 256}, kv_dtype);
+                    cache.v_peer = Tensor::allocate(*tp_peer_ctx_, {1, capacity, 256}, kv_dtype);
+                    if (int8_kv) {
+                        cache.k_scale_peer = Tensor::allocate(*tp_peer_ctx_, {1, capacity}, aila::DType::f32);
+                        cache.v_scale_peer = Tensor::allocate(*tp_peer_ctx_, {1, capacity}, aila::DType::f32);
+                    }
+                    if (!tp_k_stage_.valid()) {
+                        // 融合 prepare 只能整流写 2 个 KV head，先落这块 bf16 暂存再按 head 分发。
+                        tp_k_stage_ = Tensor::allocate(ctx, {2, capacity, 256}, aila::DType::bf16);
+                        tp_v_stage_ = Tensor::allocate(ctx, {2, capacity, 256}, aila::DType::bf16);
+                    }
+                }
             }
             const int max_blocks = std::max(1, capacity / 4);
             cache.indexer_compressed_k = Tensor::allocate(ctx, {max_blocks, 128}, aila::DType::bf16);
@@ -862,6 +890,8 @@ std::unique_ptr<Qwen4ExpBnb4Backend::Session> Qwen4ExpBnb4Backend::CreateSession
     size_t cacheBytes = 0;
     for (const auto& cache : session->layerCaches_) {
         for (const Tensor* tensor : {&cache.k, &cache.v,
+                                     &cache.k_peer, &cache.v_peer,
+                                     &cache.k_scale_peer, &cache.v_scale_peer,
                                      &cache.indexer_compressed_k, &cache.linear_state,
                                      &cache.linear_conv_state, &cache.k_scale,
                                      &cache.v_scale,

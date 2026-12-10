@@ -1042,6 +1042,9 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     if (count < 1 || count > 4) return false;
     static const bool s_l0_decode = aila::env::read_flag("AILA_Q4E_L0_DECODE", true);
     if (!s_l0_decode) return false;
+    // 双卡 TP：L0 单步解码内核仍按 2 个 KV head 直读 cache.k/cache.v，
+    // 而 TP 下每卡只有 1 个 head，会越界。先退回常规 decode。
+    if (session.tp_peer_ctx_ != nullptr) return false;
 
     auto& plan_slot = l0_decode_plans_[static_cast<size_t>(count - 1)];
 
