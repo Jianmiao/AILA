@@ -42,10 +42,10 @@ void expect(bool condition, const char *what) {
 }
 
 int run_prefill_probe() {
-    constexpr int kCount = 1024;
+    constexpr int kCount = 2048;
     constexpr int kStartPos = 4096;
     constexpr int kMaxSeq = 8192;
-    constexpr int kHeads = 24;
+    constexpr int kHeads = 16;
     constexpr int kKvHeads = 2;
     constexpr int kHeadDim = 256;
     constexpr int kBlockTopK = 512;
@@ -139,6 +139,19 @@ int run_prefill_probe() {
         std::printf("[QSA Prefill 1024-tile] mode=%s median=%.2fms (84x=%.2fs) vs mode2=%.2fms (84x=%.2fs) speedup=%.2fx nrmse=%.2e max_abs=%.4f\n",
                     m, t_ms, t_ms * 84.0 / 1000.0, ms2, ms2 * 84.0 / 1000.0, ms2 / t_ms, nrmse, max_abs);
         expect(nrmse < 1e-4 && max_abs <= 0.02, "QSA prefill mode parity within bf16 ulp");
+    }
+    {
+        std::vector<bf16> h_out(h_q.size());
+        ctx.memcpy_d2h(h_out.data(), out.data(), h_out.size() * sizeof(bf16));
+        double s = 0.0, s2 = 0.0, sa = 0.0;
+        for (size_t i = 0; i < h_out.size(); ++i) {
+            const double x = double(float(h_out[i]));
+            s += x;
+            s2 += x * x;
+            sa += std::abs(x);
+        }
+        std::printf("[QSA Prefill checksum] sum=%.6f sumsq=%.6f absum=%.6f n=%zu\n",
+                    s, s2, sa, h_out.size());
     }
     return g_failures == 0 ? 0 : 1;
 }

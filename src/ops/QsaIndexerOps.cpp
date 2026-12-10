@@ -3177,6 +3177,92 @@ void qsa_select_topk_blocks_batched(
     });
 }
 
+namespace {
+struct QsaUnionSelectState {
+    explicit QsaUnionSelectState(Context&) {}
+    float* col_max = nullptr;
+    size_t capacity = 0;
+};
+} // namespace
+
+// One shared block list per tile. The per-block score is the maximum over the
+// tile's rows (rows already carry -1e30 for blocks past their own causal edge),
+// so a block that matters to any row survives the rank. The list then goes to
+// every row: the GEMM attention path can only batch rows that share K/V.
+void qsa_select_topk_blocks_union_batched(
+    Context& ctx,
+    const Tensor& scores,
+    Tensor& active_blocks_out,
+    int query_count,
+    int max_complete_blocks,
+    int start_pos,
+    int block_topk,
+    int compress_ratio,
+    Tensor* valid_counts_out) {
+    if (query_count <= 0 || block_topk <= 0 || max_complete_blocks <= 0) return;
+    static int s_union_dbg = 0;
+    const bool dbg = (s_union_dbg < 2);
+    if (dbg) { std::fprintf(stderr, "[QSAUnion] enter rows=%d blocks=%d topk=%d\n", query_count, max_complete_blocks, block_topk); std::fflush(stderr); }
+    const float* scores_ptr = scores.data_as<float>();
+    int* out_ptr = active_blocks_out.data_as<int>();
+    int* vc_ptr = (valid_counts_out && valid_counts_out->valid())
+        ? valid_counts_out->data_as<int>() : nullptr;
+    const size_t out_stride = static_cast<size_t>(block_topk + 4);
+
+    auto& st = ctx.workspace<QsaUnionSelectState>();
+    const size_t need = static_cast<size_t>(max_complete_blocks);
+    if (st.capacity < need || st.col_max == nullptr) {
+        if (st.col_max != nullptr) sycl::free(st.col_max, ctx.queue().get_context());
+        st.col_max = sycl::malloc_device<float>(need, ctx.queue());
+        st.capacity = (st.col_max != nullptr) ? need : 0;
+        if (st.col_max == nullptr) return;
+    }
+    float* col_max = st.col_max;
+    ctx.queue().submit([&](sycl::handler& cgh) {
+        cgh.parallel_for(sycl::range<1>(need), [=](sycl::id<1> idx) {
+            const int b = static_cast<int>(idx);
+            float m = -1e30f;
+            for (int r = 0; r < query_count; ++r) {
+                m = sycl::fmax(m, scores_ptr[static_cast<size_t>(r) * max_complete_blocks + b]);
+            }
+            col_max[b] = m;
+        });
+    });
+
+    // Rank the collapsed row with the same radix selector the per-row path uses.
+    const int last_row = query_count - 1;
+    Tensor col_tensor = Tensor::view(ctx, col_max, {1, max_complete_blocks});
+    qsa_select_topk_blocks_batched(
+        ctx, col_tensor, active_blocks_out, 1, max_complete_blocks,
+        start_pos + last_row, block_topk, compress_ratio, nullptr);
+    if (dbg) { ctx.queue().wait(); std::fprintf(stderr, "[QSAUnion] ranked\n"); std::fflush(stderr); }
+
+    const int visible_last = (start_pos + last_row + 1) / compress_ratio;
+    const int union_blocks = std::min(block_topk, std::max(0, visible_last));
+
+    ctx.queue().submit([&](sycl::handler& cgh) {
+        cgh.parallel_for(sycl::range<1>(static_cast<size_t>(query_count) * out_stride),
+                         [=](sycl::id<1> idx) {
+                             const int r = static_cast<int>(idx / out_stride);
+                             const int i = static_cast<int>(idx % out_stride);
+                             if (r > 0 && i < union_blocks) {
+                                 out_ptr[static_cast<size_t>(r) * out_stride + i] = out_ptr[i];
+                             }
+                             if (i >= union_blocks) {
+                                 out_ptr[static_cast<size_t>(r) * out_stride + i] = 0;
+                             }
+                             if (vc_ptr != nullptr && i == 0) {
+                                 const int visible = start_pos + r + 1;
+                                 const int complete = visible / compress_ratio;
+                                 const int tail_start = complete * compress_ratio;
+                                 vc_ptr[r * 2 + 0] = union_blocks;
+                                 vc_ptr[r * 2 + 1] = std::max(0, visible - tail_start);
+                             }
+                         });
+    });
+    if (dbg) { ctx.queue().wait(); std::fprintf(stderr, "[QSAUnion] replicated U=%d\n", union_blocks); std::fflush(stderr); s_union_dbg++; }
+}
+
 void qsa_select_topk_blocks_batched_host(
     const float* scores,
     int* active_blocks_out,

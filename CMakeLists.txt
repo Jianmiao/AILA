@@ -199,6 +199,9 @@ endif()
 set(ALIA_SYCL_SPLIT_OPT "-fsycl-device-code-split=${ALIA_SYCL_DEVICE_CODE_SPLIT}")
 
 add_library(AliaSyclOptions INTERFACE)
+# Attention and block-score ops call oneDNN directly; every SYCL target that
+# compiles those ops needs the import library, not just AliaCoreOps.
+target_link_libraries(AliaSyclOptions INTERFACE ${ALIA_DNNL_LIBRARY})
 target_compile_options(AliaSyclOptions INTERFACE
     -fsycl
     $<$<BOOL:${ALIA_SYCL_AOT_DG2}>:-fsycl-targets=spir64_gen>

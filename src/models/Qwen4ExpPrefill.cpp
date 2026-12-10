@@ -651,10 +651,19 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                         if (s_qsa_prof) ctx.queue().wait();
                         const auto t_score1 = qsa_now();
 
-                        ops::qsa_select_topk_blocks_batched(
-                            ctx, buf_.qsa_tile_block_scores, buf_.qsa_tile_active_blocks,
-                            tile_count, tile_max_blocks, tile_start_pos, block_topk, compress_ratio,
-                            &valid_counts_tile);
+                        static const bool s_dnnl_attn_sel =
+                            alia::env::read_flag("ALIA_QSA_PREFILL_DNNL_ATTN", false);
+                        if (s_dnnl_attn_sel) {
+                            ops::qsa_select_topk_blocks_union_batched(
+                                ctx, buf_.qsa_tile_block_scores, buf_.qsa_tile_active_blocks,
+                                tile_count, tile_max_blocks, tile_start_pos, block_topk, compress_ratio,
+                                &valid_counts_tile);
+                        } else {
+                            ops::qsa_select_topk_blocks_batched(
+                                ctx, buf_.qsa_tile_block_scores, buf_.qsa_tile_active_blocks,
+                                tile_count, tile_max_blocks, tile_start_pos, block_topk, compress_ratio,
+                                &valid_counts_tile);
+                        }
                         if (s_qsa_prof) ctx.queue().wait();
                         const auto t_select1 = qsa_now();
 

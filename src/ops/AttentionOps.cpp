@@ -11,6 +11,12 @@
 #include <unordered_map>
 #include <sycl/sycl.hpp>
 
+#if __has_include(<oneapi/dnnl/dnnl.hpp>)
+#include <oneapi/dnnl/dnnl.hpp>
+#include <oneapi/dnnl/dnnl_sycl.hpp>
+#define ALIA_HAVE_DNNL 1
+#endif
+
 
 using bf16 = sycl::ext::oneapi::bfloat16;
 
@@ -4368,6 +4374,448 @@ void attention_prefill_qsa_batched_impl(
 }
 
 
+#if defined(ALIA_HAVE_DNNL)
+namespace {
+
+// GEMM form of the QSA prefill attention. The SIMD kernels spend their time on
+// per-token gather + dot + online-softmax bookkeeping (12.2 s of the 124K
+// prefill); folding eight query heads that share one KV head into the M
+// dimension turns both the score and the value pass into two matmuls per KV
+// head, which run on the XMX (DPAS) units.
+//
+// Layout: A = Q[rows*8][256] (row-major, heads stacked per row), scores
+// C[rows*8][k_eff], P bf16, O[rows*8][256]. k_eff = 4 * union_blocks because a
+// compressed block is four consecutive tokens. The block list is shared by the
+// whole tile (qsa_select_topk_blocks_union_batched), so every row can consume
+// the same K/V; rows whose causal window ends earlier mask the extra tokens.
+struct QsaDnnlAttnState {
+    explicit QsaDnnlAttnState(Context&) {}
+    std::unique_ptr<dnnl::engine> engine;
+    std::unique_ptr<dnnl::stream> stream;
+    bool attempted = false;
+    bool usable = false;
+    bool logged = false;
+
+    bf16* kt = nullptr;   size_t kt_cap = 0;   // [256][k_eff], transposed K
+    bf16* vb = nullptr;   size_t vb_cap = 0;   // [k_eff][256]
+    bf16* aq = nullptr;   size_t aq_cap = 0;   // [rows*8][256]
+    float* sc = nullptr;  size_t sc_cap = 0;   // [rows*8][k_eff]
+    bf16* pb = nullptr;   size_t pb_cap = 0;   // [rows*8][k_eff]
+    float* ot = nullptr;  size_t ot_cap = 0;   // [rows*8][256]
+    float* ml = nullptr;  size_t ml_cap = 0;   // [rows*8][2]
+
+    std::unique_ptr<dnnl::matmul::primitive_desc> qk_pd;
+    std::unique_ptr<dnnl::matmul> qk_prim;
+    int qk_m = 0, qk_n = 0;
+    std::unique_ptr<dnnl::matmul::primitive_desc> pv_pd;
+    std::unique_ptr<dnnl::matmul> pv_prim;
+    int pv_m = 0, pv_n = 0;
+};
+
+template <typename T>
+bool qsa_attn_buf(Context& ctx, T*& ptr, size_t& cap, size_t need) {
+    if (ptr != nullptr && cap >= need) return true;
+    if (ptr != nullptr) sycl::free(ptr, ctx.queue().get_context());
+    ptr = sycl::malloc_device<T>(need, ctx.queue());
+    cap = (ptr != nullptr) ? need : 0;
+    return ptr != nullptr;
+}
+
+// Gather the tile's blocks into K[k_eff][256] and V[k_eff][256], both token
+// major, so the dequantized copy is a plain coalesced stream (the old layout
+// wrote K transposed, striding the destination by k_eff and wasting bandwidth).
+// int8 KV is dequantized here so the matmuls always see bf16. k_eff is the
+// worst-case token span (block_topk*4); the live span is read from valid_counts
+// on the device so the host never dereferences device memory.
+void qsa_attn_gather_kv(Context& ctx, const void* k_src, const void* v_src,
+                        const float* ks, const float* vs, bool int8,
+                        const int* blocks, const int* vc, int max_blocks,
+                        int k_eff, bf16* kt, bf16* vb) {
+    constexpr int hd = 256;
+    ctx.queue().submit([&](sycl::handler& cgh) {
+        cgh.parallel_for(sycl::range<1>(static_cast<size_t>(k_eff) * hd), [=](sycl::id<1> idx) {
+            const int t = static_cast<int>(idx) / hd;
+            const int d = static_cast<int>(idx) % hd;
+            const int u4 = (vc[0] < max_blocks ? vc[0] : max_blocks) * 4;
+            if (t >= u4) {
+                kt[idx] = bf16(0.0f);
+                vb[idx] = bf16(0.0f);
+                return;
+            }
+            const int blk = blocks[t >> 2];
+            const int tok = (blk << 2) + (t & 3);
+            const size_t off = static_cast<size_t>(tok) * hd + d;
+            float kv, vv;
+            if (int8) {
+                kv = static_cast<float>(static_cast<const int8_t*>(k_src)[off]) * ks[tok];
+                vv = static_cast<float>(static_cast<const int8_t*>(v_src)[off]) * vs[tok];
+            } else {
+                kv = static_cast<float>(static_cast<const bf16*>(k_src)[off]);
+                vv = static_cast<float>(static_cast<const bf16*>(v_src)[off]);
+            }
+            kt[idx] = bf16(kv);
+            vb[idx] = bf16(vv);
+        });
+    });
+}
+
+// Stack the hpkv heads of one KV head into A[rows*hpkv][256].
+void qsa_attn_copy_q(Context& ctx, const bf16* q_ptr, bf16* aq,
+                     int rows, int hpkv, int num_heads, int kv_head) {
+    constexpr int hd = 256;
+    const size_t total = static_cast<size_t>(rows) * hpkv * hd;
+    ctx.queue().submit([&](sycl::handler& cgh) {
+        cgh.parallel_for(sycl::range<1>(total), [=](sycl::id<1> idx) {
+            const int d = static_cast<int>(idx) % hd;
+            const int h = (static_cast<int>(idx) / hd) % hpkv;
+            const int r = static_cast<int>(idx) / (hd * hpkv);
+            const int head = kv_head * hpkv + h;
+            aq[idx] = q_ptr[(static_cast<size_t>(r) * num_heads + head) * hd + d];
+        });
+    });
+}
+
+// Row-wise masked softmax: token t is visible to row r when block*4+c <= pos_r.
+// exp values are stored raw; the value pass divides by l at the end.
+//
+// The row max is subtracted before exponentiating: a fixed shift of 0 keeps
+// exp() in a huge dynamic range and the bf16 value pass then loses ~0.8% of the
+// squared norm against the SIMD reference, which is not worth the one saved
+// pass. Two passes over a row of k_eff f32 scores is cheap next to that.
+void qsa_attn_softmax(Context& ctx, const float* sc, const int* blocks,
+                      const int* vc, int max_blocks,
+                      bf16* pb, float* ml, int rows8, int k_eff,
+                      int start_pos, int hpkv) {
+    constexpr int wg = 256;
+    constexpr float kScale = 0.0625f;  // 1/sqrt(256)
+    ctx.queue().submit([&](sycl::handler& cgh) {
+        sycl::local_accessor<float, 1> red(sycl::range<1>(wg), cgh);
+        cgh.parallel_for(sycl::nd_range<1>(static_cast<size_t>(rows8) * wg, wg),
+                         [=](sycl::nd_item<1> item) {
+            const int r8 = static_cast<int>(item.get_group(0));
+            const int lid = static_cast<int>(item.get_local_id(0));
+            const int r = r8 / hpkv;
+            const int pos = start_pos + r;
+            const int u4 = (vc[0] < max_blocks ? vc[0] : max_blocks) * 4;
+            const float* row = sc + static_cast<size_t>(r8) * k_eff;
+            bf16* prow = pb + static_cast<size_t>(r8) * k_eff;
+
+            float mx = -1e30f;
+            for (int t = lid; t < k_eff; t += wg) {
+                const int blk = (t < u4) ? blocks[t >> 2] : 0;
+                const int tok = (blk << 2) + (t & 3);
+                const float s = (t < u4 && tok <= pos) ? row[t] * kScale : -1e30f;
+                mx = sycl::fmax(mx, s);
+            }
+            red[lid] = mx;
+            item.barrier(sycl::access::fence_space::local_space);
+            for (int stride = wg / 2; stride > 0; stride >>= 1) {
+                if (lid < stride) red[lid] = sycl::fmax(red[lid], red[lid + stride]);
+                item.barrier(sycl::access::fence_space::local_space);
+            }
+            mx = red[0];
+
+            float sum = 0.0f;
+            for (int t = lid; t < k_eff; t += wg) {
+                const int blk = (t < u4) ? blocks[t >> 2] : 0;
+                const int tok = (blk << 2) + (t & 3);
+                float p = 0.0f;
+                if (t < u4 && tok <= pos) p = sycl::native::exp(sycl::fmax(-88.0f, row[t] * kScale - mx));
+                prow[t] = bf16(p);
+                sum += p;
+            }
+            red[lid] = sum;
+            item.barrier(sycl::access::fence_space::local_space);
+            for (int stride = wg / 2; stride > 0; stride >>= 1) {
+                if (lid < stride) red[lid] += red[lid + stride];
+                item.barrier(sycl::access::fence_space::local_space);
+            }
+            if (lid == 0) {
+                ml[2 * r8 + 0] = mx;
+                ml[2 * r8 + 1] = red[0];
+            }
+        });
+    });
+}
+
+// Normalize, fold the per-row tail tokens through the same online-softmax
+// merge, apply the gate and write bf16.
+void qsa_attn_output(Context& ctx, const float* ot, const float* ml,
+                     const bf16* q_ptr, const void* k_src, const void* v_src,
+                     const float* ks, const float* vs, bool int8,
+                     const bf16* gate_ptr, bf16* o_ptr, const int* valid_counts,
+                     int rows, int hpkv, int kv_head, int num_heads,
+                     int start_pos) {
+    constexpr int hd = 256;
+    constexpr float kScale = 0.0625f;
+    const size_t groups = static_cast<size_t>(rows) * hpkv;
+    ctx.queue().submit([&](sycl::handler& cgh) {
+        sycl::local_accessor<float, 1> red(sycl::range<1>(hd), cgh);
+        cgh.parallel_for(sycl::nd_range<1>(groups * hd, hd), [=](sycl::nd_item<1> item) {
+            const int r8 = static_cast<int>(item.get_group(0));
+            const int lid = static_cast<int>(item.get_local_id(0));
+            const int r = r8 / hpkv;
+            const int h = r8 % hpkv;
+            const int head = kv_head * hpkv + h;
+            const size_t q_off = (static_cast<size_t>(r) * num_heads + head) * hd + lid;
+            const float qv = static_cast<float>(q_ptr[q_off]);
+
+            float o = ot[static_cast<size_t>(r8) * hd + lid];
+            float m1 = ml[2 * r8 + 0];
+            float l1 = ml[2 * r8 + 1];
+
+            const int tail_len = (valid_counts != nullptr) ? valid_counts[r * 2 + 1] : 0;
+            const int tail_start = (start_pos + r + 1) - tail_len;
+            float m2 = m1;
+            float s[4];
+            for (int t = 0; t < tail_len && t < 4; ++t) {
+                const size_t off = static_cast<size_t>(tail_start + t) * hd + lid;
+                const float kv = int8
+                    ? static_cast<float>(static_cast<const int8_t*>(k_src)[off]) * ks[tail_start + t]
+                    : static_cast<float>(static_cast<const bf16*>(k_src)[off]);
+                red[lid] = qv * kv;
+                item.barrier(sycl::access::fence_space::local_space);
+                for (int stride = hd / 2; stride > 0; stride >>= 1) {
+                    if (lid < stride) red[lid] += red[lid + stride];
+                    item.barrier(sycl::access::fence_space::local_space);
+                }
+                s[t] = red[0] * kScale;
+                m2 = sycl::fmax(m2, s[t]);
+            }
+
+            float l2 = l1 * sycl::native::exp(sycl::fmax(-88.0f, m1 - m2));
+            float acc = o * sycl::native::exp(sycl::fmax(-88.0f, m1 - m2));
+            for (int t = 0; t < tail_len && t < 4; ++t) {
+                const float p = sycl::native::exp(sycl::fmax(-88.0f, s[t] - m2));
+                l2 += p;
+                const size_t off = static_cast<size_t>(tail_start + t) * hd + lid;
+                const float vv = int8
+                    ? static_cast<float>(static_cast<const int8_t*>(v_src)[off]) * vs[tail_start + t]
+                    : static_cast<float>(static_cast<const bf16*>(v_src)[off]);
+                acc += p * vv;
+            }
+            float res = (l2 > 0.0f) ? (acc / l2) : 0.0f;
+            if (gate_ptr != nullptr) {
+                const float g = static_cast<float>(gate_ptr[q_off]);
+                res = static_cast<float>(bf16(res * (1.0f / (1.0f + sycl::native::exp(-g)))));
+            }
+            o_ptr[q_off] = bf16(res);
+        });
+    });
+}
+
+} // namespace
+
+bool attention_prefill_qsa_dnnl(
+    Context& ctx,
+    const bf16* q_ptr,
+    const void* k_ptr,
+    const void* v_ptr,
+    const float* k_scale,
+    const float* v_scale,
+    bool int8,
+    const int* blocks_ptr,
+    int blocks_stride,
+    const int* valid_counts,
+    const bf16* gate_ptr,
+    bf16* o_ptr,
+    int count,
+    int start_pos,
+    int num_heads,
+    int num_kv_heads,
+    int head_dim,
+    int max_seq_len,
+    int block_topk) {
+    if (valid_counts == nullptr || head_dim != 256 || count <= 0) return false;
+    const int hpkv = (num_kv_heads > 0) ? (num_heads / num_kv_heads) : 1;
+    if (hpkv <= 0 || hpkv > 16 || num_heads % hpkv != 0) return false;
+    // Worst-case token span; the live count comes from valid_counts inside the
+    // kernels. Reading it on the host would dereference device memory (the
+    // original access-violation crash) and a staged d2h copy would stall the
+    // queue once per layer.
+    const int k_eff = block_topk * 4;
+    if (k_eff <= 0) return false;
+    static const char* s_trace_path = std::getenv("ALIA_QSA_DNNL_TRACE_FILE");
+    static int s_trace_calls = 0;
+    static const int s_stop = [] {
+        const char* e = std::getenv("ALIA_QSA_DNNL_STOP");
+        return (e != nullptr) ? std::atoi(e) : 0;
+    }();
+    const auto t_start = std::chrono::steady_clock::now();
+    if (s_stop == 5) return true;  // timing probe: skip all attention work
+    const int rows8 = count * hpkv;
+    static int s_dbg_stage = 0;
+    const bool dbg = (s_dbg_stage < 1);
+    if (dbg) {
+        std::fprintf(stderr, "[QSAAttnDnnl] enter rows=%d hpkv=%d k_eff=%d rows8=%d\n",
+                     count, hpkv, k_eff, rows8);
+        std::fflush(stderr);
+    }
+
+    auto& st = ctx.workspace<QsaDnnlAttnState>();
+    if (!st.attempted) {
+        st.attempted = true;
+        try {
+            st.engine = std::make_unique<dnnl::engine>(
+                dnnl::sycl_interop::make_engine(ctx.queue().get_device(), ctx.queue().get_context()));
+            st.stream = std::make_unique<dnnl::stream>(
+                dnnl::sycl_interop::make_stream(*st.engine, ctx.queue()));
+            st.usable = true;
+        } catch (...) {
+            st.usable = false;
+        }
+    }
+    if (!st.usable) return false;
+
+    const size_t kt_need = static_cast<size_t>(256) * k_eff;
+    const size_t vb_need = static_cast<size_t>(k_eff) * 256;
+    const size_t aq_need = static_cast<size_t>(rows8) * 256;
+    const size_t sc_need = static_cast<size_t>(rows8) * k_eff;
+    const size_t ot_need = static_cast<size_t>(rows8) * 256;
+    if (!qsa_attn_buf(ctx, st.kt, st.kt_cap, kt_need) ||
+        !qsa_attn_buf(ctx, st.vb, st.vb_cap, vb_need) ||
+        !qsa_attn_buf(ctx, st.aq, st.aq_cap, aq_need) ||
+        !qsa_attn_buf(ctx, st.sc, st.sc_cap, sc_need) ||
+        !qsa_attn_buf(ctx, st.pb, st.pb_cap, sc_need) ||
+        !qsa_attn_buf(ctx, st.ot, st.ot_cap, ot_need) ||
+        !qsa_attn_buf(ctx, st.ml, st.ml_cap, static_cast<size_t>(rows8) * 2)) {
+        st.usable = false;
+        return false;
+    }
+
+    if (!st.qk_prim || st.qk_m != rows8 || st.qk_n != k_eff) {
+        try {
+            auto a_md = dnnl::memory::desc({rows8, 256}, dnnl::memory::data_type::bf16,
+                                           dnnl::memory::format_tag::ab);
+            // K is stored token-major as K[k_eff][256]; "ba" reads it as the
+            // logical {256, k_eff} matrix without a physical transpose.
+            auto b_md = dnnl::memory::desc({256, k_eff}, dnnl::memory::data_type::bf16,
+                                           dnnl::memory::format_tag::ba);
+            auto c_md = dnnl::memory::desc({rows8, k_eff}, dnnl::memory::data_type::f32,
+                                           dnnl::memory::format_tag::ab);
+            st.qk_pd = std::make_unique<dnnl::matmul::primitive_desc>(*st.engine, a_md, b_md, c_md);
+            st.qk_prim = std::make_unique<dnnl::matmul>(*st.qk_pd);
+            st.qk_m = rows8;
+            st.qk_n = k_eff;
+        } catch (...) {
+            st.usable = false;
+            return false;
+        }
+    }
+    if (!st.pv_prim || st.pv_m != rows8 || st.pv_n != k_eff) {
+        try {
+            auto a_md = dnnl::memory::desc({rows8, k_eff}, dnnl::memory::data_type::bf16,
+                                           dnnl::memory::format_tag::ab);
+            auto b_md = dnnl::memory::desc({k_eff, 256}, dnnl::memory::data_type::bf16,
+                                           dnnl::memory::format_tag::ab);
+            auto c_md = dnnl::memory::desc({rows8, 256}, dnnl::memory::data_type::f32,
+                                           dnnl::memory::format_tag::ab);
+            st.pv_pd = std::make_unique<dnnl::matmul::primitive_desc>(*st.engine, a_md, b_md, c_md);
+            st.pv_prim = std::make_unique<dnnl::matmul>(*st.pv_pd);
+            st.pv_m = rows8;
+            st.pv_n = k_eff;
+        } catch (...) {
+            st.usable = false;
+            return false;
+        }
+    }
+
+    for (int kv = 0; kv < num_kv_heads; ++kv) {
+        const size_t kv_elems = static_cast<size_t>(kv) * max_seq_len * 256;
+        const void* k_src = int8
+            ? static_cast<const void*>(static_cast<const int8_t*>(k_ptr) + kv_elems)
+            : static_cast<const void*>(static_cast<const bf16*>(k_ptr) + kv_elems);
+        const void* v_src = int8
+            ? static_cast<const void*>(static_cast<const int8_t*>(v_ptr) + kv_elems)
+            : static_cast<const void*>(static_cast<const bf16*>(v_ptr) + kv_elems);
+        const float* ks = (k_scale != nullptr) ? (k_scale + static_cast<size_t>(kv) * max_seq_len) : nullptr;
+        const float* vs = (v_scale != nullptr) ? (v_scale + static_cast<size_t>(kv) * max_seq_len) : nullptr;
+        qsa_attn_gather_kv(ctx, k_src, v_src, ks, vs, int8, blocks_ptr, valid_counts,
+                           block_topk, k_eff, st.kt, st.vb);
+        qsa_attn_copy_q(ctx, q_ptr, st.aq, count, hpkv, num_heads, kv);
+        if (s_stop == 1) continue;
+        if (dbg) { std::fprintf(stderr, "[QSAAttnDnnl] kv=%d gather+q done\n", kv); std::fflush(stderr); }
+        if (s_stop == 2) continue;
+
+        try {
+            auto a_mem = dnnl::sycl_interop::make_memory(
+                dnnl::memory::desc({rows8, 256}, dnnl::memory::data_type::bf16,
+                                   dnnl::memory::format_tag::ab),
+                *st.engine, dnnl::sycl_interop::memory_kind::usm, st.aq);
+            auto b_mem = dnnl::sycl_interop::make_memory(
+                dnnl::memory::desc({256, k_eff}, dnnl::memory::data_type::bf16,
+                                   dnnl::memory::format_tag::ba),
+                *st.engine, dnnl::sycl_interop::memory_kind::usm, st.kt);
+            auto c_mem = dnnl::sycl_interop::make_memory(
+                dnnl::memory::desc({rows8, k_eff}, dnnl::memory::data_type::f32,
+                                   dnnl::memory::format_tag::ab),
+                *st.engine, dnnl::sycl_interop::memory_kind::usm, st.sc);
+            st.qk_prim->execute(*st.stream, {{DNNL_ARG_SRC, a_mem},
+                                             {DNNL_ARG_WEIGHTS, b_mem},
+                                             {DNNL_ARG_DST, c_mem}});
+            // No host wait: the dnnl stream wraps an in-order SYCL queue, so the
+            // following kernels are already ordered behind this matmul. Waiting
+            // here drained the queue once per matmul and serialized the layer.
+        } catch (...) {
+            st.usable = false;
+            return false;
+        }
+
+        qsa_attn_softmax(ctx, st.sc, blocks_ptr, valid_counts, block_topk,
+                         st.pb, st.ml, rows8, k_eff, start_pos, hpkv);
+        if (dbg) { std::fprintf(stderr, "[QSAAttnDnnl] kv=%d qk+softmax done\n", kv); std::fflush(stderr); }
+        if (s_stop == 3) continue;
+
+        try {
+            auto a_mem = dnnl::sycl_interop::make_memory(
+                dnnl::memory::desc({rows8, k_eff}, dnnl::memory::data_type::bf16,
+                                   dnnl::memory::format_tag::ab),
+                *st.engine, dnnl::sycl_interop::memory_kind::usm, st.pb);
+            auto b_mem = dnnl::sycl_interop::make_memory(
+                dnnl::memory::desc({k_eff, 256}, dnnl::memory::data_type::bf16,
+                                   dnnl::memory::format_tag::ab),
+                *st.engine, dnnl::sycl_interop::memory_kind::usm, st.vb);
+            auto c_mem = dnnl::sycl_interop::make_memory(
+                dnnl::memory::desc({rows8, 256}, dnnl::memory::data_type::f32,
+                                   dnnl::memory::format_tag::ab),
+                *st.engine, dnnl::sycl_interop::memory_kind::usm, st.ot);
+            st.pv_prim->execute(*st.stream, {{DNNL_ARG_SRC, a_mem},
+                                             {DNNL_ARG_WEIGHTS, b_mem},
+                                             {DNNL_ARG_DST, c_mem}});
+        } catch (...) {
+            st.usable = false;
+            return false;
+        }
+
+        if (s_stop == 4) continue;
+        qsa_attn_output(ctx, st.ot, st.ml, q_ptr, k_src, v_src, ks, vs, int8,
+                        gate_ptr, o_ptr,
+                        valid_counts, count, hpkv, kv, num_heads, start_pos);
+        if (dbg) { std::fprintf(stderr, "[QSAAttnDnnl] kv=%d pv+out done\n", kv); std::fflush(stderr); }
+    }
+    if (dbg) s_dbg_stage++;
+
+    if (!st.logged) {
+        st.logged = true;
+        std::fprintf(stderr, "[QSAAttnDnnl] rows=%d hpkv=%d blocks=%d k_eff=%d\n",
+                     count, hpkv, block_topk, k_eff);
+        std::fflush(stderr);
+    }
+    if (s_trace_path != nullptr && s_trace_calls < 4096) {
+        ++s_trace_calls;
+        const double ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - t_start).count();
+        if (FILE* f = std::fopen(s_trace_path, "a")) {
+            std::fprintf(f, "call=%d rows=%d hpkv=%d k_eff=%d ms=%.2f\n",
+                         s_trace_calls, count, hpkv, k_eff, ms);
+            std::fclose(f);
+        }
+    }
+    (void)blocks_stride;
+    return true;
+}
+#endif
+
 void attention_prefill_qsa_batched(
     Context& ctx,
     const Tensor& q,
@@ -4387,6 +4835,25 @@ void attention_prefill_qsa_batched(
     const Tensor* k_scale,
     const Tensor* v_scale) {
   const int fmt = kv_cache_format_of(k_cache);
+#if defined(ALIA_HAVE_DNNL)
+  static const bool s_dnnl_attn = alia::env::read_flag("ALIA_QSA_PREFILL_DNNL_ATTN", false);
+  if (s_dnnl_attn && valid_counts != nullptr && valid_counts->valid()) {
+    const int hpkv_ = (num_kv_heads > 0) ? (num_heads / num_kv_heads) : 1;
+    const bool int8_kv = (fmt == kKvFmtInt8);
+    if (hpkv_ == 8 && (int8_kv || fmt == kKvFmtBf16) && attention_prefill_qsa_dnnl(
+            ctx, q.data_as<bf16>(), k_cache.data(), v_cache.data(),
+            (k_scale != nullptr && k_scale->valid()) ? k_scale->data_as<float>() : nullptr,
+            (v_scale != nullptr && v_scale->valid()) ? v_scale->data_as<float>() : nullptr,
+            int8_kv,
+            active_blocks.data_as<int>(), block_topk + 4,
+            valid_counts->data_as<int>(),
+            (gate_buf != nullptr && gate_buf->valid()) ? gate_buf->data_as<bf16>() : nullptr,
+            output.data_as<bf16>(), count, start_pos, num_heads, num_kv_heads,
+            head_dim, static_cast<int>(k_cache.shape(1)), block_topk)) {
+      return;
+    }
+  }
+#endif
   if (fmt == kKvFmtInt8) {
     attention_prefill_qsa_batched_impl<kKvFmtInt8>(
         ctx, q, k_cache, v_cache, active_blocks, output, count, start_pos,

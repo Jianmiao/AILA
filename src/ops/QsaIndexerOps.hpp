@@ -469,6 +469,21 @@ void qsa_select_topk_blocks_batched(
     int compress_ratio,
     Tensor* valid_counts_out = nullptr);
 
+// Chunk-shared selection for the GEMM attention path: the whole tile gets one
+// block list ranked by the per-block maximum score across its rows, so a single
+// matmul can serve every row. Rows whose causal window ends earlier mask the
+// extra blocks inside the attention kernel.
+void qsa_select_topk_blocks_union_batched(
+    Context& ctx,
+    const Tensor& scores,
+    Tensor& active_blocks_out,
+    int query_count,
+    int max_complete_blocks,
+    int start_pos,
+    int block_topk,
+    int compress_ratio,
+    Tensor* valid_counts_out = nullptr);
+
 void qsa_select_topk_blocks_batched_host(
     const float* scores,
     int* active_blocks_out,
