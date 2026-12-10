@@ -1,4 +1,5 @@
 #include "ops/QsaKvStreamOps.hpp"
+#include "utils/EnvUtils.hpp"
 #include <algorithm>
 #include <cstring>
 #include <stdexcept>
@@ -522,7 +523,6 @@ void qsa_kv_stream_stage_from_host(
     const size_t elem_bytes = is_int8 ? 1u : 2u;
     const size_t token_bytes = static_cast<size_t>(head_dim) * elem_bytes;
     const size_t token_uint4s = token_bytes / 16u;
-    const size_t total_uint4s = static_cast<size_t>(stage_len) * token_uint4s;
     const size_t stage_head_bytes = static_cast<size_t>(stage_stride) * token_bytes;
 
     uint8_t* dk_ptr = static_cast<uint8_t*>(stage_k.data());
@@ -531,47 +531,86 @@ void qsa_kv_stream_stage_from_host(
     float* dvs_ptr = (is_int8 && stage_v_scale) ? stage_v_scale->data_as<float>() : nullptr;
     const QsaKvHostSegments segs = host_segs;
 
-    constexpr int kWg = 256;
-    const int n_blocks = std::min(512, std::max(1, static_cast<int>((total_uint4s + kWg - 1) / kWg)));
+    // System-wide memcpy per segment is fastest in theory but each call is a
+    // blocking transfer on the Level Zero queue, so a long stage turned into
+    // tens of thousands of round trips. The default path keeps one kernel
+    // launch and gives every work item a whole token row (256/512 B, i.e. 16/32
+    // uint4) instead of the original single 16-byte host read, which was what
+    // capped the stage at roughly 0.5 GB/s.
+    static const bool s_stage_bulk = aila::env::read_flag("AILA_QSA_KV_STAGE_BULK", false);
+    if (s_stage_bulk) {
+        int tok0 = 0;
+        for (int s = 0; s < need_segs; ++s) {
+            const int seg_stride = (s + 1 < segs.num_segments)
+                ? segs.segment_tokens : segs.last_segment_tokens;
+            const int rows = std::min(seg_stride, stage_len - tok0);
+            if (rows <= 0) break;
+            const size_t row_bytes = static_cast<size_t>(rows) * token_bytes;
+            for (int h = 0; h < kv_heads; ++h) {
+                const size_t host_head_bytes = static_cast<size_t>(seg_stride) * token_bytes;
+                const auto* src_k = static_cast<const uint8_t*>(segs.k[s]) +
+                    static_cast<size_t>(h) * host_head_bytes;
+                const auto* src_v = static_cast<const uint8_t*>(segs.v[s]) +
+                    static_cast<size_t>(h) * host_head_bytes;
+                const size_t dst_off = static_cast<size_t>(h) * stage_head_bytes +
+                    static_cast<size_t>(tok0) * token_bytes;
+                ctx.queue().memcpy(dk_ptr + dst_off, src_k, row_bytes);
+                ctx.queue().memcpy(dv_ptr + dst_off, src_v, row_bytes);
+            }
+            if (is_int8) {
+                for (int h = 0; h < kv_heads; ++h) {
+                    const size_t src_off = static_cast<size_t>(h) * seg_stride;
+                    const size_t dst_off = static_cast<size_t>(h) * stage_stride +
+                        static_cast<size_t>(tok0);
+                    ctx.queue().memcpy(dks_ptr + dst_off, segs.k_scale[s] + src_off,
+                                       static_cast<size_t>(rows) * sizeof(float));
+                    ctx.queue().memcpy(dvs_ptr + dst_off, segs.v_scale[s] + src_off,
+                                       static_cast<size_t>(rows) * sizeof(float));
+                }
+            }
+            tok0 += rows;
+        }
+        return;
+    }
+
+    const int total_items = kv_heads * stage_len;
+    constexpr int kWg = 128;
+    const int n_blocks = std::max(1, (total_items + kWg - 1) / kWg);
     ctx.queue().parallel_for(
         sycl::nd_range<1>(static_cast<size_t>(n_blocks) * kWg, kWg),
         [=](sycl::nd_item<1> it) {
-            const size_t gid = it.get_global_id(0);
-            const size_t stride = it.get_global_range(0);
-            for (int h = 0; h < kv_heads; ++h) {
-                auto* dst_k = reinterpret_cast<sycl::uint4*>(
-                    dk_ptr + static_cast<size_t>(h) * stage_head_bytes);
-                auto* dst_v = reinterpret_cast<sycl::uint4*>(
-                    dv_ptr + static_cast<size_t>(h) * stage_head_bytes);
-                for (size_t i = gid; i < total_uint4s; i += stride) {
-                    const size_t tok = i / token_uint4s;
-                    const size_t v_idx = i - tok * token_uint4s;
-                    const int seg = static_cast<int>(tok / static_cast<size_t>(segs.segment_tokens));
-                    const size_t local_tok = tok - static_cast<size_t>(seg) * segs.segment_tokens;
-                    const int seg_stride = (seg + 1 < segs.num_segments)
-                        ? segs.segment_tokens : segs.last_segment_tokens;
-                    const size_t host_head_bytes = static_cast<size_t>(seg_stride) * token_bytes;
-                    const auto* src_k = reinterpret_cast<const sycl::uint4*>(
-                        static_cast<const uint8_t*>(segs.k[seg]) +
-                        static_cast<size_t>(h) * host_head_bytes + local_tok * token_bytes);
-                    const auto* src_v = reinterpret_cast<const sycl::uint4*>(
-                        static_cast<const uint8_t*>(segs.v[seg]) +
-                        static_cast<size_t>(h) * host_head_bytes + local_tok * token_bytes);
-                    dst_k[i] = src_k[v_idx];
-                    dst_v[i] = src_v[v_idx];
-                }
-                if (is_int8) {
-                    const size_t s_off = static_cast<size_t>(h) * stage_stride;
-                    for (size_t t = gid; t < static_cast<size_t>(stage_len); t += stride) {
-                        const int seg = static_cast<int>(t / static_cast<size_t>(segs.segment_tokens));
-                        const size_t local_t = t - static_cast<size_t>(seg) * segs.segment_tokens;
-                        const int seg_stride = (seg + 1 < segs.num_segments)
-                            ? segs.segment_tokens : segs.last_segment_tokens;
-                        const size_t h_off = static_cast<size_t>(h) * seg_stride;
-                        dks_ptr[s_off + t] = segs.k_scale[seg][h_off + local_t];
-                        dvs_ptr[s_off + t] = segs.v_scale[seg][h_off + local_t];
-                    }
-                }
+            const int idx = static_cast<int>(it.get_global_id(0));
+            if (idx >= total_items) return;
+            const int h = idx / stage_len;
+            const int tok = idx - h * stage_len;
+            const int seg = tok / segs.segment_tokens;
+            const size_t local_tok = static_cast<size_t>(tok) -
+                static_cast<size_t>(seg) * static_cast<size_t>(segs.segment_tokens);
+            const int seg_stride = (seg + 1 < segs.num_segments)
+                ? segs.segment_tokens : segs.last_segment_tokens;
+            const size_t host_head_bytes = static_cast<size_t>(seg_stride) * token_bytes;
+            const auto* src_k = reinterpret_cast<const sycl::uint4*>(
+                static_cast<const uint8_t*>(segs.k[seg]) +
+                static_cast<size_t>(h) * host_head_bytes + local_tok * token_bytes);
+            const auto* src_v = reinterpret_cast<const sycl::uint4*>(
+                static_cast<const uint8_t*>(segs.v[seg]) +
+                static_cast<size_t>(h) * host_head_bytes + local_tok * token_bytes);
+            auto* dst_k = reinterpret_cast<sycl::uint4*>(
+                dk_ptr + static_cast<size_t>(h) * stage_head_bytes +
+                static_cast<size_t>(tok) * token_bytes);
+            auto* dst_v = reinterpret_cast<sycl::uint4*>(
+                dv_ptr + static_cast<size_t>(h) * stage_head_bytes +
+                static_cast<size_t>(tok) * token_bytes);
+            for (size_t i = 0; i < token_uint4s; ++i) {
+                dst_k[i] = src_k[i];
+                dst_v[i] = src_v[i];
+            }
+            if (is_int8) {
+                const size_t s_off = static_cast<size_t>(h) * stage_stride +
+                    static_cast<size_t>(tok);
+                const size_t h_off = static_cast<size_t>(h) * seg_stride;
+                dks_ptr[s_off] = segs.k_scale[seg][h_off + local_tok];
+                dvs_ptr[s_off] = segs.v_scale[seg][h_off + local_tok];
             }
         });
 }
