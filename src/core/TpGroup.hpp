@@ -1,0 +1,59 @@
+#pragma once
+
+#include <sycl/sycl.hpp>
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+class Context;
+
+// ============================================================
+// 双卡 TP 的设备组
+// ============================================================
+// 两个 Context 共享同一个 sycl::context、各绑一张卡：
+//   primary  —— 跑主模型（专家缓存、MoE、GDN、router、head）
+//   peer     —— 跑切出去的那一半注意力（8 个 Q head + 1 个 KV head）
+//
+// 跨卡没有 P2P（Arc 在 Windows 上不支持 peer access），所有交换走 pinned
+// host 中转：卡 B D2H → 中转 → 卡 A H2D，分块双缓冲，用事件依赖串起来，
+// 不在每块之间落 host 同步。
+//
+// 实测（2026-12-10，MOQIANWROLD）：
+//   4KB 单跳 6.0–7.5 us；256MB 分块 4.99 GB/s（受慢槽卡限制）。
+class TpGroup {
+public:
+    // AILA_TP_ATTN >= 2 时开启注意力双卡切分。
+    static bool requested();
+    // 返回参与 TP 的设备，[0] 为主卡；不足两卡时返回空。
+    static std::vector<sycl::device> select_devices();
+    // "Intel(R) Arc(TM) A770 Graphics @0000:05:00.0" 形式的日志描述。
+    static std::string describe_device(const sycl::device& device);
+
+    TpGroup(Context& primary, Context& peer, size_t chunk_bytes = 8u << 20);
+    ~TpGroup();
+
+    TpGroup(const TpGroup&) = delete;
+    TpGroup& operator=(const TpGroup&) = delete;
+
+    Context& primary() { return primary_; }
+    Context& peer() { return *peer_ctx_; }
+    bool has_peer() const noexcept { return peer_ctx_ != nullptr; }
+    size_t chunk_bytes() const noexcept { return stage_bytes_; }
+
+    // 卡 B → 卡 A（注意力输出汇聚）
+    void peer_to_primary(const void* peer_src, void* primary_dst, size_t bytes);
+    // 卡 A → 卡 B（hidden states 广播）
+    void primary_to_peer(const void* primary_src, void* peer_dst, size_t bytes);
+    // 等两张卡都排空
+    void synchronize();
+
+    // 双向数据完整性自检（4KB 单块 + 20MB 跨块），失败时把原因写进 error。
+    bool self_test(std::string* error);
+
+private:
+    Context& primary_;
+    Context* peer_ctx_ = nullptr;
+    void* stage_[2] = {nullptr, nullptr};
+    size_t stage_bytes_ = 0;
+};

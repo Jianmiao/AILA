@@ -62,6 +62,8 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "Decode batch size warmed up at model load (1..4).", ""},
         {"AILA_DEVICE_SAMPLING", "General & Logging", "bool", "1",
          "Allow GPU device-side sampling (0=force host fallback, 1=GPU).", ""},
+        {"AILA_TP_ATTN", "General & Logging", "int", "0",
+         "Dual-GPU attention split: 0/1=single device, 2=split QSA attention across two A770s.", ""},
 
         // 2. KV Quantization
         {"AILA_KV_QUANT", "KV Quantization", "bool", "0",

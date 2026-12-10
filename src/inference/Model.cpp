@@ -18,6 +18,7 @@
 #include "utils/ModelSpec.hpp"
 #include "utils/SafeTensors.hpp"
 #include "vision/Qwen35VisionEncoder.hpp"
+#include "core/TpGroup.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -60,14 +61,76 @@ Context MakeDeviceContext(ExecutionTrace* trace) {
     }
 }
 
+// 双卡 TP 的设备计划：先建共享 sycl::context，再让两个 Context 各绑一张卡。
+// 只有 AILA_TP_ATTN>=2 且枚举到两张 GPU 时才存在。
+struct TpDevicePlan {
+    explicit TpDevicePlan(std::vector<sycl::device> selected)
+        : devices(std::move(selected)), shared(devices) {}
+    std::vector<sycl::device> devices;
+    sycl::context shared;
+};
+
+std::shared_ptr<TpDevicePlan> MakeTpDevicePlan() {
+    if (!TpGroup::requested()) return nullptr;
+    auto devices = TpGroup::select_devices();
+    if (devices.size() < 2) {
+        AILA_LOG_WARN("[TP] AILA_TP_ATTN 已打开，但只枚举到 %zu 张 GPU，回退单卡",
+                      devices.size());
+        return nullptr;
+    }
+    auto plan = std::make_shared<TpDevicePlan>(std::move(devices));
+    AILA_LOG_INFO("[TP] 共享 context 建立: %s + %s",
+                  TpGroup::describe_device(plan->devices[0]).c_str(),
+                  TpGroup::describe_device(plan->devices[1]).c_str());
+    return plan;
+}
+
 struct DeviceState {
     // First member dies last: trace_close follows native queue/stream teardown.
     std::unique_ptr<ExecutionTrace> trace = ExecutionTrace::FromEnvironment();
+    std::shared_ptr<TpDevicePlan> tp_plan = MakeTpDevicePlan();
     // Device spans need the opt-in profiling queue; see MakeDeviceContext.
-    Context context{MakeDeviceContext(trace.get())};
+    Context context = tp_plan
+                          ? Context(trace.get(), false, tp_plan->shared, tp_plan->devices[0])
+                          : MakeDeviceContext(trace.get());
+    // 双卡 TP：peer 卡上下文与中转组，单卡时都为空。
+    std::unique_ptr<Context> tp_peer;
+    std::unique_ptr<TpGroup> tp_group;
     mutable std::mutex mutex;
     RuntimeFaultRecord fault;
     size_t loadedModels = 0;
+
+    DeviceState() {
+        if (!tp_plan) return;
+        tp_peer = std::make_unique<Context>(nullptr, false, tp_plan->shared,
+                                            tp_plan->devices[1]);
+        tp_group = std::make_unique<TpGroup>(context, *tp_peer);
+        AILA_LOG_INFO("[TP] 双卡就绪: primary=%s peer=%s 中转块=%zu MB",
+                      TpGroup::describe_device(tp_plan->devices[0]).c_str(),
+                      TpGroup::describe_device(tp_plan->devices[1]).c_str(),
+                      tp_group->chunk_bytes() >> 20);
+        {
+            // 双卡中转是后续所有 TP 路径的地基，开机即验一次（4KB + 20MB，约几十毫秒）。
+            const auto tp_start = std::chrono::steady_clock::now();
+            std::string tp_error;
+            bool tp_ok = false;
+            try {
+                tp_ok = tp_group->self_test(&tp_error);
+            } catch (const std::exception& error) {
+                tp_error = error.what();
+            } catch (...) {
+                tp_error = "unknown exception";
+            }
+            const auto tp_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                                   std::chrono::steady_clock::now() - tp_start).count();
+            if (tp_ok) {
+                AILA_LOG_INFO("[TP] 中转自检通过: 4KB 与 20MB 双向数据一致 (%lld ms)",
+                              static_cast<long long>(tp_ms));
+            } else {
+                AILA_LOG_ERROR("[TP] 中转自检失败: %s", tp_error.c_str());
+            }
+        }
+    }
 
     void CheckUsable() {
         RecordTraceFailureNoThrow();

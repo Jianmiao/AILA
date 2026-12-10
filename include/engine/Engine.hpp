@@ -55,6 +55,7 @@
 #include <utility>
 
 #include "engine/AsrText.hpp"
+#include "core/TpGroup.hpp"
 
 // ============================================================
 // Inference Engine: orchestrates loading, tokenization, inference
@@ -427,6 +428,9 @@ private:
     Qwen3Config config_;
     ModelSpec model_spec_;
     std::unique_ptr<Context> ctx_;
+    // 双卡注意力切分（AILA_TP_ATTN>=2）：peer 卡与中转组，未开启时为空。
+    std::unique_ptr<Context> tp_peer_;
+    std::unique_ptr<TpGroup> tp_group_;
     std::unique_ptr<ModelWeights> weights_;
     std::unique_ptr<IModelBackend> backend_;
     std::unique_ptr<Qwen4ExpMtpRuntime> mtp_;

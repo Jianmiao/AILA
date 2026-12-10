@@ -296,6 +296,7 @@ set(CORE_CPU_SOURCES
 # Core SYCL/Aurex operator sources (no model backends)
 set(CORE_OPS_SOURCES
     src/core/ContextAurex.cpp
+    src/core/TpGroup.cpp
     src/memory/KVCache.cpp
     src/utils/SafeTensors.cpp
     src/lora/LoraLoader.cpp

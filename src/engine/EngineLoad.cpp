@@ -3,6 +3,8 @@
 bool InferenceEngine::init(const std::string& model_dir, int max_seq_len,
               const std::string& lora_dir) {
         clear_error();
+        tp_group_.reset();
+        tp_peer_.reset();
         dflash2_state_.reset();
         dflash2_.reset();
         dflash2_fallback_logged_ = false;
@@ -17,7 +19,27 @@ bool InferenceEngine::init(const std::string& model_dir, int max_seq_len,
 
         // 1. Create context
         AILA_LOG_INFO("[1/3] Initializing GPU context...");
-        ctx_ = std::make_unique<Context>(nullptr,aila::env::read_flag("AILA_PROFILE_Q4E_COLD_DEVICE",false));
+        const bool profile_cold_device =
+            aila::env::read_flag("AILA_PROFILE_Q4E_COLD_DEVICE", false);
+        ctx_ = std::make_unique<Context>(nullptr, profile_cold_device);
+        if (TpGroup::requested()) {
+            auto tp_devices = TpGroup::select_devices();
+            if (tp_devices.size() < 2) {
+                AILA_LOG_WARN("[TP] AILA_TP_ATTN 已打开，但只枚举到 %zu 张 GPU，回退单卡",
+                              tp_devices.size());
+            } else {
+                sycl::context shared_context(tp_devices);
+                ctx_ = std::make_unique<Context>(nullptr, profile_cold_device,
+                                                 shared_context, tp_devices[0]);
+                tp_peer_ = std::make_unique<Context>(nullptr, false,
+                                                     shared_context, tp_devices[1]);
+                tp_group_ = std::make_unique<TpGroup>(*ctx_, *tp_peer_);
+                AILA_LOG_INFO("[TP] 双卡就绪: primary=%s peer=%s 中转块=%zu MB",
+                              TpGroup::describe_device(tp_devices[0]).c_str(),
+                              TpGroup::describe_device(tp_devices[1]).c_str(),
+                              tp_group_->chunk_bytes() >> 20);
+            }
+        }
 
         // Detection models are self-contained and intentionally do not initialize
         // tokenizer, generation backend, KV cache, or token warmup state.

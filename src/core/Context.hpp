@@ -46,6 +46,25 @@ public:
         CheckTrace();
     }
 
+    // 双卡 TP：两个 Context 共用一个 sycl::context，但各自绑定一张卡。
+    // 设备 USM 指针仍归属各自设备，pinned host 缓冲（alloc_host）同 context 下
+    // 两张卡都能访问，跨卡数据交换走 TpGroup 的中转缓冲。
+    Context(Trace* trace, bool enableProfiling,
+            const sycl::context& shared_context, const sycl::device& device)
+        : trace_(trace), async_errors_(std::make_shared<aila::AsyncErrorState>()),
+          q_(shared_context, device,
+             [errors = async_errors_](sycl::exception_list exceptions) noexcept {
+                 for (const auto& error : exceptions) errors->Record(error);
+             },
+             enableProfiling
+                 ? sycl::property_list{sycl::property::queue::in_order(),
+                                       sycl::property::queue::enable_profiling()}
+                 : sycl::property_list{sycl::property::queue::in_order()}) {
+        TraceScope stage(trace_, TraceStage::ContextInitialize);
+        stage.Complete();
+        CheckTrace();
+    }
+
     Context(const Context&) = delete;
     Context& operator=(const Context&) = delete;
 
@@ -61,6 +80,8 @@ public:
     }
 
     sycl::queue& queue() { async_errors_->Rethrow(); CheckTrace(); return q_; }
+    sycl::device device() const { return q_.get_device(); }
+    sycl::context context() const { return q_.get_context(); }
     aurex::Context& aurex();
     std::shared_ptr<aurex::Context> aurex_shared();
     bool has_aurex() const noexcept { return static_cast<bool>(aurex_ctx_); }
