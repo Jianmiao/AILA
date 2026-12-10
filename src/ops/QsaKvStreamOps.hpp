@@ -89,7 +89,8 @@ void qsa_kv_stream_resolve(
     int block_topk,
     int compress_ratio,
     Tensor& resolved_blocks_out,
-    Tensor* resolved_tail_indices_out = nullptr);
+    Tensor* resolved_tail_indices_out = nullptr,
+    int head_base = 0);
 
 void qsa_kv_stream_resolve(
     Context& ctx,
@@ -105,7 +106,8 @@ void qsa_kv_stream_resolve(
     int block_topk,
     int compress_ratio,
     Tensor& resolved_blocks_out,
-    Tensor* resolved_tail_indices_out = nullptr);
+    Tensor* resolved_tail_indices_out = nullptr,
+    int head_base = 0);
 
 void qsa_kv_stream_stage_from_host(
     Context& ctx,

@@ -307,7 +307,8 @@ void qsa_kv_stream_resolve(
     int block_topk,
     int compress_ratio,
     Tensor& resolved_blocks_out,
-    Tensor* resolved_tail_indices_out) {
+    Tensor* resolved_tail_indices_out,
+    int head_base) {
     if (num_rows <= 0) return;
     if (!map.valid()) {
         throw std::invalid_argument("qsa_kv_stream_resolve: invalid QsaKvStreamMap");
@@ -412,10 +413,11 @@ void qsa_kv_stream_resolve(
                 const size_t src_tok_off = static_cast<size_t>(local_tok0) * token_bytes;
                 const size_t dst_tok_off = static_cast<size_t>(sl * 4) * token_bytes;
                 for (int h = 0; h < kv_heads; ++h) {
+                    const size_t hh = static_cast<size_t>(h + head_base);
                     const auto* src_k = reinterpret_cast<const sycl::uint4*>(
-                        hk_ptr + static_cast<size_t>(h) * host_head_bytes + src_tok_off);
+                        hk_ptr + hh * host_head_bytes + src_tok_off);
                     const auto* src_v = reinterpret_cast<const sycl::uint4*>(
-                        hv_ptr + static_cast<size_t>(h) * host_head_bytes + src_tok_off);
+                        hv_ptr + hh * host_head_bytes + src_tok_off);
                     auto* dst_k = reinterpret_cast<sycl::uint4*>(
                         sk_ptr + static_cast<size_t>(h) * slot_head_bytes + dst_tok_off);
                     auto* dst_v = reinterpret_cast<sycl::uint4*>(
@@ -427,7 +429,7 @@ void qsa_kv_stream_resolve(
                     if (is_int8 && lid < valid_tokens) {
                         const float* hks_ptr = segs.k_scale[seg];
                         const float* hvs_ptr = segs.v_scale[seg];
-                        const size_t h_off = static_cast<size_t>(h) * seg_stride + local_tok0;
+                        const size_t h_off = hh * static_cast<size_t>(seg_stride) + local_tok0;
                         const size_t s_off = static_cast<size_t>(h) * slot_tokens + (sl * 4);
                         sks_ptr[s_off + lid] = hks_ptr[h_off + lid];
                         svs_ptr[s_off + lid] = hvs_ptr[h_off + lid];
@@ -454,12 +456,14 @@ void qsa_kv_stream_resolve(
     int block_topk,
     int compress_ratio,
     Tensor& resolved_blocks_out,
-    Tensor* resolved_tail_indices_out) {
+    Tensor* resolved_tail_indices_out,
+    int head_base) {
     if (num_rows <= 0) return;
     if (!host_k.valid() || !host_v.valid() || !slots_k.valid() ||
         slots_k.dtype() != host_k.dtype() || slots_k.dtype() != host_v.dtype() ||
         host_k.ndim() != 3 || host_v.ndim() != 3 ||
-        slots_k.shape(0) != host_k.shape(0) || slots_k.shape(2) != host_k.shape(2) ||
+        head_base < 0 || head_base + slots_k.shape(0) > host_k.shape(0) ||
+        slots_k.shape(2) != host_k.shape(2) ||
         host_k.shape(1) != host_v.shape(1)) {
         throw std::invalid_argument("qsa_kv_stream_resolve: KV pool shape or dtype mismatch");
     }
@@ -482,7 +486,7 @@ void qsa_kv_stream_resolve(
     qsa_kv_stream_resolve(
         ctx, map, slots_k, slots_v, slots_k_scale, slots_v_scale, segs,
         logical_blocks, num_rows, start_pos, block_topk, compress_ratio,
-        resolved_blocks_out, resolved_tail_indices_out);
+        resolved_blocks_out, resolved_tail_indices_out, head_base);
 }
 
 void qsa_kv_stream_stage_from_host(

@@ -154,3 +154,39 @@ python C:\Aila\src\dual_bench.py 8080 300 C:\Aila\src\dual-pair.json pair
 `AILA_TP_DEBUG=1` 可打每层 `local_out/peer_out/peer_k/peer_v` 的绝对值和与 NaN 计数，
 已加入 `EnvCatalog` 白名单。
 
+## 9. 384K 实测（P2，常驻 KV）与 P2b 判定
+
+同 prompt、temperature=0、`--context 393216`、prompt_tokens=384035、maxNew=4：
+
+| 配置 | 384K prefill |
+| --- | --- |
+| 单卡 + host 流式（历史基线，resident 16K） | **318.3s** |
+| 双卡 TP + 常驻 KV（P2 现状） | **400.99s** |
+
+慢 26%，且运行中出现 `[Q4E DecodeTrim] reason=dxgi_low_headroom ... dxgi_avail_mb=1407`，
+说明显存依旧被 KV 挤满。原因不是切分算错，而是 P2 为了先把正确性做对，强制
+`kv_stream_plan.enabled = false`，于是每卡除自己那 1 个 KV head 常驻外，还要背
+`tp_k_stage_/tp_v_stage_`（bf16 `[2][cap][256]`，384K 下约 384MB）与全量 indexer，
+专家缓存被压到和单卡常驻 KV 时同一水平（历史上单卡全常驻 384K = 514.9s）。
+
+结论：384K 的瓶颈是**专家缓存容量**，不是 attention 算力。P2b 必须把 KV 挪回 host 流式，
+并按 KV head 切开，每卡只 stage 自己那一半，才能同时拿到"两卡各算一半"和"显存还给专家"。
+
+### 9.1 P2b 拆解与进度
+
+1. **[已完成] `qsa_kv_stream_resolve` 支持 `head_base`**（本次提交）：
+   两个重载都加了尾参 `head_base = 0`；slot 池可以是 1 个 head 而 host 段仍是 2 个 head，
+   拷贝 kernel 按 `(h + head_base)` 取 host 源、按本卡 `h` 落 slot，int8 的 scale 同样偏移。
+   形状校验从 `slots_k.shape(0) != host_k.shape(0)` 放宽为
+   `head_base + slots_k.shape(0) > host_k.shape(0)`。
+2. **[待做] Session 的 TP 分支打开 streaming**：`cache.k/v` 变 `[1][slot_tokens][256]`（本卡），
+   peer 侧同样 `[1][slot_tokens][256]`，两卡各自一份 `QsaKvStreamMap`（page_table/slot_* 状态
+   相同，靠同输入同算法保持同步），去掉 `kv_stream_plan.enabled=false`。
+3. **[待做] Prefill/Decode 的调用点成对化**：6 处 resolve、4 处 stage 各调两次
+   （主卡 `head_base=0`、peer `head_base=1`），peer 的 `active_blocks/resolved_blocks` 用 peer 自己的张量；
+   `copy_to_cache` 的 stream 写目标按 head 选各自 map 的 page_table。
+4. **[待做] 槽位带宽配比**：卡 A 9.9 GB/s、卡 B 5.1 GB/s，2 个 KV head 按 1:1 切会让一半字节
+   跑在慢槽上。P2b 第一版仍按 1:1（简单、正确），配比留作 P2c 的调优项。
+
+`AILA_TP_DEBUG=1` 可打每层 `local_out/peer_out/peer_k/peer_v` 的绝对值和与 NaN 计数，
+已加入 `EnvCatalog` 白名单。
