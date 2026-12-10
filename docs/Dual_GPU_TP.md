@@ -65,6 +65,14 @@ stage 25.9s（53%）、score 4.8s、select 7.9s、attn 10.5s。
 
 ## 5. 风险与已验证的坑
 
+- **跨队列事件依赖会直接打死 worker**：在共享 context 下用
+  `handler.depends_on(other_queue_event)` 提交跨卡拷贝，worker 进程无输出直接退出。
+  改成按块同步（D2H `wait_and_throw` → H2D `wait_and_throw`）后 4KB / 20MB 双向数据完全一致，
+  自检 44ms 通过。异步双缓冲要留到后面单独验，不要和功能改动混在一起。
+- **中转缓冲不能用 `Context::alloc_host`**：那条路径走大页 + L0 注册，
+  跨队列写入同样会崩；必须用共享 context 的 `sycl::malloc_host`。
+- **worker 的环境变量要进 `src/server/EnvCatalog.cpp` 白名单**，否则 `Start-Process` 设了也传不进去
+  （`AILA_TP_ATTN` 已加）。
 - 卡 B 槽位只有卡 A 一半带宽：TP 的所有跨卡通信按 5 GB/s 算预算，别按 10 GB/s 规划。
 - 两卡合计 host 带宽 8.43 GB/s：PLE 11.92GB 走 host 的路径在 TP 下会翻倍竞争，P3 之后要重新评估 PLE 放置。
 - 已证伪（勿重试）：全 KV 常驻挤掉专家缓存（-62%）、bulk memcpy staging、staging 分段、加大设备 KV 常驻。
