@@ -12,7 +12,7 @@ Set-StrictMode -Version Latest
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 if ($Parallelism -lt 1) { throw 'Parallelism must be positive' }
 
-function Resolve-AliaBuildPath {
+function Resolve-AilaBuildPath {
     param([string]$Path)
     if ([string]::IsNullOrWhiteSpace($Path) -or $Path -match '[";\r\n]') {
         throw 'Build paths must be nonempty and cannot contain quotes, semicolons or line breaks'
@@ -21,7 +21,7 @@ function Resolve-AliaBuildPath {
     return [IO.Path]::GetFullPath($Path)
 }
 
-function Test-AliaPathContains {
+function Test-AilaPathContains {
     param([string]$Parent, [string]$Child)
     $normalizedParent = $Parent.TrimEnd('\', '/')
     $normalizedChild = $Child.TrimEnd('\', '/')
@@ -30,16 +30,16 @@ function Test-AliaPathContains {
             [StringComparison]::OrdinalIgnoreCase)
 }
 
-$WorkerBuildDir = Resolve-AliaBuildPath $WorkerBuildDir
-$BuildRoot = Resolve-AliaBuildPath $BuildRoot
-$DependencyRoot = Resolve-AliaBuildPath $DependencyRoot
+$WorkerBuildDir = Resolve-AilaBuildPath $WorkerBuildDir
+$BuildRoot = Resolve-AilaBuildPath $BuildRoot
+$DependencyRoot = Resolve-AilaBuildPath $DependencyRoot
 foreach ($outputRoot in @($BuildRoot, $DependencyRoot)) {
-    if (Test-AliaPathContains $outputRoot $repoRoot) {
+    if (Test-AilaPathContains $outputRoot $repoRoot) {
         throw 'Server output directories cannot be the repository root or one of its ancestors'
     }
     foreach ($protectedName in @('src', 'include', 'tests', 'tools', 'docs', 'third_party',
             '.git', '.Codex', 'build', 'build-refactor-http-probe')) {
-        if (Test-AliaPathContains (Join-Path $repoRoot $protectedName) $outputRoot) {
+        if (Test-AilaPathContains (Join-Path $repoRoot $protectedName) $outputRoot) {
             throw "Server output directories must be independent of $protectedName"
         }
     }
@@ -47,8 +47,8 @@ foreach ($outputRoot in @($BuildRoot, $DependencyRoot)) {
 $isolatedRoots = @($WorkerBuildDir, $BuildRoot, $DependencyRoot)
 for ($left = 0; $left -lt $isolatedRoots.Count; ++$left) {
     for ($right = $left + 1; $right -lt $isolatedRoots.Count; ++$right) {
-        if ((Test-AliaPathContains $isolatedRoots[$left] $isolatedRoots[$right]) -or
-            (Test-AliaPathContains $isolatedRoots[$right] $isolatedRoots[$left])) {
+        if ((Test-AilaPathContains $isolatedRoots[$left] $isolatedRoots[$right]) -or
+            (Test-AilaPathContains $isolatedRoots[$right] $isolatedRoots[$left])) {
             throw 'WorkerBuildDir, BuildRoot and DependencyRoot must be separate directories'
         }
     }
@@ -57,8 +57,8 @@ for ($left = 0; $left -lt $isolatedRoots.Count; ++$left) {
 # The Worker may come from another checkout. Its metadata, rather than this
 # checkout's HEAD, is the authority for the exact identity required by hello.
 $workerInfoPath = Join-Path $WorkerBuildDir 'build_info.json'
-$workerExecutable = Join-Path $WorkerBuildDir 'AliaWorker.exe'
-$fakeWorkerExecutable = Join-Path $WorkerBuildDir 'AliaFakeInferenceWorker.exe'
+$workerExecutable = Join-Path $WorkerBuildDir 'AilaWorker.exe'
+$fakeWorkerExecutable = Join-Path $WorkerBuildDir 'AilaFakeInferenceWorker.exe'
 foreach ($required in @($workerInfoPath, $workerExecutable, $fakeWorkerExecutable)) {
     if (-not (Test-Path -LiteralPath $required -PathType Leaf)) {
         throw "Build the external Worker and fake Worker first; missing: $required"
@@ -85,7 +85,7 @@ $workerVersion = if ($workerInfo.PSObject.Properties['version'] -and -not [strin
 $workerBuildId = if ($workerInfo.PSObject.Properties['buildId'] -and -not [string]::IsNullOrWhiteSpace($workerInfo.buildId)) {
     [string]$workerInfo.buildId
 } else {
-    "alia-$workerVersion-abi1-$workerCommit"
+    "aila-$workerVersion-abi1-$workerCommit"
 }
 
 function Get-LfSha256 {
@@ -106,7 +106,7 @@ function Assert-ServerDependencies {
         throw "Prepare dependencies with tools/server/dependencies.ps1 first; missing: $lockPath"
     }
     $lock = Get-Content -LiteralPath $lockPath -Raw | ConvertFrom-Json
-    if ($lock.schemaVersion -ne 1 -or $lock.purpose -ne 'alia-server-dependencies' -or
+    if ($lock.schemaVersion -ne 1 -or $lock.purpose -ne 'aila-server-dependencies' -or
         $lock.pendingWriteBytesApi -ne 1 -or $lock.compiler -ne 'MSVC' -or
         $lock.cxxStandard -ne 17 -or $lock.msvcRuntime -ne 'MultiThreadedDLL' -or
         $lock.tls -ne $false -or $lock.triplet -ne 'x64-windows-static-md' -or
@@ -115,8 +115,8 @@ function Assert-ServerDependencies {
     }
     $prefix = Join-Path $DependencyRoot 'prefix'
     $vcpkgPrefix = Join-Path $DependencyRoot 'vcpkg_installed/x64-windows-static-md'
-    if (-not (Resolve-AliaBuildPath $lock.prefix).Equals($prefix, [StringComparison]::OrdinalIgnoreCase) -or
-        -not (Resolve-AliaBuildPath $lock.vcpkgPrefix).Equals($vcpkgPrefix, [StringComparison]::OrdinalIgnoreCase)) {
+    if (-not (Resolve-AilaBuildPath $lock.prefix).Equals($prefix, [StringComparison]::OrdinalIgnoreCase) -or
+        -not (Resolve-AilaBuildPath $lock.vcpkgPrefix).Equals($vcpkgPrefix, [StringComparison]::OrdinalIgnoreCase)) {
         throw 'The dependency lock belongs to a different install prefix'
     }
     $expectedSources = @(
@@ -159,7 +159,7 @@ function Assert-ServerDependencies {
         $installedPatch = Join-Path $DependencyRoot "patches/$($expected.name).patch"
         if ($actual.Count -ne 1 -or $actual[0].source -ne $expected.source -or
             $actual[0].sha256Lf -ne $expected.sha256Lf -or
-            -not (Resolve-AliaBuildPath $actual[0].path).Equals($installedPatch, [StringComparison]::OrdinalIgnoreCase) -or
+            -not (Resolve-AilaBuildPath $actual[0].path).Equals($installedPatch, [StringComparison]::OrdinalIgnoreCase) -or
             (Get-LfSha256 $expected.path) -ne $expected.sha256Lf -or
             (Get-LfSha256 $installedPatch) -ne $expected.sha256Lf) {
             throw "The dependency patch does not match the current server contract: $($expected.name)"
@@ -168,7 +168,7 @@ function Assert-ServerDependencies {
     foreach ($relativePath in @('include/trantor/net/TcpConnection.h', 'lib/trantor.lib', 'lib/drogon.lib')) {
         $artifactPath = Join-Path $prefix $relativePath
         $actual = @($lock.artifacts | Where-Object {
-            (Resolve-AliaBuildPath $_.path).Equals($artifactPath, [StringComparison]::OrdinalIgnoreCase)
+            (Resolve-AilaBuildPath $_.path).Equals($artifactPath, [StringComparison]::OrdinalIgnoreCase)
         })
         if ($actual.Count -ne 1 -or -not (Test-Path -LiteralPath $artifactPath -PathType Leaf) -or
             $actual[0].sha256 -notmatch '^[0-9a-fA-F]{64}$' -or
@@ -269,7 +269,7 @@ function Assert-ServerHeaderDependencies {
             throw "Missing, empty or stale Ninja header dependencies for $target; see logs/server-header-dependencies.txt"
         }
     }
-    $probeDirectory = Join-Path $BuildRoot 'CMakeFiles/AliaShowIncludes'
+    $probeDirectory = Join-Path $BuildRoot 'CMakeFiles/AilaShowIncludes'
     $prefixPath = Join-Path $probeDirectory 'prefix.bin'
     $prefixHash = (Get-Content -LiteralPath (Join-Path $probeDirectory 'prefix.sha256') -Raw).Trim()
     if ($prefixHash -notmatch '^[0-9a-f]{64}$' -or
@@ -300,16 +300,16 @@ $configureArguments = @('--fresh', '-S', $PSScriptRoot, '-B', $BuildRoot,
     "-DZLIB_ROOT=$vcpkgPrefix", "-DZLIB_INCLUDE_DIR=$vcpkgPrefix/include",
     "-DZLIB_LIBRARY_RELEASE=$vcpkgPrefix/lib/zlib.lib",
     '-DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON', '-DCMAKE_DISABLE_FIND_PACKAGE_Botan=ON',
-    "-DALIA_WORKER_BUILD_ID=$workerBuildId", "-DALIA_FAKE_WORKER_PATH=$fakeWorkerExecutable")
+    "-DAILA_WORKER_BUILD_ID=$workerBuildId", "-DAILA_FAKE_WORKER_PATH=$fakeWorkerExecutable")
 Invoke-ServerBuildCommand $cmake $configureArguments 'configure-server'
 Invoke-ServerBuildCommand $cmake @('--build', $BuildRoot, '--config', 'Release',
-    '--parallel', "$Parallelism", '--target', 'AliaServer', 'AliaServerChatTests',
-    'AliaServerClientTests', 'AliaServerPipeTests', 'AliaServerChannelTests', 'AliaServerV4Tests') 'build-server'
+    '--parallel', "$Parallelism", '--target', 'AilaServer', 'AilaServerChatTests',
+    'AilaServerClientTests', 'AilaServerPipeTests', 'AilaServerChannelTests', 'AilaServerV4Tests') 'build-server'
 $compilerDependencies = Assert-ServerHeaderDependencies
 
 $manifest = [ordered]@{
     schemaVersion = 1
-    purpose = 'alia-server-build'
+    purpose = 'aila-server-build'
     generatedAtUtc = [DateTime]::UtcNow.ToString('o')
     sourceDirectory = $PSScriptRoot
     buildDirectory = $BuildRoot
@@ -334,6 +334,6 @@ $manifest = [ordered]@{
 }
 $manifest | ConvertTo-Json -Depth 5 |
     Set-Content -LiteralPath (Join-Path $BuildRoot 'server-build-info.json') -Encoding utf8
-Write-Host "Server ready: $(Join-Path $BuildRoot 'AliaServer.exe')"
+Write-Host "Server ready: $(Join-Path $BuildRoot 'AilaServer.exe')"
 Write-Host "Expected Worker identity: $workerBuildId"
 Write-Host ('Run CPU tests separately: ctest --test-dir "{0}" -C Release --output-on-failure' -f $BuildRoot)

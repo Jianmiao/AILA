@@ -66,11 +66,11 @@ $dependencyPrefix = "$prefix;$installed/$triplet"
 # Keep the unmodified port's real dependency cost as evidence before choosing
 # upstream's supported no-TLS/no-DNS configuration. No overlay port is used.
 if (-not $ProbeOnly) {
-$fullManifest = @{ name = 'alia-http-port-plan'; 'version-string' = '0.1.0'; 'builtin-baseline' = $baseline; dependencies = @(@{ name = 'drogon'; 'default-features' = $false }) }
+$fullManifest = @{ name = 'aila-http-port-plan'; 'version-string' = '0.1.0'; 'builtin-baseline' = $baseline; dependencies = @(@{ name = 'drogon'; 'default-features' = $false }) }
 $fullManifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $BuildRoot 'resolve-drogon/vcpkg.json') -Encoding utf8
 $vcpkgCommon = @('--disable-metrics', 'install', '--triplet', $triplet, "--x-install-root=$installed", "--x-buildtrees-root=$BuildRoot/buildtrees", "--x-packages-root=$BuildRoot/packages")
 Invoke-ProbeCommand $vcpkg ($vcpkgCommon + @('--dry-run', "--x-manifest-root=$BuildRoot/resolve-drogon")) 'resolve-drogon'
-$minimalManifest = @{ name = 'alia-http-dependencies'; 'version-string' = '0.1.0'; 'builtin-baseline' = $baseline; dependencies = @('jsoncpp', 'zlib') }
+$minimalManifest = @{ name = 'aila-http-dependencies'; 'version-string' = '0.1.0'; 'builtin-baseline' = $baseline; dependencies = @('jsoncpp', 'zlib') }
 $minimalManifest | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $BuildRoot 'deps-manifest/vcpkg.json') -Encoding utf8
 Invoke-ProbeCommand $vcpkg ($vcpkgCommon + @('--dry-run', "--x-manifest-root=$BuildRoot/deps-manifest")) 'resolve-minimal'
 Invoke-ProbeCommand $vcpkg ($vcpkgCommon + @("--x-manifest-root=$BuildRoot/deps-manifest")) 'install-minimal'
@@ -101,7 +101,7 @@ finally { $patchDigest.Dispose() }
 if ($patchHash -ne 'f267e88c29eaa99bb8b138fae3f8224d4843a0ef9dc393406dbd7c43498cb179') { throw 'Windows listener patch SHA256 mismatch' }
 $canonicalPatch = Join-Path $BuildRoot 'drogon-windows-listener-callbacks.patch'
 [IO.File]::WriteAllBytes($canonicalPatch, $patchBytes)
-# A source archive nested in Alia's checkout otherwise inherits the parent
+# A source archive nested in Aila's checkout otherwise inherits the parent
 # repository prefix, and git apply can silently skip the relative patch paths.
 if (-not (Test-Path -LiteralPath "$BuildRoot/sources/drogon/.git")) {
     Invoke-ProbeCommand 'git.exe' @('-C', "$BuildRoot/sources/drogon", 'init', '--initial-branch=codex/http-probe-dependency') 'init-drogon-patch-root'
@@ -125,4 +125,4 @@ Invoke-ProbeCommand 'cmake.exe' @('--install', "$BuildRoot/build-drogon") 'insta
 if ($DependenciesOnly) { return }
 Invoke-ProbeCommand 'cmake.exe' @('-S', $PSScriptRoot, '-B', "$BuildRoot/build-probe", '-G', 'Ninja', '-DCMAKE_BUILD_TYPE=Release', '-DCMAKE_CXX_COMPILER=cl.exe', "-DCMAKE_PREFIX_PATH=$dependencyPrefix", '-DCMAKE_DISABLE_FIND_PACKAGE_OpenSSL=ON', '-DCMAKE_DISABLE_FIND_PACKAGE_Botan=ON') 'configure-probe'
 Invoke-ProbeCommand 'cmake.exe' @('--build', "$BuildRoot/build-probe", '--parallel', "$Parallelism") 'build-probe'
-Write-Output "Probe executable: $BuildRoot/build-probe/AliaHttpProbe.exe"
+Write-Output "Probe executable: $BuildRoot/build-probe/AilaHttpProbe.exe"

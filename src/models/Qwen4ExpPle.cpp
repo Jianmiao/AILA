@@ -186,7 +186,7 @@ bool upload_and_load_bnb(Context& ctx, ModelWeights& weights, const std::string&
 }
 
 void load_norm_as_f32(Context& ctx, ModelWeights& weights, const std::string& name, Tensor& out_tensor, int hc_hidden_size) {
-    out_tensor = Tensor::allocate(ctx, {hc_hidden_size}, alia::DType::f32);
+    out_tensor = Tensor::allocate(ctx, {hc_hidden_size}, aila::DType::f32);
     if (weights.has_host(name)) {
         auto view = weights.host_view(name);
         const bf16* src = reinterpret_cast<const bf16*>(view.ptr);
@@ -308,12 +308,12 @@ bool Qwen4ExpPle::init(Context& ctx,
     }
 
     // 5. Linear projections key_proj & value_proj
-    static const bool s_q4e_async_dequant = alia::env::read_flag("ALIA_Q4E_ASYNC_DEQUANT", true);
+    static const bool s_q4e_async_dequant = aila::env::read_flag("AILA_Q4E_ASYNC_DEQUANT", true);
     static const bool s_q4e_prefill_xmx =
-        alia::env::read_flag("ALIA_Q4E_PREFILL_XMX", true) ||
-        alia::env::read_flag("ALIA_Q4E_FUSED_PREFILL", false);
+        aila::env::read_flag("AILA_Q4E_PREFILL_XMX", true) ||
+        aila::env::read_flag("AILA_Q4E_FUSED_PREFILL", false);
     static const bool s_direct_prefill_io =
-        alia::env::read_flag("ALIA_Q4E_DIRECT_PREFILL_IO", true);
+        aila::env::read_flag("AILA_Q4E_DIRECT_PREFILL_IO", true);
     std::string key_name = prefix + "key_proj.weight";
     std::string val_name = prefix + "value_proj.weight";
     if (weights.has_host(key_name) || weights.has(key_name)) {
@@ -362,7 +362,7 @@ bool Qwen4ExpPle::init(Context& ctx,
     if (weights.has(conv_name)) {
         conv1d_w_ptr_ = static_cast<const bf16*>(weights.get(conv_name).data());
     } else {
-        owned_conv1d_w_ = Tensor::allocate(ctx, {hc_hidden_size_, CONV_KERNEL_SIZE}, alia::DType::bf16);
+        owned_conv1d_w_ = Tensor::allocate(ctx, {hc_hidden_size_, CONV_KERNEL_SIZE}, aila::DType::bf16);
         ctx.queue().memset(owned_conv1d_w_.data(), 0, owned_conv1d_w_.size_bytes()).wait_and_throw();
         conv1d_w_ptr_ = static_cast<const bf16*>(owned_conv1d_w_.data());
     }
@@ -372,7 +372,7 @@ bool Qwen4ExpPle::init(Context& ctx,
     try {
         for (int s = 0; s < kNumStagingSlots; ++s) {
             pinned_staging_embed_slots_[s] = ctx.alloc_host(staging_embed_bytes_);
-            dev_embed_slots_[s] = Tensor::allocate(ctx, {max_tokens_, embed_dim_}, alia::DType::bf16);
+            dev_embed_slots_[s] = Tensor::allocate(ctx, {max_tokens_, embed_dim_}, aila::DType::bf16);
             slot_ngram_ids_[s].resize(static_cast<size_t>(max_tokens_) * NUM_HEADS);
             slot_input_ids_[s].resize(static_cast<size_t>(max_tokens_));
             slot_history_[s].resize(static_cast<size_t>(max_tokens_) + Qwen4ExpPleState::NGRAM_CONTEXT_LEN);
@@ -404,7 +404,7 @@ bool Qwen4ExpPle::init(Context& ctx,
     completed_task_id_ = 0;
     next_staging_slot_ = 0;
     slot_task_ids_.fill(0);
-    static const bool s_ple_async = alia::env::read_flag("ALIA_Q4E_PLE_ASYNC", true);
+    static const bool s_ple_async = aila::env::read_flag("AILA_Q4E_PLE_ASYNC", true);
     if (s_ple_async) {
         worker_thread_ = std::thread([this] { worker_loop(); });
     }
@@ -415,7 +415,7 @@ bool Qwen4ExpPle::init(Context& ctx,
 
 bool Qwen4ExpPle::maybe_offload_shards_to_host_ram() {
     if (resident_host_shards_) return true;
-    if (!alia::env::read_flag("ALIA_Q4E_PLE_HOST_RAM", false) || shards_.empty()) return false;
+    if (!aila::env::read_flag("AILA_Q4E_PLE_HOST_RAM", false) || shards_.empty()) return false;
 
     auto align64 = [](size_t n) -> size_t { return (n + 63u) & ~size_t(63u); };
     struct ShardLayout {
@@ -450,8 +450,8 @@ bool Qwen4ExpPle::maybe_offload_shards_to_host_ram() {
     mem.dwLength = sizeof(mem);
     if (GlobalMemoryStatusEx(&mem)) {
         if (mem.ullAvailPhys < total_bytes + kMinHeadroomBytes) {
-            ALIA_LOG_WARN(
-                "[Qwen4ExpPle] ALIA_Q4E_PLE_HOST_RAM=1 needs %.2f GiB (+4.0 GiB headroom), "
+            AILA_LOG_WARN(
+                "[Qwen4ExpPle] AILA_Q4E_PLE_HOST_RAM=1 needs %.2f GiB (+4.0 GiB headroom), "
                 "only %.2f GiB physical RAM available; keeping file-backed mmap",
                 double(total_bytes) / double(1ULL << 30),
                 double(mem.ullAvailPhys) / double(1ULL << 30));
@@ -467,7 +467,7 @@ bool Qwen4ExpPle::maybe_offload_shards_to_host_ram() {
     arena = std::malloc(total_bytes);
 #endif
     if (!arena) {
-        ALIA_LOG_WARN("[Qwen4ExpPle] Failed to allocate %.2f GiB host RAM for N-gram table; keeping mmap",
+        AILA_LOG_WARN("[Qwen4ExpPle] Failed to allocate %.2f GiB host RAM for N-gram table; keeping mmap",
                       double(total_bytes) / double(1ULL << 30));
         return false;
     }
@@ -510,7 +510,7 @@ bool Qwen4ExpPle::maybe_offload_shards_to_host_ram() {
     resident_host_shards_ = true;
     const double sec = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - t0).count();
-    ALIA_LOG_INFO("[Qwen4ExpPle] Offloaded %zu N-gram shards into host RAM (%.2f GiB in %.2f s)",
+    AILA_LOG_INFO("[Qwen4ExpPle] Offloaded %zu N-gram shards into host RAM (%.2f GiB in %.2f s)",
                   shards_.size(), double(total_bytes) / double(1ULL << 30), sec);
     return true;
 }
@@ -703,12 +703,12 @@ void Qwen4ExpPle::prefetch_gather_pages(const int64_t* ids, int num_tokens) cons
     // File-backed SafeTensors pages are demand-paged; one 4096-token chunk
     // faults ~131k random pages serially. Prefetching them in batches lets the
     // OS cache manager use real NVMe queue depth (measured 12.2x on Windows).
-    static const bool s_enabled = alia::env::read_flag("ALIA_Q4E_PLE_PREFETCH", true);
+    static const bool s_enabled = aila::env::read_flag("AILA_Q4E_PLE_PREFETCH", true);
     // Decode gathers one token at a time; the historical 64-token floor left
     // 16-32 demand faults per layer on the critical path. Default 1 eliminates
     // per-token demand-fault stalls during decode.
     static const int s_min_tokens =
-        std::max(1, alia::env::read_int_raw("ALIA_Q4E_PLE_PREFETCH_MIN", 1));
+        std::max(1, aila::env::read_int_raw("AILA_Q4E_PLE_PREFETCH_MIN", 1));
     if (!s_enabled || num_tokens < s_min_tokens || shards_.empty() || rows_per_shard_ <= 0) return;
 #endif
 #ifdef _WIN32
@@ -923,14 +923,14 @@ void Qwen4ExpPle::ensure_compute_capacity(Context& ctx, int rows) {
     // These tensors are read only by the compute queue. The background
     // gather/DMA worker owns separate staging banks which never move here.
     ctx.synchronize();
-    key_buf_ = Tensor::allocate(ctx, {rows, hc_hidden_size_}, alia::DType::bf16);
-    value_buf_ = Tensor::allocate(ctx, {rows, embed_dim_}, alia::DType::bf16);
-    key_normed_ = Tensor::allocate(ctx, {rows, hc_hidden_size_}, alia::DType::bf16);
-    query_normed_ = Tensor::allocate(ctx, {rows, hc_hidden_size_}, alia::DType::bf16);
-    gv_buf_ = Tensor::allocate(ctx, {rows, hc_hidden_size_}, alia::DType::bf16);
-    gv_normed_ = Tensor::allocate(ctx, {rows, hc_hidden_size_}, alia::DType::bf16);
+    key_buf_ = Tensor::allocate(ctx, {rows, hc_hidden_size_}, aila::DType::bf16);
+    value_buf_ = Tensor::allocate(ctx, {rows, embed_dim_}, aila::DType::bf16);
+    key_normed_ = Tensor::allocate(ctx, {rows, hc_hidden_size_}, aila::DType::bf16);
+    query_normed_ = Tensor::allocate(ctx, {rows, hc_hidden_size_}, aila::DType::bf16);
+    gv_buf_ = Tensor::allocate(ctx, {rows, hc_hidden_size_}, aila::DType::bf16);
+    gv_normed_ = Tensor::allocate(ctx, {rows, hc_hidden_size_}, aila::DType::bf16);
     static const bool s_direct_prefill_io =
-        alia::env::read_flag("ALIA_Q4E_DIRECT_PREFILL_IO", true);
+        aila::env::read_flag("AILA_Q4E_DIRECT_PREFILL_IO", true);
     scratch_key_.ensure(ctx, s_direct_prefill_io ? 0 : rows, embed_dim_, hc_hidden_size_, false);
     scratch_val_.ensure(ctx, s_direct_prefill_io ? 0 : rows, embed_dim_, embed_dim_, false);
     compute_capacity_ = rows;
@@ -1061,7 +1061,7 @@ PleTicket Qwen4ExpPle::prepare_slot(
     }
     std::memcpy(slot_input_ids_[slot].data(), input_ids, static_cast<size_t>(num_tokens) * sizeof(int));
 
-    static const bool s_ple_async = alia::env::read_flag("ALIA_Q4E_PLE_ASYNC", true);
+    static const bool s_ple_async = aila::env::read_flag("AILA_Q4E_PLE_ASYNC", true);
     if (s_ple_async && worker_thread_.joinable()) {
         uint64_t tid = 0;
         {
@@ -1163,29 +1163,29 @@ void Qwen4ExpPle::consume(
         ensure_compute_capacity(ctx, num_tokens);
     } else {
         static const bool s_direct_prefill_io =
-            alia::env::read_flag("ALIA_Q4E_DIRECT_PREFILL_IO", true);
+            aila::env::read_flag("AILA_Q4E_DIRECT_PREFILL_IO", true);
         scratch_key_.ensure(ctx, s_direct_prefill_io ? 0 : num_tokens, embed_dim_, hc_hidden_size_, false);
         scratch_val_.ensure(ctx, s_direct_prefill_io ? 0 : num_tokens, embed_dim_, embed_dim_, false);
     }
     uint8_t* ext_base = static_cast<uint8_t*>(external_scratch);
     Tensor key_buf = use_ext
-        ? Tensor::view(ctx, ext_base, {num_tokens, hc_hidden_size_}, alia::DType::bf16)
-        : Tensor::view(ctx, key_buf_.data(), {num_tokens, hc_hidden_size_}, alia::DType::bf16);
+        ? Tensor::view(ctx, ext_base, {num_tokens, hc_hidden_size_}, aila::DType::bf16)
+        : Tensor::view(ctx, key_buf_.data(), {num_tokens, hc_hidden_size_}, aila::DType::bf16);
     Tensor value_buf = use_ext
-        ? Tensor::view(ctx, ext_base + h_bytes, {num_tokens, embed_dim_}, alia::DType::bf16)
-        : Tensor::view(ctx, value_buf_.data(), {num_tokens, embed_dim_}, alia::DType::bf16);
+        ? Tensor::view(ctx, ext_base + h_bytes, {num_tokens, embed_dim_}, aila::DType::bf16)
+        : Tensor::view(ctx, value_buf_.data(), {num_tokens, embed_dim_}, aila::DType::bf16);
     Tensor key_normed = use_ext
-        ? Tensor::view(ctx, ext_base + h_bytes + v_bytes, {num_tokens, hc_hidden_size_}, alia::DType::bf16)
-        : Tensor::view(ctx, key_normed_.data(), {num_tokens, hc_hidden_size_}, alia::DType::bf16);
+        ? Tensor::view(ctx, ext_base + h_bytes + v_bytes, {num_tokens, hc_hidden_size_}, aila::DType::bf16)
+        : Tensor::view(ctx, key_normed_.data(), {num_tokens, hc_hidden_size_}, aila::DType::bf16);
     Tensor query_normed = use_ext
-        ? Tensor::view(ctx, ext_base + 2 * h_bytes + v_bytes, {num_tokens, hc_hidden_size_}, alia::DType::bf16)
-        : Tensor::view(ctx, query_normed_.data(), {num_tokens, hc_hidden_size_}, alia::DType::bf16);
+        ? Tensor::view(ctx, ext_base + 2 * h_bytes + v_bytes, {num_tokens, hc_hidden_size_}, aila::DType::bf16)
+        : Tensor::view(ctx, query_normed_.data(), {num_tokens, hc_hidden_size_}, aila::DType::bf16);
     Tensor gv_buf = use_ext
-        ? Tensor::view(ctx, ext_base + 3 * h_bytes + v_bytes, {num_tokens, hc_hidden_size_}, alia::DType::bf16)
-        : Tensor::view(ctx, gv_buf_.data(), {num_tokens, hc_hidden_size_}, alia::DType::bf16);
+        ? Tensor::view(ctx, ext_base + 3 * h_bytes + v_bytes, {num_tokens, hc_hidden_size_}, aila::DType::bf16)
+        : Tensor::view(ctx, gv_buf_.data(), {num_tokens, hc_hidden_size_}, aila::DType::bf16);
     Tensor gv_normed = use_ext
-        ? Tensor::view(ctx, ext_base + 4 * h_bytes + v_bytes, {num_tokens, hc_hidden_size_}, alia::DType::bf16)
-        : Tensor::view(ctx, gv_normed_.data(), {num_tokens, hc_hidden_size_}, alia::DType::bf16);
+        ? Tensor::view(ctx, ext_base + 4 * h_bytes + v_bytes, {num_tokens, hc_hidden_size_}, aila::DType::bf16)
+        : Tensor::view(ctx, gv_normed_.data(), {num_tokens, hc_hidden_size_}, aila::DType::bf16);
     Tensor& dev_embed = dev_embed_slots_[ticket.staging_slot];
 
     // 3. Projections
@@ -1271,10 +1271,10 @@ Qwen4ExpPleGraphView Qwen4ExpPle::create_graph_view(
     if (!state.conv_head_dev.valid()) {
         if (state.conv_head < 0 || state.conv_head >= CONV_STATE_LEN)
             throw std::invalid_argument("Qwen4ExpPle: conv_head is out of range");
-        state.conv_head_dev = Tensor::allocate(ctx, {1}, alia::DType::s32);
+        state.conv_head_dev = Tensor::allocate(ctx, {1}, aila::DType::s32);
         ctx.memcpy_h2d(state.conv_head_dev.data(), &state.conv_head, sizeof(int));
     }
-    if (state.conv_head_dev.dtype() != alia::DType::s32 ||
+    if (state.conv_head_dev.dtype() != aila::DType::s32 ||
         state.conv_head_dev.numel() < 1) {
         throw std::invalid_argument("Qwen4ExpPle: graph conv_head_dev must be s32");
     }
@@ -1332,11 +1332,11 @@ void Qwen4ExpPle::consume_graph(Context& ctx, const Qwen4ExpPleGraphView& view) 
     }
 
     Tensor dev_embed = Tensor::view(
-        ctx, view.dev_embed, {1, embed_dim_}, alia::DType::bf16);
+        ctx, view.dev_embed, {1, embed_dim_}, aila::DType::bf16);
     Tensor key_buf = Tensor::view(
-        ctx, view.key_buf, {1, hc_hidden_size_}, alia::DType::bf16);
+        ctx, view.key_buf, {1, hc_hidden_size_}, aila::DType::bf16);
     Tensor value_buf = Tensor::view(
-        ctx, view.value_buf, {1, embed_dim_}, alia::DType::bf16);
+        ctx, view.value_buf, {1, embed_dim_}, aila::DType::bf16);
 
     key_proj_.ForwardDecodeRows(ctx, scratch_key_, dev_embed, key_buf, 1);
     value_proj_.ForwardDecodeRows(ctx, scratch_val_, dev_embed, value_buf, 1);
@@ -1380,7 +1380,7 @@ void Qwen4ExpPle::init_state(Context& ctx, Qwen4ExpPleState& state) const {
     state.prev_tokens = {EOS_TOKEN_ID, EOS_TOKEN_ID};
     state.conv_head = 0;
     if (!state.conv_state.valid() || state.conv_state.numel() != static_cast<int64_t>(CONV_STATE_LEN) * hc_hidden_size_) {
-        state.conv_state = Tensor::allocate(ctx, {CONV_STATE_LEN, hc_hidden_size_}, alia::DType::f32);
+        state.conv_state = Tensor::allocate(ctx, {CONV_STATE_LEN, hc_hidden_size_}, aila::DType::f32);
     }
     ctx.queue().memset(state.conv_state.data(), 0, state.conv_state.size_bytes()).wait_and_throw();
     if (state.conv_head_dev.valid()) {
@@ -1415,7 +1415,7 @@ void Qwen4ExpPle::restore_snapshot(Context& ctx, Qwen4ExpPleState& state, const 
     state.conv_head = snapshot.conv_head;
     const size_t expected = static_cast<size_t>(CONV_STATE_LEN) * static_cast<size_t>(hc_hidden_size_);
     if (!state.conv_state.valid() || state.conv_state.numel() != static_cast<int64_t>(expected)) {
-        state.conv_state = Tensor::allocate(ctx, {CONV_STATE_LEN, hc_hidden_size_}, alia::DType::f32);
+        state.conv_state = Tensor::allocate(ctx, {CONV_STATE_LEN, hc_hidden_size_}, aila::DType::f32);
     }
     if (!snapshot.conv_state.empty()) {
         const size_t copy_elems = std::min(expected, snapshot.conv_state.size());

@@ -12,7 +12,7 @@
 #include <stdexcept>
 #include <cfloat>
 
-namespace alia {
+namespace aila {
 namespace audio {
 
 namespace {
@@ -689,4 +689,4 @@ bool MimiEncoder::encodeFromFile(const std::string& audioPath,
 }
 
 } // namespace audio
-} // namespace alia
+} // namespace aila

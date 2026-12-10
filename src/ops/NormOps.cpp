@@ -44,9 +44,9 @@ void layer_norm(Context& ctx, Tensor& input, Tensor& weight, Tensor& bias,
     const bool has_weight = weight.valid();
     const bool has_bias = bias.valid();
     const bool bf16_params =
-        (!has_weight || weight.dtype() == alia::DType::bf16) &&
-        (!has_bias || bias.dtype() == alia::DType::bf16);
-    if (input.dtype() == alia::DType::bf16 && output.dtype() == alia::DType::bf16 && bf16_params) {
+        (!has_weight || weight.dtype() == aila::DType::bf16) &&
+        (!has_bias || bias.dtype() == aila::DType::bf16);
+    if (input.dtype() == aila::DType::bf16 && output.dtype() == aila::DType::bf16 && bf16_params) {
         const auto x_view = aurex::TensorView::make_2d(
             input.data(), rows, cols, aurex::DType::BF16);
         const auto out_view = aurex::TensorView::make_2d(
@@ -69,14 +69,14 @@ void layer_norm(Context& ctx, Tensor& input, Tensor& weight, Tensor& bias,
     bf16* b_bf16_ptr = nullptr;
     float* b_f32_ptr = nullptr;
     if (has_weight) {
-        if (weight.dtype() == alia::DType::f32) {
+        if (weight.dtype() == aila::DType::f32) {
             w_f32_ptr = static_cast<float*>(weight.data());
         } else {
             w_bf16_ptr = static_cast<bf16*>(weight.data());
         }
     }
     if (has_bias) {
-        if (bias.dtype() == alia::DType::f32) {
+        if (bias.dtype() == aila::DType::f32) {
             b_f32_ptr = static_cast<float*>(bias.data());
         } else {
             b_bf16_ptr = static_cast<bf16*>(bias.data());
@@ -156,7 +156,7 @@ void head_rms_norm(Context& ctx, Tensor& x, Tensor& weight,
     const auto xv = aurex::TensorView::make_2d(x.data(), total_heads, head_dim, aurex::DType::BF16);
     const auto wv = aurex::TensorView::make_1d(
         weight.data(), head_dim,
-        weight.dtype() == alia::DType::f32 ? aurex::DType::F32 : aurex::DType::BF16);
+        weight.dtype() == aila::DType::f32 ? aurex::DType::F32 : aurex::DType::BF16);
     aurex::head_rms_norm_bf16(ctx.aurex(), xv, wv, eps, total_heads, head_dim);
 }
 

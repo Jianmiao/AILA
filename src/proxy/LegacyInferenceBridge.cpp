@@ -12,7 +12,7 @@
 #include <optional>
 #include <thread>
 
-namespace alia::proxy {
+namespace aila::proxy {
 namespace {
 namespace fs = std::filesystem;
 using Clock = std::chrono::steady_clock;
@@ -39,7 +39,7 @@ std::optional<uint64_t> ReadAdmissionLimit(std::wstring_view environment, const 
         const auto text = entry.substr(separator + 1);
         uint64_t value = 0;
         const auto invalid = [&] {
-            throw LegacyTextError(ALIA_ERR_INVALID_ARGUMENT, std::string(name) + " must be an unsigned decimal integer");
+            throw LegacyTextError(AILA_ERR_INVALID_ARGUMENT, std::string(name) + " must be an unsigned decimal integer");
         };
         if (text.empty()) invalid();
         for (const wchar_t digit : text) {
@@ -54,29 +54,29 @@ std::optional<uint64_t> ReadAdmissionLimit(std::wstring_view environment, const 
 
 AdmissionLimits ParseAdmissionLimits(std::wstring_view environment) {
     AdmissionLimits limits;
-    if (const auto count = ReadAdmissionLimit(environment, "ALIA_LEGACY_TEXT_MAX_SESSIONS")) {
+    if (const auto count = ReadAdmissionLimit(environment, "AILA_LEGACY_TEXT_MAX_SESSIONS")) {
         if (!*count || *count > (std::numeric_limits<uint32_t>::max)())
-            throw LegacyTextError(ALIA_ERR_INVALID_ARGUMENT, "ALIA_LEGACY_TEXT_MAX_SESSIONS must be a positive supported Session count");
+            throw LegacyTextError(AILA_ERR_INVALID_ARGUMENT, "AILA_LEGACY_TEXT_MAX_SESSIONS must be a positive supported Session count");
         limits.maxSessions = static_cast<uint32_t>(*count);
     }
-    limits.sessionCacheBytes = ReadAdmissionLimit(environment, "ALIA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES").value_or(0);
-    limits.deviceBytes = ReadAdmissionLimit(environment, "ALIA_LEGACY_TEXT_MAX_DEVICE_BYTES").value_or(0);
-    limits.pinnedHostBytes = ReadAdmissionLimit(environment, "ALIA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES").value_or(0);
-    limits.sessionHostBytes = ReadAdmissionLimit(environment, "ALIA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES").value_or(0);
+    limits.sessionCacheBytes = ReadAdmissionLimit(environment, "AILA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES").value_or(0);
+    limits.deviceBytes = ReadAdmissionLimit(environment, "AILA_LEGACY_TEXT_MAX_DEVICE_BYTES").value_or(0);
+    limits.pinnedHostBytes = ReadAdmissionLimit(environment, "AILA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES").value_or(0);
+    limits.sessionHostBytes = ReadAdmissionLimit(environment, "AILA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES").value_or(0);
     return limits;
 }
 
 template <class T> T Output() {
     T value{};
     value.struct_size = sizeof(T);
-    value.abi_version = ALIA_INFERENCE_ABI_VERSION;
+    value.abi_version = AILA_INFERENCE_ABI_VERSION;
     return value;
 }
-void Check(int32_t code, const AliaInferenceError& error) {
-    if (code == ALIA_INFERENCE_OK) return;
-    const int legacy = code == ALIA_INFERENCE_INVALID_ARGUMENT ? ALIA_ERR_INVALID_ARGUMENT
-        : code == ALIA_INFERENCE_CONTEXT_OVERFLOW ? ALIA_ERR_CONTEXT_OVERFLOW
-        : code == ALIA_INFERENCE_UNSUPPORTED ? ALIA_ERR_MODEL_CAPABILITY : ALIA_ERR_RUNTIME;
+void Check(int32_t code, const AilaInferenceError& error) {
+    if (code == AILA_INFERENCE_OK) return;
+    const int legacy = code == AILA_INFERENCE_INVALID_ARGUMENT ? AILA_ERR_INVALID_ARGUMENT
+        : code == AILA_INFERENCE_CONTEXT_OVERFLOW ? AILA_ERR_CONTEXT_OVERFLOW
+        : code == AILA_INFERENCE_UNSUPPORTED ? AILA_ERR_MODEL_CAPABILITY : AILA_ERR_RUNTIME;
     throw LegacyTextError(legacy, error.message[0] ? error.message : "Inference C ABI operation failed");
 }
 
@@ -86,13 +86,13 @@ void Check(int32_t code, const AliaInferenceError& error) {
 class Api final {
 public:
     explicit Api(const fs::path& runtime) {
-        library = LoadLibraryExW((runtime / L"AliaInference.dll").c_str(), nullptr,
+        library = LoadLibraryExW((runtime / L"AilaInference.dll").c_str(), nullptr,
             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
-        if (!library) throw LegacyTextError(ALIA_ERR_RUNTIME,
-            "Could not load AliaInference.dll from the runtime directory (Win32 " + std::to_string(GetLastError()) + ")");
+        if (!library) throw LegacyTextError(AILA_ERR_RUNTIME,
+            "Could not load AilaInference.dll from the runtime directory (Win32 " + std::to_string(GetLastError()) + ")");
         try {
-#define BIND(name) name = reinterpret_cast<decltype(name)>(GetProcAddress(library, "alia_inference_" #name)); \
-    if (!name) throw LegacyTextError(ALIA_ERR_RUNTIME, "AliaInference.dll is missing " #name)
+#define BIND(name) name = reinterpret_cast<decltype(name)>(GetProcAddress(library, "aila_inference_" #name)); \
+    if (!name) throw LegacyTextError(AILA_ERR_RUNTIME, "AilaInference.dll is missing " #name)
             BIND(abi_version); BIND(build_id);
             BIND(default_client_options); BIND(default_model_options);
             BIND(client_start); BIND(client_shutdown); BIND(client_release);
@@ -101,12 +101,12 @@ public:
             BIND(session_create); BIND(session_query); BIND(session_reset); BIND(session_truncate); BIND(session_release);
             BIND(request_submit_with_policy); BIND(request_prefill); BIND(request_read); BIND(request_cancel); BIND(request_release);
 #undef BIND
-            if (abi_version() != ALIA_INFERENCE_ABI_VERSION || std::string(build_id()) != ALIA_BUILD_ID)
-                throw LegacyTextError(ALIA_ERR_RUNTIME, "Proxy and AliaInference.dll have different ABI/build identities");
+            if (abi_version() != AILA_INFERENCE_ABI_VERSION || std::string(build_id()) != AILA_BUILD_ID)
+                throw LegacyTextError(AILA_ERR_RUNTIME, "Proxy and AilaInference.dll have different ABI/build identities");
         } catch (...) { FreeLibrary(library); library = nullptr; throw; }
     }
     ~Api() { if (library) FreeLibrary(library); }
-#define ENTRY(name) decltype(&alia_inference_##name) name = nullptr
+#define ENTRY(name) decltype(&aila_inference_##name) name = nullptr
     ENTRY(abi_version); ENTRY(build_id); ENTRY(default_client_options); ENTRY(default_model_options);
     ENTRY(client_start); ENTRY(client_shutdown); ENTRY(client_release);
     ENTRY(client_read_log); ENTRY(client_set_log_level);
@@ -123,13 +123,13 @@ struct ModelOwner final {
                         const std::string& directory, uint32_t backend, uint32_t capacity,
                         const AdmissionLimits& admission, const logging::Source& source)
         : api(apiDirectory) {
-        auto error = Output<AliaInferenceError>();
+        auto error = Output<AilaInferenceError>();
         Check(api.default_client_options(&limits, sizeof(limits)), error);
         limits.max_generated_tokens = (std::max)(limits.max_generated_tokens,
-            (std::min)(capacity, ALIA_INFERENCE_EXTENDED_MAX_GENERATED_TOKENS));
+            (std::min)(capacity, AILA_INFERENCE_EXTENDED_MAX_GENERATED_TOKENS));
         if (admission.maxSessions) {
             if (admission.maxSessions > limits.max_sessions)
-                throw LegacyTextError(ALIA_ERR_INVALID_ARGUMENT, "ALIA_LEGACY_TEXT_MAX_SESSIONS exceeds the supported Session count");
+                throw LegacyTextError(AILA_ERR_INVALID_ARGUMENT, "AILA_LEGACY_TEXT_MAX_SESSIONS exceeds the supported Session count");
             limits.max_sessions = admission.maxSessions;
             limits.max_active_requests = (std::min)(limits.max_active_requests, limits.max_sessions);
         }
@@ -143,7 +143,7 @@ struct ModelOwner final {
             Check(api.client_start(runtimeUtf8.c_str(), nullptr, &limits, &client, &error), error);
             SetLogLevel(logging::level());
             logPump = std::thread([this] { PumpLogs(); });
-            auto options = Output<AliaInferenceModelOptions>();
+            auto options = Output<AilaInferenceModelOptions>();
             Check(api.default_model_options(&options, sizeof(options)), error);
             options.max_sequence_length = capacity;
             options.max_sessions = limits.max_sessions;
@@ -153,7 +153,7 @@ struct ModelOwner final {
             options.max_pinned_host_bytes = admission.pinnedHostBytes;
             options.max_session_host_bytes = admission.sessionHostBytes;
             Check(api.model_load(client, backend, directory.c_str(), &options, 600000, &model, &error), error);
-            info = Output<AliaInferenceModelInfo>();
+            info = Output<AilaInferenceModelInfo>();
             Check(api.model_info(model, &info, &error), error);
         } catch (...) { Close(); throw; }
     }
@@ -193,11 +193,11 @@ struct ModelOwner final {
     }
     void PumpLogs() noexcept {
         while (!stopLogs.load()) {
-            auto event = Output<AliaInferenceLogEvent>();
+            auto event = Output<AilaInferenceLogEvent>();
             const auto result = api.client_read_log(client, 100, &event, nullptr);
-            if (result == ALIA_INFERENCE_TIMEOUT) continue;
-            if (result == ALIA_INFERENCE_END_OF_STREAM || result == ALIA_INFERENCE_CLOSED) return;
-            if (result != ALIA_INFERENCE_OK) {
+            if (result == AILA_INFERENCE_TIMEOUT) continue;
+            if (result == AILA_INFERENCE_END_OF_STREAM || result == AILA_INFERENCE_CLOSED) return;
+            if (result != AILA_INFERENCE_OK) {
                 RouteLog(3, "[Inference] Worker log reader failed");
                 return;
             }
@@ -207,15 +207,15 @@ struct ModelOwner final {
     void SetLogLevel(int level) {
         std::lock_guard<std::mutex> lock(logLevelMutex);
         if (appliedLogLevel == level) return;
-        auto error = Output<AliaInferenceError>();
+        auto error = Output<AilaInferenceError>();
         Check(api.client_set_log_level(client, static_cast<uint32_t>(level), 30000, &error), error);
         appliedLogLevel = level;
     }
     Api api;
-    AliaInferenceClientOptions limits{};
-    AliaInferenceModelInfo info{};
-    AliaInferenceClientHandle client = 0;
-    AliaInferenceModelHandle model = 0;
+    AilaInferenceClientOptions limits{};
+    AilaInferenceModelInfo info{};
+    AilaInferenceClientHandle client = 0;
+    AilaInferenceModelHandle model = 0;
     std::atomic<uint32_t> sessions{0};
     std::mutex logSourcesMutex;
     std::vector<std::weak_ptr<logging::SourceState>> logSources;
@@ -227,37 +227,37 @@ struct ModelOwner final {
 
 class TokenStream final : public LegacyTokenStream {
 public:
-    TokenStream(std::shared_ptr<ModelOwner> owner, AliaInferenceRequestHandle request)
+    TokenStream(std::shared_ptr<ModelOwner> owner, AilaInferenceRequestHandle request)
         : owner(std::move(owner)), request(request), deadline(Clock::now() + std::chrono::minutes(10)) {}
     ~TokenStream() override { owner->api.request_release(request, nullptr); }
-    AliaInferenceEvent Read() override {
-        auto error = Output<AliaInferenceError>();
+    AilaInferenceEvent Read() override {
+        auto error = Output<AilaInferenceError>();
         for (;;) {
-            auto event = Output<AliaInferenceEvent>();
+            auto event = Output<AilaInferenceEvent>();
             const auto result = owner->api.request_read(request, 100, &event, &error);
-            if (result == ALIA_INFERENCE_TIMEOUT && Clock::now() < deadline) continue;
+            if (result == AILA_INFERENCE_TIMEOUT && Clock::now() < deadline) continue;
             Check(result, error);
-            if (event.kind == ALIA_INFERENCE_EVENT_TERMINAL &&
-                (event.local_failure || event.progress.status == ALIA_INFERENCE_FAILED))
-                throw LegacyTextError(ALIA_ERR_RUNTIME, event.progress.message[0] ? event.progress.message : "Inference request failed");
+            if (event.kind == AILA_INFERENCE_EVENT_TERMINAL &&
+                (event.local_failure || event.progress.status == AILA_INFERENCE_FAILED))
+                throw LegacyTextError(AILA_ERR_RUNTIME, event.progress.message[0] ? event.progress.message : "Inference request failed");
             return event;
         }
     }
     void Cancel() override {
-        auto error = Output<AliaInferenceError>();
+        auto error = Output<AilaInferenceError>();
         uint32_t requested = 0;
         Check(owner->api.request_cancel(request, 30000, &requested, &error), error);
     }
 private:
     std::shared_ptr<ModelOwner> owner;
-    AliaInferenceRequestHandle request;
+    AilaInferenceRequestHandle request;
     Clock::time_point deadline;
 };
 
 class TokenSession final : public LegacyTokenSession {
 public:
     explicit TokenSession(std::shared_ptr<ModelOwner> owner, const logging::Source& source) : owner(std::move(owner)) {
-        auto error = Output<AliaInferenceError>();
+        auto error = Output<AilaInferenceError>();
         this->owner->AttachLogSource(source);
         Check(this->owner->api.session_create(this->owner->model, 600000, &session, &error), error);
     }
@@ -271,40 +271,40 @@ public:
     uint64_t MaxOutstandingTokens() const override { return owner->limits.max_outstanding_tokens; }
     uint32_t MaxPrefillChunk() const override { return owner->limits.max_prefill_chunk_size; }
     uint32_t ContextLength() override {
-        auto error = Output<AliaInferenceError>();
-        auto info = Output<AliaInferenceSessionInfo>();
+        auto error = Output<AilaInferenceError>();
+        auto info = Output<AilaInferenceSessionInfo>();
         Check(owner->api.session_query(session, 30000, &info, &error), error);
-        if (info.busy || !info.has_context_length) throw LegacyTextError(ALIA_ERR_RUNTIME, "Inference Session is busy");
+        if (info.busy || !info.has_context_length) throw LegacyTextError(AILA_ERR_RUNTIME, "Inference Session is busy");
         return info.context_length;
     }
     void Reset() override {
-        auto error = Output<AliaInferenceError>();
-        auto info = Output<AliaInferenceSessionInfo>();
+        auto error = Output<AilaInferenceError>();
+        auto info = Output<AilaInferenceSessionInfo>();
         Check(owner->api.session_reset(session, 600000, &info, &error), error);
     }
     void SetLogLevel(int level) override { owner->SetLogLevel(level); }
     uint32_t Truncate(uint32_t length) override {
-        auto error = Output<AliaInferenceError>();
-        auto info = Output<AliaInferenceSessionInfo>();
+        auto error = Output<AilaInferenceError>();
+        auto info = Output<AilaInferenceSessionInfo>();
         Check(owner->api.session_truncate(session, length, 600000, &info, &error), error);
         return info.context_length;
     }
     void Prefill(const std::vector<int>& tokens, uint32_t chunk) override {
-        auto error = Output<AliaInferenceError>();
-        AliaInferenceRequestHandle request = 0;
+        auto error = Output<AilaInferenceError>();
+        AilaInferenceRequestHandle request = 0;
         Check(owner->api.request_prefill(session, tokens.data(), static_cast<uint32_t>(tokens.size()),
                                         chunk, 30000, &request, &error), error);
         TokenStream stream(owner, request);
         const auto event = stream.Read();
-        if (event.kind != ALIA_INFERENCE_EVENT_TERMINAL || event.progress.status != ALIA_INFERENCE_COMPLETED ||
+        if (event.kind != AILA_INFERENCE_EVENT_TERMINAL || event.progress.status != AILA_INFERENCE_COMPLETED ||
             event.progress.generated_tokens || event.progress.prompt_tokens_processed != tokens.size())
-            throw LegacyTextError(ALIA_ERR_RUNTIME, "Prefix replay did not complete the supplied prefix");
+            throw LegacyTextError(AILA_ERR_RUNTIME, "Prefix replay did not complete the supplied prefix");
     }
     std::unique_ptr<LegacyTokenStream> Submit(const std::vector<int>& tokens,
-                                             const AliaInferenceRequestOptions& options,
-                                             const AliaInferenceRequestPolicy& policy) override {
-        auto error = Output<AliaInferenceError>();
-        AliaInferenceRequestHandle request = 0;
+                                             const AilaInferenceRequestOptions& options,
+                                             const AilaInferenceRequestPolicy& policy) override {
+        auto error = Output<AilaInferenceError>();
+        AilaInferenceRequestHandle request = 0;
         Check(owner->api.request_submit_with_policy(session, tokens.data(), static_cast<uint32_t>(tokens.size()),
             &options, &policy, 30000, &request, &error), error);
         try { return std::make_unique<TokenStream>(owner, request); }
@@ -312,12 +312,12 @@ public:
     }
 private:
     std::shared_ptr<ModelOwner> owner;
-    AliaInferenceSessionHandle session = 0;
+    AilaInferenceSessionHandle session = 0;
 };
 
 std::wstring EnvironmentKey() {
     wchar_t* block = GetEnvironmentStringsW();
-    if (!block) throw LegacyTextError(ALIA_ERR_RUNTIME, "Could not snapshot Worker environment");
+    if (!block) throw LegacyTextError(AILA_ERR_RUNTIME, "Could not snapshot Worker environment");
     struct Release { wchar_t* p; ~Release() { FreeEnvironmentStringsW(p); } } release{block};
     const wchar_t* end = block;
     while (*end) end += wcslen(end) + 1;
@@ -352,10 +352,10 @@ std::unique_ptr<LegacyTokenSession> CreateLegacyTokenSession(
             pool[key] = owner;
         }
         if (owner->sessions >= owner->limits.max_sessions)
-            throw LegacyTextError(ALIA_ERR_RUNTIME, "Shared legacy text model reached its Session limit");
+            throw LegacyTextError(AILA_ERR_RUNTIME, "Shared legacy text model reached its Session limit");
         ++owner->sessions;
     }
     try { return std::make_unique<TokenSession>(owner, source); }
     catch (...) { --owner->sessions; throw; }
 }
-} // namespace alia::proxy
+} // namespace aila::proxy

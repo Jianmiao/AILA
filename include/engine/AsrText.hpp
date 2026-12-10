@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-namespace alia_asr {
+namespace aila_asr {
 
 std::vector<uint32_t> utf8_to_utf32(const std::string& text);
 
@@ -22,4 +22,4 @@ std::string to_lowercase(const std::string& str);
 
 void parse_asr_output(const std::string& raw, const std::string& user_language, std::string& language_out, std::string& text_out);
 
-} // namespace alia_asr
+} // namespace aila_asr

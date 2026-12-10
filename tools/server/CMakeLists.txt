@@ -3,34 +3,34 @@ cmake_minimum_required(VERSION 3.24)
 # Keep this a separate host-only project: the repository's top-level project
 # selects the oneAPI compiler and owns the independently built Worker.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreadedDLL" CACHE STRING "Server CRT linkage")
-project(AliaServer LANGUAGES CXX)
+project(AilaServer LANGUAGES CXX)
 
 if(WIN32)
     if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
-        message(FATAL_ERROR "AliaServer requires ordinary Windows MSVC (cl.exe).")
+        message(FATAL_ERROR "AilaServer requires ordinary Windows MSVC (cl.exe).")
     endif()
     if(NOT CMAKE_MSVC_RUNTIME_LIBRARY STREQUAL "MultiThreadedDLL")
         message(FATAL_ERROR "The pinned server dependencies require /MD.")
     endif()
 elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    message(FATAL_ERROR "AliaServer supports Windows (MSVC) and Linux (GCC/Clang).")
+    message(FATAL_ERROR "AilaServer supports Windows (MSVC) and Linux (GCC/Clang).")
 endif()
 if(NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
-    message(FATAL_ERROR "AliaServer requires a 64-bit toolchain.")
+    message(FATAL_ERROR "AilaServer requires a 64-bit toolchain.")
 endif()
 
-function(alia_detect_msvc_include_prefix)
+function(aila_detect_msvc_include_prefix)
     # Some MSVC installations emit UTF-8 even when CMake's ENCODING AUTO
     # selects the ANSI code page. Ninja compares raw bytes, so do not decode
     # the compiler's localized /showIncludes prefix or assume VSLANG works.
-    set(probe_dir "${CMAKE_BINARY_DIR}/CMakeFiles/AliaShowIncludes")
+    set(probe_dir "${CMAKE_BINARY_DIR}/CMakeFiles/AilaShowIncludes")
     file(MAKE_DIRECTORY "${probe_dir}")
-    file(WRITE "${probe_dir}/alia_server_include_probe.hpp" "#pragma once\n")
-    file(WRITE "${probe_dir}/alia_server_include_probe.cpp"
-        "#include \"alia_server_include_probe.hpp\"\nint alia_server_include_probe() { return 0; }\n")
+    file(WRITE "${probe_dir}/aila_server_include_probe.hpp" "#pragma once\n")
+    file(WRITE "${probe_dir}/aila_server_include_probe.cpp"
+        "#include \"aila_server_include_probe.hpp\"\nint aila_server_include_probe() { return 0; }\n")
     execute_process(
         COMMAND "${CMAKE_CXX_COMPILER}" /nologo /TP /c /std:c++17 /MD /utf-8
-            /showIncludes /Foalia_server_include_probe.obj alia_server_include_probe.cpp
+            /showIncludes /Foaila_server_include_probe.obj aila_server_include_probe.cpp
         WORKING_DIRECTORY "${probe_dir}"
         OUTPUT_VARIABLE probe_stdout
         ERROR_VARIABLE probe_stderr
@@ -44,7 +44,7 @@ function(alia_detect_msvc_include_prefix)
     endif()
     # Match only our known header, with a drive-qualified or UNC path. Keep
     # the exact prefix whitespace, including the first include-depth indent.
-    if(NOT "${probe_stdout}" MATCHES "(^|\n)([^\r\n]*[ \t])(([A-Za-z]:[/\\\\]|\\\\\\\\)[^\r\n]*alia_server_include_probe\\.hpp)\r?(\n|$)")
+    if(NOT "${probe_stdout}" MATCHES "(^|\n)([^\r\n]*[ \t])(([A-Za-z]:[/\\\\]|\\\\\\\\)[^\r\n]*aila_server_include_probe\\.hpp)\r?(\n|$)")
         message(FATAL_ERROR "Cannot identify MSVC /showIncludes output; see ${probe_dir}/stdout.bin.")
     endif()
     set(probe_prefix "${CMAKE_MATCH_2}")
@@ -53,12 +53,12 @@ function(alia_detect_msvc_include_prefix)
     file(WRITE "${probe_dir}/prefix.sha256" "${probe_hash}\n")
     set(CMAKE_CL_SHOWINCLUDES_PREFIX "${probe_prefix}" PARENT_SCOPE)
     set(CMAKE_CXX_CL_SHOWINCLUDES_PREFIX "${probe_prefix}" PARENT_SCOPE)
-    set(ALIA_SERVER_MSVC_DEPS_PREFIX_SHA256 "${probe_hash}" PARENT_SCOPE)
+    set(AILA_SERVER_MSVC_DEPS_PREFIX_SHA256 "${probe_hash}" PARENT_SCOPE)
     message(STATUS "MSVC /showIncludes raw prefix SHA256: ${probe_hash}")
 endfunction()
 
 if(MSVC AND CMAKE_GENERATOR MATCHES "^Ninja")
-    alia_detect_msvc_include_prefix()
+    aila_detect_msvc_include_prefix()
 endif()
 
 set(CMAKE_CXX_STANDARD 17)
@@ -75,34 +75,34 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}")
 set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib")
 
-get_filename_component(ALIA_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
-file(READ "${ALIA_REPO_ROOT}/VERSION.txt" ALIA_VERSION_RAW)
-string(STRIP "${ALIA_VERSION_RAW}" ALIA_PUBLIC_API_VERSION)
-if(NOT ALIA_PUBLIC_API_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
-    message(FATAL_ERROR "Invalid VERSION.txt file contents: '${ALIA_PUBLIC_API_VERSION}'")
+get_filename_component(AILA_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../.." ABSOLUTE)
+file(READ "${AILA_REPO_ROOT}/VERSION.txt" AILA_VERSION_RAW)
+string(STRIP "${AILA_VERSION_RAW}" AILA_PUBLIC_API_VERSION)
+if(NOT AILA_PUBLIC_API_VERSION MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    message(FATAL_ERROR "Invalid VERSION.txt file contents: '${AILA_PUBLIC_API_VERSION}'")
 endif()
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ALIA_REPO_ROOT}/VERSION.txt")
-string(REPLACE "." "\\." ALIA_VERSION_REGEX "${ALIA_PUBLIC_API_VERSION}")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${AILA_REPO_ROOT}/VERSION.txt")
+string(REPLACE "." "\\." AILA_VERSION_REGEX "${AILA_PUBLIC_API_VERSION}")
 
-set(ALIA_WORKER_BUILD_ID "" CACHE STRING "Exact build identity of the external Worker")
-if(NOT ALIA_WORKER_BUILD_ID MATCHES "^alia-${ALIA_VERSION_REGEX}-abi1-([0-9a-f]+)$")
-    message(FATAL_ERROR "ALIA_WORKER_BUILD_ID must match alia-${ALIA_PUBLIC_API_VERSION}-abi1-<40-hex-commit>.")
+set(AILA_WORKER_BUILD_ID "" CACHE STRING "Exact build identity of the external Worker")
+if(NOT AILA_WORKER_BUILD_ID MATCHES "^aila-${AILA_VERSION_REGEX}-abi1-([0-9a-f]+)$")
+    message(FATAL_ERROR "AILA_WORKER_BUILD_ID must match aila-${AILA_PUBLIC_API_VERSION}-abi1-<40-hex-commit>.")
 endif()
-string(LENGTH "${CMAKE_MATCH_1}" ALIA_WORKER_COMMIT_LENGTH)
-if(NOT ALIA_WORKER_COMMIT_LENGTH EQUAL 40)
-    message(FATAL_ERROR "ALIA_WORKER_BUILD_ID must contain the full 40-character Worker commit.")
+string(LENGTH "${CMAKE_MATCH_1}" AILA_WORKER_COMMIT_LENGTH)
+if(NOT AILA_WORKER_COMMIT_LENGTH EQUAL 40)
+    message(FATAL_ERROR "AILA_WORKER_BUILD_ID must contain the full 40-character Worker commit.")
 endif()
 
-set(ALIA_FAKE_WORKER_PATH "" CACHE FILEPATH "External AliaFakeInferenceWorker.exe for pipe tests")
+set(AILA_FAKE_WORKER_PATH "" CACHE FILEPATH "External AilaFakeInferenceWorker.exe for pipe tests")
 if(WIN32)
-if(NOT IS_ABSOLUTE "${ALIA_FAKE_WORKER_PATH}" OR
-   NOT EXISTS "${ALIA_FAKE_WORKER_PATH}" OR IS_DIRECTORY "${ALIA_FAKE_WORKER_PATH}")
-    message(FATAL_ERROR "ALIA_FAKE_WORKER_PATH must name an existing absolute Worker executable.")
+if(NOT IS_ABSOLUTE "${AILA_FAKE_WORKER_PATH}" OR
+   NOT EXISTS "${AILA_FAKE_WORKER_PATH}" OR IS_DIRECTORY "${AILA_FAKE_WORKER_PATH}")
+    message(FATAL_ERROR "AILA_FAKE_WORKER_PATH must name an existing absolute Worker executable.")
 endif()
-if(ALIA_FAKE_WORKER_PATH MATCHES "[\";\r\n]")
-    message(FATAL_ERROR "ALIA_FAKE_WORKER_PATH cannot contain quotes, semicolons or line breaks.")
+if(AILA_FAKE_WORKER_PATH MATCHES "[\";\r\n]")
+    message(FATAL_ERROR "AILA_FAKE_WORKER_PATH cannot contain quotes, semicolons or line breaks.")
 endif()
-file(TO_CMAKE_PATH "${ALIA_FAKE_WORKER_PATH}" ALIA_FAKE_WORKER_PATH)
+file(TO_CMAKE_PATH "${AILA_FAKE_WORKER_PATH}" AILA_FAKE_WORKER_PATH)
 endif()
 find_package(Threads REQUIRED)
 if(NOT WIN32)
@@ -110,9 +110,9 @@ if(NOT WIN32)
     # from tools/server/dependencies-linux.sh.
     find_package(Trantor 1.5.24 EXACT CONFIG REQUIRED)
     find_package(Drogon 1.9.11 EXACT CONFIG REQUIRED)
-    add_library(AliaServerJsonCpp INTERFACE)
-    target_link_libraries(AliaServerJsonCpp INTERFACE Jsoncpp_lib)
-    add_library(JsonCpp::JsonCpp ALIAS AliaServerJsonCpp)
+    add_library(AilaServerJsonCpp INTERFACE)
+    target_link_libraries(AilaServerJsonCpp INTERFACE Jsoncpp_lib)
+    add_library(JsonCpp::JsonCpp ALIAS AilaServerJsonCpp)
 else()
 find_package(jsoncpp 1.9.6 EXACT CONFIG REQUIRED)
 find_package(ZLIB 1.3.1 EXACT REQUIRED)
@@ -138,157 +138,157 @@ foreach(dependency IN ITEMS jsoncpp_static Trantor::Trantor Drogon::Drogon)
 endforeach()
 endif()
 
-add_library(AliaServerBuildOptions INTERFACE)
-target_compile_features(AliaServerBuildOptions INTERFACE cxx_std_17)
+add_library(AilaServerBuildOptions INTERFACE)
+target_compile_features(AilaServerBuildOptions INTERFACE cxx_std_17)
 if(MSVC)
-target_compile_definitions(AliaServerBuildOptions INTERFACE NOMINMAX WIN32_LEAN_AND_MEAN)
-target_compile_options(AliaServerBuildOptions INTERFACE /W4 /utf-8 /EHsc /fp:precise /bigobj)
+target_compile_definitions(AilaServerBuildOptions INTERFACE NOMINMAX WIN32_LEAN_AND_MEAN)
+target_compile_options(AilaServerBuildOptions INTERFACE /W4 /utf-8 /EHsc /fp:precise /bigobj)
 else()
-target_compile_options(AliaServerBuildOptions INTERFACE -Wall -Wextra -fno-fast-math)
+target_compile_options(AilaServerBuildOptions INTERFACE -Wall -Wextra -fno-fast-math)
 endif()
-if(DEFINED ALIA_SERVER_MSVC_DEPS_PREFIX_SHA256)
+if(DEFINED AILA_SERVER_MSVC_DEPS_PREFIX_SHA256)
     # Ninja does not include msvc_deps_prefix in its command hash. Changing a
     # bad prefix alone leaves existing zero-dependency objects "up to date".
     # Put the measured prefix in each command's identity to rebuild those
     # objects once, and again if the compiler's output locale ever changes.
-    target_compile_definitions(AliaServerBuildOptions INTERFACE
-        ALIA_SERVER_MSVC_DEPS_PREFIX_SHA256="${ALIA_SERVER_MSVC_DEPS_PREFIX_SHA256}")
+    target_compile_definitions(AilaServerBuildOptions INTERFACE
+        AILA_SERVER_MSVC_DEPS_PREFIX_SHA256="${AILA_SERVER_MSVC_DEPS_PREFIX_SHA256}")
 endif()
 
-add_library(AliaServerSimdjson STATIC "${ALIA_REPO_ROOT}/third_party/simdjson/simdjson.cpp")
-target_include_directories(AliaServerSimdjson SYSTEM PUBLIC "${ALIA_REPO_ROOT}/third_party/simdjson")
-target_link_libraries(AliaServerSimdjson PUBLIC AliaServerBuildOptions)
+add_library(AilaServerSimdjson STATIC "${AILA_REPO_ROOT}/third_party/simdjson/simdjson.cpp")
+target_include_directories(AilaServerSimdjson SYSTEM PUBLIC "${AILA_REPO_ROOT}/third_party/simdjson")
+target_link_libraries(AilaServerSimdjson PUBLIC AilaServerBuildOptions)
 
-add_library(AliaServerProtocol STATIC
-    "${ALIA_REPO_ROOT}/src/ipc/IpcProtocol.cpp"
-    "${ALIA_REPO_ROOT}/src/ipc/InferenceProtocol.cpp")
-target_include_directories(AliaServerProtocol PUBLIC
-    "${ALIA_REPO_ROOT}/include"
-    "${ALIA_REPO_ROOT}/src")
-target_link_libraries(AliaServerProtocol PUBLIC AliaServerSimdjson)
+add_library(AilaServerProtocol STATIC
+    "${AILA_REPO_ROOT}/src/ipc/IpcProtocol.cpp"
+    "${AILA_REPO_ROOT}/src/ipc/InferenceProtocol.cpp")
+target_include_directories(AilaServerProtocol PUBLIC
+    "${AILA_REPO_ROOT}/include"
+    "${AILA_REPO_ROOT}/src")
+target_link_libraries(AilaServerProtocol PUBLIC AilaServerSimdjson)
 
-add_library(AliaServerClient STATIC
-    "${ALIA_REPO_ROOT}/src/runtime/InferenceClient.cpp"
-    "${ALIA_REPO_ROOT}/src/runtime/InferencePipeTransport.cpp"
-    "${ALIA_REPO_ROOT}/src/runtime/RuntimeDirectory.cpp"
-    "${ALIA_REPO_ROOT}/src/runtime/ChildEnvironment.cpp"
-    "${ALIA_REPO_ROOT}/src/runtime/WorkerProcess.cpp"
-    "${ALIA_REPO_ROOT}/src/ipc/Win32Pipe.cpp")
-target_link_libraries(AliaServerClient PUBLIC AliaServerProtocol Threads::Threads)
+add_library(AilaServerClient STATIC
+    "${AILA_REPO_ROOT}/src/runtime/InferenceClient.cpp"
+    "${AILA_REPO_ROOT}/src/runtime/InferencePipeTransport.cpp"
+    "${AILA_REPO_ROOT}/src/runtime/RuntimeDirectory.cpp"
+    "${AILA_REPO_ROOT}/src/runtime/ChildEnvironment.cpp"
+    "${AILA_REPO_ROOT}/src/runtime/WorkerProcess.cpp"
+    "${AILA_REPO_ROOT}/src/ipc/Win32Pipe.cpp")
+target_link_libraries(AilaServerClient PUBLIC AilaServerProtocol Threads::Threads)
 
-add_library(AliaServerChat STATIC
-    "${ALIA_REPO_ROOT}/src/server/ChatCodec.cpp"
-    "${ALIA_REPO_ROOT}/src/utils/Tokenizer.cpp"
-    "${ALIA_REPO_ROOT}/src/profile/Profiling.cpp"
-    "${ALIA_REPO_ROOT}/src/chat/AssistantOutputParser.cpp"
-    "${ALIA_REPO_ROOT}/src/chat/BuiltinTemplates.cpp"
-    "${ALIA_REPO_ROOT}/src/chat/ChatFormatter.cpp"
-    "${ALIA_REPO_ROOT}/src/chat/ChatJson.cpp"
-    "${ALIA_REPO_ROOT}/src/chat/ChatStreamJson.cpp"
-    "${ALIA_REPO_ROOT}/src/chat/ChatSessionState.cpp"
-    "${ALIA_REPO_ROOT}/src/chat/ChatTemplateEngine.cpp"
-    "${ALIA_REPO_ROOT}/src/chat/StructuredStreamParser.cpp"
-    "${ALIA_REPO_ROOT}/src/chat/ToolPolicy.cpp"
-    "${ALIA_REPO_ROOT}/src/templates/jinja/lexer.cpp"
-    "${ALIA_REPO_ROOT}/src/templates/jinja/parser.cpp"
-    "${ALIA_REPO_ROOT}/src/templates/jinja/runtime.cpp"
-    "${ALIA_REPO_ROOT}/src/templates/jinja/jinja_string.cpp"
-    "${ALIA_REPO_ROOT}/src/templates/jinja/jinja_unicode.cpp"
-    "${ALIA_REPO_ROOT}/src/templates/jinja/value.cpp")
-target_include_directories(AliaServerChat PRIVATE "${ALIA_REPO_ROOT}/src/templates/jinja")
-target_link_libraries(AliaServerChat PUBLIC AliaServerClient JsonCpp::JsonCpp)
+add_library(AilaServerChat STATIC
+    "${AILA_REPO_ROOT}/src/server/ChatCodec.cpp"
+    "${AILA_REPO_ROOT}/src/utils/Tokenizer.cpp"
+    "${AILA_REPO_ROOT}/src/profile/Profiling.cpp"
+    "${AILA_REPO_ROOT}/src/chat/AssistantOutputParser.cpp"
+    "${AILA_REPO_ROOT}/src/chat/BuiltinTemplates.cpp"
+    "${AILA_REPO_ROOT}/src/chat/ChatFormatter.cpp"
+    "${AILA_REPO_ROOT}/src/chat/ChatJson.cpp"
+    "${AILA_REPO_ROOT}/src/chat/ChatStreamJson.cpp"
+    "${AILA_REPO_ROOT}/src/chat/ChatSessionState.cpp"
+    "${AILA_REPO_ROOT}/src/chat/ChatTemplateEngine.cpp"
+    "${AILA_REPO_ROOT}/src/chat/StructuredStreamParser.cpp"
+    "${AILA_REPO_ROOT}/src/chat/ToolPolicy.cpp"
+    "${AILA_REPO_ROOT}/src/templates/jinja/lexer.cpp"
+    "${AILA_REPO_ROOT}/src/templates/jinja/parser.cpp"
+    "${AILA_REPO_ROOT}/src/templates/jinja/runtime.cpp"
+    "${AILA_REPO_ROOT}/src/templates/jinja/jinja_string.cpp"
+    "${AILA_REPO_ROOT}/src/templates/jinja/jinja_unicode.cpp"
+    "${AILA_REPO_ROOT}/src/templates/jinja/value.cpp")
+target_include_directories(AilaServerChat PRIVATE "${AILA_REPO_ROOT}/src/templates/jinja")
+target_link_libraries(AilaServerChat PUBLIC AilaServerClient JsonCpp::JsonCpp)
 
-set(ALIA_WEBUI_INPUT_DIR "${ALIA_REPO_ROOT}/src/server/webui")
-set(ALIA_WEBUI_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
-set(ALIA_WEBUI_ASSETS
-    "${ALIA_WEBUI_INPUT_DIR}/index.html"
-    "${ALIA_WEBUI_INPUT_DIR}/app.css"
-    "${ALIA_WEBUI_INPUT_DIR}/i18n.js"
-    "${ALIA_WEBUI_INPUT_DIR}/markdown.js"
-    "${ALIA_WEBUI_INPUT_DIR}/extras.js"
-    "${ALIA_WEBUI_INPUT_DIR}/monitor.js"
-    "${ALIA_WEBUI_INPUT_DIR}/app.js"
-    "${ALIA_REPO_ROOT}/assets/logo.svg")
-set(ALIA_WEBUI_GENERATED_HPP "${ALIA_WEBUI_OUTPUT_DIR}/WebUiAssets.hpp")
-set(ALIA_WEBUI_GENERATED_CPP "${ALIA_WEBUI_OUTPUT_DIR}/WebUiAssets.cpp")
+set(AILA_WEBUI_INPUT_DIR "${AILA_REPO_ROOT}/src/server/webui")
+set(AILA_WEBUI_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+set(AILA_WEBUI_ASSETS
+    "${AILA_WEBUI_INPUT_DIR}/index.html"
+    "${AILA_WEBUI_INPUT_DIR}/app.css"
+    "${AILA_WEBUI_INPUT_DIR}/i18n.js"
+    "${AILA_WEBUI_INPUT_DIR}/markdown.js"
+    "${AILA_WEBUI_INPUT_DIR}/extras.js"
+    "${AILA_WEBUI_INPUT_DIR}/monitor.js"
+    "${AILA_WEBUI_INPUT_DIR}/app.js"
+    "${AILA_REPO_ROOT}/assets/logo.svg")
+set(AILA_WEBUI_GENERATED_HPP "${AILA_WEBUI_OUTPUT_DIR}/WebUiAssets.hpp")
+set(AILA_WEBUI_GENERATED_CPP "${AILA_WEBUI_OUTPUT_DIR}/WebUiAssets.cpp")
 
 add_custom_command(
-    OUTPUT "${ALIA_WEBUI_GENERATED_HPP}" "${ALIA_WEBUI_GENERATED_CPP}"
+    OUTPUT "${AILA_WEBUI_GENERATED_HPP}" "${AILA_WEBUI_GENERATED_CPP}"
     COMMAND "${CMAKE_COMMAND}"
-        "-DINPUT_DIR=${ALIA_WEBUI_INPUT_DIR}"
-        "-DOUTPUT_DIR=${ALIA_WEBUI_OUTPUT_DIR}"
-        "-DLOGO_PATH=${ALIA_REPO_ROOT}/assets/logo.svg"
+        "-DINPUT_DIR=${AILA_WEBUI_INPUT_DIR}"
+        "-DOUTPUT_DIR=${AILA_WEBUI_OUTPUT_DIR}"
+        "-DLOGO_PATH=${AILA_REPO_ROOT}/assets/logo.svg"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/EmbedWebUi.cmake"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/EmbedWebUi.cmake" ${ALIA_WEBUI_ASSETS}
-    COMMENT "Embedding offline WebUI assets into AliaServer"
+    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/EmbedWebUi.cmake" ${AILA_WEBUI_ASSETS}
+    COMMENT "Embedding offline WebUI assets into AilaServer"
     VERBATIM)
 
-add_library(AliaServerCore STATIC
-    "${ALIA_REPO_ROOT}/src/server/ServerConfig.cpp"
-    "${ALIA_REPO_ROOT}/src/server/ServerLog.cpp"
-    "${ALIA_REPO_ROOT}/src/server/SystemTelemetry.cpp"
-    "${ALIA_REPO_ROOT}/src/server/MediaWorkerClient.cpp"
-    "${ALIA_REPO_ROOT}/src/server/EnvCatalog.cpp"
-    "${ALIA_REPO_ROOT}/src/utils/ModelSpec.cpp")
-target_link_libraries(AliaServerCore PUBLIC AliaServerChat Drogon::Drogon)
+add_library(AilaServerCore STATIC
+    "${AILA_REPO_ROOT}/src/server/ServerConfig.cpp"
+    "${AILA_REPO_ROOT}/src/server/ServerLog.cpp"
+    "${AILA_REPO_ROOT}/src/server/SystemTelemetry.cpp"
+    "${AILA_REPO_ROOT}/src/server/MediaWorkerClient.cpp"
+    "${AILA_REPO_ROOT}/src/server/EnvCatalog.cpp"
+    "${AILA_REPO_ROOT}/src/utils/ModelSpec.cpp")
+target_link_libraries(AilaServerCore PUBLIC AilaServerChat Drogon::Drogon)
 
-add_executable(AliaServer
-    "${ALIA_REPO_ROOT}/src/server/ServerMain.cpp"
-    "${ALIA_REPO_ROOT}/src/server/HttpServer.cpp"
-    "${ALIA_WEBUI_GENERATED_HPP}"
-    "${ALIA_WEBUI_GENERATED_CPP}")
-target_include_directories(AliaServer PRIVATE "${ALIA_WEBUI_OUTPUT_DIR}")
-target_compile_definitions(AliaServer PRIVATE ALIA_WORKER_BUILD_ID="${ALIA_WORKER_BUILD_ID}")
-target_link_libraries(AliaServer PRIVATE AliaServerCore)
+add_executable(AilaServer
+    "${AILA_REPO_ROOT}/src/server/ServerMain.cpp"
+    "${AILA_REPO_ROOT}/src/server/HttpServer.cpp"
+    "${AILA_WEBUI_GENERATED_HPP}"
+    "${AILA_WEBUI_GENERATED_CPP}")
+target_include_directories(AilaServer PRIVATE "${AILA_WEBUI_OUTPUT_DIR}")
+target_compile_definitions(AilaServer PRIVATE AILA_WORKER_BUILD_ID="${AILA_WORKER_BUILD_ID}")
+target_link_libraries(AilaServer PRIVATE AilaServerCore)
 
 enable_testing()
 if(WIN32)
 # Exercises the pinned Windows Trantor poller.
-add_executable(AliaServerChannelTests "${ALIA_REPO_ROOT}/tests/server/ChannelTests.cpp")
-target_link_libraries(AliaServerChannelTests PRIVATE AliaServerBuildOptions Trantor::Trantor)
-add_test(NAME AliaServerChannelTests COMMAND AliaServerChannelTests)
-set_tests_properties(AliaServerChannelTests PROPERTIES LABELS "cpu;server;transport" TIMEOUT 30)
+add_executable(AilaServerChannelTests "${AILA_REPO_ROOT}/tests/server/ChannelTests.cpp")
+target_link_libraries(AilaServerChannelTests PRIVATE AilaServerBuildOptions Trantor::Trantor)
+add_test(NAME AilaServerChannelTests COMMAND AilaServerChannelTests)
+set_tests_properties(AilaServerChannelTests PROPERTIES LABELS "cpu;server;transport" TIMEOUT 30)
 endif()
 
-add_executable(AliaServerChatTests "${ALIA_REPO_ROOT}/tests/server/ChatCodecTests.cpp")
-target_link_libraries(AliaServerChatTests PRIVATE AliaServerChat)
-add_test(NAME AliaServerChatTests COMMAND AliaServerChatTests)
-set_tests_properties(AliaServerChatTests PROPERTIES LABELS "cpu;server;chat" TIMEOUT 60)
+add_executable(AilaServerChatTests "${AILA_REPO_ROOT}/tests/server/ChatCodecTests.cpp")
+target_link_libraries(AilaServerChatTests PRIVATE AilaServerChat)
+add_test(NAME AilaServerChatTests COMMAND AilaServerChatTests)
+set_tests_properties(AilaServerChatTests PROPERTIES LABELS "cpu;server;chat" TIMEOUT 60)
 
-add_executable(AliaServerClientTests "${ALIA_REPO_ROOT}/tests/runtime/InferenceClientTests.cpp")
-target_link_libraries(AliaServerClientTests PRIVATE AliaServerClient)
-add_test(NAME AliaServerClientTests COMMAND AliaServerClientTests)
-set_tests_properties(AliaServerClientTests PROPERTIES LABELS "cpu;server;ipc" TIMEOUT 90)
+add_executable(AilaServerClientTests "${AILA_REPO_ROOT}/tests/runtime/InferenceClientTests.cpp")
+target_link_libraries(AilaServerClientTests PRIVATE AilaServerClient)
+add_test(NAME AilaServerClientTests COMMAND AilaServerClientTests)
+set_tests_properties(AilaServerClientTests PROPERTIES LABELS "cpu;server;ipc" TIMEOUT 90)
 
 if(WIN32)
-add_executable(AliaServerPipeTests "${ALIA_REPO_ROOT}/tests/runtime/InferencePipeTests.cpp")
-target_compile_definitions(AliaServerPipeTests PRIVATE
-    ALIA_BUILD_ID="${ALIA_WORKER_BUILD_ID}"
-    ALIA_FAKE_INFERENCE_WORKER_PATH="${ALIA_FAKE_WORKER_PATH}")
-target_link_libraries(AliaServerPipeTests PRIVATE AliaServerClient)
-add_test(NAME AliaServerPipeTests COMMAND AliaServerPipeTests)
-set_tests_properties(AliaServerPipeTests PROPERTIES LABELS "cpu;server;ipc" TIMEOUT 90)
+add_executable(AilaServerPipeTests "${AILA_REPO_ROOT}/tests/runtime/InferencePipeTests.cpp")
+target_compile_definitions(AilaServerPipeTests PRIVATE
+    AILA_BUILD_ID="${AILA_WORKER_BUILD_ID}"
+    AILA_FAKE_INFERENCE_WORKER_PATH="${AILA_FAKE_WORKER_PATH}")
+target_link_libraries(AilaServerPipeTests PRIVATE AilaServerClient)
+add_test(NAME AilaServerPipeTests COMMAND AilaServerPipeTests)
+set_tests_properties(AilaServerPipeTests PROPERTIES LABELS "cpu;server;ipc" TIMEOUT 90)
 endif()
 
-add_executable(AliaServerV4Tests "${ALIA_REPO_ROOT}/tests/server/ServerV4Tests.cpp")
-target_link_libraries(AliaServerV4Tests PRIVATE AliaServerCore)
-add_test(NAME AliaServerV4Tests COMMAND AliaServerV4Tests)
-set_tests_properties(AliaServerV4Tests PROPERTIES LABELS "cpu;server;v4" TIMEOUT 30)
+add_executable(AilaServerV4Tests "${AILA_REPO_ROOT}/tests/server/ServerV4Tests.cpp")
+target_link_libraries(AilaServerV4Tests PRIVATE AilaServerCore)
+add_test(NAME AilaServerV4Tests COMMAND AilaServerV4Tests)
+set_tests_properties(AilaServerV4Tests PROPERTIES LABELS "cpu;server;v4" TIMEOUT 30)
 
 if(NOT WIN32)
     # Host-only fake inference Worker: exercises the POSIX pipe transport and
     # the whole HTTP stack without a GPU. Its identity matches the real Worker.
-    add_executable(AliaFakeInferenceWorker
-        "${ALIA_REPO_ROOT}/tests/runtime/FakeInferenceWorkerMain.cpp"
-        "${ALIA_REPO_ROOT}/src/worker/InferenceWorkerMain.cpp"
-        "${ALIA_REPO_ROOT}/src/worker/InferenceWorker.cpp"
-        "${ALIA_REPO_ROOT}/src/core/ExecutionTrace.cpp"
-        "${ALIA_REPO_ROOT}/src/inference/Session.cpp"
-        "${ALIA_REPO_ROOT}/src/inference/Request.cpp"
-        "${ALIA_REPO_ROOT}/src/inference/Scheduler.cpp")
-    target_compile_definitions(AliaFakeInferenceWorker PRIVATE ALIA_BUILD_ID="${ALIA_WORKER_BUILD_ID}")
-    target_link_libraries(AliaFakeInferenceWorker PRIVATE AliaServerChat)
+    add_executable(AilaFakeInferenceWorker
+        "${AILA_REPO_ROOT}/tests/runtime/FakeInferenceWorkerMain.cpp"
+        "${AILA_REPO_ROOT}/src/worker/InferenceWorkerMain.cpp"
+        "${AILA_REPO_ROOT}/src/worker/InferenceWorker.cpp"
+        "${AILA_REPO_ROOT}/src/core/ExecutionTrace.cpp"
+        "${AILA_REPO_ROOT}/src/inference/Session.cpp"
+        "${AILA_REPO_ROOT}/src/inference/Request.cpp"
+        "${AILA_REPO_ROOT}/src/inference/Scheduler.cpp")
+    target_compile_definitions(AilaFakeInferenceWorker PRIVATE AILA_BUILD_ID="${AILA_WORKER_BUILD_ID}")
+    target_link_libraries(AilaFakeInferenceWorker PRIVATE AilaServerChat)
 endif()
 
-message(STATUS "AliaServer external Worker identity: ${ALIA_WORKER_BUILD_ID}")
-message(STATUS "AliaServer fake Worker: ${ALIA_FAKE_WORKER_PATH}")
+message(STATUS "AilaServer external Worker identity: ${AILA_WORKER_BUILD_ID}")
+message(STATUS "AilaServer fake Worker: ${AILA_FAKE_WORKER_PATH}")

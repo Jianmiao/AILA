@@ -235,8 +235,8 @@ def _extract_embedding(build_dir: str, model_dir: str, audio_path: str) -> dict[
     build = Path(build_dir).resolve()
     model = Path(model_dir).resolve()
     audio = Path(audio_path).resolve()
-    dll_path = build / "AliaShared.dll"
-    for label, path, kind in (("build", build, "dir"), ("model", model, "dir"), ("audio", audio, "file"), ("AliaShared.dll", dll_path, "file")):
+    dll_path = build / "AilaShared.dll"
+    for label, path, kind in (("build", build, "dir"), ("model", model, "dir"), ("audio", audio, "file"), ("AilaShared.dll", dll_path, "file")):
         ok = path.is_dir() if kind == "dir" else path.is_file()
         if not ok:
             raise AudioError(f"{label} {kind} not found: {path}")
@@ -246,29 +246,29 @@ def _extract_embedding(build_dir: str, model_dir: str, audio_path: str) -> dict[
         repo_root = Path(__file__).resolve().parents[1]
         if str(repo_root) not in sys.path:
             sys.path.insert(0, str(repo_root))
-        from test_api import AliaAPI  # existing, authoritative ctypes wrapper
+        from test_api import AilaAPI  # existing, authoritative ctypes wrapper
 
-        api = AliaAPI(str(dll_path))
-        engine = api.alia_engine_create()
+        api = AilaAPI(str(dll_path))
+        engine = api.aila_engine_create()
         if not engine:
-            raise AudioError("alia_engine_create returned NULL")
+            raise AudioError("aila_engine_create returned NULL")
         try:
-            rc = api.alia_engine_init(engine, os.fsencode(model), 4096)
+            rc = api.aila_engine_init(engine, os.fsencode(model), 4096)
             if rc != 0:
-                msg = api.alia_last_error_message(engine)
-                raise AudioError(f"alia_engine_init failed ({rc}): {(msg or b'').decode('utf-8', 'replace')}")
+                msg = api.aila_last_error_message(engine)
+                raise AudioError(f"aila_engine_init failed ({rc}): {(msg or b'').decode('utf-8', 'replace')}")
             ptr = ctypes.POINTER(ctypes.c_float)()
             dim = ctypes.c_int()
-            rc = api.alia_extract_speaker_embedding(engine, os.fsencode(audio), ctypes.byref(ptr), ctypes.byref(dim))
+            rc = api.aila_extract_speaker_embedding(engine, os.fsencode(audio), ctypes.byref(ptr), ctypes.byref(dim))
             if rc != 0 or not ptr or dim.value <= 0:
-                msg = api.alia_last_error_message(engine)
-                raise AudioError(f"alia_extract_speaker_embedding failed ({rc}, dim={dim.value}): {(msg or b'').decode('utf-8', 'replace')}")
+                msg = api.aila_last_error_message(engine)
+                raise AudioError(f"aila_extract_speaker_embedding failed ({rc}, dim={dim.value}): {(msg or b'').decode('utf-8', 'replace')}")
             try:
                 values = np.ctypeslib.as_array(ptr, shape=(dim.value,)).astype(np.float64, copy=True)
             finally:
-                api.alia_free_samples(ptr)
+                api.aila_free_samples(ptr)
         finally:
-            api.alia_engine_destroy(engine)
+            api.aila_engine_destroy(engine)
     finally:
         if dll_cookie is not None:
             dll_cookie.close()
@@ -307,7 +307,7 @@ def _self_test() -> None:
     assert abs(cosine_similarity([1, 0], [0, 1])) < 1e-12
     assert all(math.isfinite(float(v)) for v in exact.values() if isinstance(v, (int, float)))
     # Stereo PCM16 loading, generated in a temporary owned directory.
-    with tempfile.TemporaryDirectory(prefix="alia-audio-selftest-") as td:
+    with tempfile.TemporaryDirectory(prefix="aila-audio-selftest-") as td:
         wav_path = Path(td) / "stereo.wav"
         frames = (np.column_stack((sine[:100], -sine[:100])) * 32767).astype("<i2").tobytes()
         with wave.open(str(wav_path), "wb") as out:

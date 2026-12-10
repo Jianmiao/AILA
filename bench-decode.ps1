@@ -1,7 +1,7 @@
 param(
   [int]$Repeat = 800,
   [int]$MaxTokens = 96,
-  [string]$Out = 'E:\Alia-src\decode-bench.json',
+  [string]$Out = 'E:\Aila-src\decode-bench.json',
   [string]$Uri = 'http://127.0.0.1:8080/v1/chat/completions'
 )
 $para = 'Long context decode benchmark filler paragraph. This text occupies context window so the model must attend over many tokens before answering. '

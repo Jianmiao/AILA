@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """
-Alia C API smoke / stability test.
+Aila C API smoke / stability test.
 
 Usage:
   python test_api.py [--model MODEL_DIR] [--quick]
 
-Requires: AliaShared.dll (and all its oneAPI runtime dependencies) in build/
+Requires: AilaShared.dll (and all its oneAPI runtime dependencies) in build/
 Run from the repo root (or set --build-dir).
 
-The script exercises every public function in alia_api.h:
-  - alia_version, alia_engine_create/destroy, alia_engine_init
-  - alia_default_gen_config, alia_generate, alia_generate_messages, alia_generate_chat_json
-  - alia_generate_stream, alia_generate_messages_stream
-  - alia_set_log_callback, alia_set_log_level
-  - alia_engine_reset_context, alia_engine_context_length
-  - alia_last_error_code, alia_last_error_message
-  - alia_free_string
+The script exercises every public function in aila_api.h:
+  - aila_version, aila_engine_create/destroy, aila_engine_init
+  - aila_default_gen_config, aila_generate, aila_generate_messages, aila_generate_chat_json
+  - aila_generate_stream, aila_generate_messages_stream
+  - aila_set_log_callback, aila_set_log_level
+  - aila_engine_reset_context, aila_engine_context_length
+  - aila_last_error_code, aila_last_error_message
+  - aila_free_string
 
 Stress tests:
   - repeated create/destroy
@@ -53,7 +53,7 @@ from ctypes import (
 # ctypes definitions
 # ---------------------------------------------------------------------------
 
-class AliaGenConfig(Structure):
+class AilaGenConfig(Structure):
     _fields_ = [
         ("max_new_tokens",     c_int),
         ("temperature",        c_float),
@@ -68,7 +68,7 @@ class AliaGenConfig(Structure):
     ]
 
 
-class AliaGenConfigV2(Structure):
+class AilaGenConfigV2(Structure):
     _fields_ = [
         ("struct_size",            c_uint32),
         ("max_new_tokens",         c_int),
@@ -88,14 +88,14 @@ class AliaGenConfigV2(Structure):
     ]
 
 
-ALIA_CHAT_STREAM_REASONING_DELTA = 0
-ALIA_CHAT_STREAM_CONTENT_DELTA = 1
-ALIA_CHAT_STREAM_TOOL_CALL_DELTA = 2
-ALIA_CHAT_STREAM_WARNING = 3
-ALIA_CHAT_STREAM_FINAL = 4
+AILA_CHAT_STREAM_REASONING_DELTA = 0
+AILA_CHAT_STREAM_CONTENT_DELTA = 1
+AILA_CHAT_STREAM_TOOL_CALL_DELTA = 2
+AILA_CHAT_STREAM_WARNING = 3
+AILA_CHAT_STREAM_FINAL = 4
 
 
-class AliaChatStreamEvent(Structure):
+class AilaChatStreamEvent(Structure):
     _fields_ = [
         ("struct_size", c_uint32),
         ("type", c_int),
@@ -109,7 +109,7 @@ class AliaChatStreamEvent(Structure):
     ]
 
 
-class AliaAlignedWord(Structure):
+class AilaAlignedWord(Structure):
     _fields_ = [
         ("text",      c_char_p),
         ("start_ms",  c_int),
@@ -119,11 +119,11 @@ class AliaAlignedWord(Structure):
 
 # Callback types
 TokenCallback = CFUNCTYPE(c_int, c_char_p, c_void_p)
-ChatStreamCallback = CFUNCTYPE(c_int, POINTER(AliaChatStreamEvent), c_void_p)
+ChatStreamCallback = CFUNCTYPE(c_int, POINTER(AilaChatStreamEvent), c_void_p)
 LogCallback = CFUNCTYPE(None, c_int, c_char_p, c_void_p)
 AudioCallback = CFUNCTYPE(None, POINTER(c_float), c_int, c_void_p)
 
-# Error codes (must match alia_api.h)
+# Error codes (must match aila_api.h)
 ERROR_CODES = {
     0: "OK",
     1: "INVALID_ARGUMENT",
@@ -135,33 +135,33 @@ ERROR_CODES = {
 }
 
 
-class AliaAPI:
-    """Thin ctypes wrapper over AliaShared.dll."""
+class AilaAPI:
+    """Thin ctypes wrapper over AilaShared.dll."""
 
     def __init__(self, dll_path: str):
         self._dll = cdll.LoadLibrary(dll_path)
 
         # --- bind every function ---
-        self._set("alia_version", c_char_p, [])
+        self._set("aila_version", c_char_p, [])
 
-        self._set("alia_engine_create", c_void_p, [])
-        self._set("alia_engine_destroy", None, [c_void_p])
-        self._set("alia_engine_init", c_int, [c_void_p, c_char_p, c_int])
+        self._set("aila_engine_create", c_void_p, [])
+        self._set("aila_engine_destroy", None, [c_void_p])
+        self._set("aila_engine_init", c_int, [c_void_p, c_char_p, c_int])
 
-        self._set("alia_default_gen_config", AliaGenConfig, [])
-        self._set("alia_default_gen_config_v2", AliaGenConfigV2, [])
+        self._set("aila_default_gen_config", AilaGenConfig, [])
+        self._set("aila_default_gen_config_v2", AilaGenConfigV2, [])
 
-        self._set("alia_generate", c_void_p, [c_void_p, c_char_p, c_void_p])
-        self._set("alia_generate_messages", c_void_p, [c_void_p, c_char_p, c_void_p])
-        self._set("alia_generate_chat_json", c_void_p, [c_void_p, c_char_p, c_void_p])
-        self._set("alia_generate_chat_json_ex", c_void_p, [c_void_p, c_char_p, c_void_p])
-        self._set("alia_generate_chat_json_stream_ex", c_int,
+        self._set("aila_generate", c_void_p, [c_void_p, c_char_p, c_void_p])
+        self._set("aila_generate_messages", c_void_p, [c_void_p, c_char_p, c_void_p])
+        self._set("aila_generate_chat_json", c_void_p, [c_void_p, c_char_p, c_void_p])
+        self._set("aila_generate_chat_json_ex", c_void_p, [c_void_p, c_char_p, c_void_p])
+        self._set("aila_generate_chat_json_stream_ex", c_int,
                   [c_void_p, c_char_p, c_void_p, ChatStreamCallback, c_void_p])
-        self._set("alia_generate_stream", c_int, [c_void_p, c_char_p, c_void_p, TokenCallback, c_void_p])
-        self._set("alia_generate_messages_stream", c_int, [c_void_p, c_char_p, c_void_p, TokenCallback, c_void_p])
+        self._set("aila_generate_stream", c_int, [c_void_p, c_char_p, c_void_p, TokenCallback, c_void_p])
+        self._set("aila_generate_messages_stream", c_int, [c_void_p, c_char_p, c_void_p, TokenCallback, c_void_p])
 
-        self._set("alia_free_string", None, [c_void_p])
-        self._set("alia_transcribe", c_void_p, [
+        self._set("aila_free_string", None, [c_void_p])
+        self._set("aila_transcribe", c_void_p, [
             c_void_p,          # engine
             c_char_p,          # wav_path
             c_void_p,          # config
@@ -174,37 +174,37 @@ class AliaAPI:
             POINTER(c_char_p)  # language_out
         ])
 
-        self._set("alia_transcribe_stream_create", c_void_p, [
+        self._set("aila_transcribe_stream_create", c_void_p, [
             c_void_p,          # engine
             c_void_p,          # config
             c_char_p,          # forced_language
             c_char_p,          # system_prompt
         ])
-        self._set("alia_transcribe_stream_feed", c_int, [
+        self._set("aila_transcribe_stream_feed", c_int, [
             c_void_p,          # stream
             POINTER(ctypes.c_float), # samples
             c_int,             # sample_count
         ])
-        self._set("alia_transcribe_stream_get_text", c_int, [
+        self._set("aila_transcribe_stream_get_text", c_int, [
             c_void_p,          # stream
             POINTER(c_char_p), # out_stable
             POINTER(c_char_p), # out_partial
         ])
-        self._set("alia_transcribe_stream_destroy", None, [
+        self._set("aila_transcribe_stream_destroy", None, [
             c_void_p,          # stream
         ])
 
-        self._set("alia_set_log_callback", None, [LogCallback, c_void_p])
-        self._set("alia_set_log_level", None, [c_int])
+        self._set("aila_set_log_callback", None, [LogCallback, c_void_p])
+        self._set("aila_set_log_level", None, [c_int])
 
-        self._set("alia_engine_reset_context", None, [c_void_p])
-        self._set("alia_engine_context_length", c_int, [c_void_p])
+        self._set("aila_engine_reset_context", None, [c_void_p])
+        self._set("aila_engine_context_length", c_int, [c_void_p])
 
-        self._set("alia_last_error_code", c_int, [c_void_p])
-        self._set("alia_last_error_message", c_char_p, [c_void_p])
+        self._set("aila_last_error_code", c_int, [c_void_p])
+        self._set("aila_last_error_message", c_char_p, [c_void_p])
 
         # TTS APIs (simplified)
-        self._set("alia_synthesize", c_int, [
+        self._set("aila_synthesize", c_int, [
             c_void_p,          # engine
             c_char_p,          # text
             c_char_p,          # reference_audio_path
@@ -215,7 +215,7 @@ class AliaAPI:
             c_char_p,          # output_wav_path
         ])
         # Streaming TTS
-        self._set("alia_synthesize_stream", c_void_p, [
+        self._set("aila_synthesize_stream", c_void_p, [
             c_void_p,          # engine
             c_char_p,          # text
             c_char_p,          # reference_audio_path
@@ -226,16 +226,16 @@ class AliaAPI:
             AudioCallback,     # callback
             c_void_p,          # user_data
         ])
-        self._set("alia_stream_wait", c_int, [c_void_p])
-        self._set("alia_stream_destroy", None, [c_void_p])
+        self._set("aila_stream_wait", c_int, [c_void_p])
+        self._set("aila_stream_destroy", None, [c_void_p])
         # Low-level TTS APIs
-        self._set("alia_extract_speaker_embedding", c_int, [
+        self._set("aila_extract_speaker_embedding", c_int, [
             c_void_p,          # engine
             c_char_p,          # audio_path
             POINTER(POINTER(c_float)), # out_embedding
             POINTER(c_int)     # out_embedding_dim
         ])
-        self._set("alia_synthesize_wav", c_int, [
+        self._set("aila_synthesize_wav", c_int, [
             c_void_p,          # engine
             POINTER(c_int),    # text_tokens
             c_int,             # text_tokens_len
@@ -245,15 +245,15 @@ class AliaAPI:
             POINTER(POINTER(c_float)), # out_samples
             POINTER(c_int)     # out_sample_count
         ])
-        self._set("alia_free_samples", None, [POINTER(c_float)])
-        self._set("alia_decode_mimi_vocoder", c_int, [
+        self._set("aila_free_samples", None, [POINTER(c_float)])
+        self._set("aila_decode_mimi_vocoder", c_int, [
             c_void_p,          # engine
             POINTER(ctypes.c_int32), # codes
             c_int,             # n_frames
             POINTER(POINTER(c_float)), # out_samples
             POINTER(c_int)     # out_sample_count
         ])
-        self._set("alia_synthesize_text_to_wav", c_int, [
+        self._set("aila_synthesize_text_to_wav", c_int, [
             c_void_p,          # engine
             c_char_p,          # text
             POINTER(c_float),  # speaker_embedding
@@ -264,30 +264,30 @@ class AliaAPI:
         ])
 
         # ForceAligner API
-        self._set("alia_align", c_int, [
+        self._set("aila_align", c_int, [
             c_void_p,             # engine
             POINTER(c_float),     # audio_samples
             c_int,                # num_samples
             c_int,                # sample_rate
             c_char_p,             # text
             c_char_p,             # language
-            POINTER(POINTER(AliaAlignedWord)),  # out_words
+            POINTER(POINTER(AilaAlignedWord)),  # out_words
             POINTER(c_int)        # out_count
         ])
-        self._set("alia_free_aligned_words", None, [
-            POINTER(AliaAlignedWord),  # words
+        self._set("aila_free_aligned_words", None, [
+            POINTER(AilaAlignedWord),  # words
             c_int                      # count
         ])
 
         # ForceAligner word-list API (pre-tokenized)
-        self._set("alia_align_words", c_int, [
+        self._set("aila_align_words", c_int, [
             c_void_p,             # engine
             POINTER(c_float),     # audio_samples
             c_int,                # num_samples
             c_int,                # sample_rate
             POINTER(c_char_p),    # words (array of const char*)
             c_int,                # num_words
-            POINTER(POINTER(AliaAlignedWord)),  # out_words
+            POINTER(POINTER(AilaAlignedWord)),  # out_words
             POINTER(c_int)        # out_count
         ])
 
@@ -330,94 +330,94 @@ def skip(name: str, reason: str = ""):
 # Test suites
 # ---------------------------------------------------------------------------
 
-def test_version(api: AliaAPI):
+def test_version(api: AilaAPI):
     print("\n[Version]")
-    s = api.alia_version()
+    s = api.aila_version()
     test("version returns non-NULL", s is not None)
     if s:
         ver = s.decode() if isinstance(s, bytes) else s
         test("version string non-empty", len(ver) > 0, ver)
 
 
-def test_lifecycle(api: AliaAPI):
+def test_lifecycle(api: AilaAPI):
     print("\n[Lifecycle]")
     # Create
-    e = api.alia_engine_create()
+    e = api.aila_engine_create()
     test("create returns non-NULL", e is not None)
 
     # Double destroy must not crash
-    api.alia_engine_destroy(e)
-    api.alia_engine_destroy(None)  # NULL safety
+    api.aila_engine_destroy(e)
+    api.aila_engine_destroy(None)  # NULL safety
     test("double destroy + NULL safe", True)
 
 
-def test_init(api: AliaAPI, model_dir: str, max_seq: int):
+def test_init(api: AilaAPI, model_dir: str, max_seq: int):
     print("\n[Init]")
-    e = api.alia_engine_create()
+    e = api.aila_engine_create()
     test("create", e is not None)
 
     # NULL safety
-    rc0 = api.alia_engine_init(e, None, max_seq)
+    rc0 = api.aila_engine_init(e, None, max_seq)
     test("init(NULL model_dir) fails", rc0 != 0)
 
-    rc1 = api.alia_engine_init(None, model_dir.encode(), max_seq)
+    rc1 = api.aila_engine_init(None, model_dir.encode(), max_seq)
     test("init(NULL engine) fails", rc1 != 0)
 
     # Real init
     t0 = time.time()
-    rc = api.alia_engine_init(e, model_dir.encode(), max_seq)
+    rc = api.aila_engine_init(e, model_dir.encode(), max_seq)
     elapsed = time.time() - t0
     ok = rc == 0
     test("init succeeds", ok, f"{elapsed:.1f}s")
     if not ok:
-        code = api.alia_last_error_code(e)
-        msg_p = api.alia_last_error_message(e)
+        code = api.aila_last_error_code(e)
+        msg_p = api.aila_last_error_message(e)
         msg = msg_p.decode() if msg_p else "(null)"
         print(f"       error code={code} ({ERROR_CODES.get(code, '?')}) msg={msg}")
-        api.alia_engine_destroy(e)
+        api.aila_engine_destroy(e)
         return None
     return e
 
 
-def test_generate_simple(api: AliaAPI, engine):
+def test_generate_simple(api: AilaAPI, engine):
     print("\n[Generate — simple]")
 
     # NULL safety
-    null_out = api.alia_generate(engine, None, None)
+    null_out = api.aila_generate(engine, None, None)
     test("generate(NULL prompt) returns NULL", null_out is None)
-    test("generate(NULL engine) returns NULL", api.alia_generate(None, b"hi", None) is None)
+    test("generate(NULL engine) returns NULL", api.aila_generate(None, b"hi", None) is None)
 
     # Basic generation (greedy, short)
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     cfg.max_new_tokens = 16
     cfg.do_sample = 0  # greedy for determinism
 
     t0 = time.time()
-    out_p = api.alia_generate(engine, b"Say just hello.", byref(cfg))
+    out_p = api.aila_generate(engine, b"Say just hello.", byref(cfg))
     elapsed = time.time() - t0
 
     test("generate returns non-NULL", out_p is not None)
     if out_p:
         text = string_at(out_p).decode("utf-8", errors="replace")
         test("generate produces text", len(text) > 0, f"{elapsed:.1f}s → {text[:80]!r}")
-        api.alia_free_string(out_p)
+        api.aila_free_string(out_p)
     else:
-        code = api.alia_last_error_code(engine)
-        msg_p = api.alia_last_error_message(engine)
+        code = api.aila_last_error_code(engine)
+        msg_p = api.aila_last_error_message(engine)
         msg = msg_p.decode() if msg_p else "(null)"
         print(f"       error code={code} ({ERROR_CODES.get(code, '?')}) msg={msg}")
 
     # Multi-turn
-    api.alia_engine_reset_context(engine)
-    out2_p = api.alia_generate(engine, b"what is 1+1?", byref(cfg))
+    api.aila_engine_reset_context(engine)
+    out2_p = api.aila_generate(engine, b"what is 1+1?", byref(cfg))
     test("generate multi-turn", out2_p is not None)
     if out2_p:
-        api.alia_free_string(out2_p)
+        api.aila_free_string(out2_p)
 
 
-def test_generate_sampling(api: AliaAPI, engine):
+def test_generate_sampling(api: AilaAPI, engine):
     print("\n[Generate — sampling]")
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     cfg.max_new_tokens = 32
     cfg.do_sample = 1
     cfg.temperature = 0.8
@@ -425,18 +425,18 @@ def test_generate_sampling(api: AliaAPI, engine):
     cfg.top_p = 0.95
     cfg.repetition_penalty = 1.1
 
-    api.alia_engine_reset_context(engine)
-    out_p = api.alia_generate(engine, b"List three colors.", byref(cfg))
+    api.aila_engine_reset_context(engine)
+    out_p = api.aila_generate(engine, b"List three colors.", byref(cfg))
     test("sampling returns non-NULL", out_p is not None)
     if out_p:
         text = string_at(out_p).decode("utf-8", errors="replace")
         test("sampling produces text", len(text) > 0, text[:80])
-        api.alia_free_string(out_p)
+        api.aila_free_string(out_p)
 
 
-def test_generate_messages(api: AliaAPI, engine):
+def test_generate_messages(api: AilaAPI, engine):
     print("\n[Generate — messages JSON]")
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     cfg.max_new_tokens = 16
     cfg.do_sample = 0
 
@@ -445,12 +445,12 @@ def test_generate_messages(api: AliaAPI, engine):
         {"role": "user",   "content": "say hello"},
     ])
 
-    out_p = api.alia_generate_messages(engine, msgs.encode(), byref(cfg))
+    out_p = api.aila_generate_messages(engine, msgs.encode(), byref(cfg))
     test("generate_messages (legacy array) returns non-NULL", out_p is not None)
     if out_p:
         text = string_at(out_p).decode("utf-8", errors="replace")
         test("generate_messages (legacy array) produces text", len(text) > 0, text[:80])
-        api.alia_free_string(out_p)
+        api.aila_free_string(out_p)
 
     # Test OpenAI compatible object format
     msgs_openai = json.dumps({
@@ -462,16 +462,16 @@ def test_generate_messages(api: AliaAPI, engine):
         "max_tokens": 12,
         "seed": 42
     })
-    out_openai_p = api.alia_generate_messages(engine, msgs_openai.encode(), byref(cfg))
+    out_openai_p = api.aila_generate_messages(engine, msgs_openai.encode(), byref(cfg))
     test("generate_messages (OpenAI compatible object) returns non-NULL", out_openai_p is not None)
     if out_openai_p:
         text_openai = string_at(out_openai_p).decode("utf-8", errors="replace")
         test("generate_messages (OpenAI compatible object) produces text", len(text_openai) > 0, text_openai[:80])
-        api.alia_free_string(out_openai_p)
+        api.aila_free_string(out_openai_p)
 
     # Test OpenAI compatible parameters override
     # 1. max_tokens override
-    cfg_large = api.alia_default_gen_config()
+    cfg_large = api.aila_default_gen_config()
     cfg_large.max_new_tokens = 64
     cfg_large.do_sample = 0
 
@@ -488,13 +488,13 @@ def test_generate_messages(api: AliaAPI, engine):
         token_count[0] += 1
         return 0
 
-    api.alia_engine_reset_context(engine)
-    rc = api.alia_generate_messages_stream(engine, msgs_max_tokens.encode(), byref(cfg_large), count_callback, None)
+    api.aila_engine_reset_context(engine)
+    rc = api.aila_generate_messages_stream(engine, msgs_max_tokens.encode(), byref(cfg_large), count_callback, None)
     test("generate_messages_stream with max_tokens override succeeds", rc == 0)
     test("max_tokens override works (got exactly 3 tokens)", token_count[0] == 3, f"got {token_count[0]} tokens")
 
     # 2. temperature=0.0 override to greedy
-    cfg_temp = api.alia_default_gen_config()
+    cfg_temp = api.aila_default_gen_config()
     cfg_temp.do_sample = 1
     cfg_temp.temperature = 0.95
     cfg_temp.max_new_tokens = 8
@@ -506,17 +506,17 @@ def test_generate_messages(api: AliaAPI, engine):
         "temperature": 0.0
     })
 
-    api.alia_engine_reset_context(engine)
-    out_temp1_p = api.alia_generate_messages(engine, msgs_temp.encode(), byref(cfg_temp))
+    api.aila_engine_reset_context(engine)
+    out_temp1_p = api.aila_generate_messages(engine, msgs_temp.encode(), byref(cfg_temp))
     text1 = string_at(out_temp1_p).decode("utf-8").strip() if out_temp1_p else ""
     if out_temp1_p:
-        api.alia_free_string(out_temp1_p)
+        api.aila_free_string(out_temp1_p)
 
-    api.alia_engine_reset_context(engine)
-    out_temp2_p = api.alia_generate_messages(engine, msgs_temp.encode(), byref(cfg_temp))
+    api.aila_engine_reset_context(engine)
+    out_temp2_p = api.aila_generate_messages(engine, msgs_temp.encode(), byref(cfg_temp))
     text2 = string_at(out_temp2_p).decode("utf-8").strip() if out_temp2_p else ""
     if out_temp2_p:
-        api.alia_free_string(out_temp2_p)
+        api.aila_free_string(out_temp2_p)
 
     test("temperature=0.0 override produces identical outputs (greedy)", text1 == text2 and len(text1) > 0, f"text1={text1!r}, text2={text2!r}")
 
@@ -534,18 +534,18 @@ def test_generate_messages(api: AliaAPI, engine):
         ],
         "max_tokens": 5
     })
-    api.alia_engine_reset_context(engine)
-    out_img_p = api.alia_generate_messages(engine, msgs_image.encode(), byref(cfg))
+    api.aila_engine_reset_context(engine)
+    out_img_p = api.aila_generate_messages(engine, msgs_image.encode(), byref(cfg))
     if out_img_p:
         text_img = string_at(out_img_p).decode("utf-8", errors="replace")
         test("generate_messages with base64 image success", len(text_img) > 0, text_img[:80])
-        api.alia_free_string(out_img_p)
+        api.aila_free_string(out_img_p)
     else:
-        err_code = api.alia_last_error_code(engine)
+        err_code = api.aila_last_error_code(engine)
         if err_code == 4: # VISION_NOT_ENABLED
             skip("generate_messages with base64 image", "Vision not enabled for this model")
         else:
-            err_msg = api.alia_last_error_message(engine).decode("utf-8", errors="replace")
+            err_msg = api.aila_last_error_message(engine).decode("utf-8", errors="replace")
             test("generate_messages with base64 image failed", False, f"code={err_code} msg={err_msg}")
 
     # Multimodal base64 tests (Audio)
@@ -569,28 +569,28 @@ def test_generate_messages(api: AliaAPI, engine):
         ],
         "max_tokens": 5
     })
-    api.alia_engine_reset_context(engine)
-    out_aud_p = api.alia_generate_messages(engine, msgs_audio.encode(), byref(cfg))
+    api.aila_engine_reset_context(engine)
+    out_aud_p = api.aila_generate_messages(engine, msgs_audio.encode(), byref(cfg))
     if out_aud_p:
         text_aud = string_at(out_aud_p).decode("utf-8", errors="replace")
         test("generate_messages with base64 audio success", len(text_aud) > 0, text_aud[:80])
-        api.alia_free_string(out_aud_p)
+        api.aila_free_string(out_aud_p)
     else:
-        err_code = api.alia_last_error_code(engine)
-        err_msg = api.alia_last_error_message(engine).decode("utf-8", errors="replace")
+        err_code = api.aila_last_error_code(engine)
+        err_msg = api.aila_last_error_message(engine).decode("utf-8", errors="replace")
         if "Audio encoder is not initialized" in err_msg or "Audio encoder init failed" in err_msg:
             skip("generate_messages with base64 audio", "Audio encoder not loaded/initialized for this model")
         else:
             test("generate_messages with base64 audio failed", False, f"code={err_code} msg={err_msg}")
 
     # NULL safety
-    test("generate_messages(NULL engine)", api.alia_generate_messages(None, msgs.encode(), None) is None)
-    test("generate_messages(NULL json)",  api.alia_generate_messages(engine, None, None) is None)
+    test("generate_messages(NULL engine)", api.aila_generate_messages(None, msgs.encode(), None) is None)
+    test("generate_messages(NULL json)",  api.aila_generate_messages(engine, None, None) is None)
 
 
-def test_generate_chat_json(api: AliaAPI, engine):
+def test_generate_chat_json(api: AilaAPI, engine):
     print("\n[Generate — structured chat JSON]")
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     cfg.max_new_tokens = 16
     cfg.do_sample = 0
 
@@ -621,8 +621,8 @@ def test_generate_chat_json(api: AliaAPI, engine):
         }
     })
 
-    api.alia_engine_reset_context(engine)
-    out_p = api.alia_generate_chat_json(engine, req.encode(), byref(cfg))
+    api.aila_engine_reset_context(engine)
+    out_p = api.aila_generate_chat_json(engine, req.encode(), byref(cfg))
     test("generate_chat_json returns non-NULL", out_p is not None)
     if out_p:
         raw = string_at(out_p).decode("utf-8", errors="replace")
@@ -639,21 +639,21 @@ def test_generate_chat_json(api: AliaAPI, engine):
             test("generate_chat_json returns assistant result shape", ok, raw[:160])
         except json.JSONDecodeError as exc:
             test("generate_chat_json returns valid JSON", False, f"{exc}: {raw[:160]}")
-        api.alia_free_string(out_p)
+        api.aila_free_string(out_p)
 
-    test("generate_chat_json(NULL engine)", api.alia_generate_chat_json(None, req.encode(), None) is None)
-    test("generate_chat_json(NULL json)", api.alia_generate_chat_json(engine, None, None) is None)
+    test("generate_chat_json(NULL engine)", api.aila_generate_chat_json(None, req.encode(), None) is None)
+    test("generate_chat_json(NULL json)", api.aila_generate_chat_json(engine, None, None) is None)
 
-    api.alia_engine_reset_context(engine)
-    cfg2 = api.alia_default_gen_config_v2()
+    api.aila_engine_reset_context(engine)
+    cfg2 = api.aila_default_gen_config_v2()
     cfg2.max_new_tokens = 12
     cfg2.do_sample = 0
     cfg2.thinking_budget_tokens = 0
-    out_v2_p = api.alia_generate_chat_json_ex(engine, req.encode(), byref(cfg2))
+    out_v2_p = api.aila_generate_chat_json_ex(engine, req.encode(), byref(cfg2))
     test("generate_chat_json_ex returns non-NULL", out_v2_p is not None)
     if out_v2_p:
         raw_v2 = string_at(out_v2_p).decode("utf-8", errors="replace")
-        api.alia_free_string(out_v2_p)
+        api.aila_free_string(out_v2_p)
         try:
             obj_v2 = json.loads(raw_v2)
             ok = (
@@ -664,13 +664,13 @@ def test_generate_chat_json(api: AliaAPI, engine):
             test("generate_chat_json_ex returns assistant result shape", ok, raw_v2[:160])
         except Exception as exc:
             test("generate_chat_json_ex returns valid JSON", False, f"{exc}: {raw_v2[:160]}")
-    test("generate_chat_json_ex(NULL engine)", api.alia_generate_chat_json_ex(None, req.encode(), None) is None)
-    test("generate_chat_json_ex(NULL json)", api.alia_generate_chat_json_ex(engine, None, None) is None)
+    test("generate_chat_json_ex(NULL engine)", api.aila_generate_chat_json_ex(None, req.encode(), None) is None)
+    test("generate_chat_json_ex(NULL json)", api.aila_generate_chat_json_ex(engine, None, None) is None)
 
 
-def test_generate_chat_json_stream_ex(api: AliaAPI, engine):
+def test_generate_chat_json_stream_ex(api: AilaAPI, engine):
     print("\n[Generate — structured chat stream]")
-    cfg = api.alia_default_gen_config_v2()
+    cfg = api.aila_default_gen_config_v2()
     cfg.max_new_tokens = 16
     cfg.do_sample = 0
     cfg.thinking_budget_tokens = 0
@@ -686,16 +686,16 @@ def test_generate_chat_json_stream_ex(api: AliaAPI, engine):
     def on_event(event_p, _userdata):
         event = event_p.contents
         seen.append(event.type)
-        if event.type == ALIA_CHAT_STREAM_FINAL and event.tool_calls_json:
+        if event.type == AILA_CHAT_STREAM_FINAL and event.tool_calls_json:
             final_tool_calls_json.append(
                 string_at(event.tool_calls_json).decode("utf-8", errors="replace"))
         return 0
 
-    api.alia_engine_reset_context(engine)
-    rc = api.alia_generate_chat_json_stream_ex(engine, req.encode(), byref(cfg), on_event, None)
+    api.aila_engine_reset_context(engine)
+    rc = api.aila_generate_chat_json_stream_ex(engine, req.encode(), byref(cfg), on_event, None)
     test("generate_chat_json_stream_ex succeeds", rc == 0, f"rc={rc}")
     test("structured stream emits final event",
-         ALIA_CHAT_STREAM_FINAL in seen,
+         AILA_CHAT_STREAM_FINAL in seen,
          f"events={seen}")
     if final_tool_calls_json:
         parsed_tool_calls = json.loads(final_tool_calls_json[-1])
@@ -707,12 +707,12 @@ def test_generate_chat_json_stream_ex(api: AliaAPI, engine):
     def abort_event(event_p, _userdata):
         return 1
 
-    api.alia_engine_reset_context(engine)
-    rc_abort = api.alia_generate_chat_json_stream_ex(engine, req.encode(), byref(cfg), abort_event, None)
+    api.aila_engine_reset_context(engine)
+    rc_abort = api.aila_generate_chat_json_stream_ex(engine, req.encode(), byref(cfg), abort_event, None)
     test("generate_chat_json_stream_ex abort returns 1", rc_abort == 1, f"rc={rc_abort}")
 
 
-def test_streaming(api: AliaAPI, engine):
+def test_streaming(api: AilaAPI, engine):
     print("\n[Generate — streaming]")
     tokens = []
     @TokenCallback
@@ -721,12 +721,12 @@ def test_streaming(api: AliaAPI, engine):
         tokens.append(text)
         return 0  # continue
 
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     cfg.max_new_tokens = 16
     cfg.do_sample = 0
 
-    api.alia_engine_reset_context(engine)
-    rc = api.alia_generate_stream(engine, b"Count: 1 2 3", byref(cfg), on_token, None)
+    api.aila_engine_reset_context(engine)
+    rc = api.aila_generate_stream(engine, b"Count: 1 2 3", byref(cfg), on_token, None)
     test("generate_stream returns 0", rc == 0)
     test("streaming tokens received", len(tokens) > 0, f"{len(tokens)} chunks")
     full = "".join(tokens)
@@ -734,13 +734,13 @@ def test_streaming(api: AliaAPI, engine):
 
     # NULL safety
     null_cb = TokenCallback()
-    test("stream(NULL engine)",   api.alia_generate_stream(None, b"x", None, on_token, None) != 0)
-    test("stream(NULL prompt)",   api.alia_generate_stream(engine, None, None, on_token, None) != 0)
+    test("stream(NULL engine)",   api.aila_generate_stream(None, b"x", None, on_token, None) != 0)
+    test("stream(NULL prompt)",   api.aila_generate_stream(engine, None, None, on_token, None) != 0)
     # null_cb is a NULL function pointer; should be rejected by arg validation
-    test("stream(NULL callback)", api.alia_generate_stream(engine, b"x", None, null_cb, None) != 0)
+    test("stream(NULL callback)", api.aila_generate_stream(engine, b"x", None, null_cb, None) != 0)
 
 
-def test_streaming_messages(api: AliaAPI, engine):
+def test_streaming_messages(api: AilaAPI, engine):
     print("\n[Generate — streaming messages]")
     tokens = []
     @TokenCallback
@@ -749,17 +749,17 @@ def test_streaming_messages(api: AliaAPI, engine):
         tokens.append(text)
         return 0
 
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     cfg.max_new_tokens = 16
     cfg.do_sample = 0
 
     msgs = json.dumps([{"role": "user", "content": "say hello"}])
-    rc = api.alia_generate_messages_stream(engine, msgs.encode(), byref(cfg), on_token, None)
+    rc = api.aila_generate_messages_stream(engine, msgs.encode(), byref(cfg), on_token, None)
     test("generate_messages_stream returns 0", rc == 0)
     test("streaming-messages tokens received", len(tokens) > 0, f"{len(tokens)} chunks")
 
 
-def test_streaming_abort(api: AliaAPI, engine):
+def test_streaming_abort(api: AilaAPI, engine):
     print("\n[Generate — streaming abort]")
     count = [0]
     @TokenCallback
@@ -767,61 +767,61 @@ def test_streaming_abort(api: AliaAPI, engine):
         count[0] += 1
         return 1  # abort immediately
 
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     cfg.max_new_tokens = 64
     cfg.do_sample = 0
 
-    api.alia_engine_reset_context(engine)
-    rc = api.alia_generate_stream(engine, b"Write a very long story about dragons.", byref(cfg), on_token, None)
+    api.aila_engine_reset_context(engine)
+    rc = api.aila_generate_stream(engine, b"Write a very long story about dragons.", byref(cfg), on_token, None)
     test("stream abort returns 1", rc == 1, f"tokens before abort: {count[0]}")
 
 
-def test_context_api(api: AliaAPI, engine):
+def test_context_api(api: AilaAPI, engine):
     print("\n[Context management]")
-    api.alia_engine_reset_context(engine)
-    clen = api.alia_engine_context_length(engine)
+    api.aila_engine_reset_context(engine)
+    clen = api.aila_engine_context_length(engine)
     test("context_length after reset", clen == 0 or clen >= 0, str(clen))
 
     # Generate something to populate context
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     cfg.max_new_tokens = 8
     cfg.do_sample = 0
-    out_p = api.alia_generate(engine, b"hello", byref(cfg))
+    out_p = api.aila_generate(engine, b"hello", byref(cfg))
     if out_p:
-        api.alia_free_string(out_p)
+        api.aila_free_string(out_p)
 
-    clen2 = api.alia_engine_context_length(engine)
+    clen2 = api.aila_engine_context_length(engine)
     test("context_length after generate", clen2 > 0, str(clen2))
 
     # Reset again
-    api.alia_engine_reset_context(engine)
-    clen3 = api.alia_engine_context_length(engine)
+    api.aila_engine_reset_context(engine)
+    clen3 = api.aila_engine_context_length(engine)
     test("context_length after second reset", clen3 == 0 or clen3 >= 0, str(clen3))
 
     # NULL safety
-    test("context_length(NULL)", api.alia_engine_context_length(None) == 0)
+    test("context_length(NULL)", api.aila_engine_context_length(None) == 0)
 
 
-def test_error_api(api: AliaAPI, engine):
+def test_error_api(api: AilaAPI, engine):
     print("\n[Error reporting]")
     # NULL safety
-    test("last_error_code(NULL)", api.alia_last_error_code(None) == 1)
-    test("last_error_message(NULL) empty", api.alia_last_error_message(None) is not None)
+    test("last_error_code(NULL)", api.aila_last_error_code(None) == 1)
+    test("last_error_message(NULL) empty", api.aila_last_error_message(None) is not None)
 
     # After a successful call
-    api.alia_engine_reset_context(engine)
-    code = api.alia_last_error_code(engine)
-    msg_p = api.alia_last_error_message(engine)
+    api.aila_engine_reset_context(engine)
+    code = api.aila_last_error_code(engine)
+    msg_p = api.aila_last_error_message(engine)
     msg = msg_p.decode() if msg_p else "(null)"
     test("last_error_code after success", code == 0, f"{code} ({ERROR_CODES.get(code, '?')}) msg={msg}")
 
     # After a failing call (invalid JSON triggers JsonParseError)
-    api.alia_generate_messages(engine, b"not valid json {{{", None)
-    code2 = api.alia_last_error_code(engine)
+    api.aila_generate_messages(engine, b"not valid json {{{", None)
+    code2 = api.aila_last_error_code(engine)
     test("last_error_code after failure", code2 != 0, f"{code2} ({ERROR_CODES.get(code2, '?')})")
 
 
-def test_log_callback(api: AliaAPI):
+def test_log_callback(api: AilaAPI):
     print("\n[Log callback]")
     captured = []
     @LogCallback
@@ -829,33 +829,33 @@ def test_log_callback(api: AliaAPI):
         msg = string_at(msg_p).decode("utf-8", errors="replace") if msg_p else ""
         captured.append((level, msg))
 
-    api.alia_set_log_callback(on_log, None)
-    api.alia_set_log_level(0)  # debug
+    api.aila_set_log_callback(on_log, None)
+    api.aila_set_log_level(0)  # debug
 
     # Trigger a log by doing a real init with a bogus path — this logs errors
-    e = api.alia_engine_create()
-    api.alia_engine_init(e, b"./nonexistent_model_dir_12345", 4096)
-    api.alia_engine_destroy(e)
+    e = api.aila_engine_create()
+    api.aila_engine_init(e, b"./nonexistent_model_dir_12345", 4096)
+    api.aila_engine_destroy(e)
 
     test("log callback received messages", len(captured) > 0, f"{len(captured)} messages")
 
     # Restore default
     null_cb = LogCallback()  # NULL function pointer
-    api.alia_set_log_callback(null_cb, None)
-    api.alia_set_log_level(2)  # warning
+    api.aila_set_log_callback(null_cb, None)
+    api.aila_set_log_level(2)  # warning
 
 
-def test_stress_create_destroy(api: AliaAPI):
+def test_stress_create_destroy(api: AilaAPI):
     print("\n[Stress — create/destroy]")
     n = 20
     for i in range(n):
-        e = api.alia_engine_create()
+        e = api.aila_engine_create()
         if e is not None:
-            api.alia_engine_destroy(e)
+            api.aila_engine_destroy(e)
     test(f"create/destroy x{n}", True, "no crash")
 
 
-def test_stress_threaded_generation(api: AliaAPI, model_dir: str, max_seq: int):
+def test_stress_threaded_generation(api: AilaAPI, model_dir: str, max_seq: int):
     """Multiple threads each create their own engine and generate."""
     print("\n[Stress — threaded generation]")
     errors = []
@@ -863,23 +863,23 @@ def test_stress_threaded_generation(api: AliaAPI, model_dir: str, max_seq: int):
 
     def worker(idx: int):
         try:
-            e = api.alia_engine_create()
+            e = api.aila_engine_create()
             if e is None:
                 errors.append(f"thread {idx}: create failed")
                 return
-            rc = api.alia_engine_init(e, model_dir.encode(), max_seq)
+            rc = api.aila_engine_init(e, model_dir.encode(), max_seq)
             if rc != 0:
                 errors.append(f"thread {idx}: init failed (rc={rc})")
-                api.alia_engine_destroy(e)
+                api.aila_engine_destroy(e)
                 return
-            cfg = api.alia_default_gen_config()
+            cfg = api.aila_default_gen_config()
             cfg.max_new_tokens = 8
             cfg.do_sample = 0
-            out_p = api.alia_generate(e, f"Thread {idx} says hi.".encode(), byref(cfg))
+            out_p = api.aila_generate(e, f"Thread {idx} says hi.".encode(), byref(cfg))
             if out_p:
                 results[idx] = string_at(out_p).decode("utf-8", errors="replace")
-                api.alia_free_string(out_p)
-            api.alia_engine_destroy(e)
+                api.aila_free_string(out_p)
+            api.aila_engine_destroy(e)
         except Exception as ex:
             errors.append(f"thread {idx}: exception: {ex}")
 
@@ -894,9 +894,9 @@ def test_stress_threaded_generation(api: AliaAPI, model_dir: str, max_seq: int):
         test(f"thread {i} result non-empty", r is not None and len(r) > 0, r[:60] if r else "None")
 
 
-def test_transcribe(api: AliaAPI, engine, model_path: str):
+def test_transcribe(api: AilaAPI, engine, model_path: str):
     print("\n[Transcribe]")
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     cfg.max_new_tokens = 64
     cfg.do_sample = 0
 
@@ -906,9 +906,9 @@ def test_transcribe(api: AliaAPI, engine, model_path: str):
     if not is_asr_model:
         # Defense test for non-ASR models
         lang_p = c_char_p()
-        out_p = api.alia_transcribe(engine, wav_path.encode(), byref(cfg), None, None, 0.0, 0, TokenCallback(), None, byref(lang_p))
+        out_p = api.aila_transcribe(engine, wav_path.encode(), byref(cfg), None, None, 0.0, 0, TokenCallback(), None, byref(lang_p))
         test("transcribe on non-ASR model returns NULL", out_p is None)
-        err = api.alia_last_error_code(engine)
+        err = api.aila_last_error_code(engine)
         test("transcribe error code is RUNTIME (6)", err == 6) # RUNTIME
         return
 
@@ -920,7 +920,7 @@ def test_transcribe(api: AliaAPI, engine, model_path: str):
     # Test 1: Auto-detection (forced_language = None)
     lang_p = c_char_p()
     t0 = time.time()
-    out_p = api.alia_transcribe(engine, wav_path.encode(), byref(cfg), None, None, 0.0, 0, TokenCallback(), None, byref(lang_p))
+    out_p = api.aila_transcribe(engine, wav_path.encode(), byref(cfg), None, None, 0.0, 0, TokenCallback(), None, byref(lang_p))
     elapsed = time.time() - t0
 
     test("transcribe (auto-detect) returns non-NULL", out_p is not None)
@@ -928,36 +928,36 @@ def test_transcribe(api: AliaAPI, engine, model_path: str):
         text = string_at(out_p).decode("utf-8", errors="replace")
         test("transcribe text is clean (no 'language' or '<asr_text>')", "language" not in text and "<asr_text>" not in text)
         test("transcribe text length > 0", len(text) > 0, f"{elapsed:.1f}s → {text[:80]!r}")
-        api.Free_string = getattr(api, "alia_free_string")
+        api.Free_string = getattr(api, "aila_free_string")
         api.Free_string(out_p)
 
     test("language_out is not NULL", lang_p.value is not None)
     if lang_p.value:
         lang = lang_p.value.decode("utf-8")
         test("detected language is English", lang == "English", f"lang={lang!r}")
-        api.Free_string = getattr(api, "alia_free_string")
+        api.Free_string = getattr(api, "aila_free_string")
         api.Free_string(lang_p)
 
     # Test 2: Forced Language (forced_language = "English")
     lang_p = c_char_p()
-    out_p = api.alia_transcribe(engine, wav_path.encode(), byref(cfg), b"English", None, 0.0, 0, TokenCallback(), None, byref(lang_p))
+    out_p = api.aila_transcribe(engine, wav_path.encode(), byref(cfg), b"English", None, 0.0, 0, TokenCallback(), None, byref(lang_p))
     test("transcribe (forced language) returns non-NULL", out_p is not None)
     if out_p:
         text = string_at(out_p).decode("utf-8", errors="replace")
         test("forced transcribe text length > 0", len(text) > 0, f"text={text[:80]!r}")
-        api.Free_string = getattr(api, "alia_free_string")
+        api.Free_string = getattr(api, "aila_free_string")
         api.Free_string(out_p)
 
     test("language_out for forced language is English", lang_p.value is not None)
     if lang_p.value:
         lang = lang_p.value.decode("utf-8")
         test("forced language value is English", lang == "English", f"lang={lang!r}")
-        api.Free_string = getattr(api, "alia_free_string")
+        api.Free_string = getattr(api, "aila_free_string")
         api.Free_string(lang_p)
 
     # Test 3: NULL safety
-    test("transcribe(NULL engine) returns NULL", api.alia_transcribe(None, wav_path.encode(), None, None, None, 0.0, 0, TokenCallback(), None, None) is None)
-    test("transcribe(NULL wav_path) returns NULL", api.alia_transcribe(engine, None, None, None, None, 0.0, 0, TokenCallback(), None, None) is None)
+    test("transcribe(NULL engine) returns NULL", api.aila_transcribe(None, wav_path.encode(), None, None, None, 0.0, 0, TokenCallback(), None, None) is None)
+    test("transcribe(NULL wav_path) returns NULL", api.aila_transcribe(engine, None, None, None, None, 0.0, 0, TokenCallback(), None, None) is None)
 
     # Test 4: System Prompt and Streaming Callback
     streaming_tokens = []
@@ -968,7 +968,7 @@ def test_transcribe(api: AliaAPI, engine, model_path: str):
         return 0
 
     lang_p = c_char_p()
-    out_p = api.alia_transcribe(
+    out_p = api.aila_transcribe(
         engine,
         wav_path.encode(),
         byref(cfg),
@@ -985,10 +985,10 @@ def test_transcribe(api: AliaAPI, engine, model_path: str):
         text = string_at(out_p).decode("utf-8", errors="replace")
         test("advanced transcribe text length > 0", len(text) > 0, text)
         test("advanced streaming tokens received", len(streaming_tokens) > 0, f"{len(streaming_tokens)} segment chunks: {streaming_tokens}")
-        api.Free_string = getattr(api, "alia_free_string")
+        api.Free_string = getattr(api, "aila_free_string")
         api.Free_string(out_p)
     if lang_p.value:
-        api.Free_string = getattr(api, "alia_free_string")
+        api.Free_string = getattr(api, "aila_free_string")
         api.Free_string(lang_p)
 
     # Test 5: Real-time Streaming Input ASR (Online ASR)
@@ -1073,7 +1073,7 @@ def test_transcribe(api: AliaAPI, engine, model_path: str):
         return
 
     # Create transcribe stream
-    stream = api.alia_transcribe_stream_create(engine, byref(cfg), None, b"System prompt bias")
+    stream = api.aila_transcribe_stream_create(engine, byref(cfg), None, b"System prompt bias")
     test("transcribe_stream_create returns non-NULL", stream is not None)
     if stream:
         # Feed audio chunk by chunk (1.0s chunks)
@@ -1084,22 +1084,22 @@ def test_transcribe(api: AliaAPI, engine, model_path: str):
         for i in range(0, len(float_samples), chunk_size):
             chunk = float_samples[i:i+chunk_size]
             arr = (ctypes.c_float * len(chunk))(*chunk)
-            ret_feed = api.alia_transcribe_stream_feed(stream, arr, len(chunk))
+            ret_feed = api.aila_transcribe_stream_feed(stream, arr, len(chunk))
             test(f"feed chunk {i//chunk_size} returns OK", ret_feed == 0)
 
             out_stable = c_char_p()
             out_partial = c_char_p()
-            ret_get = api.alia_transcribe_stream_get_text(stream, byref(out_stable), byref(out_partial))
+            ret_get = api.aila_transcribe_stream_get_text(stream, byref(out_stable), byref(out_partial))
             test(f"get_text chunk {i//chunk_size} returns OK", ret_get == 0)
 
             stable_val = string_at(out_stable).decode("utf-8", errors="replace") if out_stable.value else ""
             partial_val = string_at(out_partial).decode("utf-8", errors="replace") if out_partial.value else ""
 
             if out_stable.value:
-                api.Free_string = getattr(api, "alia_free_string")
+                api.Free_string = getattr(api, "aila_free_string")
                 api.Free_string(out_stable)
             if out_partial.value:
-                api.Free_string = getattr(api, "alia_free_string")
+                api.Free_string = getattr(api, "aila_free_string")
                 api.Free_string(out_partial)
 
             if stable_val:
@@ -1111,11 +1111,11 @@ def test_transcribe(api: AliaAPI, engine, model_path: str):
         print(f"  Final partial text: {partial_texts[-1] if partial_texts else ''}")
 
         # Destroy stream
-        api.alia_transcribe_stream_destroy(stream)
+        api.aila_transcribe_stream_destroy(stream)
         test("stream destroyed successfully", True)
 
 
-def test_tts(api: AliaAPI, engine):
+def test_tts(api: AilaAPI, engine):
     print("\n[TTS Synthesis]")
     
     # "你好，我是人工智能语音合成助手。端到端的音频生成测试现在开始。" (39 tokens including control tags)
@@ -1127,19 +1127,19 @@ def test_tts(api: AliaAPI, engine):
     ]
     tokens_arr = (c_int * len(tokens))(*tokens)
     
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     cfg.max_new_tokens = 256
     cfg.temperature = 0.9
     cfg.top_k = 50
     cfg.top_p = 1.0
     cfg.do_sample = 1
     
-    # Test 1: alia_synthesize_wav
+    # Test 1: aila_synthesize_wav
     out_samples = POINTER(c_float)()
     out_sample_count = c_int(0)
     
     t0 = time.time()
-    rc = api.alia_synthesize_wav(
+    rc = api.aila_synthesize_wav(
         engine,
         tokens_arr,
         len(tokens),
@@ -1151,33 +1151,33 @@ def test_tts(api: AliaAPI, engine):
     )
     elapsed = time.time() - t0
     
-    test("alia_synthesize_wav returns OK", rc == 0, f"rc={rc}")
-    test("alia_synthesize_wav sample count > 0", out_sample_count.value > 0, f"count={out_sample_count.value} ({elapsed:.1f}s)")
+    test("aila_synthesize_wav returns OK", rc == 0, f"rc={rc}")
+    test("aila_synthesize_wav sample count > 0", out_sample_count.value > 0, f"count={out_sample_count.value} ({elapsed:.1f}s)")
     
-    # Test 2: alia_decode_mimi_vocoder using mock zeros codes
+    # Test 2: aila_decode_mimi_vocoder using mock zeros codes
     # 5 frames of mock codes
     mock_codes = [0] * (5 * 16)
     codes_arr = (ctypes.c_int32 * len(mock_codes))(*mock_codes)
     out_samples_mimi = POINTER(c_float)()
     out_sample_count_mimi = c_int(0)
     
-    rc_mimi = api.alia_decode_mimi_vocoder(
+    rc_mimi = api.aila_decode_mimi_vocoder(
         engine,
         codes_arr,
         5,  # 5 frames
         byref(out_samples_mimi),
         byref(out_sample_count_mimi)
     )
-    test("alia_decode_mimi_vocoder returns OK", rc_mimi == 0, f"rc={rc_mimi}")
-    test("alia_decode_mimi_vocoder sample count is correct (5 * 1920)", out_sample_count_mimi.value == 5 * 1920, f"count={out_sample_count_mimi.value}")
+    test("aila_decode_mimi_vocoder returns OK", rc_mimi == 0, f"rc={rc_mimi}")
+    test("aila_decode_mimi_vocoder sample count is correct (5 * 1920)", out_sample_count_mimi.value == 5 * 1920, f"count={out_sample_count_mimi.value}")
     
-    # Test 3: alia_synthesize_text_to_wav
+    # Test 3: aila_synthesize_text_to_wav
     text_prompt = "你好，我是人工智能语音合成助手。端到端的音频生成测试现在开始。"
     out_samples_text = POINTER(c_float)()
     out_sample_count_text = c_int(0)
     
     t0_text = time.time()
-    rc_text = api.alia_synthesize_text_to_wav(
+    rc_text = api.aila_synthesize_text_to_wav(
         engine,
         text_prompt.encode("utf-8"),
         None,  # speaker embedding
@@ -1188,11 +1188,11 @@ def test_tts(api: AliaAPI, engine):
     )
     elapsed_text = time.time() - t0_text
     
-    test("alia_synthesize_text_to_wav returns OK", rc_text == 0, f"rc={rc_text}")
-    test("alia_synthesize_text_to_wav sample count > 0", out_sample_count_text.value > 0, f"count={out_sample_count_text.value} ({elapsed_text:.1f}s)")
+    test("aila_synthesize_text_to_wav returns OK", rc_text == 0, f"rc={rc_text}")
+    test("aila_synthesize_text_to_wav sample count > 0", out_sample_count_text.value > 0, f"count={out_sample_count_text.value} ({elapsed_text:.1f}s)")
     
-    # Test 4: One-shot alia_synthesize (updated 7-param signature)
-    print("\n  [alia_synthesize]")
+    # Test 4: One-shot aila_synthesize (updated 7-param signature)
+    print("\n  [aila_synthesize]")
     import struct, os as _os
 
     out_path = "./__test_tts_output.wav"
@@ -1203,58 +1203,58 @@ def test_tts(api: AliaAPI, engine):
     ref_path = real_ref if _os.path.isfile(real_ref) else None
     if ref_path:
         t0 = time.time()
-        rc = api.alia_synthesize(engine, b"Hello world", ref_path.encode(),
+        rc = api.aila_synthesize(engine, b"Hello world", ref_path.encode(),
                                   None, None, None, byref(cfg), out_path.encode())
         elapsed = time.time() - t0
         if rc == 0:
-            test("alia_synthesize (voice clone) returns OK", True, f"{elapsed:.1f}s")
+            test("aila_synthesize (voice clone) returns OK", True, f"{elapsed:.1f}s")
             test("output WAV file exists", _os.path.isfile(out_path))
         else:
-            skip("alia_synthesize (voice clone)", f"ref audio incompatible (rc={rc})")
+            skip("aila_synthesize (voice clone)", f"ref audio incompatible (rc={rc})")
     else:
-        skip("alia_synthesize (voice clone)", "no reference audio file")
+        skip("aila_synthesize (voice clone)", "no reference audio file")
 
     # Test 4b: Default voice (all NULL identity params)
     out_path2 = "./__test_tts_default.wav"
-    rc2 = api.alia_synthesize(engine, b"Hello", None, None, None, None,
+    rc2 = api.aila_synthesize(engine, b"Hello", None, None, None, None,
                                byref(cfg), out_path2.encode())
-    test("alia_synthesize (default voice) returns OK", rc2 == 0, f"rc={rc2}")
+    test("aila_synthesize (default voice) returns OK", rc2 == 0, f"rc={rc2}")
     test("default voice output WAV exists", _os.path.isfile(out_path2))
 
     # Test 4c: CustomVoice mode (speaker_name non-NULL)
     out_path3 = "./__test_tts_custom.wav"
-    rc3 = api.alia_synthesize(engine, b"Hello", None, b"vivian", None, None,
+    rc3 = api.aila_synthesize(engine, b"Hello", None, b"vivian", None, None,
                                byref(cfg), out_path3.encode())
     if rc3 == 0:
-        test("alia_synthesize (CustomVoice vivian) returns OK", True)
+        test("aila_synthesize (CustomVoice vivian) returns OK", True)
         test("CustomVoice output WAV exists", _os.path.isfile(out_path3))
-    elif api.alia_last_error_code(engine) == 6:  # RUNTIME
-        skip("alia_synthesize (CustomVoice)", "Base model has no spk_id")
+    elif api.aila_last_error_code(engine) == 6:  # RUNTIME
+        skip("aila_synthesize (CustomVoice)", "Base model has no spk_id")
     else:
-        test("alia_synthesize (CustomVoice) returns OK", False, f"rc={rc3}")
+        test("aila_synthesize (CustomVoice) returns OK", False, f"rc={rc3}")
 
     # Test 4d: VoiceDesign mode (instruct_text non-NULL)
     out_path4 = "./__test_tts_voicedesign.wav"
-    rc4 = api.alia_synthesize(engine, b"Hello", None, None, b"gentle young female voice",
+    rc4 = api.aila_synthesize(engine, b"Hello", None, None, b"gentle young female voice",
                                None, byref(cfg), out_path4.encode())
     if rc4 == 0:
-        test("alia_synthesize (VoiceDesign) returns OK", True)
+        test("aila_synthesize (VoiceDesign) returns OK", True)
         test("VoiceDesign output WAV exists", _os.path.isfile(out_path4))
-    elif api.alia_last_error_code(engine) == 6:
-        skip("alia_synthesize (VoiceDesign)", "Base model has no VoiceDesign instruct")
+    elif api.aila_last_error_code(engine) == 6:
+        skip("aila_synthesize (VoiceDesign)", "Base model has no VoiceDesign instruct")
     else:
-        test("alia_synthesize (VoiceDesign) returns OK", False, f"rc={rc4}")
+        test("aila_synthesize (VoiceDesign) returns OK", False, f"rc={rc4}")
 
     # Test 4e: Language selection
     out_path5 = "./__test_tts_lang.wav"
-    rc5 = api.alia_synthesize(engine, b"Hello", None, None, None, b"english",
+    rc5 = api.aila_synthesize(engine, b"Hello", None, None, None, b"english",
                                byref(cfg), out_path5.encode())
-    test("alia_synthesize (language=english) returns OK", rc5 == 0, f"rc={rc5}")
+    test("aila_synthesize (language=english) returns OK", rc5 == 0, f"rc={rc5}")
 
     # Test 4f: NULL safety
-    test("synthesize(NULL engine)", api.alia_synthesize(None, b"x", None, None, None, None, None, None) != 0)
-    test("synthesize(NULL text)", api.alia_synthesize(engine, None, None, None, None, None, None, None) != 0)
-    test("synthesize(NULL output)", api.alia_synthesize(engine, b"x", None, None, None, None, None, None) != 0)
+    test("synthesize(NULL engine)", api.aila_synthesize(None, b"x", None, None, None, None, None, None) != 0)
+    test("synthesize(NULL text)", api.aila_synthesize(engine, None, None, None, None, None, None, None) != 0)
+    test("synthesize(NULL output)", api.aila_synthesize(engine, b"x", None, None, None, None, None, None) != 0)
 
     # Cleanup
     for p in [out_path, out_path2, out_path3, out_path4, out_path5]:
@@ -1263,17 +1263,17 @@ def test_tts(api: AliaAPI, engine):
 
     # Free previous resources
     if out_samples:
-        api.alia_free_samples(out_samples)
+        api.aila_free_samples(out_samples)
     if out_samples_mimi:
-        api.alia_free_samples(out_samples_mimi)
+        api.aila_free_samples(out_samples_mimi)
     if out_samples_text:
-        api.alia_free_samples(out_samples_text)
+        api.aila_free_samples(out_samples_text)
 
 
-def test_tts_streaming(api: AliaAPI, engine, model_path: str = ""):
+def test_tts_streaming(api: AilaAPI, engine, model_path: str = ""):
     print("\n[TTS Streaming]")
 
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     cfg.max_new_tokens = 256
     cfg.temperature = 0.9
     cfg.top_k = 50
@@ -1290,22 +1290,22 @@ def test_tts_streaming(api: AliaAPI, engine, model_path: str = ""):
 
     # Test 1: Basic streaming synthesis
     t0 = time.time()
-    stream = api.alia_synthesize_stream(
+    stream = api.aila_synthesize_stream(
         engine, b"Hello world", None, None, None, None,
         byref(cfg), on_audio, None
     )
-    test("alia_synthesize_stream returns non-NULL", stream is not None)
+    test("aila_synthesize_stream returns non-NULL", stream is not None)
 
     if stream:
-        rc_wait = api.alia_stream_wait(stream)
+        rc_wait = api.aila_stream_wait(stream)
         elapsed = time.time() - t0
-        test("alia_stream_wait returns OK", rc_wait == 0, f"rc={rc_wait} ({elapsed:.1f}s)")
+        test("aila_stream_wait returns OK", rc_wait == 0, f"rc={rc_wait} ({elapsed:.1f}s)")
         total_samples = sum(len(c) for c in chunks)
         test("audio chunks received", len(chunks) > 0, f"{len(chunks)} chunks, {total_samples} samples")
         test("audio duration > 0.1s", total_samples > 2400, f"{total_samples / 24000:.2f}s")
 
-        api.alia_stream_destroy(stream)
-        test("alia_stream_destroy succeeds", True)
+        api.aila_stream_destroy(stream)
+        test("aila_stream_destroy succeeds", True)
 
     # Test 2: Streaming with speaker_name (CustomVoice mode)
     chunks2 = []
@@ -1316,12 +1316,12 @@ def test_tts_streaming(api: AliaAPI, engine, model_path: str = ""):
 
     model_is_custom = "customvoice" in model_path.lower()
     speaker = b"vivian" if model_is_custom else None
-    stream2 = api.alia_synthesize_stream(
+    stream2 = api.aila_synthesize_stream(
         engine, b"Test", None, speaker, None, None,
         byref(cfg), on_audio2, None
     )
     if stream2:
-        api.alia_stream_wait(stream2)
+        api.aila_stream_wait(stream2)
         total = sum(len(c) for c in chunks2)
         if model_is_custom:
             test("streaming with speaker_name (CustomVoice)", total > 0,
@@ -1329,47 +1329,47 @@ def test_tts_streaming(api: AliaAPI, engine, model_path: str = ""):
         else:
             test("streaming with speaker_name NULL (Base model)", total > 0,
                  f'{len(chunks2)} chunks, {total} samples')
-        api.alia_stream_destroy(stream2)
+        api.aila_stream_destroy(stream2)
     else:
         skip("streaming with speaker_name", "stream creation failed")
 
     # Test 3: NULL safety
     null_cb = AudioCallback()
     test("synthesize_stream(NULL engine)",
-         api.alia_synthesize_stream(None, b"x", None, None, None, None, None, on_audio, None) is None)
+         api.aila_synthesize_stream(None, b"x", None, None, None, None, None, on_audio, None) is None)
     test("synthesize_stream(NULL callback)",
-         api.alia_synthesize_stream(engine, b"x", None, None, None, None, None, null_cb, None) is None)
-    test("stream_wait(NULL)", api.alia_stream_wait(None) != 0)
+         api.aila_synthesize_stream(engine, b"x", None, None, None, None, None, null_cb, None) is None)
+    test("stream_wait(NULL)", api.aila_stream_wait(None) != 0)
     test("stream_destroy(NULL)", True)  # must not crash
-    api.alia_stream_destroy(None)
+    api.aila_stream_destroy(None)
 
 
-def test_align(api: AliaAPI, engine):
+def test_align(api: AilaAPI, engine):
     print("\n[ForceAligner]")
 
     # --- NULL safety ---
-    null_words = POINTER(AliaAlignedWord)()
+    null_words = POINTER(AilaAlignedWord)()
     null_count = c_int(0)
 
     test("align(NULL engine)",
-         api.alia_align(None, None, 0, 16000, b"hello", b"English",
+         api.aila_align(None, None, 0, 16000, b"hello", b"English",
                         byref(null_words), byref(null_count)) != 0)
     test("align(NULL audio_samples)",
-         api.alia_align(engine, None, 100, 16000, b"hello", b"English",
+         api.aila_align(engine, None, 100, 16000, b"hello", b"English",
                         byref(null_words), byref(null_count)) != 0)
     test("align(num_samples <= 0)",
-         api.alia_align(engine, (c_float * 1)(0.0), 0, 16000, b"hello", b"English",
+         api.aila_align(engine, (c_float * 1)(0.0), 0, 16000, b"hello", b"English",
                         byref(null_words), byref(null_count)) != 0)
     test("align(NULL text)",
-         api.alia_align(engine, (c_float * 10)(*[0.0] * 10), 10, 16000,
+         api.aila_align(engine, (c_float * 10)(*[0.0] * 10), 10, 16000,
                         None, b"English",
                         byref(null_words), byref(null_count)) != 0)
     test("align(NULL language)",
-         api.alia_align(engine, (c_float * 10)(*[0.0] * 10), 10, 16000,
+         api.aila_align(engine, (c_float * 10)(*[0.0] * 10), 10, 16000,
                         b"hello", None,
                         byref(null_words), byref(null_count)) != 0)
     test("align(NULL out_words)",
-         api.alia_align(engine, (c_float * 10)(*[0.0] * 10), 10, 16000,
+         api.aila_align(engine, (c_float * 10)(*[0.0] * 10), 10, 16000,
                         b"hello", b"English", None, byref(null_count)) != 0)
 
     # --- Non-ForceAligner model defense ---
@@ -1384,27 +1384,27 @@ def test_align(api: AliaAPI, engine):
     samples = [math.sin(2.0 * math.pi * freq * i / sample_rate) * 0.5 for i in range(n_samples)]
     samples_arr = (c_float * n_samples)(*samples)
 
-    out_words = POINTER(AliaAlignedWord)()
+    out_words = POINTER(AilaAlignedWord)()
     out_count = c_int(0)
 
-    rc = api.alia_align(engine, samples_arr, n_samples, sample_rate,
+    rc = api.aila_align(engine, samples_arr, n_samples, sample_rate,
                          b"hello world", b"English",
                          byref(out_words), byref(out_count))
     if rc != 0:
-        err_code = api.alia_last_error_code(engine)
-        err_msg_p = api.alia_last_error_message(engine)
+        err_code = api.aila_last_error_code(engine)
+        err_msg_p = api.aila_last_error_message(engine)
         err_msg = err_msg_p.decode("utf-8", errors="replace") if err_msg_p else "(null)"
         test("align (non-FA model) returns error", True,
              f"rc={rc} err=({err_code}) {err_msg}")
         return
 
     # --- Success path (ForceAligner model) ---
-    test("alia_align returns OK (rc=0)", rc == 0)
+    test("aila_align returns OK (rc=0)", rc == 0)
     test("out_count > 0", out_count.value > 0, f"count={out_count.value}")
 
     if out_count.value > 0 and out_words:
-        # Read the array of AliaAlignedWord structs
-        array_type = AliaAlignedWord * out_count.value
+        # Read the array of AilaAlignedWord structs
+        array_type = AilaAlignedWord * out_count.value
         word_array = ctypes.cast(out_words, POINTER(array_type)).contents
         n_words = out_count.value
 
@@ -1426,67 +1426,67 @@ def test_align(api: AliaAPI, engine):
         test("timestamps monotonic (start <= end, non-decreasing)", monotonic,
              f"n={n_words} range=[{word_array[0].start_ms}-{word_array[n_words-1].end_ms}]ms")
 
-    # --- alia_align_words (pre-tokenized word list API) ---
+    # --- aila_align_words (pre-tokenized word list API) ---
     word_list = [b"hello", b"world"]
     word_array_type = c_char_p * 2
     word_array = word_array_type(*word_list)
 
-    out_words2 = POINTER(AliaAlignedWord)()
+    out_words2 = POINTER(AilaAlignedWord)()
     out_count2 = c_int(0)
-    rc2 = api.alia_align_words(engine, samples_arr, n_samples, sample_rate,
+    rc2 = api.aila_align_words(engine, samples_arr, n_samples, sample_rate,
                                 word_array, 2,
                                 byref(out_words2), byref(out_count2))
     if rc2 == 0:
-        test("alia_align_words returns OK (rc=0)", True)
-        test("alia_align_words out_count == 2", out_count2.value == 2,
+        test("aila_align_words returns OK (rc=0)", True)
+        test("aila_align_words out_count == 2", out_count2.value == 2,
              f"count={out_count2.value}")
         if out_count2.value > 0 and out_words2:
-            array_type2 = AliaAlignedWord * out_count2.value
+            array_type2 = AilaAlignedWord * out_count2.value
             wa2 = ctypes.cast(out_words2, POINTER(array_type2)).contents
             texts2 = [wa2[i].text.decode("utf-8", errors="replace") if wa2[i].text else ""
                       for i in range(out_count2.value)]
-            test("alia_align_words texts match input", texts2 == ["hello", "world"],
+            test("aila_align_words texts match input", texts2 == ["hello", "world"],
                  f"got {texts2}")
         if out_words2 and out_count2.value > 0:
-            api.alia_free_aligned_words(out_words2, out_count2.value)
+            api.aila_free_aligned_words(out_words2, out_count2.value)
     else:
-        err_code = api.alia_last_error_code(engine)
-        err_msg = api.alia_last_error_message(engine).decode("utf-8", errors="replace") if api.alia_last_error_message(engine) else "(null)"
-        test("alia_align_words returns OK", False, f"rc={rc2} err=({err_code}) {err_msg}")
+        err_code = api.aila_last_error_code(engine)
+        err_msg = api.aila_last_error_message(engine).decode("utf-8", errors="replace") if api.aila_last_error_message(engine) else "(null)"
+        test("aila_align_words returns OK", False, f"rc={rc2} err=({err_code}) {err_msg}")
 
     # NULL safety for align_words
-    test("align_words(NULL engine)", api.alia_align_words(None, None, 0, 16000, None, 0, None, None) != 0)
-    test("align_words(num_words <= 0)", api.alia_align_words(engine, samples_arr, n_samples, sample_rate, word_array, 0, byref(out_words2), byref(out_count2)) != 0)
+    test("align_words(NULL engine)", api.aila_align_words(None, None, 0, 16000, None, 0, None, None) != 0)
+    test("align_words(num_words <= 0)", api.aila_align_words(engine, samples_arr, n_samples, sample_rate, word_array, 0, byref(out_words2), byref(out_count2)) != 0)
 
     # Free
     if out_words and out_count.value > 0:
-        api.alia_free_aligned_words(out_words, out_count.value)
-        test("alia_free_aligned_words succeeds (no crash)", True)
+        api.aila_free_aligned_words(out_words, out_count.value)
+        test("aila_free_aligned_words succeeds (no crash)", True)
 
     # NULL free safety
-    api.alia_free_aligned_words(None, 0)
-    test("alia_free_aligned_words(NULL, 0) safe", True)
+    api.aila_free_aligned_words(None, 0)
+    test("aila_free_aligned_words(NULL, 0) safe", True)
 
 
-def test_stress_long_prompt(api: AliaAPI, engine):
+def test_stress_long_prompt(api: AilaAPI, engine):
     print("\n[Stress — long prompt]")
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     cfg.max_new_tokens = 4
     cfg.do_sample = 0
 
-    api.alia_engine_reset_context(engine)
+    api.aila_engine_reset_context(engine)
     long_prompt = "Hello world. " * 200
-    out_p = api.alia_generate(engine, long_prompt.encode(), byref(cfg))
+    out_p = api.aila_generate(engine, long_prompt.encode(), byref(cfg))
     test("long prompt returns non-NULL", out_p is not None)
     if out_p:
         text = string_at(out_p).decode("utf-8", errors="replace")
         test("long prompt produces text", len(text) > 0, text[:80])
-        api.alia_free_string(out_p)
+        api.aila_free_string(out_p)
 
 
-def test_default_config(api: AliaAPI):
+def test_default_config(api: AilaAPI):
     print("\n[Default config]")
-    cfg = api.alia_default_gen_config()
+    cfg = api.aila_default_gen_config()
     ok = (
         cfg.max_new_tokens == 512
         and abs(cfg.temperature - 0.6) < 0.01
@@ -1500,9 +1500,9 @@ def test_default_config(api: AliaAPI):
          f"tokens={cfg.max_new_tokens} temp={cfg.temperature:.3f} "
          f"top_k={cfg.top_k} top_p={cfg.top_p:.3f} "
          f"do_sample={cfg.do_sample} dc={cfg.decode_chunk_size} sc={cfg.stream_chunk_size}")
-    cfg2 = api.alia_default_gen_config_v2()
+    cfg2 = api.aila_default_gen_config_v2()
     ok2 = (
-        cfg2.struct_size >= sizeof(AliaGenConfigV2)
+        cfg2.struct_size >= sizeof(AilaGenConfigV2)
         and cfg2.max_new_tokens == cfg.max_new_tokens
         and abs(cfg2.temperature - cfg.temperature) < 0.01
         and cfg2.top_k == cfg.top_k
@@ -1513,7 +1513,7 @@ def test_default_config(api: AliaAPI):
         and cfg2.thinking_budget_tokens == -1
     )
     test("v2 defaults match spec", ok2,
-         f"struct_size={cfg2.struct_size} sizeof={sizeof(AliaGenConfigV2)} "
+         f"struct_size={cfg2.struct_size} sizeof={sizeof(AilaGenConfigV2)} "
          f"thinking_budget={cfg2.thinking_budget_tokens}")
 
 
@@ -1522,7 +1522,7 @@ def test_default_config(api: AliaAPI):
 # ---------------------------------------------------------------------------
 
 def main():
-    parser = argparse.ArgumentParser(description="Alia C API smoke test")
+    parser = argparse.ArgumentParser(description="Aila C API smoke test")
     parser.add_argument("--model", default="./models/qwen3.5-0.8B-bnb-nf4-offline",
                         help="Model directory")
     parser.add_argument("--max-seq", type=int, default=4096,
@@ -1533,7 +1533,7 @@ def main():
                         help="Skip stress tests")
     args = parser.parse_args()
 
-    dll = os.path.abspath(os.path.join(args.build_dir, "AliaShared.dll"))
+    dll = os.path.abspath(os.path.join(args.build_dir, "AilaShared.dll"))
     if not os.path.isfile(dll):
         print(f"ERROR: DLL not found at {dll}")
         sys.exit(1)
@@ -1543,7 +1543,7 @@ def main():
     print(f"DLL : {dll}")
     print(f"Model: {args.model}")
 
-    api = AliaAPI(dll)
+    api = AilaAPI(dll)
 
     # --- Phase 0: must-pass checks (no model needed) ---
     test_version(api)
@@ -1555,7 +1555,7 @@ def main():
     engine = test_init(api, args.model, args.max_seq)
     if engine is None:
         print(f"\n{RED}*** Engine init failed — skipping model-dependent tests ***{RST}")
-        test("generate(NULL engine)", api.alia_generate(None, b"hi", None) is None)
+        test("generate(NULL engine)", api.aila_generate(None, b"hi", None) is None)
         skip("model-dependent tests", "init failed")
     else:
         is_asr_model = "asr" in args.model.lower()
@@ -1589,7 +1589,7 @@ def main():
                 test_stress_create_destroy(api)
                 test_stress_threaded_generation(api, args.model, args.max_seq)
 
-        api.alia_engine_destroy(engine)
+        api.aila_engine_destroy(engine)
 
     # --- Report ---
     total = _passed + _failed + _skipped

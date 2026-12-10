@@ -1,13 +1,13 @@
 # YOLO26 preparation and validation / YOLO26 准备与验证
 
-Alia 0.2.0 supports the official YOLO26 detection topology in n/s/m/l/x scales.
+Aila 0.2.0 supports the official YOLO26 detection topology in n/s/m/l/x scales.
 The first release is deliberately strict: batch 1, 640×640, strides 8/16/32,
 `reg_max=1`, and the default end-to-end one-to-one NMS-free head. Custom class
 counts and UTF-8 class names are supported when the topology is otherwise
 unchanged. P2/P6, custom backbones, segmentation, pose, OBB, classification,
 YOLOE, training, tracking, video batching, and dynamic input shapes are rejected.
 
-Alia 0.2.0 支持官方 YOLO26 detection 的 n/s/m/l/x scale。首版固定 batch=1、
+Aila 0.2.0 支持官方 YOLO26 detection 的 n/s/m/l/x scale。首版固定 batch=1、
 640×640、stride 8/16/32、`reg_max=1` 和 one-to-one NMS-free head。同拓扑下
 可使用自定义类别数与 UTF-8 类名；其他任务或拓扑会被严格拒绝。
 
@@ -16,7 +16,7 @@ Alia 0.2.0 支持官方 YOLO26 detection 的 n/s/m/l/x scale。首版固定 batc
 The scripts place all external data below the ignored `models/yolo26/` directory. Create the venv and install `ultralytics` and `safetensors` **before** running `tools/prepare_yolo26.py` (which imports `ultralytics`):
 
 ```powershell
-$BuildDir = "build-refactor"  # must contain Alia.exe, AliaShared.dll, AliaWorker.exe, AliaYolo26InferRefAdapter.exe
+$BuildDir = "build-refactor"  # must contain Aila.exe, AilaShared.dll, AilaWorker.exe, AilaYolo26InferRefAdapter.exe
 
 python -m venv models/yolo26/.venv
 models/yolo26/.venv/Scripts/pip install ultralytics safetensors
@@ -27,29 +27,29 @@ models/yolo26/.venv/Scripts/python tools/prepare_yolo26.py --with-coco
 
 foreach ($scale in 'n','s','m','l','x') {
   models/yolo26/.venv/Scripts/python tools/export_yolo26.py `
-    "models/yolo26/source/yolo26$scale.pt" "models/yolo26/alia/$scale"
+    "models/yolo26/source/yolo26$scale.pt" "models/yolo26/aila/$scale"
 }
 ```
 
 The converter validates task, scale, exact 24-layer topology, end-to-end mode,
 regression width, strides, and contiguous class IDs. It fuses Conv+BN, discards
-the one-to-many/training-only state, stores FP16 tensors under Alia-owned stable
+the one-to-many/training-only state, stores FP16 tensors under Aila-owned stable
 names, and writes `model.safetensors`, `config.json`, and `manifest.json`.
 Runtime loading revalidates the config and its manifest/topology hash.
 
 Ultralytics is an optional conversion-time dependency and is neither linked into
-the runtime nor included in Alia releases. Check the current
+the runtime nor included in Aila releases. Check the current
 [Ultralytics license](https://github.com/ultralytics/ultralytics/blob/main/LICENSE)
-and the checkpoint/dataset terms for your use. Alia releases do not contain
+and the checkpoint/dataset terms for your use. Aila releases do not contain
 Ultralytics, official weights, COCO, Python, InferRef, or generated traces.
 
 ## Run / 运行
 
 ```powershell
-.\$BuildDir\Alia.exe --model models/yolo26/alia/n --detect image.jpg
-.\$BuildDir\Alia.exe --model models/yolo26/alia/m --detect image.png `
+.\$BuildDir\Aila.exe --model models/yolo26/aila/n --detect image.jpg
+.\$BuildDir\Aila.exe --model models/yolo26/aila/m --detect image.png `
   --conf 0.4 --max-det 100 --save-detect annotated.png
-.\$BuildDir\Alia.exe --model models/yolo26/alia/s --detect image.jpg --bench
+.\$BuildDir\Aila.exe --model models/yolo26/aila/s --detect image.jpg --bench
 ```
 
 Successful stdout is one stable JSON line containing original oriented image
@@ -94,18 +94,18 @@ decode/top-k, and full forward. Use `rtol=1e-4, atol=1e-6` for FP32 softmax,
 Final detections require semantic comparison of class, ordering, score, box IoU,
 and pixel error; an elementwise tensor pass alone is insufficient.
 
-For a quick one-way spot check across all five scales (matches each Alia detection against Ultralytics boxes by class, IoU, and score error; note that it does not reject missed reference boxes or enforce a pixel-error bound, so use `tools/validate_yolo26_coco.py` below for the full semantic/accuracy gate):
+For a quick one-way spot check across all five scales (matches each Aila detection against Ultralytics boxes by class, IoU, and score error; note that it does not reject missed reference boxes or enforce a pixel-error bound, so use `tools/validate_yolo26_coco.py` below for the full semantic/accuracy gate):
 
 ```powershell
 models/yolo26/.venv/Scripts/python tools/compare_yolo26_image.py `
-  --alia .\$BuildDir\Alia.exe --image models/yolo26/bus.jpg
+  --aila .\$BuildDir\Aila.exe --image models/yolo26/bus.jpg
 ```
 
 For COCO val2017, compare each converted scale with the same checkpoint in
 Ultralytics FP32. The merge gate is no more than 0.5 absolute AP loss in box
 mAP50-95. The validator fixes both engines to square `640x640`, batch-one
-preprocessing and keeps one Alia worker alive for the full scale (requires
-`AliaShared.dll` and colocated `AliaWorker.exe` in `$BuildDir`):
+preprocessing and keeps one Aila worker alive for the full scale (requires
+`AilaShared.dll` and colocated `AilaWorker.exe` in `$BuildDir`):
 
 ```powershell
 models/yolo26/.venv/Scripts/pip install pycocotools
@@ -125,7 +125,7 @@ oneDNN 3.11.2. InferRef 0.7.1 reported PASS with Python 3.13.11, NumPy 2.2.6,
 and PyTorch 2.11.0+xpu. COCO numbers below use all 5,000 val2017 images,
 `conf=0.001`, `max_det=300`, fixed square 640x640 preprocessing, and batch 1.
 
-| Scale | Alia FP16 mAP50-95 | Ultralytics FP32 | Absolute loss | Gate |
+| Scale | Aila FP16 mAP50-95 | Ultralytics FP32 | Absolute loss | Gate |
 |---|---:|---:|---:|---:|
 | n | 0.402502 | 0.402649 | 0.000147 | pass |
 | s | 0.477226 | 0.477181 | -0.000045 | pass |
@@ -134,7 +134,7 @@ and PyTorch 2.11.0+xpu. COCO numbers below use all 5,000 val2017 images,
 | x | 0.568524 | 0.568507 | -0.000018 | pass |
 
 The same A770, using five measured iterations after one warmup on `bus.jpg`,
-reported the following Alia medians. Full-pipeline time includes WIC decode,
+reported the following Aila medians. Full-pipeline time includes WIC decode,
 letterbox, device execution, result transfer, and postprocessing.
 
 | Scale | Full pipeline (ms) | Device wall (ms) | Peak device bytes |

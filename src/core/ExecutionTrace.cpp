@@ -19,7 +19,7 @@
 #include <unistd.h>
 #endif
 
-namespace alia::diagnostics {
+namespace aila::diagnostics {
 namespace {
 
 std::atomic<bool> processFailed{false};
@@ -158,7 +158,7 @@ ExecutionTrace::~ExecutionTrace() {
 }
 
 std::unique_ptr<ExecutionTrace> ExecutionTrace::FromEnvironment() {
-    static const std::string directory = alia::env::read_string("ALIA_EXECUTION_TRACE_DIR");
+    static const std::string directory = aila::env::read_string("AILA_EXECUTION_TRACE_DIR");
     if (directory.empty()) return {};
     return std::make_unique<ExecutionTrace>(std::filesystem::u8path(directory));
 }
@@ -250,4 +250,4 @@ void ExecutionScope::Complete() noexcept {
     completed_ = true;
 }
 
-} // namespace alia::diagnostics
+} // namespace aila::diagnostics

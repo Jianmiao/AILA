@@ -64,7 +64,7 @@ void prefetch_source_range(const uint8_t*, size_t, size_t) {}
 #endif
 
 #ifdef _WIN32
-// R1 round 3 trim audit (ALIA_Q4E_LOAD_TIMING only): read the process working
+// R1 round 3 trim audit (AILA_Q4E_LOAD_TIMING only): read the process working
 // set, private commit and cumulative page-fault count. Read-only observation;
 // the default path never calls this. `valid == false` means the query failed
 // and the zeroed fields are printed as-is.
@@ -90,7 +90,7 @@ ProcessMemorySample sample_process_memory() {
 #endif
 } // namespace
 
-namespace alia {
+namespace aila {
 Qwen4ExpHostArena::~Qwen4ExpHostArena() { Release(); }
 Qwen4ExpHostArena::Qwen4ExpHostArena(Qwen4ExpHostArena&& other) noexcept { *this=std::move(other); }
 Qwen4ExpHostArena& Qwen4ExpHostArena::operator=(Qwen4ExpHostArena&& other) noexcept {
@@ -150,7 +150,7 @@ bool Qwen4ExpHostArena::AllocateStorage(const HostArenaConfig& cfg,
         resident_experts_=total_experts_;
         for (auto* p:gpu_owners) if (p) --resident_experts_;
         const size_t per_chunk=std::max(size_t(1),std::min(cfg.chunk_bytes,size_t(256ULL<<20))/geom_.slot_bytes);
-        // Default: native large pages. ALIA_Q4E_HOST_ARENA_PINNED=1 switches
+        // Default: native large pages. AILA_Q4E_HOST_ARENA_PINNED=1 switches
         // the complement to the pinned host allocator so the two can be
         // compared on CPU TLB pressure versus large-page availability.
         // Linux hugetlb requires a pre-reserved pool. Use SYCL host USM
@@ -160,7 +160,7 @@ bool Qwen4ExpHostArena::AllocateStorage(const HostArenaConfig& cfg,
 #else
         constexpr bool default_pinned = false;
 #endif
-        const bool pinned_arena = alia::env::read_flag("ALIA_Q4E_HOST_ARENA_PINNED", default_pinned);
+        const bool pinned_arena = aila::env::read_flag("AILA_Q4E_HOST_ARENA_PINNED", default_pinned);
         for (size_t n=0;n<resident_experts_;) {
             const size_t count=std::min(per_chunk,resident_experts_-n);
             const size_t bytes=memory::LargePageAllocationSize(count*geom_.slot_bytes);
@@ -256,11 +256,11 @@ void Qwen4ExpHostArena::LoadLayerDirect(int layer, const Bnb4BitHostWeightRef& g
     // the historical 2026-10-08 behaviour (consumed mmap source pages become
     // reclaimable after every layer); =0 skips the syscall so the audit can
     // measure what the trim actually buys. The audit sampling below is read
-    // only and runs exclusively under ALIA_Q4E_LOAD_TIMING.
+    // only and runs exclusively under AILA_Q4E_LOAD_TIMING.
 #ifdef _WIN32
     static const bool s_working_set_trim =
-        alia::env::read_flag("ALIA_Q4E_ARENA_WORKING_SET_TRIM", true);
-    static const bool s_trim_audit = alia::env::read_flag("ALIA_Q4E_LOAD_TIMING", false);
+        aila::env::read_flag("AILA_Q4E_ARENA_WORKING_SET_TRIM", true);
+    static const bool s_trim_audit = aila::env::read_flag("AILA_Q4E_LOAD_TIMING", false);
     ProcessMemorySample layer_entry_sample;
     if (s_trim_audit) layer_entry_sample = sample_process_memory();
 #endif
@@ -282,7 +282,7 @@ void Qwen4ExpHostArena::LoadLayerDirect(int layer, const Bnb4BitHostWeightRef& g
     // experts over worker threads; GPU-owned slots keep the serialized staging
     // path below. Default 1 keeps the historical path byte-identical.
     static const int s_fill_threads = std::clamp(
-        alia::env::read_int("ALIA_Q4E_ARENA_FILL_THREADS", 1), 1, 16);
+        aila::env::read_int("AILA_Q4E_ARENA_FILL_THREADS", 1), 1, 16);
     auto fill_range = [&](size_t begin, size_t end) {
         for (size_t e=begin;e<end;++e) {
             auto* dst=GetExpertPointer(layer,int(e));
@@ -307,7 +307,7 @@ void Qwen4ExpHostArena::LoadLayerDirect(int layer, const Bnb4BitHostWeightRef& g
         fill_range(0,experts);
     }
     const auto ram_copy_done = std::chrono::steady_clock::now();
-    if (alia::env::read_flag("ALIA_Q4E_LOAD_TIMING", false)) {
+    if (aila::env::read_flag("AILA_Q4E_LOAD_TIMING", false)) {
         // The layer loop is serial (fill threads have joined above), so plain
         // statics are enough for this opt-in diagnostic.
         static double s_ram_copy_ms = 0.0;
@@ -319,7 +319,7 @@ void Qwen4ExpHostArena::LoadLayerDirect(int layer, const Bnb4BitHostWeightRef& g
         s_fill_ms_by_layer.push_back(fill_ms);
         ++s_layers;
         if (s_layers == config_.num_layers) {
-            ALIA_LOG_WARN("[Q4E LoadTiming] arena RAM copies: %.1f s total (%.1f ms/layer)",
+            AILA_LOG_WARN("[Q4E LoadTiming] arena RAM copies: %.1f s total (%.1f ms/layer)",
                           s_ram_copy_ms / 1000.0,
                           s_ram_copy_ms / std::max(1, s_layers));
             // R1 round 3: compact per-layer fill list so the trim audit can
@@ -333,16 +333,16 @@ void Qwen4ExpHostArena::LoadLayerDirect(int layer, const Bnb4BitHostWeightRef& g
                               s_fill_ms_by_layer[i]);
                 per_layer += cell;
             }
-            ALIA_LOG_WARN("[Q4E LoadTiming] fill ms/layer: %s", per_layer.c_str());
+            AILA_LOG_WARN("[Q4E LoadTiming] fill ms/layer: %s", per_layer.c_str());
         }
     }
-    // R1 round 2 residual attribution (ALIA_Q4E_LOAD_TIMING only): split the
+    // R1 round 2 residual attribution (AILA_Q4E_LOAD_TIMING only): split the
     // per-layer copy+upload window after the RAM fill into GPU-owned staging
     // (per-expert staging memcpy / H2D completion wait / enqueue), nested
     // metadata + device uploads, the closing device drain, and the per-layer
     // working-set trim. Purely diagnostic: when the gate is off `mark()` only
     // evaluates the bool and never reads the clock.
-    static const bool s_residual_timing = alia::env::read_flag("ALIA_Q4E_LOAD_TIMING", false);
+    static const bool s_residual_timing = aila::env::read_flag("AILA_Q4E_LOAD_TIMING", false);
     auto mark = [&]() {
         return s_residual_timing ? std::chrono::steady_clock::now()
                                  : std::chrono::steady_clock::time_point{};
@@ -405,9 +405,9 @@ void Qwen4ExpHostArena::LoadLayerDirect(int layer, const Bnb4BitHostWeightRef& g
 #ifdef _WIN32
     // Release consumed mmap source pages after each layer, before they compete
     // with the next layer. Native large pages are outside this working set.
-    // R1 round 3: gated by ALIA_Q4E_ARENA_WORKING_SET_TRIM (default 1 = the
+    // R1 round 3: gated by AILA_Q4E_ARENA_WORKING_SET_TRIM (default 1 = the
     // 2026-10-08 behaviour); the samples around the trim point are the audit
-    // evidence and are only taken under ALIA_Q4E_LOAD_TIMING.
+    // evidence and are only taken under AILA_Q4E_LOAD_TIMING.
     ProcessMemorySample trim_before, trim_after;
     if (s_trim_audit) trim_before = sample_process_memory();
     const auto trim_t0 = mark();
@@ -449,7 +449,7 @@ void Qwen4ExpHostArena::LoadLayerDirect(int layer, const Bnb4BitHostWeightRef& g
 #endif
         ++s_timing_layers;
         if (s_timing_layers == static_cast<size_t>(config_.num_layers)) {
-            ALIA_LOG_WARN("[Q4E LoadTiming] arena residual split: stage memcpy %.1f s, stage wait %.1f s, stage enqueue %.1f s (%zu experts), nested+device %.1f s, device drain %.1f s, working-set trim %.1f s",
+            AILA_LOG_WARN("[Q4E LoadTiming] arena residual split: stage memcpy %.1f s, stage wait %.1f s, stage enqueue %.1f s (%zu experts), nested+device %.1f s, device drain %.1f s, working-set trim %.1f s",
                           s_stage_memcpy_ms / 1000.0, s_stage_wait_ms / 1000.0,
                           s_stage_enqueue_ms / 1000.0, s_stage_experts,
                           s_nested_ms / 1000.0, s_drain_ms / 1000.0, s_trim_ms / 1000.0);
@@ -457,9 +457,9 @@ void Qwen4ExpHostArena::LoadLayerDirect(int layer, const Bnb4BitHostWeightRef& g
             // R1 round 3 trim audit: what the per-layer trim reclaimed (ws_drop
             // = before - after), the residual process working set and private
             // commit after it, and the page-fault rate this layer paid. With
-            // ALIA_Q4E_ARENA_WORKING_SET_TRIM=0 the same samples are printed,
+            // AILA_Q4E_ARENA_WORKING_SET_TRIM=0 the same samples are printed,
             // so the two arms can be compared field by field.
-            ALIA_LOG_WARN("[Q4E LoadTiming] trim audit: trim_on=%d layers=%zu ws_before_avg=%.0f MiB ws_after_avg=%.0f MiB ws_drop_avg=%.0f MiB drop_min=%.0f MiB drop_max=%.0f MiB private_after_avg=%.0f MiB faults_avg=%.0f",
+            AILA_LOG_WARN("[Q4E LoadTiming] trim audit: trim_on=%d layers=%zu ws_before_avg=%.0f MiB ws_after_avg=%.0f MiB ws_drop_avg=%.0f MiB drop_min=%.0f MiB drop_max=%.0f MiB private_after_avg=%.0f MiB faults_avg=%.0f",
                           s_working_set_trim ? 1 : 0, s_timing_layers,
                           s_ws_before_mib / double(s_timing_layers),
                           s_ws_after_mib / double(s_timing_layers),
@@ -474,24 +474,24 @@ void Qwen4ExpHostArena::LoadLayerDirect(int layer, const Bnb4BitHostWeightRef& g
 
 bool Qwen4ExpHostArena::LoadFromModelWeights(const ModelWeights& weights, std::string* error) {
     try {
-        const bool load_timing = alia::env::read_flag("ALIA_Q4E_LOAD_TIMING", false);
+        const bool load_timing = aila::env::read_flag("AILA_Q4E_LOAD_TIMING", false);
         // C7 deep dive: reading the layer through mmap page faults is capped at
         // ~0.66 GB/s on Windows (parallel faults on one file mapping serialize).
         // Read the four source ranges with explicit parallel ReadFile calls into
         // a reusable bounce buffer and let the existing per-expert copies run
         // from RAM (~6.7 GB/s). Buffered reads keep the memory behaviour of the
         // historical mmap path, and the per-layer working-set trim stays on.
-        // ALIA_Q4E_ARENA_READ_THREADS>0 enables it; default 0 keeps the mmap
+        // AILA_Q4E_ARENA_READ_THREADS>0 enables it; default 0 keeps the mmap
         // path, because with a warm OS cache the mmap path is already fast
         // (measured 68 s vs 82 s explicit) while a cold cache favours explicit
         // reads (116 s -> 64-83 s). Opt-in for cold starts only.
         static const int s_read_threads = std::clamp(
-            alia::env::read_int("ALIA_Q4E_ARENA_READ_THREADS", 0), 0, 32);
+            aila::env::read_int("AILA_Q4E_ARENA_READ_THREADS", 0), 0, 32);
         // F1-style advisory prefetch of the mmap source ranges (default ON).
         // Cold starts fault ~58 GiB of file-backed pages from the fill loop;
         // the hint is skipped whenever the explicit-read path owns the data.
         static const bool s_host_arena_prefetch =
-            alia::env::read_flag("ALIA_Q4E_HOST_ARENA_PREFETCH", true);
+            aila::env::read_flag("AILA_Q4E_HOST_ARENA_PREFETCH", true);
         // R1 round 2 (default ON after the A/B/A screen: 79.1/58.5/78.6 s
         // worker startup, -26%): issue the layer L+1 hint on a
         // helper thread while layer L's fill and GPU staging run, so the PFV
@@ -502,19 +502,19 @@ bool Qwen4ExpHostArena::LoadFromModelWeights(const ModelWeights& weights, std::s
         // reads (READ_THREADS>0) the sources are a bounce buffer and a hint
         // would be wasted disk work, the same rule the inline path follows.
         static const bool s_prefetch_async =
-            alia::env::read_flag("ALIA_Q4E_HOST_ARENA_PREFETCH_ASYNC", true);
+            aila::env::read_flag("AILA_Q4E_HOST_ARENA_PREFETCH_ASYNC", true);
         // PFV slice size. Default 1024 KiB reproduces the fe1bf9e call
         // sequence exactly; 256 / 4096 are the alternatives under screen.
         // 64 entries per PrefetchVirtualMemory call stays fixed (API limit).
         static const size_t s_prefetch_chunk_bytes = static_cast<size_t>(std::clamp(
-            alia::env::read_int("ALIA_Q4E_HOST_ARENA_PREFETCH_CHUNK_KB", 1024), 64, 16384)) * 1024;
+            aila::env::read_int("AILA_Q4E_HOST_ARENA_PREFETCH_CHUNK_KB", 1024), 64, 16384)) * 1024;
         // R1 round 3 variant (opt-in, default 1 keeps 58f7874 byte-identical):
         // hint-window depth. 1 = the round-2 schedule (one helper reading layer
         // L+1 while layer L is filled); 2 = two helper slots so L+1 and L+2 are
         // both being read during layer L. Values <= 1 or unset keep the
         // historical single-slot path; read_int maps 0 to the default.
         static const int s_prefetch_lookahead = std::clamp(
-            alia::env::read_int("ALIA_Q4E_HOST_ARENA_PREFETCH_LOOKAHEAD", 1), 1, 2);
+            aila::env::read_int("AILA_Q4E_HOST_ARENA_PREFETCH_LOOKAHEAD", 1), 1, 2);
         const bool async_prefetch =
             s_prefetch_async && s_host_arena_prefetch && s_read_threads == 0;
         const auto& shard_paths = weights.shard_paths();
@@ -652,7 +652,7 @@ bool Qwen4ExpHostArena::LoadFromModelWeights(const ModelWeights& weights, std::s
                     gu_src = gu;
                     dn_src = dn;
                     if (!read_fallback_logged) {
-                        ALIA_LOG_WARN("[Q4E ArenaRead] explicit read failed; falling back to mmap path");
+                        AILA_LOG_WARN("[Q4E ArenaRead] explicit read failed; falling back to mmap path");
                         read_fallback_logged = true;
                     }
                 } else {
@@ -662,7 +662,7 @@ bool Qwen4ExpHostArena::LoadFromModelWeights(const ModelWeights& weights, std::s
                         s_read_ms += std::chrono::duration<double, std::milli>(
                             std::chrono::steady_clock::now() - ref_done).count();
                         if (layer + 1 == config_.num_layers) {
-                            ALIA_LOG_WARN("[Q4E LoadTiming] explicit reads: %.1f s total",
+                            AILA_LOG_WARN("[Q4E LoadTiming] explicit reads: %.1f s total",
                                           s_read_ms / 1000.0);
                         }
                     }
@@ -688,7 +688,7 @@ bool Qwen4ExpHostArena::LoadFromModelWeights(const ModelWeights& weights, std::s
                     s_pfv_ms += std::chrono::duration<double, std::milli>(
                         std::chrono::steady_clock::now() - pfv_t0).count();
                     if (layer + 1 == config_.num_layers) {
-                        ALIA_LOG_WARN("[Q4E LoadTiming] host arena prefetch (PFV): %.1f s total",
+                        AILA_LOG_WARN("[Q4E LoadTiming] host arena prefetch (PFV): %.1f s total",
                                       s_pfv_ms / 1000.0);
                     }
                 }
@@ -740,7 +740,7 @@ bool Qwen4ExpHostArena::LoadFromModelWeights(const ModelWeights& weights, std::s
             // whole layer's source ranges in parallel first so the OS runs the
             // disk reads concurrently; the copies then hit resident pages.
             static const int s_prefetch_threads = std::clamp(
-                alia::env::read_int("ALIA_Q4E_ARENA_FILL_PREFETCH", 0), 0, 16);
+                aila::env::read_int("AILA_Q4E_ARENA_FILL_PREFETCH", 0), 0, 16);
             const auto prefetch_t0 = std::chrono::steady_clock::now();
             // With explicit reads the mmap source pages are never touched, so
             // the prefetch would only add faults.
@@ -777,7 +777,7 @@ bool Qwen4ExpHostArena::LoadFromModelWeights(const ModelWeights& weights, std::s
                 s_prefetch_ms += std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - prefetch_t0).count();
                 if (layer + 1 == config_.num_layers) {
-                    ALIA_LOG_WARN("[Q4E LoadTiming] source prefetch (%d threads): %.1f s total",
+                    AILA_LOG_WARN("[Q4E LoadTiming] source prefetch (%d threads): %.1f s total",
                                   s_prefetch_threads, s_prefetch_ms / 1000.0);
                 }
             }
@@ -786,7 +786,7 @@ bool Qwen4ExpHostArena::LoadFromModelWeights(const ModelWeights& weights, std::s
             // the diagnostic itself does not distort the timing.
             if (load_timing && (layer % 8 == 0 || layer + 1 == config_.num_layers)) {
                 const auto now = std::chrono::steady_clock::now();
-                ALIA_LOG_WARN("[Q4E LoadTiming] arena layer %d: total %.3f s (weight refs %.3f s, copy+upload %.3f s)",
+                AILA_LOG_WARN("[Q4E LoadTiming] arena layer %d: total %.3f s (weight refs %.3f s, copy+upload %.3f s)",
                               layer,
                               std::chrono::duration<double>(now - layer_t0).count(),
                               std::chrono::duration<double>(ref_done - layer_t0).count(),
@@ -797,7 +797,7 @@ bool Qwen4ExpHostArena::LoadFromModelWeights(const ModelWeights& weights, std::s
         pf_join_thread(pf_thread);
         pf_join_thread(pf_thread2);
         if (load_timing && async_prefetch) {
-            ALIA_LOG_WARN("[Q4E LoadTiming] host arena prefetch (PFV async chunk %zu KiB): inline %.1f s, issue %.1f s, join %.1f s total, lookahead %d",
+            AILA_LOG_WARN("[Q4E LoadTiming] host arena prefetch (PFV async chunk %zu KiB): inline %.1f s, issue %.1f s, join %.1f s total, lookahead %d",
                           s_prefetch_chunk_bytes / 1024, pf_inline_ms / 1000.0,
                           pf_issue_ms / 1000.0, pf_join_ms / 1000.0,
                           s_prefetch_lookahead);
@@ -833,4 +833,4 @@ ops::MoeExpertSlotHost Qwen4ExpHostArena::GetExpertSlotHost(int layer,int expert
     s.gate_up_nested.blocksize=s.down_nested.blocksize=256;
     return s;
 }
-} // namespace alia
+} // namespace aila

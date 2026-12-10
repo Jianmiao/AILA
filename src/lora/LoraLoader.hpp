@@ -6,7 +6,7 @@
 #include "../core/Context.hpp"
 #include "../utils/SafeTensors.hpp"
 
-namespace alia {
+namespace aila {
 namespace lora {
 
 struct LoraPair {
@@ -35,4 +35,4 @@ public:
 };
 
 } // namespace lora
-} // namespace alia
+} // namespace aila

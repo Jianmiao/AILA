@@ -6,7 +6,7 @@
 #include <string_view>
 #include <unordered_set>
 
-namespace alia::chat {
+namespace aila::chat {
 
 std::string escape_json_string(std::string_view value);
 std::string strip_xml_parameter_bookend_newlines(std::string_view value);
@@ -19,4 +19,4 @@ bool parse_tool_call_content(const std::string& content,
 AssistantChatResult parse_assistant_output(const std::string& raw_text);
 std::string strip_thinking_blocks(const std::string& raw_text);
 
-} // namespace alia::chat
+} // namespace aila::chat

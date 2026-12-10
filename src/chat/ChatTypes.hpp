@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace alia::chat {
+namespace aila::chat {
 
 enum class ChatRole {
     System,
@@ -185,4 +185,4 @@ inline std::string decode_finish_reason(bool hit_loop_guard, bool hit_length, bo
     return "stop";
 }
 
-} // namespace alia::chat
+} // namespace aila::chat

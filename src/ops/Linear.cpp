@@ -26,12 +26,12 @@ aurex::TensorView linear_weight_view(Tensor* weight, bool preprocessed,
 }
 
 void run_bias_f32_epilogue(Context& ctx, const void* bias_ptr,
-                           alia::DType bias_dtype,
+                           aila::DType bias_dtype,
                            bf16* out_ptr, int seq_len, int out_features,
                            bool gelu_tanh) {
     const size_t total = static_cast<size_t>(seq_len) * static_cast<size_t>(out_features);
     if (total == 0) return;
-    const bool is_f32_bias = (bias_dtype == alia::DType::f32);
+    const bool is_f32_bias = (bias_dtype == aila::DType::f32);
     ctx.queue().parallel_for(
         sycl::range<1>(total),
         [=](sycl::id<1> idx) {
@@ -95,7 +95,7 @@ void Linear::init(Context& ctx, Tensor& weight, int in_features,
     in_features_ = in_features;
     out_features_ = out_features;
     preprocessed_ = preprocessed;
-    enable_bf16_gemv_ = alia::ExecutionPolicy::Resolve().bf16_gemv;
+    enable_bf16_gemv_ = aila::ExecutionPolicy::Resolve().bf16_gemv;
     gemv_weight_ = Tensor{};
 
     // Pre-transpose weight to [M, K] for native GEMV kernel (contiguous access).
@@ -127,15 +127,15 @@ void Linear::ForwardDecodeRows(Context& ctx, Tensor& input, Tensor& output, int 
     }
     if (rows <= 4 && (in_features_ % 8 == 0) &&
         enable_bf16_gemv_ &&
-        input.dtype() == alia::DType::bf16 &&
-        output.dtype() == alia::DType::bf16 &&
+        input.dtype() == aila::DType::bf16 &&
+        output.dtype() == aila::DType::bf16 &&
         input.numel() >= static_cast<int64_t>(rows) * in_features_ &&
         output.numel() >= static_cast<int64_t>(rows) * out_features_) {
         Tensor* gemv_w = nullptr;
         if (gemv_weight_.valid()) {
             gemv_w = &gemv_weight_;
         } else if (!preprocessed_ && weight_ && weight_->valid() &&
-                   weight_->dtype() == alia::DType::bf16 &&
+                   weight_->dtype() == aila::DType::bf16 &&
                    weight_->ndim() == 2 &&
                    weight_->shape(0) == out_features_ &&
                    weight_->shape(1) == in_features_) {
@@ -161,13 +161,13 @@ void Linear::forward(Context& ctx, Tensor& input, Tensor& output, int seq_len) {
     // Fast path: Aurex bf16 GEMV kernel for single-token decode.
     if (seq_len == 1 && (in_features_ % 8 == 0) &&
         enable_bf16_gemv_ &&
-        input.dtype() == alia::DType::bf16 &&
-        output.dtype() == alia::DType::bf16) {
+        input.dtype() == aila::DType::bf16 &&
+        output.dtype() == aila::DType::bf16) {
         Tensor* gemv_w = nullptr;
         if (gemv_weight_.valid()) {
             gemv_w = &gemv_weight_;
         } else if (!preprocessed_ && weight_ && weight_->valid() &&
-                   weight_->dtype() == alia::DType::bf16 &&
+                   weight_->dtype() == aila::DType::bf16 &&
                    weight_->ndim() == 2 &&
                    weight_->shape(0) == out_features_ &&
                    weight_->shape(1) == in_features_) {
@@ -205,11 +205,11 @@ void Linear::forward_bias(Context& ctx, Tensor& input, Tensor& bias,
     if (seq_len <= 0) return;
     // Fast path: Aurex bf16 GEMV + bias for single-token decode
     if (seq_len == 1 && enable_bf16_gemv_ &&
-        bias.dtype() == alia::DType::bf16) {
+        bias.dtype() == aila::DType::bf16) {
         Tensor* gemv_w = gemv_weight_.valid()
                              ? &gemv_weight_
                              : ((!preprocessed_ && weight_ && weight_->valid() &&
-                                 weight_->dtype() == alia::DType::bf16)
+                                 weight_->dtype() == aila::DType::bf16)
                                     ? weight_
                                     : nullptr);
         if (gemv_w) {
@@ -237,7 +237,7 @@ void Linear::forward_bias(Context& ctx, Tensor& input, Tensor& bias,
     const auto c_view = aurex::TensorView::make_2d(
         output.data(), seq_len, out_features_, aurex::DType::BF16);
 
-    if (bias.dtype() == alia::DType::bf16) {
+    if (bias.dtype() == aila::DType::bf16) {
         const auto bias_view = aurex::TensorView::make_1d(
             bias.data(), out_features_, aurex::DType::BF16);
         aurex::gemm_bf16_ext(ctx.aurex(), a_view, b_view, c_view,
@@ -262,7 +262,7 @@ void Linear::forward_bias_gelu_tanh(Context& ctx, Tensor& input, Tensor& bias,
     const auto c_view = aurex::TensorView::make_2d(
         output.data(), seq_len, out_features_, aurex::DType::BF16);
 
-    if (bias.dtype() == alia::DType::bf16) {
+    if (bias.dtype() == aila::DType::bf16) {
         const auto bias_view = aurex::TensorView::make_1d(
             bias.data(), out_features_, aurex::DType::BF16);
         aurex::gemm_bf16_ext(ctx.aurex(), a_view, b_view, c_view,

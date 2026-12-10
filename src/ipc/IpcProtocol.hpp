@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace alia::ipc {
+namespace aila::ipc {
 
 inline constexpr uint32_t kProtocolVersion = 1;
 inline constexpr uint32_t kPublicAbiVersion = 1;
@@ -34,4 +34,4 @@ bool encoded_header_size(const FrameHeader& header, size_t& size);
 std::vector<std::byte> encode_frame(const Frame& frame);
 bool decode_frame(const std::vector<std::byte>& bytes, Frame& frame, std::string& error);
 
-} // namespace alia::ipc
+} // namespace aila::ipc

@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace alia::chat {
+namespace aila::chat {
 
 struct ToolPolicyValidation {
     bool hard_error = false;
@@ -16,4 +16,4 @@ ToolPolicyValidation validate_tool_policy(
     const ChatRequest& request,
     const AssistantChatResult& parsed_output);
 
-} // namespace alia::chat
+} // namespace aila::chat

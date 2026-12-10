@@ -68,7 +68,7 @@ public:
 
     private:
         friend class Qwen35HybridBackend;
-        friend struct alia::models::HybridDecodeBatchExecutor;
+        friend struct aila::models::HybridDecodeBatchExecutor;
         Session(Context& ctx, int capacity, std::shared_ptr<const SessionOwner> owner,
                 bool boundedSnapshots, std::size_t maxSnapshots);
 
@@ -102,7 +102,7 @@ public:
         std::shared_ptr<aurex::Context> graphAurexCtx_;
         std::unique_ptr<aurex::DeviceArena> decodeGraphArena_;
         std::unique_ptr<aurex::ExecutableGraph> decodeGraph_;
-#if defined(ALIA_HAS_LEVEL_ZERO)
+#if defined(AILA_HAS_LEVEL_ZERO)
         ze_command_list_handle_t graphCtrlCmdList_ = nullptr;
         bool graphUsesKvOffload_ = false;
         ze_event_pool_handle_t graphKvEventPool_ = nullptr;
@@ -129,7 +129,7 @@ public:
               const ModelSpec& spec,
               int max_seq_len,
               std::string* error_message) override;
-    bool apply_lora(Context& ctx, const alia::lora::LoraAdapter& adapter,
+    bool apply_lora(Context& ctx, const aila::lora::LoraAdapter& adapter,
                     std::string* error_message = nullptr) override;
 
     Tensor& forward(Context& ctx, const int* token_ids_device, int seq_len) override;
@@ -143,8 +143,8 @@ public:
     ModelFamily family() const override { return ModelFamily::Qwen35Hybrid; }
     bool supports_vision_embedding_override() const override { return true; }
 
-    // Explicit sessions require effective BF16 KV under ALIA_VLM_KV_QUANT
-    // (which falls back to ALIA_KV_QUANT) and the DeltaNet path.
+    // Explicit sessions require effective BF16 KV under AILA_VLM_KV_QUANT
+    // (which falls back to AILA_KV_QUANT) and the DeltaNet path.
     std::unique_ptr<Session> CreateSession(Context& ctx, std::size_t maxSnapshots = 4);
     // Borrowed last-token row, consumed before another operation on the slot.
     Tensor& Forward(Context& ctx, Session& session, const int* tokenIdsDevice, int count,
@@ -173,8 +173,8 @@ public:
     void ClearMropePositions(Session& session);
     void TrimVisionStateToLength(Session& session, int newLength, int newTextPosDelta);
 
-    void SetExecutionPolicy(const alia::ExecutionPolicy& policy);
-    const alia::ExecutionPolicy& GetExecutionPolicy() const { return policy_; }
+    void SetExecutionPolicy(const aila::ExecutionPolicy& policy);
+    const aila::ExecutionPolicy& GetExecutionPolicy() const { return policy_; }
     bool HasHostEmbedding() const noexcept { return embed_host_.valid(); }
     bool LmHeadQ8Enabled() const noexcept { return lm_head_q8_enabled_; }
     bool KvOffloadEnabled() const noexcept { return kv_offload_enabled_; }
@@ -257,13 +257,13 @@ private:
         ProjectionScratch& scratch;
     };
 
-    friend struct alia::models::HybridLayerExecutor;
-    friend struct alia::models::HybridDecodeBatchExecutor;
-    using ExecutionPhase = alia::models::HybridExecutionPhase;
-    using LayerKind = alia::models::HybridLayerKind;
-    using LayerPlan = alia::models::HybridLayerPlan<Layer>;
-    using DecoderPlan = alia::models::HybridDecoderPlan<Layer>;
-    using LayerExecution = alia::models::HybridLayerExecution<
+    friend struct aila::models::HybridLayerExecutor;
+    friend struct aila::models::HybridDecodeBatchExecutor;
+    using ExecutionPhase = aila::models::HybridExecutionPhase;
+    using LayerKind = aila::models::HybridLayerKind;
+    using LayerPlan = aila::models::HybridLayerPlan<Layer>;
+    using DecoderPlan = aila::models::HybridDecoderPlan<Layer>;
+    using LayerExecution = aila::models::HybridLayerExecution<
         Buffers, LayerCache, ProjectionWorkspace>;
     struct ProjectionPolicy;
     struct ProfileState;
@@ -377,7 +377,7 @@ private:
     Tensor lastTokenLogits_;
     bool explicitSessionsCreated_ = false;
     bool legacyQuantizedKv_ = false;
-    alia::ExecutionPolicy policy_{};
+    aila::ExecutionPolicy policy_{};
     bool has_explicit_policy_ = false;
 
     int max_seq_len_ = 0;

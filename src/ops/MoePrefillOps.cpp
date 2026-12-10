@@ -276,7 +276,7 @@ sycl::event launch_moe_prefill_down_rows(
 }
 
 // ---------------------------------------------------------------------------
-// P9 / ALIA_Q4E_PREFILL_ACT_SLM: activation-row staging in SLM.
+// P9 / AILA_Q4E_PREFILL_ACT_SLM: activation-row staging in SLM.
 //
 // Every expert-major prefill kernel below maps one 16-lane sub-group to one
 // output row, and the 16 sub-groups of a work-group walk 16 consecutive rows.
@@ -293,7 +293,7 @@ sycl::event launch_moe_prefill_down_rows(
 // ---------------------------------------------------------------------------
 constexpr int kQ4eActSlmMaxBytes = 32 * 1024; // >32 KB/WG costs residency [A770]
 bool q4e_prefill_act_slm_enabled() {
-    static const bool enabled = alia::env::read_flag("ALIA_Q4E_PREFILL_ACT_SLM", false);
+    static const bool enabled = aila::env::read_flag("AILA_Q4E_PREFILL_ACT_SLM", false);
     return enabled;
 }
 // rows_per_group == wg_size / sub_group_size == 16 in all of these kernels.
@@ -2967,11 +2967,11 @@ sycl::event moe_expert_major_prefill_down_8token(
 
 namespace {
 // Opt-in WG-share regrouping of the 4-token expert-major quad section
-// (ALIA_Q4E_4TOKEN_WGSHARE = 0/2/4/8). 0 keeps the plain 4-token path, so the
+// (AILA_Q4E_4TOKEN_WGSHARE = 0/2/4/8). 0 keeps the plain 4-token path, so the
 // default behaviour is unchanged. Read once per process.
 int q4e_4token_wgshare_shares() {
     static const int shares = [] {
-        const int raw = alia::env::read_int("ALIA_Q4E_4TOKEN_WGSHARE", 0);
+        const int raw = aila::env::read_int("AILA_Q4E_4TOKEN_WGSHARE", 0);
         return (raw == 2 || raw == 4 || raw == 8) ? raw : 0;
     }();
     return shares;

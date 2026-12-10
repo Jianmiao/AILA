@@ -36,7 +36,7 @@ std::string config(const std::string& scale, int nc = 2) {
 }
 
 std::string manifest(const std::string& scale, int nc = 2) {
-    return "{\"format\":\"alia-yolo26-conversion\",\"format_version\":1,"
+    return "{\"format\":\"aila-yolo26-conversion\",\"format_version\":1,"
            "\"scale\":\"" + scale + "\",\"num_classes\":" + std::to_string(nc) +
            ",\"topology_sha256\":\"" + std::string(kHash) + "\"}";
 }
@@ -44,7 +44,7 @@ std::string manifest(const std::string& scale, int nc = 2) {
 } // namespace
 
 int main() {
-    const fs::path root = fs::temp_directory_path() / "alia-yolo26-modelspec-tests";
+    const fs::path root = fs::temp_directory_path() / "aila-yolo26-modelspec-tests";
     fs::remove_all(root);
     fs::create_directories(root);
     try {
@@ -53,7 +53,7 @@ int main() {
             write_text(root / "manifest.json", manifest(scale));
             ModelSpec spec;
             std::string error;
-            expect(alia::modelspec::load_from_dir(root.string(), spec, &error), error);
+            expect(aila::modelspec::load_from_dir(root.string(), spec, &error), error);
             expect(spec.family == ModelFamily::Yolo26 && spec.yolo26.scale == scale,
                    "scale was not preserved");
             expect(spec.yolo26.class_names == std::vector<std::string>({u8"猫", "traffic light"}),
@@ -74,7 +74,7 @@ int main() {
             write_text(root / "manifest.json", manifest("n"));
             ModelSpec spec;
             std::string error;
-            expect(!alia::modelspec::load_from_dir(root.string(), spec, &error),
+            expect(!aila::modelspec::load_from_dir(root.string(), spec, &error),
                    "unsupported YOLO26 config was accepted");
         }
 
@@ -82,10 +82,10 @@ int main() {
         write_text(root / "manifest.json", manifest("s"));
         ModelSpec spec;
         std::string error;
-        expect(!alia::modelspec::load_from_dir(root.string(), spec, &error),
+        expect(!aila::modelspec::load_from_dir(root.string(), spec, &error),
                "mismatched manifest was accepted");
         fs::remove_all(root);
-        std::cout << "AliaYolo26ModelSpecTests passed\n";
+        std::cout << "AilaYolo26ModelSpecTests passed\n";
         return 0;
     } catch (const std::exception& error) {
         fs::remove_all(root);

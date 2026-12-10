@@ -32,7 +32,7 @@
 
 namespace {
 
-using namespace alia::inference;
+using namespace aila::inference;
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 using Tokens = std::vector<int>;
@@ -112,10 +112,10 @@ private:
 
 class ScopedKvOverride final {
 public:
-    explicit ScopedKvOverride(bool enabled) : original(alia::env::g_kv_quant_override) {
-        alia::env::g_kv_quant_override = enabled;
+    explicit ScopedKvOverride(bool enabled) : original(aila::env::g_kv_quant_override) {
+        aila::env::g_kv_quant_override = enabled;
     }
-    ~ScopedKvOverride() { alia::env::g_kv_quant_override = original; }
+    ~ScopedKvOverride() { aila::env::g_kv_quant_override = original; }
     ScopedKvOverride(const ScopedKvOverride&) = delete;
     ScopedKvOverride& operator=(const ScopedKvOverride&) = delete;
 
@@ -125,10 +125,10 @@ private:
 
 class ScopedSnapshotStep final {
 public:
-    ScopedSnapshotStep() : original(alia::env::g_q35_prefill_step_override) {
-        alia::env::g_q35_prefill_step_override = kSnapshotStep;
+    ScopedSnapshotStep() : original(aila::env::g_q35_prefill_step_override) {
+        aila::env::g_q35_prefill_step_override = kSnapshotStep;
     }
-    ~ScopedSnapshotStep() { alia::env::g_q35_prefill_step_override = original; }
+    ~ScopedSnapshotStep() { aila::env::g_q35_prefill_step_override = original; }
 
 private:
     int original;
@@ -136,13 +136,13 @@ private:
 
 class ScopedLogLevel final {
 public:
-    explicit ScopedLogLevel(alia::LogLevel level) : previous(alia::get_log_level()) {
-        alia::set_log_level(level);
+    explicit ScopedLogLevel(aila::LogLevel level) : previous(aila::get_log_level()) {
+        aila::set_log_level(level);
     }
-    ~ScopedLogLevel() { alia::set_log_level(previous); }
+    ~ScopedLogLevel() { aila::set_log_level(previous); }
 
 private:
-    alia::LogLevel previous;
+    aila::LogLevel previous;
 };
 
 // A workspace growth log is flushed after the request releases its execution
@@ -150,14 +150,14 @@ private:
 // This callback owns no model/session/request and submits no device work.
 class PrefillGate final {
 public:
-    PrefillGate() : previousLevel(alia::get_log_level()) {
-        alia::set_log_level(alia::LogLevel::Info);
-        alia::set_log_callback(&Callback, this);
+    PrefillGate() : previousLevel(aila::get_log_level()) {
+        aila::set_log_level(aila::LogLevel::Info);
+        aila::set_log_callback(&Callback, this);
     }
     ~PrefillGate() {
         Release();
-        alia::set_log_callback(nullptr, nullptr);
-        alia::set_log_level(previousLevel);
+        aila::set_log_callback(nullptr, nullptr);
+        aila::set_log_level(previousLevel);
     }
     PrefillGate(const PrefillGate&) = delete;
     PrefillGate& operator=(const PrefillGate&) = delete;
@@ -191,7 +191,7 @@ private:
         }
     }
 
-    alia::LogLevel previousLevel;
+    aila::LogLevel previousLevel;
     mutable std::mutex mutex;
     std::condition_variable changed;
     bool entered = false;
@@ -315,7 +315,7 @@ LogitsTrace capture_legacy_last_rows(const std::string& modelDirectory, const Pl
     std::cout << "[RUN] Independent legacy logits reference for incremental 3/7/16, larger prefill and decode" << std::endl;
     ModelSpec spec;
     std::string error;
-    const bool parsed = alia::modelspec::load_from_dir(modelDirectory, spec, &error);
+    const bool parsed = aila::modelspec::load_from_dir(modelDirectory, spec, &error);
     expect(parsed, "Could not load legacy reference specification: " + error);
     LogitsTrace reference;
     Context context;
@@ -329,7 +329,7 @@ LogitsTrace capture_legacy_last_rows(const std::string& modelDirectory, const Pl
         weights = LoadModelWeightsFromDir(modelDirectory, context);
         const bool loaded = backend.load(context, weights, spec, kCapacity, &error);
         expect(loaded, "Could not load legacy Hybrid reference: " + error);
-        tokenIds = Tensor::allocate(context, {kCapacity}, alia::DType::s32);
+        tokenIds = Tensor::allocate(context, {kCapacity}, aila::DType::s32);
         using bf16 = sycl::ext::oneapi::bfloat16;
         const size_t vocabSize = static_cast<size_t>(backend.vocab_size());
         expect(vocabSize > 0, "Legacy Hybrid reference has no vocabulary");
@@ -341,7 +341,7 @@ LogitsTrace capture_legacy_last_rows(const std::string& modelDirectory, const Pl
             Tensor& logits = backend.forward(context, tokenIds.data_as<int>(), static_cast<int>(step.size()));
             const size_t validLastRow = before > 0 && step.size() > 1 && step.size() <= 16
                 ? step.size() - 1 : 0;
-            expect(logits.dtype() == alia::DType::bf16 &&
+            expect(logits.dtype() == aila::DType::bf16 &&
                        logits.numel() >= static_cast<int64_t>((validLastRow + 1) * vocabSize),
                    "Legacy reference does not contain the expected valid output row");
             context.memcpy_d2h(hostLogits.data(), logits.data_as<bf16>() + validLastRow * vocabSize,
@@ -642,18 +642,18 @@ template <typename Function>
 void quantized_matrix(const std::shared_ptr<DeviceRuntime>& runtime,
                        Function&& operation, const std::string& label) {
     {
-        ScopedEnvironment global("ALIA_KV_QUANT", "1");
-        ScopedEnvironment scoped("ALIA_VLM_KV_QUANT", std::nullopt);
+        ScopedEnvironment global("AILA_KV_QUANT", "1");
+        ScopedEnvironment scoped("AILA_VLM_KV_QUANT", std::nullopt);
         expect_quantized_rejection(runtime, operation, label + " global fallback");
     }
     {
-        ScopedEnvironment global("ALIA_KV_QUANT", "0");
-        ScopedEnvironment scoped("ALIA_VLM_KV_QUANT", "1");
+        ScopedEnvironment global("AILA_KV_QUANT", "0");
+        ScopedEnvironment scoped("AILA_VLM_KV_QUANT", "1");
         expect_quantized_rejection(runtime, operation, label + " scoped override");
     }
     {
-        ScopedEnvironment global("ALIA_KV_QUANT", "0");
-        ScopedEnvironment scoped("ALIA_VLM_KV_QUANT", std::nullopt);
+        ScopedEnvironment global("AILA_KV_QUANT", "0");
+        ScopedEnvironment scoped("AILA_VLM_KV_QUANT", std::nullopt);
         ScopedKvOverride override(true);
         expect_quantized_rejection(runtime, operation, label + " engine override fallback");
     }
@@ -668,8 +668,8 @@ void test_quantized_session_admission(const std::shared_ptr<DeviceRuntime>& runt
     expect(model->ActiveSessions() == 1 && anchor->ContextLength() == 0 && !anchor->Busy(),
            "Quantized session rejection consumed a slot or changed the existing session");
     {
-        ScopedEnvironment global("ALIA_KV_QUANT", "1");
-        ScopedEnvironment scoped("ALIA_VLM_KV_QUANT", "0");
+        ScopedEnvironment global("AILA_KV_QUANT", "1");
+        ScopedEnvironment scoped("AILA_VLM_KV_QUANT", "0");
         ScopedKvOverride override(true);
         auto permitted = model->CreateSession();
         expect(model->ActiveSessions() == 2 && permitted->CacheBytes() == anchor->CacheBytes() &&
@@ -1064,9 +1064,9 @@ void test_byte_budget_and_disabled_snapshots(const std::shared_ptr<DeviceRuntime
 }
 
 void run_tests(const std::string& modelDirectory, const std::string& selectedCase) {
-    ScopedLogLevel quiet(alia::LogLevel::Error);
-    ScopedEnvironment globalKv("ALIA_KV_QUANT", "0");
-    ScopedEnvironment scopedKv("ALIA_VLM_KV_QUANT", "0");
+    ScopedLogLevel quiet(aila::LogLevel::Error);
+    ScopedEnvironment globalKv("AILA_KV_QUANT", "0");
+    ScopedEnvironment scopedKv("AILA_VLM_KV_QUANT", "0");
     ScopedKvOverride engineKv(false);
     ScopedSnapshotStep snapshotStep;
     Tokenizer tokenizer;
@@ -1095,7 +1095,7 @@ void run_tests(const std::string& modelDirectory, const std::string& selectedCas
     std::shared_ptr<LoadedModel> model;
     {
         std::cout << "[RUN] Scoped BF16 overrides global quantized KV for shared Hybrid model load" << std::endl;
-        ScopedEnvironment global("ALIA_KV_QUANT", "1");
+        ScopedEnvironment global("AILA_KV_QUANT", "1");
         ScopedKvOverride override(true);
         model = load_hybrid(runtime, modelDirectory, options);
     }
@@ -1153,7 +1153,7 @@ int main(int argc, char** argv) {
             if (argument == "--help") {
                 std::cout << "Usage: Qwen35SessionTests [--model <Qwen3.5 Hybrid directory>] [--storage nf4|bf16]\n"
                              "                         [--case all|four-sessions|interleaved-logits|legacy-last-rows]\n"
-                             "Fallback environment: ALIA_QWEN35_TEST_MODEL (NF4), ALIA_QWEN35_BF16_TEST_MODEL (BF16)\n"
+                             "Fallback environment: AILA_QWEN35_TEST_MODEL (NF4), AILA_QWEN35_BF16_TEST_MODEL (BF16)\n"
                              "Real GPU fixture: four shared sessions, Scheduler, recurrent rollback,\n"
                              "resource budgets and BF16 scoped/global KV admission. Context 512.\n"
                              "Default: all. A selected case runs before other inference scenarios,\n"
@@ -1182,7 +1182,7 @@ int main(int argc, char** argv) {
             modelDirectory = argv[++i];
             expect(!modelDirectory.empty(), "Model directory must not be empty");
         }
-        const char* modelEnvironment = denseWeights ? "ALIA_QWEN35_BF16_TEST_MODEL" : "ALIA_QWEN35_TEST_MODEL";
+        const char* modelEnvironment = denseWeights ? "AILA_QWEN35_BF16_TEST_MODEL" : "AILA_QWEN35_TEST_MODEL";
         if (modelDirectory.empty()) modelDirectory = environment_value(modelEnvironment).value_or("");
         if (modelDirectory.empty()) {
             std::cout << "[SKIP] Specify --model <directory> or " << modelEnvironment << " for the real Hybrid GPU fixture.\n";

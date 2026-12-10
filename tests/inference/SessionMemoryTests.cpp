@@ -26,26 +26,26 @@ void TestKnownModelShapes() {
     q3.num_hidden_layers = 28;
     q3.num_key_value_heads = 8;
     q3.head_dim = 128;
-    const auto dense = alia::memory::qwen3_session_memory(q3, 512);
+    const auto dense = aila::memory::qwen3_session_memory(q3, 512);
     Expect(dense.deviceBytes == 58720256 && dense.hostBytes == 0,
            "Qwen3 0.6B BF16 cache must reserve 56 MiB per session");
 
     Qwen35TextConfig hybrid;
-    const auto small = alia::memory::qwen35_session_memory(hybrid, 512, 4);
+    const auto small = aila::memory::qwen35_session_memory(hybrid, 512, 4);
     // 6 Full KV layers: 6,291,456 B. 18 recurrent layers: 20,201,472 B.
     Expect(small.deviceBytes == 26492928 && small.hostBytes == 101007360,
            "Qwen3.5 0.8B cache/mirror/checkpoint payload differs from known dimensions");
-    const auto noSnapshots = alia::memory::qwen35_session_memory(hybrid, 512, 0);
+    const auto noSnapshots = aila::memory::qwen35_session_memory(hybrid, 512, 0);
     Expect(noSnapshots.deviceBytes == small.deviceBytes && noSnapshots.hostBytes == 20201472,
            "Disabling checkpoints must retain the host mirror and all device states");
-    const auto longer = alia::memory::qwen35_session_memory(hybrid, 1024, 4);
+    const auto longer = aila::memory::qwen35_session_memory(hybrid, 1024, 4);
     Expect(longer.deviceBytes == small.deviceBytes + 6291456 && longer.hostBytes == small.hostBytes,
            "Longer context should grow Full KV only, not recurrent states or host snapshots");
 
     hybrid.num_hidden_layers = 32;
     hybrid.num_key_value_heads = 4;
     hybrid.linear_num_value_heads = 32;
-    const auto grouped = alia::memory::qwen35_session_memory(hybrid, 512, 4);
+    const auto grouped = aila::memory::qwen35_session_memory(hybrid, 512, 4);
     Expect(grouped.deviceBytes == 69468160 && grouped.hostBytes == 263454720,
            "Grouped DeltaNet heads must size state by value heads and convolution by Q/K/V channels");
 
@@ -64,8 +64,8 @@ void TestKnownModelShapes() {
     q27b.linear_conv_kernel_dim = 4;
     Expect(is_exact_qwen35_hybrid_27b_spec(q27b) && is_supported_qwen35_hybrid_text_spec(q27b),
            "Qwen3.8-27B text config must be recognized as supported Qwen3.5 Hybrid spec");
-    const auto q27bGpu = alia::memory::qwen35_session_memory(q27b, 8192, 0, false);
-    const auto q27bOffload = alia::memory::qwen35_session_memory(q27b, 8192, 0, true);
+    const auto q27bGpu = aila::memory::qwen35_session_memory(q27b, 8192, 0, false);
+    const auto q27bOffload = aila::memory::qwen35_session_memory(q27b, 8192, 0, true);
     const size_t q27b8kFullKv = size_t{16} * 4 * 8192 * 256 * 4; // 512 MiB
     Expect(q27bGpu.deviceBytes == q27bOffload.deviceBytes + q27b8kFullKv,
            "Host KV offload must move full-attention KV bytes out of per-session device reservation");
@@ -84,52 +84,52 @@ void TestLayerTypesAndConvolution() {
     config.linear_value_head_dim = 5;
     config.linear_conv_kernel_dim = 2;
     config.layer_types = {"full_attention", "linear_attention"};
-    const auto partial = alia::memory::qwen35_session_memory(config, 7, 2);
+    const auto partial = aila::memory::qwen35_session_memory(config, 7, 2);
     Expect(partial.deviceBytes == 1440 && partial.hostBytes == 3312,
            "Explicit layer types and fallback fourth-layer Full Attention must agree");
     config.layer_types = {"full_attention", "linear_attention", "linear_attention",
                           "full_attention", "linear_attention"};
-    const auto explicitPlan = alia::memory::qwen35_session_memory(config, 7, 2);
+    const auto explicitPlan = aila::memory::qwen35_session_memory(config, 7, 2);
     Expect(explicitPlan.deviceBytes == partial.deviceBytes && explicitPlan.hostBytes == partial.hostBytes,
            "Explicit plan must match equivalent fallback layers");
     config.linear_conv_kernel_dim = 1;
-    const auto noHistory = alia::memory::qwen35_session_memory(config, 7, 2);
+    const auto noHistory = aila::memory::qwen35_session_memory(config, 7, 2);
     Expect(noHistory.deviceBytes == 1056 && noHistory.hostBytes == 2160,
            "Kernel size one must not reserve convolution history");
 }
 
 void TestInvalidAndOverflow() {
     Qwen3Config q3;
-    ExpectInvalid([&] { alia::memory::qwen3_session_memory(q3, 0); });
+    ExpectInvalid([&] { aila::memory::qwen3_session_memory(q3, 0); });
     q3.head_dim = -1;
-    ExpectInvalid([&] { alia::memory::qwen3_session_memory(q3, 512); });
+    ExpectInvalid([&] { aila::memory::qwen3_session_memory(q3, 512); });
     q3.num_hidden_layers = q3.num_key_value_heads = q3.head_dim = INT_MAX;
-    ExpectInvalid([&] { alia::memory::qwen3_session_memory(q3, INT_MAX); });
+    ExpectInvalid([&] { aila::memory::qwen3_session_memory(q3, INT_MAX); });
 
     Qwen35TextConfig hybrid;
     hybrid.layer_types = {"unexpected_attention"};
-    ExpectInvalid([&] { alia::memory::qwen35_session_memory(hybrid, 512, 4); });
+    ExpectInvalid([&] { aila::memory::qwen35_session_memory(hybrid, 512, 4); });
     hybrid.layer_types.assign(25, "linear_attention");
-    ExpectInvalid([&] { alia::memory::qwen35_session_memory(hybrid, 512, 4); });
+    ExpectInvalid([&] { aila::memory::qwen35_session_memory(hybrid, 512, 4); });
     hybrid.layer_types.clear();
     hybrid.linear_conv_kernel_dim = 0;
-    ExpectInvalid([&] { alia::memory::qwen35_session_memory(hybrid, 512, 4); });
+    ExpectInvalid([&] { aila::memory::qwen35_session_memory(hybrid, 512, 4); });
     hybrid.linear_conv_kernel_dim = 4;
     const size_t maximum = std::numeric_limits<size_t>::max();
-    ExpectInvalid([&] { alia::memory::qwen35_session_memory(hybrid, 512, maximum); });
+    ExpectInvalid([&] { aila::memory::qwen35_session_memory(hybrid, 512, maximum); });
     const size_t mirrorBytes = 20201472;
     const size_t safeSnapshots = maximum / mirrorBytes - 1;
-    const auto boundary = alia::memory::qwen35_session_memory(hybrid, 512, safeSnapshots);
+    const auto boundary = aila::memory::qwen35_session_memory(hybrid, 512, safeSnapshots);
     Expect(boundary.hostBytes == (safeSnapshots + 1) * mirrorBytes,
            "Largest representable snapshot reservation should remain exact");
-    ExpectInvalid([&] { alia::memory::qwen35_session_memory(hybrid, 512, safeSnapshots + 1); });
+    ExpectInvalid([&] { aila::memory::qwen35_session_memory(hybrid, 512, safeSnapshots + 1); });
     hybrid.num_hidden_layers = hybrid.num_key_value_heads = hybrid.head_dim = INT_MAX;
-    ExpectInvalid([&] { alia::memory::qwen35_session_memory(hybrid, INT_MAX, 4); });
+    ExpectInvalid([&] { aila::memory::qwen35_session_memory(hybrid, INT_MAX, 4); });
 }
 
 void TestAllocationBudget() {
-    using alia::memory::AllocationBudget;
-    using alia::memory::AllocationLimitExceeded;
+    using aila::memory::AllocationBudget;
+    using aila::memory::AllocationLimitExceeded;
     AllocationBudget budget;
     budget.SetLimit(100);
     budget.Acquire(40, "Device");
@@ -161,13 +161,13 @@ void TestAllocationBudget() {
 
 void TestQwen4ExpSessionMemory() {
     Qwen4ExpTextConfig config; // default constructor is the supported 48-layer geometry
-    const auto fixed = alia::memory::qwen4exp_session_memory(config, 2048, 0);
+    const auto fixed = aila::memory::qwen4exp_session_memory(config, 2048, 0);
     Expect(fixed.deviceBytes == 176234496 && fixed.hostBytes == 117669888,
            "Qwen4Exp device payload or IPC host mirror differs from the fixed geometry");
-    const auto snapshots = alia::memory::qwen4exp_session_memory(config, 2048, 4);
+    const auto snapshots = aila::memory::qwen4exp_session_memory(config, 2048, 4);
     Expect(snapshots.deviceBytes == fixed.deviceBytes && snapshots.hostBytes == 589824000,
            "Qwen4Exp snapshots must add one PLE copy each without changing the device payload");
-    const auto longer = alia::memory::qwen4exp_session_memory(config, 4096, 0);
+    const auto longer = aila::memory::qwen4exp_session_memory(config, 4096, 0);
     Expect(longer.deviceBytes > fixed.deviceBytes && longer.hostBytes == fixed.hostBytes,
            "Longer Qwen4Exp context must grow Full KV/indexer, not the recurrent host mirror");
 
@@ -175,16 +175,16 @@ void TestQwen4ExpSessionMemory() {
     // a differing config must be rejected before any device reservation.
     Qwen4ExpTextConfig wrongInterval;
     wrongInterval.full_attention_interval = 3;
-    ExpectInvalid([&] { alia::memory::qwen4exp_session_memory(wrongInterval, 2048, 0); });
+    ExpectInvalid([&] { aila::memory::qwen4exp_session_memory(wrongInterval, 2048, 0); });
     Qwen4ExpTextConfig wrongPlan;
     wrongPlan.layer_types.assign(48, "linear_attention");
-    ExpectInvalid([&] { alia::memory::qwen4exp_session_memory(wrongPlan, 2048, 0); });
+    ExpectInvalid([&] { aila::memory::qwen4exp_session_memory(wrongPlan, 2048, 0); });
     Qwen4ExpTextConfig unsupported;
     unsupported.num_hidden_layers = 24;
-    ExpectInvalid([&] { alia::memory::qwen4exp_session_memory(unsupported, 2048, 0); });
-    ExpectInvalid([&] { alia::memory::qwen4exp_session_memory(config, 0, 0); });
+    ExpectInvalid([&] { aila::memory::qwen4exp_session_memory(unsupported, 2048, 0); });
+    ExpectInvalid([&] { aila::memory::qwen4exp_session_memory(config, 0, 0); });
     ExpectInvalid([&] {
-        alia::memory::qwen4exp_session_memory(config, 2048, (std::numeric_limits<size_t>::max)());
+        aila::memory::qwen4exp_session_memory(config, 2048, (std::numeric_limits<size_t>::max)());
     });
 
     auto set_env = [](const char* k, const char* v) {
@@ -194,39 +194,39 @@ void TestQwen4ExpSessionMemory() {
         if (v) setenv(k, v, 1); else unsetenv(k);
 #endif
     };
-    set_env("ALIA_Q4E_KV_STREAM", "1");
-    set_env("ALIA_Q4E_KV_RESIDENT_TOKENS", "8208");
-    const auto planSmall = alia::memory::qwen4exp_kv_stream_plan(4096);
+    set_env("AILA_Q4E_KV_STREAM", "1");
+    set_env("AILA_Q4E_KV_RESIDENT_TOKENS", "8208");
+    const auto planSmall = aila::memory::qwen4exp_kv_stream_plan(4096);
     Expect(!planSmall.enabled, "KV stream must stay off when capacity fits resident tokens");
-    const auto planLarge = alia::memory::qwen4exp_kv_stream_plan(32768);
+    const auto planLarge = aila::memory::qwen4exp_kv_stream_plan(32768);
     Expect(planLarge.enabled && planLarge.residentTokens == 8208 && planLarge.slotCount == 2052 && planLarge.blockCount == 8192,
            "KV stream plan mismatch at 32768 capacity");
-    const auto streamedBf16 = alia::memory::qwen4exp_session_memory(config, 32768, 0, 2);
-    const auto streamedInt8 = alia::memory::qwen4exp_session_memory(config, 32768, 0, 1);
-    set_env("ALIA_Q4E_KV_STREAM", nullptr);
-    set_env("ALIA_Q4E_KV_RESIDENT_TOKENS", nullptr);
-    const auto unstreamedBf16 = alia::memory::qwen4exp_session_memory(config, 32768, 0, 2);
+    const auto streamedBf16 = aila::memory::qwen4exp_session_memory(config, 32768, 0, 2);
+    const auto streamedInt8 = aila::memory::qwen4exp_session_memory(config, 32768, 0, 1);
+    set_env("AILA_Q4E_KV_STREAM", nullptr);
+    set_env("AILA_Q4E_KV_RESIDENT_TOKENS", nullptr);
+    const auto unstreamedBf16 = aila::memory::qwen4exp_session_memory(config, 32768, 0, 2);
     const size_t expectedIndexerTailDevice = size_t{12} * 8 * 128 * 2;
     Expect(streamedBf16.deviceBytes < unstreamedBf16.deviceBytes,
            "Streamed 32K BF16 device reservation must be smaller than unstreamed");
-    Expect(streamedBf16.hostBytes == unstreamedBf16.hostBytes + alia::memory::qwen4exp_kv_bytes(config, 32768, 2).total(),
+    Expect(streamedBf16.hostBytes == unstreamedBf16.hostBytes + aila::memory::qwen4exp_kv_bytes(config, 32768, 2).total(),
            "Streamed 32K BF16 host reservation must include full host KV without full raw indexer_k");
     Expect(streamedInt8.deviceBytes < streamedBf16.deviceBytes,
            "Streamed 32K INT8 device reservation must be smaller than BF16");
-    Expect(streamedInt8.hostBytes == unstreamedBf16.hostBytes + alia::memory::qwen4exp_kv_bytes(config, 32768, 1).total(),
+    Expect(streamedInt8.hostBytes == unstreamedBf16.hostBytes + aila::memory::qwen4exp_kv_bytes(config, 32768, 1).total(),
            "Streamed 32K INT8 host reservation must include full int8 host KV without full raw indexer_k");
     (void)expectedIndexerTailDevice;
-    Expect(alia::memory::qwen4exp_kv_stream_select_auto_resident_tokens(config, 262144, size_t{500} << 20, 1) == 32768,
+    Expect(aila::memory::qwen4exp_kv_stream_select_auto_resident_tokens(config, 262144, size_t{500} << 20, 1) == 32768,
            "Auto resident tier should pick 32768 for 500 MiB INT8 262K budget");
-    Expect(alia::memory::qwen4exp_kv_stream_select_auto_resident_tokens(config, 262144, size_t{120} << 20, 1) == 8208,
+    Expect(aila::memory::qwen4exp_kv_stream_select_auto_resident_tokens(config, 262144, size_t{120} << 20, 1) == 8208,
            "Auto resident tier should fall back to 8208 for tight 120 MiB budget");
-    Expect(!alia::memory::qwen4exp_kv_stream_plan(32768, 0, 2).enabled,
+    Expect(!aila::memory::qwen4exp_kv_stream_plan(32768, 0, 2).enabled,
            "Auto KV stream stays off at 32K BF16");
-    Expect(alia::memory::qwen4exp_kv_stream_plan(65536, 0, 2).enabled,
+    Expect(aila::memory::qwen4exp_kv_stream_plan(65536, 0, 2).enabled,
            "Auto KV stream turns on at 64K BF16");
-    Expect(!alia::memory::qwen4exp_kv_stream_plan(65536, 0, 1).enabled,
+    Expect(!aila::memory::qwen4exp_kv_stream_plan(65536, 0, 1).enabled,
            "Auto KV stream stays off at 64K INT8");
-    Expect(alia::memory::qwen4exp_kv_stream_plan(131072, 0, 1).enabled,
+    Expect(aila::memory::qwen4exp_kv_stream_plan(131072, 0, 1).enabled,
            "Auto KV stream turns on at 128K INT8");
 }
 

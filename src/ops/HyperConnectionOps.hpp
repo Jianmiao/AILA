@@ -139,7 +139,7 @@ void ple_dilated_conv_silu_add_device_head(
     bf16* residual = nullptr);
 
 // ---------------------------------------------------------------------------
-// HC decode submit timing (diagnostic, ALIA_Q4E_HC_SUBMIT_TIMING, default off)
+// HC decode submit timing (diagnostic, AILA_Q4E_HC_SUBMIT_TIMING, default off)
 // ---------------------------------------------------------------------------
 // Splits "how much of hc_host_ms is inside sycl::queue::submit" (see
 // docs/plans/qwen38-r1-hc-submit-attribution-2026-10-16.md section 5). Each

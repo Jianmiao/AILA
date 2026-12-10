@@ -1,11 +1,11 @@
 # Chat Formatting
 
-Alia's chat formatting layer converts OpenAI-style chat requests into model
+Aila's chat formatting layer converts OpenAI-style chat requests into model
 prompt text, then parses raw assistant text back into a structured assistant
 result. Tool execution is intentionally outside the inference engine.
 
 > [!NOTE]
-> **Scope**: This document describes the local CLI / C++ `InferenceEngine` / legacy C ABI (`AliaShared.dll`) chat formatting layer. The HTTP/SSE server (`AliaServer.exe`) enforces its own strict JSON whitelist (for example, `tool_policy`, `chat_template_kwargs`, and `reasoning_budget` are rejected on HTTP; HTTP uses `max_thinking_tokens` / `thinking_budget` / `thinking_budget_tokens` and independent template selection). See [inference-server.md](inference-server.md) for HTTP request and SSE schemas.
+> **Scope**: This document describes the local CLI / C++ `InferenceEngine` / legacy C ABI (`AilaShared.dll`) chat formatting layer. The HTTP/SSE server (`AilaServer.exe`) enforces its own strict JSON whitelist (for example, `tool_policy`, `chat_template_kwargs`, and `reasoning_budget` are rejected on HTTP; HTTP uses `max_thinking_tokens` / `thinking_budget` / `thinking_budget_tokens` and independent template selection). See [inference-server.md](inference-server.md) for HTTP request and SSE schemas.
 
 ## Components
 
@@ -26,8 +26,8 @@ result. Tool execution is intentionally outside the inference engine.
 
 1. Request `chat_template_kwargs.chat_template`.
 2. Request `chat_template_kwargs.chat_template_path`.
-3. Environment variable `ALIA_CHAT_TEMPLATE`.
-4. Environment variable `ALIA_CHAT_TEMPLATE_PATH`.
+3. Environment variable `AILA_CHAT_TEMPLATE`.
+4. Environment variable `AILA_CHAT_TEMPLATE_PATH`.
 5. Built-in fixed Qwen3.5 template for `ModelFamily::Qwen35Hybrid`.
 6. Tokenizer-provided `chat_template`.
 7. Minimal ChatML fallback.
@@ -37,8 +37,8 @@ spec and `true` for larger specs unless the request overrides it. The legacy
 `/think` and `/no_think` suffix commands are not part of the new structured
 chat API.
 
-Set `ALIA_DEBUG_CHAT_TEMPLATE=1` to log the selected template source, or
-`ALIA_DEBUG_PROMPT_TEXT=1` to log both the source and rendered prompt text.
+Set `AILA_DEBUG_CHAT_TEMPLATE=1` to log the selected template source, or
+`AILA_DEBUG_PROMPT_TEXT=1` to log both the source and rendered prompt text.
 
 The structured stream parser emits content and reasoning deltas as soon as
 marker boundaries are safe. Tool-call blocks are emitted as deltas once their
@@ -89,7 +89,7 @@ and generation parameters:
 ```
 
 `tool_choice` may be `"auto"`, `"none"`, `"required"`, or an OpenAI-style
-named function object. Alia treats `tool_choice` as prompt guidance plus
+named function object. Aila treats `tool_choice` as prompt guidance plus
 warning-only validation: it still never executes tools, but structured results
 warn when the assistant returns a tool call despite `"none"`, fails to return a
 tool call for `"required"`, or calls a different function than requested.
@@ -110,9 +110,9 @@ controller, though metadata still echoes the requested budget value).
 ## Structured Output
 
 Use `InferenceEngine::generate_chat_json` or the C API
-`alia_generate_chat_json` / `alia_generate_chat_json_ex` when callers need
+`aila_generate_chat_json` / `aila_generate_chat_json_ex` when callers need
 parsed reasoning or tool calls.
-The legacy `generate_messages_json` and `alia_generate_messages` APIs still
+The legacy `generate_messages_json` and `aila_generate_messages` APIs still
 return raw assistant text.
 
 Assistant result JSON contains:
@@ -174,14 +174,14 @@ close, and the effective `tool_policy` / `tool_choice`.
 `--chat-output-json` to print the structured assistant result JSON:
 
 ```bash
-Alia.exe --model <model-dir> --messages-json request.json --chat-output-json
+Aila.exe --model <model-dir> --messages-json request.json --chat-output-json
 ```
 
 Use `--chat-stream-jsonl` to print structured stream events as
 newline-delimited JSON:
 
 ```bash
-Alia.exe --model <model-dir> --messages-json request.json --chat-stream-jsonl
+Aila.exe --model <model-dir> --messages-json request.json --chat-stream-jsonl
 ```
 
 Structured stream event types are:
@@ -197,5 +197,5 @@ Structured stream event types are:
 For caller-executed tools, treat the `final` event as the handoff point. When
 `finish_reason` is `"tool_calls"`, execute the returned `tool_calls`, append the
 assistant call plus `tool` results to `messages`, and start a second request.
-Alia does not execute tools internally and does not keep a stream open while
+Aila does not execute tools internally and does not keep a stream open while
 waiting for tool results.

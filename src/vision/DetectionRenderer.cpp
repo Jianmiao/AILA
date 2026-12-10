@@ -13,7 +13,7 @@
 #include <vector>
 #endif
 
-namespace alia::vision {
+namespace aila::vision {
 
 #ifdef _WIN32
 namespace {
@@ -170,4 +170,4 @@ bool save_detection_png(const std::string& input_path, const std::string& output
 #endif
 }
 
-} // namespace alia::vision
+} // namespace aila::vision

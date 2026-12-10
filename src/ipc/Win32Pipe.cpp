@@ -15,7 +15,7 @@
 #include <unistd.h>
 #endif
 
-namespace alia::ipc {
+namespace aila::ipc {
 namespace {
 
 constexpr size_t kFramePrefixBytes = 8;
@@ -332,4 +332,4 @@ bool read_frame(PipeHandle handle, Frame& frame, std::string& error) {
     }
 }
 
-} // namespace alia::ipc
+} // namespace aila::ipc

@@ -18,10 +18,10 @@
 #include <vector>
 
 namespace {
-namespace wire = alia::ipc::v2;
-using namespace alia::runtime;
+namespace wire = aila::ipc::v2;
+using namespace aila::runtime;
 using namespace std::chrono_literals;
-using alia::ipc::Frame;
+using aila::ipc::Frame;
 using Clock = std::chrono::steady_clock;
 
 void Expect(bool condition, const std::string& message) {
@@ -58,8 +58,8 @@ void Until(Predicate predicate, const char* message) {
 }
 
 ExpectedInferenceIdentity ExpectedIdentity() {
-    return {"fake-v2-build", "C:\\alia-v2\\AliaWorker.exe", "C:\\alia-v2", "C:\\alia-v2",
-            "C:\\alia-v2;C:\\Windows\\System32;C:\\Windows"};
+    return {"fake-v2-build", "C:\\aila-v2\\AilaWorker.exe", "C:\\aila-v2", "C:\\aila-v2",
+            "C:\\aila-v2;C:\\Windows\\System32;C:\\Windows"};
 }
 
 wire::Hello Hello() {

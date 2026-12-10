@@ -22,7 +22,7 @@ function Get-RequiredOneApiMetadataValue {
     return $property.Value
 }
 
-function Assert-AliaVerificationPathOwnership {
+function Assert-AilaVerificationPathOwnership {
     param(
         [Parameter(Mandatory = $true)][string]$RepoRoot,
         [Parameter(Mandatory = $true)][string]$BuildDirPath,
@@ -33,10 +33,10 @@ function Assert-AliaVerificationPathOwnership {
     if (-not $leaf.Equals('oneapi_verification.json', [System.StringComparison]::OrdinalIgnoreCase)) {
         throw "Verification output file must be named 'oneapi_verification.json': $Path"
     }
-    if (-not (Test-AliaPathWithinRoot -Path $Path -Root $BuildDirPath)) {
+    if (-not (Test-AilaPathWithinRoot -Path $Path -Root $BuildDirPath)) {
         throw "Verification output path is outside selected build directory '$BuildDirPath': $Path"
     }
-    if (-not (Test-AliaPathWithinRoot -Path $Path -Root $RepoRoot)) {
+    if (-not (Test-AilaPathWithinRoot -Path $Path -Root $RepoRoot)) {
         throw "Verification output path is outside repository '$RepoRoot': $Path"
     }
     if (Test-Path -LiteralPath $Path -PathType Container) {
@@ -44,7 +44,7 @@ function Assert-AliaVerificationPathOwnership {
     }
 }
 
-function Get-AliaApprovedVerificationPath {
+function Get-AilaApprovedVerificationPath {
     param(
         [Parameter(Mandatory = $true)][string]$RepoRoot,
         [Parameter(Mandatory = $true)][string]$BuildDirPath,
@@ -55,15 +55,15 @@ function Get-AliaApprovedVerificationPath {
         Join-Path $BuildDirPath 'oneapi_verification.json'
     }
     else {
-        Resolve-AliaPath -RepoRoot $RepoRoot -Path $RequestedOutputPath
+        Resolve-AilaPath -RepoRoot $RepoRoot -Path $RequestedOutputPath
     }
     $verificationPath = [System.IO.Path]::GetFullPath($verificationPath)
-    Assert-AliaVerificationPathOwnership -RepoRoot $RepoRoot -BuildDirPath $BuildDirPath -Path $verificationPath
+    Assert-AilaVerificationPathOwnership -RepoRoot $RepoRoot -BuildDirPath $BuildDirPath -Path $verificationPath
 
     return $verificationPath
 }
 
-function Remove-AliaPreviousVerification {
+function Remove-AilaPreviousVerification {
     param([Parameter(Mandatory = $true)][string]$Path)
 
     if (Test-Path -LiteralPath $Path -PathType Leaf) {
@@ -71,7 +71,7 @@ function Remove-AliaPreviousVerification {
     }
 }
 
-function Write-AliaAtomicVerificationJson {
+function Write-AilaAtomicVerificationJson {
     param(
         [Parameter(Mandatory = $true)][string]$RepoRoot,
         [Parameter(Mandatory = $true)][string]$BuildDirPath,
@@ -80,8 +80,8 @@ function Write-AliaAtomicVerificationJson {
     )
 
     $parent = Split-Path -Parent $Path
-    Ensure-AliaDirectory -Path $parent
-    Assert-AliaVerificationPathOwnership -RepoRoot $RepoRoot -BuildDirPath $BuildDirPath -Path $Path
+    Ensure-AilaDirectory -Path $parent
+    Assert-AilaVerificationPathOwnership -RepoRoot $RepoRoot -BuildDirPath $BuildDirPath -Path $Path
 
     $leaf = Split-Path -Leaf $Path
     $tempPath = Join-Path $parent ".$leaf.$([guid]::NewGuid().ToString('N')).tmp"
@@ -121,7 +121,7 @@ function Write-AliaAtomicVerificationJson {
     }
 }
 
-function Invoke-AliaStableDependencyInspection {
+function Invoke-AilaStableDependencyInspection {
     param(
         [Parameter(Mandatory = $true)][string]$Executable,
         [Parameter(Mandatory = $true)][string]$ExpectedSyclDll,
@@ -132,7 +132,7 @@ function Invoke-AliaStableDependencyInspection {
     $dependenciesText = (& $DependencyInspector $Executable | Out-String)
     $hashAfter = (Get-FileHash -LiteralPath $Executable -Algorithm SHA256).Hash
     if ($hashBefore -ne $hashAfter) {
-        throw "Alia executable changed during dependency inspection: '$Executable' (before '$hashBefore', after '$hashAfter')."
+        throw "Aila executable changed during dependency inspection: '$Executable' (before '$hashBefore', after '$hashAfter')."
     }
 
     $syclDlls = @(
@@ -152,7 +152,7 @@ function Invoke-AliaStableDependencyInspection {
     }
 }
 
-function Invoke-AliaStableProxyDependencyInspection {
+function Invoke-AilaStableProxyDependencyInspection {
     param(
         [Parameter(Mandatory = $true)][string]$Proxy,
         [Parameter(Mandatory = $true)][scriptblock]$DependencyInspector
@@ -162,7 +162,7 @@ function Invoke-AliaStableProxyDependencyInspection {
     $dependenciesText = (& $DependencyInspector $Proxy | Out-String)
     $hashAfter = (Get-FileHash -LiteralPath $Proxy -Algorithm SHA256).Hash
     if ($hashBefore -ne $hashAfter) {
-        throw "Alia proxy changed during dependency inspection: '$Proxy' (before '$hashBefore', after '$hashAfter')."
+        throw "Aila proxy changed during dependency inspection: '$Proxy' (before '$hashBefore', after '$hashAfter')."
     }
 
     $forbidden = @(
@@ -173,7 +173,7 @@ function Invoke-AliaStableProxyDependencyInspection {
             Sort-Object -Unique
     )
     if ($forbidden.Count -ne 0) {
-        throw "AliaShared.dll has forbidden oneAPI imports: $([string]::Join(', ', $forbidden))."
+        throw "AilaShared.dll has forbidden oneAPI imports: $([string]::Join(', ', $forbidden))."
     }
 
     return [pscustomobject]@{
@@ -182,29 +182,29 @@ function Invoke-AliaStableProxyDependencyInspection {
     }
 }
 
-function Assert-AliaReleaseRootLayout {
+function Assert-AilaReleaseRootLayout {
     param([Parameter(Mandatory = $true)][string]$ReleaseRoot)
 
     $allowedFiles = [System.Collections.Generic.HashSet[string]]::new(
         [System.StringComparer]::OrdinalIgnoreCase)
-    $null = $allowedFiles.Add('AliaShared.dll')
+    $null = $allowedFiles.Add('AilaShared.dll')
     $allowedDirectories = [System.Collections.Generic.HashSet[string]]::new(
         [System.StringComparer]::OrdinalIgnoreCase)
-    $null = $allowedDirectories.Add('alia_runtime')
+    $null = $allowedDirectories.Add('aila_runtime')
 
     foreach ($entry in (Get-ChildItem -LiteralPath $ReleaseRoot -Force)) {
         if ($entry.PSIsContainer) {
             if (-not $allowedDirectories.Contains($entry.Name)) {
-                throw "Unexpected release root directory '$($entry.Name)'; only 'alia_runtime' is allowed."
+                throw "Unexpected release root directory '$($entry.Name)'; only 'aila_runtime' is allowed."
             }
         }
         elseif (-not $allowedFiles.Contains($entry.Name)) {
-            throw "Unexpected release root file '$($entry.Name)'; only 'AliaShared.dll' is allowed."
+            throw "Unexpected release root file '$($entry.Name)'; only 'AilaShared.dll' is allowed."
         }
     }
 }
 
-function Get-AliaDumpbinPath {
+function Get-AilaDumpbinPath {
     param([Parameter(Mandatory = $true)][string]$BuildDirPath)
 
     $command = Get-Command 'dumpbin.exe' -CommandType Application -ErrorAction SilentlyContinue |
@@ -235,7 +235,7 @@ function Get-AliaDumpbinPath {
     throw 'dumpbin.exe was not found on PATH, under VCToolsInstallDir, or beside CMAKE_LINKER.'
 }
 
-function Invoke-AliaOneApiBuildVerification {
+function Invoke-AilaOneApiBuildVerification {
     param(
         [Parameter(Mandatory = $true)][string]$BuildDir,
         [Parameter(Mandatory = $true)][string]$OneApiStack,
@@ -251,12 +251,12 @@ function Invoke-AliaOneApiBuildVerification {
     else {
         [System.IO.Path]::GetFullPath($RepoRoot)
     }
-    $buildDirPath = Resolve-AliaPath -RepoRoot $repoRoot -Path $BuildDir
-    $verificationPath = Get-AliaApprovedVerificationPath `
+    $buildDirPath = Resolve-AilaPath -RepoRoot $repoRoot -Path $BuildDir
+    $verificationPath = Get-AilaApprovedVerificationPath `
         -RepoRoot $repoRoot `
         -BuildDirPath $buildDirPath `
         -RequestedOutputPath $OutputPath
-    Remove-AliaPreviousVerification -Path $verificationPath
+    Remove-AilaPreviousVerification -Path $verificationPath
 
     if (-not (Test-Path -LiteralPath $buildDirPath -PathType Container)) {
         throw "Build directory not found: $buildDirPath"
@@ -268,12 +268,12 @@ function Invoke-AliaOneApiBuildVerification {
     }
 
     $releaseRoot = Join-Path $buildDirPath 'Release\bin'
-    $runtimeDir = Join-Path $releaseRoot 'alia_runtime'
-    $proxy = Join-Path $releaseRoot 'AliaShared.dll'
-    $worker = Join-Path $runtimeDir 'AliaWorker.exe'
-    $exe = Join-Path $runtimeDir 'Alia.exe'
+    $runtimeDir = Join-Path $releaseRoot 'aila_runtime'
+    $proxy = Join-Path $releaseRoot 'AilaShared.dll'
+    $worker = Join-Path $runtimeDir 'AilaWorker.exe'
+    $exe = Join-Path $runtimeDir 'Aila.exe'
 
-    $buildInfo = Read-AliaJsonFile -Path $buildInfoPath
+    $buildInfo = Read-AilaJsonFile -Path $buildInfoPath
     $schemaProperty = if ($null -eq $buildInfo) { $null } else { $buildInfo.PSObject.Properties['schemaVersion'] }
     if ($null -eq $schemaProperty) {
         throw "Unsupported build info schema in '$buildInfoPath': <missing>"
@@ -282,24 +282,24 @@ function Invoke-AliaOneApiBuildVerification {
         throw "Unsupported build info schema in '$buildInfoPath': $($schemaProperty.Value)"
     }
 
-    $config = Get-AliaOneApiStackConfig -RepoRoot $repoRoot -Path $OneApiStacksFile
-    $stack = Get-AliaOneApiStack -Config $config -Name $OneApiStack
+    $config = Get-AilaOneApiStackConfig -RepoRoot $repoRoot -Path $OneApiStacksFile
+    $stack = Get-AilaOneApiStack -Config $config -Name $OneApiStack
 
-    Assert-AliaBuildInfoMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack
-    Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack -RequireValues
+    Assert-AilaBuildInfoMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack
+    Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack -RequireValues
 
     foreach ($artifactPath in @($proxy, $worker, $exe)) {
         if (-not (Test-Path -LiteralPath $artifactPath -PathType Leaf)) {
             throw "Staged release artifact not found: $artifactPath"
         }
     }
-    foreach ($forbiddenRootExecutable in @('AliaWorker.exe', 'Alia.exe')) {
+    foreach ($forbiddenRootExecutable in @('AilaWorker.exe', 'Aila.exe')) {
         $candidate = Join-Path $releaseRoot $forbiddenRootExecutable
         if (Test-Path -LiteralPath $candidate) {
-            throw "Runtime executable must be staged below alia_runtime, not beside the proxy: $candidate"
+            throw "Runtime executable must be staged below aila_runtime, not beside the proxy: $candidate"
         }
     }
-    Assert-AliaReleaseRootLayout -ReleaseRoot $releaseRoot
+    Assert-AilaReleaseRootLayout -ReleaseRoot $releaseRoot
 
     $oneApiProperty = $buildInfo.PSObject.Properties['oneApi']
     if ($null -eq $oneApiProperty -or $null -eq $oneApiProperty.Value) {
@@ -307,9 +307,9 @@ function Invoke-AliaOneApiBuildVerification {
     }
     $buildOneApi = $oneApiProperty.Value
 
-    $stackEnvironment = Get-AliaOneApiStackEnvironment -Stack $stack
-    Set-AliaProcessEnvironment -Environment $stackEnvironment
-    $currentMetadata = Get-AliaOneApiStackMetadata -Stack $stack
+    $stackEnvironment = Get-AilaOneApiStackEnvironment -Stack $stack
+    Set-AilaProcessEnvironment -Environment $stackEnvironment
+    $currentMetadata = Get-AilaOneApiStackMetadata -Stack $stack
 
     foreach ($propertyName in @('name', 'role', 'compilerVersion', 'dnnlVersion', 'tbbVersion')) {
         $recorded = [string](Get-RequiredOneApiMetadataValue -Metadata $buildOneApi -PropertyName $propertyName -Context 'Build info oneApi metadata')
@@ -322,8 +322,8 @@ function Invoke-AliaOneApiBuildVerification {
     foreach ($propertyName in @('compilerPath', 'dnnlRoot', 'tbbRoot', 'umfRoot')) {
         $recorded = [string](Get-RequiredOneApiMetadataValue -Metadata $buildOneApi -PropertyName $propertyName -Context 'Build info oneApi metadata')
         $current = [string](Get-RequiredOneApiMetadataValue -Metadata $currentMetadata -PropertyName $propertyName -Context 'Current oneAPI stack metadata')
-        $recordedKey = Get-AliaWindowsPathKey -Path $recorded
-        $currentKey = Get-AliaWindowsPathKey -Path $current
+        $recordedKey = Get-AilaWindowsPathKey -Path $recorded
+        $currentKey = Get-AilaWindowsPathKey -Path $current
         if (-not $recordedKey.Equals($currentKey, [System.StringComparison]::OrdinalIgnoreCase)) {
             throw "Build info oneApi metadata mismatch for '$propertyName': recorded '$recorded', current '$current'."
         }
@@ -342,29 +342,29 @@ function Invoke-AliaOneApiBuildVerification {
     }
 
     if ($null -eq $DependencyInspector) {
-        $dumpbinPath = Get-AliaDumpbinPath -BuildDirPath $buildDirPath
+        $dumpbinPath = Get-AilaDumpbinPath -BuildDirPath $buildDirPath
         $DependencyInspector = {
             param([Parameter(Mandatory = $true)][string]$Executable)
 
             $output = (& $dumpbinPath /dependents $Executable 2>&1 | Out-String)
             $dumpbinExitCode = $LASTEXITCODE
             if ($dumpbinExitCode -ne 0) {
-                $diagnostic = Get-AliaBoundedDiagnosticText -Text $output
+                $diagnostic = Get-AilaBoundedDiagnosticText -Text $output
                 throw "dumpbin /dependents failed for '$Executable' with exit code $dumpbinExitCode. Output: $diagnostic"
             }
             return $output
         }
     }
 
-    $inspection = Invoke-AliaStableDependencyInspection `
+    $inspection = Invoke-AilaStableDependencyInspection `
         -Executable $exe `
         -ExpectedSyclDll $currentSyclDll `
         -DependencyInspector $DependencyInspector
-    $workerInspection = Invoke-AliaStableDependencyInspection `
+    $workerInspection = Invoke-AilaStableDependencyInspection `
         -Executable $worker `
         -ExpectedSyclDll $currentSyclDll `
         -DependencyInspector $DependencyInspector
-    $proxyInspection = Invoke-AliaStableProxyDependencyInspection `
+    $proxyInspection = Invoke-AilaStableProxyDependencyInspection `
         -Proxy $proxy `
         -DependencyInspector $DependencyInspector
 
@@ -378,27 +378,27 @@ function Invoke-AliaOneApiBuildVerification {
         artifacts        = @(
             [ordered]@{
                 role         = 'cli'
-                relativePath = 'alia_runtime/Alia.exe'
+                relativePath = 'aila_runtime/Aila.exe'
                 dependencies = @($inspection.dependencies)
                 sha256       = $inspection.executableSha256
             },
             [ordered]@{
                 role         = 'worker'
-                relativePath = 'alia_runtime/AliaWorker.exe'
+                relativePath = 'aila_runtime/AilaWorker.exe'
                 dependencies = @($workerInspection.dependencies)
                 sha256       = $workerInspection.executableSha256
             },
             [ordered]@{
                 role         = 'proxy'
-                relativePath = 'AliaShared.dll'
+                relativePath = 'AilaShared.dll'
                 dependencies = @($proxyInspection.dependencies)
                 sha256       = $proxyInspection.sha256
             }
         )
     }
-    Write-AliaAtomicVerificationJson -RepoRoot $repoRoot -BuildDirPath $buildDirPath -Path $verificationPath -Data $payload
+    Write-AilaAtomicVerificationJson -RepoRoot $repoRoot -BuildDirPath $buildDirPath -Path $verificationPath -Data $payload
 
     Write-Host "Verification PASS: $OneApiStack worker -> $($workerInspection.dependencies[0]); proxy -> isolated"
 }
 
-Invoke-AliaOneApiBuildVerification @PSBoundParameters
+Invoke-AilaOneApiBuildVerification @PSBoundParameters

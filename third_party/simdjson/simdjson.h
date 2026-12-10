@@ -39620,7 +39620,7 @@ simdjson_warn_unused simdjson_result<std::string> extract_from(const T &obj, siz
 
 } // namespace builder
 } // namespace arm64
-// Alias the function template to 'to' in the global namespace
+// Ailas the function template to 'to' in the global namespace
 template <class Z>
 simdjson_warn_unused simdjson_result<std::string> to_json(const Z &z, size_t initial_capacity = arm64::builder::string_builder::DEFAULT_INITIAL_CAPACITY) {
   arm64::builder::string_builder b(initial_capacity);
@@ -41704,7 +41704,7 @@ simdjson_warn_unused simdjson_result<std::string> extract_from(const T &obj, siz
 
 } // namespace builder
 } // namespace fallback
-// Alias the function template to 'to' in the global namespace
+// Ailas the function template to 'to' in the global namespace
 template <class Z>
 simdjson_warn_unused simdjson_result<std::string> to_json(const Z &z, size_t initial_capacity = fallback::builder::string_builder::DEFAULT_INITIAL_CAPACITY) {
   fallback::builder::string_builder b(initial_capacity);
@@ -44275,7 +44275,7 @@ simdjson_warn_unused simdjson_result<std::string> extract_from(const T &obj, siz
 
 } // namespace builder
 } // namespace haswell
-// Alias the function template to 'to' in the global namespace
+// Ailas the function template to 'to' in the global namespace
 template <class Z>
 simdjson_warn_unused simdjson_result<std::string> to_json(const Z &z, size_t initial_capacity = haswell::builder::string_builder::DEFAULT_INITIAL_CAPACITY) {
   haswell::builder::string_builder b(initial_capacity);
@@ -46846,7 +46846,7 @@ simdjson_warn_unused simdjson_result<std::string> extract_from(const T &obj, siz
 
 } // namespace builder
 } // namespace icelake
-// Alias the function template to 'to' in the global namespace
+// Ailas the function template to 'to' in the global namespace
 template <class Z>
 simdjson_warn_unused simdjson_result<std::string> to_json(const Z &z, size_t initial_capacity = icelake::builder::string_builder::DEFAULT_INITIAL_CAPACITY) {
   icelake::builder::string_builder b(initial_capacity);
@@ -49532,7 +49532,7 @@ simdjson_warn_unused simdjson_result<std::string> extract_from(const T &obj, siz
 
 } // namespace builder
 } // namespace ppc64
-// Alias the function template to 'to' in the global namespace
+// Ailas the function template to 'to' in the global namespace
 template <class Z>
 simdjson_warn_unused simdjson_result<std::string> to_json(const Z &z, size_t initial_capacity = ppc64::builder::string_builder::DEFAULT_INITIAL_CAPACITY) {
   ppc64::builder::string_builder b(initial_capacity);
@@ -52535,7 +52535,7 @@ simdjson_warn_unused simdjson_result<std::string> extract_from(const T &obj, siz
 
 } // namespace builder
 } // namespace westmere
-// Alias the function template to 'to' in the global namespace
+// Ailas the function template to 'to' in the global namespace
 template <class Z>
 simdjson_warn_unused simdjson_result<std::string> to_json(const Z &z, size_t initial_capacity = westmere::builder::string_builder::DEFAULT_INITIAL_CAPACITY) {
   westmere::builder::string_builder b(initial_capacity);
@@ -55012,7 +55012,7 @@ simdjson_warn_unused simdjson_result<std::string> extract_from(const T &obj, siz
 
 } // namespace builder
 } // namespace lsx
-// Alias the function template to 'to' in the global namespace
+// Ailas the function template to 'to' in the global namespace
 template <class Z>
 simdjson_warn_unused simdjson_result<std::string> to_json(const Z &z, size_t initial_capacity = lsx::builder::string_builder::DEFAULT_INITIAL_CAPACITY) {
   lsx::builder::string_builder b(initial_capacity);
@@ -57512,7 +57512,7 @@ simdjson_warn_unused simdjson_result<std::string> extract_from(const T &obj, siz
 
 } // namespace builder
 } // namespace lasx
-// Alias the function template to 'to' in the global namespace
+// Ailas the function template to 'to' in the global namespace
 template <class Z>
 simdjson_warn_unused simdjson_result<std::string> to_json(const Z &z, size_t initial_capacity = lasx::builder::string_builder::DEFAULT_INITIAL_CAPACITY) {
   lasx::builder::string_builder b(initial_capacity);
@@ -60016,7 +60016,7 @@ simdjson_warn_unused simdjson_result<std::string> extract_from(const T &obj, siz
 
 } // namespace builder
 } // namespace rvv_vls
-// Alias the function template to 'to' in the global namespace
+// Ailas the function template to 'to' in the global namespace
 template <class Z>
 simdjson_warn_unused simdjson_result<std::string> to_json(const Z &z, size_t initial_capacity = rvv_vls::builder::string_builder::DEFAULT_INITIAL_CAPACITY) {
   rvv_vls::builder::string_builder b(initial_capacity);

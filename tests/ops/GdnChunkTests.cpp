@@ -50,8 +50,8 @@ struct Fixture {
         nw.resize(128); for (auto& x : nw) x = 1.f + rnd()*.1f;
         al.resize(vh); for (auto& x : al) x = -2.f + rnd()*.5f;
         dt.resize(vh); for (auto& x : dt) x = bf16(-1.f + rnd()*.5f);
-        const auto alloc = [&](size_t n, alia::DType t) { return Tensor::allocate(ctx, {int64_t(n)}, t); };
-        using type = alia::DType;
+        const auto alloc = [&](size_t n, aila::DType t) { return Tensor::allocate(ctx, {int64_t(n)}, t); };
+        using type = aila::DType;
         in=alloc(input.size(),type::bf16); conv_w=alloc(cw.size(),type::bf16);
         norm_w=alloc(nw.size(),type::f32); a_log=alloc(al.size(),type::f32); dt_bias=alloc(dt.size(),type::bf16);
         state=alloc(initial.size(),type::f32); conv_state=alloc(history.size(),type::f32);
@@ -293,14 +293,14 @@ void scan_parity(Context& ctx) {
         Fixture f(ctx,n,gm.qh,gm.vh); auto w=f.weights();
         const auto run_once=[&](bool fused,std::vector<float>& st,
                                 std::vector<float>& hist,std::vector<bf16>& out) {
-            const char* prev=std::getenv("ALIA_Q4E_GDN_FUSED_SCAN");
+            const char* prev=std::getenv("AILA_Q4E_GDN_FUSED_SCAN");
             const std::string saved=prev?prev:"";
-            alia::test::set_env("ALIA_Q4E_GDN_FUSED_SCAN",fused?"1":"0");
+            aila::test::set_env("AILA_Q4E_GDN_FUSED_SCAN",fused?"1":"0");
             auto s=f.reset();
             ops::try_linear_delta_prefill_chunked(ctx,f.g,w,s,f.scratch,f.in.data_as<bf16>(),
                 f.out.data_as<bf16>(),n,false);
             ctx.synchronize();
-            alia::test::set_env("ALIA_Q4E_GDN_FUSED_SCAN",saved.c_str());
+            aila::test::set_env("AILA_Q4E_GDN_FUSED_SCAN",saved.c_str());
             st.resize(f.initial.size()); hist.resize(f.history.size()); out.resize(f.out.numel());
             ctx.memcpy_d2h(st.data(),f.state.data(),f.state.size_bytes());
             ctx.memcpy_d2h(hist.data(),f.conv_state.data(),f.conv_state.size_bytes());
@@ -404,7 +404,7 @@ void profile_chunk(Context& ctx) {
 }
 } // namespace
 int main(int argc,char** argv) {
-    std::cout<<std::unitbuf; alia::env::enable_l0_copy_engine();
+    std::cout<<std::unitbuf; aila::env::enable_l0_copy_engine();
     try {
         Context ctx(nullptr,true); std::cout<<"[X4 DEVICE] "<<ctx.queue().get_device().get_info<sycl::info::device::name>()<<'\n';
         if(argc==2 && std::string(argv[1])=="--baseline-bench") baseline_bench(ctx);

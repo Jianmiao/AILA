@@ -7,15 +7,15 @@
 ## 配置与查询
 
 ```cpp
-auto runtime = alia::inference::DeviceRuntime::Create();
+auto runtime = aila::inference::DeviceRuntime::Create();
 // 示例：显式 device 分配最多 8 GiB，pinned host 最多 8 MiB。
 runtime->SetAllocationLimits(8ull << 30, 8ull << 20);
-alia::inference::ModelOptions options;
+aila::inference::ModelOptions options;
 options.maxSessions = 4;
 options.maxSequenceLength = 2048;
 options.maxSessionHostBytes = 256ull << 20;
 options.maxRecurrentSnapshots = 0;
-auto model = alia::inference::LoadedModel::LoadQwen35Nf4(runtime, directory, options);
+auto model = aila::inference::LoadedModel::LoadQwen35Nf4(runtime, directory, options);
 auto usage = runtime->Memory();
 ```
 
@@ -54,7 +54,7 @@ auto usage = runtime->Memory();
 
 response 的 `memory` 回显全部 limits，并给出加载完成时的 `residentDeviceBytes` 和每 Session 的 `sessionHostReservationBytes`。Client 检查已协商能力以及响应是否完整、精确匹配请求；缺失、改变或未经请求的确认均作为协议错误。`residentDeviceBytes` 是加载完成时的显式 device 分配，后续执行 workspace 增长不更新这个字段。
 
-可选旧文本 adapter 也通过此协议传递额度。`ALIA_LEGACY_TEXT_MAX_DEVICE_BYTES`、`ALIA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES`、`ALIA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES` 分别对应上述三项；另有 `ALIA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES` 和 1–4 的 `ALIA_LEGACY_TEXT_MAX_SESSIONS`。字节字段默认 0，非法或溢出值在启动 Worker 前拒绝。设置取自共享 owner 的 Win32 环境快照，默认旧 v1 路径不读取这些限额；详见 [适配器边界](legacy-text-adapter.md)。
+可选旧文本 adapter 也通过此协议传递额度。`AILA_LEGACY_TEXT_MAX_DEVICE_BYTES`、`AILA_LEGACY_TEXT_MAX_PINNED_HOST_BYTES`、`AILA_LEGACY_TEXT_MAX_SESSION_HOST_BYTES` 分别对应上述三项；另有 `AILA_LEGACY_TEXT_MAX_SESSION_CACHE_BYTES` 和 1–4 的 `AILA_LEGACY_TEXT_MAX_SESSIONS`。字节字段默认 0，非法或溢出值在启动 Worker 前拒绝。设置取自共享 owner 的 Win32 环境快照，默认旧 v1 路径不读取这些限额；详见 [适配器边界](legacy-text-adapter.md)。
 
 Server 要求此能力，并提供：
 
@@ -68,12 +68,12 @@ Server 要求此能力，并提供：
 
 ## 验证入口
 
-`AliaSessionMemoryTests` 和 `AliaRuntimeFaultTests` 验证 CPU 账本边界及错误传播。`AliaExecutionResourcesTests` 在 GPU 上检查双预算、Context/线程隔离、增长失败、scratch 重新绑定、masked attention 的独立 CPU 数值参考与缓存淘汰。`AliaLoraExecutionFusedTests` 与 `AliaLoraExecutionDnnlTests`（历史 CTest 名，实际通过环境变量选择非融合投影路径）检查 LoRA 数值、异步持有期、增长、复用及释放。
+`AilaSessionMemoryTests` 和 `AilaRuntimeFaultTests` 验证 CPU 账本边界及错误传播。`AilaExecutionResourcesTests` 在 GPU 上检查双预算、Context/线程隔离、增长失败、scratch 重新绑定、masked attention 的独立 CPU 数值参考与缓存淘汰。`AilaLoraExecutionFusedTests` 与 `AilaLoraExecutionDnnlTests`（历史 CTest 名，实际通过环境变量选择非融合投影路径）检查 LoRA 数值、异步持有期、增长、复用及释放。
 
 ```powershell
-./build-refactor/AliaModelAllocationTests.exe --backend qwen3_nf4 --model ./models/qwen3-0.6B-bnb-nf4-offline
-./build-refactor/AliaModelAllocationTests.exe --backend qwen35_nf4 --model ./models/qwen3.5-0.8B-bnb-nf4-offline
-./build-refactor/AliaModelAllocationTests.exe --backend qwen35_bf16 --model ./models/Qwen3.5-0.8B
+./build-refactor/AilaModelAllocationTests.exe --backend qwen3_nf4 --model ./models/qwen3-0.6B-bnb-nf4-offline
+./build-refactor/AilaModelAllocationTests.exe --backend qwen35_nf4 --model ./models/qwen3.5-0.8B-bnb-nf4-offline
+./build-refactor/AilaModelAllocationTests.exe --backend qwen35_bf16 --model ./models/Qwen3.5-0.8B
 ```
 
 真实模型 fixture 检查极小额度拒载后恢复、Session 准入/回收、Decode Graph 外部显存归零、pinned 采样拒绝与另一会话继续执行。大 prefill 的局部拒绝仅在实测内存可将该场景与加载峰值区分时执行；否则明确报告 `NOT_COVERED`。GPU 用例应串行执行。

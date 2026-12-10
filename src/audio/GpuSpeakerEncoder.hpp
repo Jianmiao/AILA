@@ -5,7 +5,7 @@
 #include <vector>
 #include <string>
 
-namespace alia {
+namespace aila {
 namespace audio {
 
 // GPU-accelerated ECAPA-TDNN speaker encoder using SYCL kernels.
@@ -66,4 +66,4 @@ private:
 };
 
 } // namespace audio
-} // namespace alia
+} // namespace aila

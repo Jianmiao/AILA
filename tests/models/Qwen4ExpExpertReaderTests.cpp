@@ -24,7 +24,7 @@ void expect(bool cond, const std::string& msg) {
 }
 
 static std::string resolve_qwen4exp_model_dir() {
-    const char* env_dir = std::getenv("ALIA_QWEN4EXP_MODEL_DIR");
+    const char* env_dir = std::getenv("AILA_QWEN4EXP_MODEL_DIR");
     if (env_dir && fs::exists(env_dir)) return env_dir;
     const std::string candidate_d = "D:/QwenModels/Qwen3.8-Flash-Next-BNB-NF4-v2";
     if (std::filesystem::exists(candidate_d)) return candidate_d;
@@ -52,7 +52,7 @@ struct SyntheticSafetensorsShard {
     std::vector<uint8_t> dn_absmax_data;
 
     SyntheticSafetensorsShard() {
-        temp_dir = fs::temp_directory_path() / ("alia_reader_test_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()));
+        temp_dir = fs::temp_directory_path() / ("aila_reader_test_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()));
         fs::create_directories(temp_dir);
         shard_path = temp_dir / "model.safetensors";
 
@@ -124,7 +124,7 @@ void test_mmap_vs_overlapped_readfile_exact_match() {
 
     ModelWeights weights = LoadModelWeightsLazy(fixture.temp_dir.string());
 
-    alia::ExpertSlotGeometry geom;
+    aila::ExpertSlotGeometry geom;
     geom.gu_packed_bytes = fixture.gu_packed_bytes;
     geom.gu_absmax_count = fixture.gu_absmax_bytes;
     geom.gu_absmax_bytes = fixture.gu_absmax_bytes;
@@ -139,17 +139,17 @@ void test_mmap_vs_overlapped_readfile_exact_match() {
     geom.slot_bytes = fixture.slot_bytes;
     geom.compact_nested = true;
 
-    alia::ExpertLayerSource layer_src;
+    aila::ExpertLayerSource layer_src;
     layer_src.gate_up.packed_weight = weights.host_view("model.layers.0.mlp.experts.gate_up_proj.weight");
     layer_src.gate_up.absmax = weights.host_view("model.layers.0.mlp.experts.gate_up_proj.weight.absmax");
     layer_src.down.packed_weight = weights.host_view("model.layers.0.mlp.experts.down_proj.weight");
     layer_src.down.absmax = weights.host_view("model.layers.0.mlp.experts.down_proj.weight.absmax");
     layer_src.valid = true;
 
-    std::vector<alia::ExpertLayerSource> layers = { layer_src };
+    std::vector<aila::ExpertLayerSource> layers = { layer_src };
 
-    auto mmap_reader = alia::CreateMmapExpertReader(geom, layers, false);
-    auto readfile_reader = alia::CreateOverlappedReadFileExpertReader(geom, weights.shard_paths(), layers);
+    auto mmap_reader = aila::CreateMmapExpertReader(geom, layers, false);
+    auto readfile_reader = aila::CreateOverlappedReadFileExpertReader(geom, weights.shard_paths(), layers);
 
     std::vector<uint8_t> mmap_slot(geom.slot_bytes, 0);
     std::vector<uint8_t> readfile_slot(geom.slot_bytes, 0);
@@ -174,7 +174,7 @@ void test_sliced_multipart_reads() {
 
     ModelWeights weights = LoadModelWeightsLazy(fixture.temp_dir.string());
 
-    alia::ExpertSlotGeometry geom;
+    aila::ExpertSlotGeometry geom;
     geom.gu_packed_bytes = fixture.gu_packed_bytes;
     geom.gu_absmax_count = fixture.gu_absmax_bytes;
     geom.gu_absmax_bytes = fixture.gu_absmax_bytes;
@@ -189,21 +189,21 @@ void test_sliced_multipart_reads() {
     geom.slot_bytes = fixture.slot_bytes;
     geom.compact_nested = true;
 
-    alia::ExpertLayerSource layer_src;
+    aila::ExpertLayerSource layer_src;
     layer_src.gate_up.packed_weight = weights.host_view("model.layers.0.mlp.experts.gate_up_proj.weight");
     layer_src.gate_up.absmax = weights.host_view("model.layers.0.mlp.experts.gate_up_proj.weight.absmax");
     layer_src.down.packed_weight = weights.host_view("model.layers.0.mlp.experts.down_proj.weight");
     layer_src.down.absmax = weights.host_view("model.layers.0.mlp.experts.down_proj.weight.absmax");
     layer_src.valid = true;
 
-    std::vector<alia::ExpertLayerSource> layers = { layer_src };
-    auto readfile_reader = alia::CreateOverlappedReadFileExpertReader(geom, weights.shard_paths(), layers);
+    std::vector<aila::ExpertLayerSource> layers = { layer_src };
+    auto readfile_reader = aila::CreateOverlappedReadFileExpertReader(geom, weights.shard_paths(), layers);
 
     std::vector<uint8_t> full_slot(geom.slot_bytes, 0);
     std::vector<uint8_t> sliced_slot(geom.slot_bytes, 0);
 
     readfile_reader->read_expert_slice(0, 3, full_slot.data(), 0, 1);
-    auto mmap_reader = alia::CreateMmapExpertReader(geom, layers, false);
+    auto mmap_reader = aila::CreateMmapExpertReader(geom, layers, false);
     constexpr int nparts = 7; // segment sizes are deliberately not divisible by 7
     constexpr int repeats = 32;
     for (auto* reader : {readfile_reader.get(), mmap_reader.get()}) {
@@ -240,7 +240,7 @@ void test_first_vs_second_read_latency_comparison() {
         std::cout << "  Using real Qwen3.8-Flash-Next model at: " << real_dir << "\n";
         ModelWeights weights = LoadModelWeightsLazy(real_dir);
 
-        alia::ExpertSlotGeometry geom;
+        aila::ExpertSlotGeometry geom;
         geom.gu_packed_bytes = 2 * 640 * (2560 / 2); // 1638400 B
         geom.gu_absmax_count = 2 * 640 * (2560 / 64); // 51200
         geom.gu_absmax_bytes = 51200;
@@ -254,7 +254,7 @@ void test_first_vs_second_read_latency_comparison() {
         geom.slot_bytes = 2534400;
         geom.compact_nested = true;
 
-        std::vector<alia::ExpertLayerSource> layers(1);
+        std::vector<aila::ExpertLayerSource> layers(1);
         std::string gu_name = "model.language_model.layers.0.mlp.experts.gate_up_proj.weight";
         std::string gu_absmax = "model.language_model.layers.0.mlp.experts.gate_up_proj.weight.absmax";
         std::string dn_name = "model.language_model.layers.0.mlp.experts.down_proj.weight";
@@ -267,8 +267,8 @@ void test_first_vs_second_read_latency_comparison() {
             layers[0].down.absmax = weights.host_view(dn_absmax);
             layers[0].valid = true;
 
-            auto mmap_reader = alia::CreateMmapExpertReader(geom, layers, false);
-            auto rf_reader = alia::CreateOverlappedReadFileExpertReader(geom, weights.shard_paths(), layers);
+            auto mmap_reader = aila::CreateMmapExpertReader(geom, layers, false);
+            auto rf_reader = aila::CreateOverlappedReadFileExpertReader(geom, weights.shard_paths(), layers);
 
             std::vector<uint8_t> buf1(geom.slot_bytes, 0);
             std::vector<uint8_t> buf2(geom.slot_bytes, 0);
@@ -304,7 +304,7 @@ void test_first_vs_second_read_latency_comparison() {
         std::cout << "  (Real model directory not found, benchmarking on synthetic fixture)\n";
         SyntheticSafetensorsShard synth_fixture;
         ModelWeights synth_weights = LoadModelWeightsLazy(synth_fixture.temp_dir.string());
-        alia::ExpertSlotGeometry s_geom;
+        aila::ExpertSlotGeometry s_geom;
         s_geom.gu_packed_bytes = synth_fixture.gu_packed_bytes;
         s_geom.gu_absmax_count = synth_fixture.gu_absmax_bytes;
         s_geom.gu_absmax_bytes = synth_fixture.gu_absmax_bytes;
@@ -318,15 +318,15 @@ void test_first_vs_second_read_latency_comparison() {
         s_geom.slot_bytes = synth_fixture.slot_bytes;
         s_geom.compact_nested = true;
 
-        std::vector<alia::ExpertLayerSource> s_layers(1);
+        std::vector<aila::ExpertLayerSource> s_layers(1);
         s_layers[0].gate_up.packed_weight = synth_weights.host_view("model.layers.0.mlp.experts.gate_up_proj.weight");
         s_layers[0].gate_up.absmax = synth_weights.host_view("model.layers.0.mlp.experts.gate_up_proj.weight.absmax");
         s_layers[0].down.packed_weight = synth_weights.host_view("model.layers.0.mlp.experts.down_proj.weight");
         s_layers[0].down.absmax = synth_weights.host_view("model.layers.0.mlp.experts.down_proj.weight.absmax");
         s_layers[0].valid = true;
 
-        auto s_mmap = alia::CreateMmapExpertReader(s_geom, s_layers, false);
-        auto s_rf = alia::CreateOverlappedReadFileExpertReader(s_geom, synth_weights.shard_paths(), s_layers);
+        auto s_mmap = aila::CreateMmapExpertReader(s_geom, s_layers, false);
+        auto s_rf = aila::CreateOverlappedReadFileExpertReader(s_geom, synth_weights.shard_paths(), s_layers);
 
         std::vector<uint8_t> b1(s_geom.slot_bytes, 0);
         std::vector<uint8_t> b2(s_geom.slot_bytes, 0);
@@ -360,10 +360,10 @@ void test_cancellation_and_boundaries() {
     SyntheticSafetensorsShard fixture;
 
     ModelWeights weights = LoadModelWeightsLazy(fixture.temp_dir.string());
-    alia::ExpertSlotGeometry geom;
+    aila::ExpertSlotGeometry geom;
     geom.slot_bytes = fixture.slot_bytes;
-    std::vector<alia::ExpertLayerSource> layers;
-    auto reader = alia::CreateOverlappedReadFileExpertReader(geom, weights.shard_paths(), layers);
+    std::vector<aila::ExpertLayerSource> layers;
+    auto reader = aila::CreateOverlappedReadFileExpertReader(geom, weights.shard_paths(), layers);
 
     std::vector<uint8_t> buf(geom.slot_bytes, 0xAA);
 
@@ -394,7 +394,7 @@ void test_cancellation_and_boundaries() {
 
 void test_non_compact_unnested_float_absmax() {
     std::cout << "[Test 6] Testing non-compact unnested float32 absmax (Issue 1 defense)...\n";
-    fs::path temp_dir = fs::temp_directory_path() / ("alia_unnested_test_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()));
+    fs::path temp_dir = fs::temp_directory_path() / ("aila_unnested_test_" + std::to_string(std::chrono::system_clock::now().time_since_epoch().count()));
     fs::create_directories(temp_dir);
     fs::path shard_path = temp_dir / "model.safetensors";
 
@@ -437,7 +437,7 @@ void test_non_compact_unnested_float_absmax() {
 
     ModelWeights weights = LoadModelWeightsLazy(temp_dir.string());
 
-    alia::ExpertSlotGeometry geom;
+    aila::ExpertSlotGeometry geom;
     geom.gu_packed_bytes = gu_packed_bytes;
     geom.gu_absmax_count = gu_absmax_count;
     geom.gu_absmax_bytes = gu_absmax_bytes;
@@ -451,7 +451,7 @@ void test_non_compact_unnested_float_absmax() {
     geom.slot_bytes = slot_bytes;
     geom.compact_nested = false;
 
-    alia::ExpertLayerSource layer_src;
+    aila::ExpertLayerSource layer_src;
     layer_src.gate_up.packed_weight = weights.host_view("model.layers.0.mlp.experts.gate_up_proj.weight");
     layer_src.gate_up.absmax = weights.host_view("model.layers.0.mlp.experts.gate_up_proj.weight.absmax");
     layer_src.gate_up.quant_state.nested = false;
@@ -460,9 +460,9 @@ void test_non_compact_unnested_float_absmax() {
     layer_src.down.quant_state.nested = false;
     layer_src.valid = true;
 
-    std::vector<alia::ExpertLayerSource> layers = { layer_src };
-    auto mmap_reader = alia::CreateMmapExpertReader(geom, layers, false);
-    auto rf_reader = alia::CreateOverlappedReadFileExpertReader(geom, weights.shard_paths(), layers);
+    std::vector<aila::ExpertLayerSource> layers = { layer_src };
+    auto mmap_reader = aila::CreateMmapExpertReader(geom, layers, false);
+    auto rf_reader = aila::CreateOverlappedReadFileExpertReader(geom, weights.shard_paths(), layers);
 
     std::vector<uint8_t> mmap_buf(slot_bytes, 0);
     std::vector<uint8_t> rf_buf(slot_bytes, 0);

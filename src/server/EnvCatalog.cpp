@@ -13,7 +13,7 @@
 #include <set>
 #include <vector>
 
-namespace alia::server {
+namespace aila::server {
 namespace {
 
 #ifdef _WIN32
@@ -52,155 +52,155 @@ std::string LowerAscii(std::string_view s) {
 const std::vector<EnvVarSpec>& GetEnvCatalog() {
     static const std::vector<EnvVarSpec> kCatalog = {
         // 1. General & Logging
-        {"ALIA_LOG_LEVEL", "General & Logging", "string", "info",
+        {"AILA_LOG_LEVEL", "General & Logging", "string", "info",
          "Minimum log level: verbose (-1), debug (0), info (1), warning (2), error (3).", ""},
-        {"ALIA_INIT_WARMUP", "General & Logging", "int", "-1",
+        {"AILA_INIT_WARMUP", "General & Logging", "int", "-1",
          "Init warmup: 0=skip, 1=force, -1=auto.", ""},
-        {"ALIA_INIT_WARMUP_ROWS", "General & Logging", "int", "16",
+        {"AILA_INIT_WARMUP_ROWS", "General & Logging", "int", "16",
          "Row count of Qwen4Exp load-time warmup chunk.", ""},
-        {"ALIA_INIT_WARMUP_BATCH", "General & Logging", "int", "1",
+        {"AILA_INIT_WARMUP_BATCH", "General & Logging", "int", "1",
          "Decode batch size warmed up at model load (1..4).", ""},
-        {"ALIA_DEVICE_SAMPLING", "General & Logging", "bool", "1",
+        {"AILA_DEVICE_SAMPLING", "General & Logging", "bool", "1",
          "Allow GPU device-side sampling (0=force host fallback, 1=GPU).", ""},
 
         // 2. KV Quantization
-        {"ALIA_KV_QUANT", "KV Quantization", "bool", "0",
+        {"AILA_KV_QUANT", "KV Quantization", "bool", "0",
          "Global KV cache quantization fallback for model backends.", ""},
-        {"ALIA_ASR_KV_QUANT", "KV Quantization", "bool", "",
+        {"AILA_ASR_KV_QUANT", "KV Quantization", "bool", "",
          "ASR-specific KV quantization override (empty inherits global).", ""},
-        {"ALIA_TTS_KV_QUANT", "KV Quantization", "bool", "",
+        {"AILA_TTS_KV_QUANT", "KV Quantization", "bool", "",
          "TTS-specific KV quantization override (talker & predictor).", ""},
-        {"ALIA_VLM_KV_QUANT", "KV Quantization", "bool", "",
+        {"AILA_VLM_KV_QUANT", "KV Quantization", "bool", "",
          "Qwen3.5 VLM-specific KV quantization override.", ""},
 
         // 3. BNB4 & Aurex Prefill
-        {"ALIA_BNB4_FUSED_PREFILL", "BNB4 & Aurex Prefill", "int", "-1",
+        {"AILA_BNB4_FUSED_PREFILL", "BNB4 & Aurex Prefill", "int", "-1",
          "Prefill GEMM mode: 1=fused NF4, 0=dequant+Aurex GEMM, -1=auto.", ""},
-        {"ALIA_BNB4_GEMM_XMX", "BNB4 & Aurex Prefill", "bool", "",
+        {"AILA_BNB4_GEMM_XMX", "BNB4 & Aurex Prefill", "bool", "",
          "Process-wide override for Aurex ESIMD NF4 GEMM (empty=auto).", ""},
-        {"ALIA_BNB4_ONEDNN_MIN_M", "BNB4 & Aurex Prefill", "int", "128",
+        {"AILA_BNB4_ONEDNN_MIN_M", "BNB4 & Aurex Prefill", "int", "128",
          "Minimum sequence length M to route dense NF4 projections to dequant+Aurex GEMM.", ""},
 
         // 4. Decode Attention
-        {"ALIA_Q3_DECODE_GRAPH", "Decode Attention", "bool", "1",
+        {"AILA_Q3_DECODE_GRAPH", "Decode Attention", "bool", "1",
          "Enable native Level Zero Aurex decode graph for single-row Qwen3 NF4/BF16 decode.", ""},
-        {"ALIA_ATTN_DECODE_ROWS", "Decode Attention", "int", "1",
+        {"AILA_ATTN_DECODE_ROWS", "Decode Attention", "int", "1",
          "Merge eligible decode rows into batched attention launch (1=on, 0=per-row).", ""},
-        {"ALIA_ATTN_DECODE_WG", "Decode Attention", "int", "512",
+        {"AILA_ATTN_DECODE_WG", "Decode Attention", "int", "512",
          "Decode attention work-group size.", ""},
-        {"ALIA_ATTN_DECODE_WINDOW", "Decode Attention", "int", "0",
+        {"AILA_ATTN_DECODE_WINDOW", "Decode Attention", "int", "0",
          "Decode sliding window size (0=full context).",
          "Positive values trade quality for throughput at long context."},
-        {"ALIA_ATTN_DECODE_WINDOW_START", "Decode Attention", "int", "-1",
+        {"AILA_ATTN_DECODE_WINDOW_START", "Decode Attention", "int", "-1",
          "Context length threshold to activate decode window (-1=auto).", ""},
-        {"ALIA_ATTN_DECODE_SINK", "Decode Attention", "int", "-1",
+        {"AILA_ATTN_DECODE_SINK", "Decode Attention", "int", "-1",
          "Prefix sink tokens kept with decode window (-1=auto).", ""},
 
         // 5. Qwen3.5 Hybrid & Vision
-        {"ALIA_Q35_DECODE_GRAPH", "Qwen3.5 Hybrid & Vision", "bool", "1",
+        {"AILA_Q35_DECODE_GRAPH", "Qwen3.5 Hybrid & Vision", "bool", "1",
          "Enable native Level Zero Aurex decode graph for single-row Qwen3.5 Hybrid text decode.", ""},
-        {"ALIA_Q35_LINEAR_DELTA", "Qwen3.5 Hybrid & Vision", "bool", "1",
+        {"AILA_Q35_LINEAR_DELTA", "Qwen3.5 Hybrid & Vision", "bool", "1",
          "Use GPU DeltaNet recurrent path for Qwen3.5 linear attention.", ""},
-        {"ALIA_Q35_PREFILL_CHUNK", "Qwen3.5 Hybrid & Vision", "int", "512",
+        {"AILA_Q35_PREFILL_CHUNK", "Qwen3.5 Hybrid & Vision", "int", "512",
          "Prompt prefill chunk size (8192 for Qwen4Exp, 512 for Qwen3.5).", ""},
-        {"ALIA_Q35_PREFILL_STEP", "Qwen3.5 Hybrid & Vision", "int", "64",
+        {"AILA_Q35_PREFILL_STEP", "Qwen3.5 Hybrid & Vision", "int", "64",
          "DeltaNet recurrent-state checkpoint interval.", ""},
-        {"ALIA_Q35_PREFILL_XMX", "Qwen3.5 Hybrid & Vision", "bool", "",
+        {"AILA_Q35_PREFILL_XMX", "Qwen3.5 Hybrid & Vision", "bool", "",
          "Qwen3.5 prefill dense-NF4 XMX Joint Matrix GEMM (empty=auto).", ""},
-        {"ALIA_Q35_DIRECT_TIED_LM_HEAD", "Qwen3.5 Hybrid & Vision", "bool", "0",
+        {"AILA_Q35_DIRECT_TIED_LM_HEAD", "Qwen3.5 Hybrid & Vision", "bool", "0",
          "Force direct tied LM head without transposed copy.", ""},
-        {"ALIA_Q35_HOST_EMBED", "Qwen3.5 Hybrid & Vision", "bool", "",
+        {"AILA_Q35_HOST_EMBED", "Qwen3.5 Hybrid & Vision", "bool", "",
          "Keep Qwen3.5 embed_tokens on host mmap instead of VRAM (empty=auto for >=9B/27B).", ""},
-        {"ALIA_Q35_LM_HEAD_Q8", "Qwen3.5 Hybrid & Vision", "bool", "",
+        {"AILA_Q35_LM_HEAD_Q8", "Qwen3.5 Hybrid & Vision", "bool", "",
          "Stream-quantize standalone BF16 LM head to block-64 INT8 (empty=auto for >=9B/27B).", ""},
-        {"ALIA_Q35_KV_OFFLOAD", "Qwen3.5 Hybrid & Vision", "bool", "",
+        {"AILA_Q35_KV_OFFLOAD", "Qwen3.5 Hybrid & Vision", "bool", "",
          "Offload full-attention KV cache to pinned host RAM with 2-slot async prefetch (empty=auto by VRAM budget).", ""},
-        {"ALIA_Q35_VRAM_RESERVE_MB", "Qwen3.5 Hybrid & Vision", "int", "1400",
+        {"AILA_Q35_VRAM_RESERVE_MB", "Qwen3.5 Hybrid & Vision", "int", "1400",
          "VRAM headroom (MiB) reserved before auto-enabling Qwen3.5 host KV offload.", ""},
-        {"ALIA_Q35_SKIP_VISION", "Qwen3.5 Hybrid & Vision", "bool", "0",
+        {"AILA_Q35_SKIP_VISION", "Qwen3.5 Hybrid & Vision", "bool", "0",
          "Skip loading Qwen3.5 vision encoder weights (saves ~234 MB VRAM for text-only runs).", ""},
-        {"ALIA_Q35_VISION_THREADS", "Qwen3.5 Hybrid & Vision", "int", "0",
+        {"AILA_Q35_VISION_THREADS", "Qwen3.5 Hybrid & Vision", "int", "0",
          "CPU threads for vision preprocessing (0=auto).", ""},
-        {"ALIA_Q35_VISION_MIN_TOKENS", "Qwen3.5 Hybrid & Vision", "int", "",
+        {"AILA_Q35_VISION_MIN_TOKENS", "Qwen3.5 Hybrid & Vision", "int", "",
          "Override minimum vision tokens.", ""},
-        {"ALIA_Q35_VISION_MAX_TOKENS", "Qwen3.5 Hybrid & Vision", "int", "",
+        {"AILA_Q35_VISION_MAX_TOKENS", "Qwen3.5 Hybrid & Vision", "int", "",
          "Override maximum vision tokens.", ""},
-        {"ALIA_Q35_VISION_MIN_PIXELS", "Qwen3.5 Hybrid & Vision", "int", "",
+        {"AILA_Q35_VISION_MIN_PIXELS", "Qwen3.5 Hybrid & Vision", "int", "",
          "Override minimum vision pixels.", ""},
-        {"ALIA_Q35_VISION_MAX_PIXELS", "Qwen3.5 Hybrid & Vision", "int", "",
+        {"AILA_Q35_VISION_MAX_PIXELS", "Qwen3.5 Hybrid & Vision", "int", "",
          "Override maximum vision pixels.", ""},
 
         // 6. Qwen3.8-Flash-Next
-        {"ALIA_Q4E_EXPERT_CACHE_MB", "Qwen3.8-Flash-Next", "int", "0",
+        {"AILA_Q4E_EXPERT_CACHE_MB", "Qwen3.8-Flash-Next", "int", "0",
          "GPU expert slot pool budget in MiB (0=auto).", ""},
-        {"ALIA_Q4E_VRAM_RESERVE_MB", "Qwen3.8-Flash-Next", "int", "1400",
+        {"AILA_Q4E_VRAM_RESERVE_MB", "Qwen3.8-Flash-Next", "int", "1400",
          "VRAM headroom reserved by auto expert cache (MiB).",
          "Lowering below 1200 MiB risks WDDM paging stalls on 16 GB A770."},
-        {"ALIA_Q4E_MAX_GPU_SLOTS", "Qwen3.8-Flash-Next", "int", "3456",
+        {"AILA_Q4E_MAX_GPU_SLOTS", "Qwen3.8-Flash-Next", "int", "3456",
          "Max resident expert slots in GPU VRAM (3072 with MTP).", ""},
-        {"ALIA_Q4E_LM_HEAD_Q8", "Qwen3.8-Flash-Next", "bool", "1",
+        {"AILA_Q4E_LM_HEAD_Q8", "Qwen3.8-Flash-Next", "bool", "1",
          "Quantize [248320, 2560] LM head to block-64 INT8 at load.", ""},
-        {"ALIA_Q4E_STAGING_SLOTS", "Qwen3.8-Flash-Next", "int", "16",
+        {"AILA_Q4E_STAGING_SLOTS", "Qwen3.8-Flash-Next", "int", "16",
          "Number of expert slots per GPU staging bank.", ""},
-        {"ALIA_Q4E_KV_STREAM", "Qwen3.8-Flash-Next", "bool", "",
+        {"AILA_Q4E_KV_STREAM", "Qwen3.8-Flash-Next", "bool", "",
          "Enable QSA KV streaming (empty=auto at >=64K BF16 / >=128K INT8).", ""},
-        {"ALIA_Q4E_KV_RESIDENT_TOKENS", "Qwen3.8-Flash-Next", "int", "",
+        {"AILA_Q4E_KV_RESIDENT_TOKENS", "Qwen3.8-Flash-Next", "int", "",
          "Logical KV tokens kept in VRAM pool when KV streaming is enabled.", ""},
-        {"ALIA_Q4E_KV_HOST_SEGMENT_TOKENS", "Qwen3.8-Flash-Next", "int", "16384",
+        {"AILA_Q4E_KV_HOST_SEGMENT_TOKENS", "Qwen3.8-Flash-Next", "int", "16384",
          "Tokens per pinned host USM KV segment.", ""},
-        {"ALIA_Q4E_DXGI_BUDGET", "Qwen3.8-Flash-Next", "bool", "1",
+        {"AILA_Q4E_DXGI_BUDGET", "Qwen3.8-Flash-Next", "bool", "1",
          "Query DXGI LocalBudget - OtherProcessUsage at load.", ""},
-        {"ALIA_Q4E_AUTO_DECODE_TRIM", "Qwen3.8-Flash-Next", "bool", "1",
+        {"AILA_Q4E_AUTO_DECODE_TRIM", "Qwen3.8-Flash-Next", "bool", "1",
          "Trim phase_scratch to 64 rows post-prefill when DXGI headroom is low.", ""},
-        {"ALIA_Q4E_DECODE_TRIM_TRIGGER_MB", "Qwen3.8-Flash-Next", "int", "2048",
+        {"AILA_Q4E_DECODE_TRIM_TRIGGER_MB", "Qwen3.8-Flash-Next", "int", "2048",
          "DXGI available VRAM trigger threshold (MiB) for auto decode trim.", ""},
-        {"ALIA_Q4E_CPU_OVERLAP", "Qwen3.8-Flash-Next", "bool", "1",
+        {"AILA_Q4E_CPU_OVERLAP", "Qwen3.8-Flash-Next", "bool", "1",
          "Enable CPU/GPU heterogeneous decode MoE execution.", ""},
-        {"ALIA_Q4E_CPU_THREADS", "Qwen3.8-Flash-Next", "int", "",
+        {"AILA_Q4E_CPU_THREADS", "Qwen3.8-Flash-Next", "int", "",
          "CpuTilePool worker thread count (empty=clamp(cores/2, 1, 8)).", ""},
-        {"ALIA_Q4E_CPU_POOL_PIN", "Qwen3.8-Flash-Next", "bool", "1",
+        {"AILA_Q4E_CPU_POOL_PIN", "Qwen3.8-Flash-Next", "bool", "1",
          "Pin decode, PLE, CpuWorker, and CpuTilePool threads to physical cores.", ""},
-        {"ALIA_Q4E_CPU_POOL_SPIN_US", "Qwen3.8-Flash-Next", "int", "500",
+        {"AILA_Q4E_CPU_POOL_SPIN_US", "Qwen3.8-Flash-Next", "int", "500",
          "Spin duration in microseconds before CpuTilePool workers sleep.", ""},
-        {"ALIA_Q4E_CPU_HANDOFF_SPIN_US", "Qwen3.8-Flash-Next", "int", "500",
+        {"AILA_Q4E_CPU_HANDOFF_SPIN_US", "Qwen3.8-Flash-Next", "int", "500",
          "Spin duration in microseconds for CpuWorker job handoff before CV wait.", ""},
-        {"ALIA_Q4E_PLE_HOST_RAM", "Qwen3.8-Flash-Next", "bool", "0",
+        {"AILA_Q4E_PLE_HOST_RAM", "Qwen3.8-Flash-Next", "bool", "0",
          "Offload PLE N-gram lookup shards into host RAM (unmaps PLE safetensors, requires +4 GiB RAM headroom).", ""},
-        {"ALIA_Q4E_DECODE_DEFER_CPU_JOIN", "Qwen3.8-Flash-Next", "bool", "1",
+        {"AILA_Q4E_DECODE_DEFER_CPU_JOIN", "Qwen3.8-Flash-Next", "bool", "1",
          "Defer CPU cold-expert join from layer L to layer L+1.", ""},
-        {"ALIA_Q4E_ADAPTIVE_SWAP_FREQ", "Qwen3.8-Flash-Next", "int", "8",
+        {"AILA_Q4E_ADAPTIVE_SWAP_FREQ", "Qwen3.8-Flash-Next", "int", "8",
          "Decode token interval for online hot-expert cache swaps.", ""},
-        {"ALIA_Q4E_MAX_SWAPS", "Qwen3.8-Flash-Next", "int", "4",
+        {"AILA_Q4E_MAX_SWAPS", "Qwen3.8-Flash-Next", "int", "4",
          "Max expert swaps executed per swap interval.", ""},
-        {"ALIA_Q4E_SERVER_MTP", "Qwen3.8-Flash-Next", "bool", "0",
+        {"AILA_Q4E_SERVER_MTP", "Qwen3.8-Flash-Next", "bool", "0",
          "Enable speculative MTP draft/verify runtime on Qwen4Exp.", ""},
-        {"ALIA_Q4E_MTP_WIDTH", "Qwen3.8-Flash-Next", "int", "2",
+        {"AILA_Q4E_MTP_WIDTH", "Qwen3.8-Flash-Next", "int", "2",
          "Maximum MTP speculative window width (2..4).", ""},
-        {"ALIA_Q4E_MTP_MAX_CONTEXT", "Qwen3.8-Flash-Next", "int", "262144",
+        {"AILA_Q4E_MTP_MAX_CONTEXT", "Qwen3.8-Flash-Next", "int", "262144",
          "Max context length tracked by MTP before T1 fallback.", ""},
-        {"ALIA_Q4E_GDN_CHUNK_MODE", "Qwen3.8-Flash-Next", "int", "1",
+        {"AILA_Q4E_GDN_CHUNK_MODE", "Qwen3.8-Flash-Next", "int", "1",
          "GDN prefill mode: 0=recurrent, 1=fused FP32 chunk_scan.", ""},
-        {"ALIA_Q4E_HOST_EMBED", "Qwen3.8-Flash-Next", "bool", "1",
+        {"AILA_Q4E_HOST_EMBED", "Qwen3.8-Flash-Next", "bool", "1",
          "Gather input embeddings from host RAM instead of 1.3 GB VRAM.", ""},
-        {"ALIA_Q4E_EMBED_LARGE_PAGES", "Qwen3.8-Flash-Next", "bool", "0",
+        {"AILA_Q4E_EMBED_LARGE_PAGES", "Qwen3.8-Flash-Next", "bool", "0",
          "Lock host embed_tokens in MEM_LARGE_PAGES.", ""},
-        {"ALIA_Q4E_L0_DECODE", "Qwen3.8-Flash-Next", "bool", "1",
+        {"AILA_Q4E_L0_DECODE", "Qwen3.8-Flash-Next", "bool", "1",
          "Enable single-queue native Level Zero per-layer decode replay on Qwen4Exp (dense KV phase).", ""},
 
         // 7. ASR / TTS / YOLO / DiffusionGemma
-        {"ALIA_BF16_GEMV", "ASR / TTS / YOLO / DiffusionGemma", "int", "1",
+        {"AILA_BF16_GEMV", "ASR / TTS / YOLO / DiffusionGemma", "int", "1",
          "Native BF16 GEMV kernel for BF16 linear decode & TTS (0=fallback).", ""},
-        {"ALIA_YOLO_DUMP_DIR", "ASR / TTS / YOLO / DiffusionGemma", "path", "",
+        {"AILA_YOLO_DUMP_DIR", "ASR / TTS / YOLO / DiffusionGemma", "path", "",
          "Directory to dump YOLO debug visualizations and predictions.", ""},
-        {"ALIA_NO_MROPE", "ASR / TTS / YOLO / DiffusionGemma", "bool", "0",
+        {"AILA_NO_MROPE", "ASR / TTS / YOLO / DiffusionGemma", "bool", "0",
          "Disable multimodal rotary position IDs in ASR/Align media workers (debug/compatibility).", ""},
-        {"ALIA_DIFFUSION_STEPS", "ASR / TTS / YOLO / DiffusionGemma", "int", "25",
+        {"AILA_DIFFUSION_STEPS", "ASR / TTS / YOLO / DiffusionGemma", "int", "25",
          "Override DiffusionGemma max denoising steps per 256-token canvas.", ""},
-        {"ALIA_DG_RELEASE_VISION", "ASR / TTS / YOLO / DiffusionGemma", "bool", "0",
+        {"AILA_DG_RELEASE_VISION", "ASR / TTS / YOLO / DiffusionGemma", "bool", "0",
          "Free DiffusionGemma vision tower weights at load (text-only mode, saves VRAM).", ""},
-        {"ALIA_DG_MOE_BATCHED", "ASR / TTS / YOLO / DiffusionGemma", "int", "1",
+        {"AILA_DG_MOE_BATCHED", "ASR / TTS / YOLO / DiffusionGemma", "int", "1",
          "DiffusionGemma batched MoE transfer path.", ""},
-        {"ALIA_DG_MOE_GPU", "ASR / TTS / YOLO / DiffusionGemma", "bool", "0",
+        {"AILA_DG_MOE_GPU", "ASR / TTS / YOLO / DiffusionGemma", "bool", "0",
          "GPU-resident MoE output accumulation for DiffusionGemma.", ""},
 
         // 8. Device & Runtime Passthrough
@@ -210,43 +210,43 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "Level Zero GPU affinity mask (e.g. 0 or 0.0).", ""},
         {"ZE_FLAT_DEVICE_HIERARCHY", "Device & Runtime Passthrough", "string", "",
          "Level Zero device hierarchy mode (COMPOSITE or FLAT).", ""},
-        {"ALIA_WORKER_ENV_PASSTHROUGH", "Device & Runtime Passthrough", "string", "",
+        {"AILA_WORKER_ENV_PASSTHROUGH", "Device & Runtime Passthrough", "string", "",
          "Semicolon-separated scrubbed runtime var names to forward to Worker.",
          "Scrubbed keys in config env are auto-appended here at startup."},
-        {"ALIA_KEEP_SYCL_CACHE_PERSISTENT", "Device & Runtime Passthrough", "bool", "0",
+        {"AILA_KEEP_SYCL_CACHE_PERSISTENT", "Device & Runtime Passthrough", "bool", "0",
          "Keep inherited SYCL_CACHE_PERSISTENT instead of forcing 0.",
          "DANGEROUS: SYCL_CACHE_PERSISTENT=1 crashes the bundled DPC++ runtime (issue #4)."},
         {"UR_L0_BATCH_SIZE", "Device & Runtime Passthrough", "int", "64",
          "Unified Runtime Level Zero batch size.",
-         "Scrubbed runtime variable; auto-forwarded via ALIA_WORKER_ENV_PASSTHROUGH."},
+         "Scrubbed runtime variable; auto-forwarded via AILA_WORKER_ENV_PASSTHROUGH."},
         {"UR_L0_USE_COPY_ENGINE", "Device & Runtime Passthrough", "bool", "1",
          "Enable Level Zero dedicated copy engine.",
-         "Scrubbed runtime variable; auto-forwarded via ALIA_WORKER_ENV_PASSTHROUGH."},
+         "Scrubbed runtime variable; auto-forwarded via AILA_WORKER_ENV_PASSTHROUGH."},
         {"UR_L0_USE_IMMEDIATE_COMMANDLISTS", "Device & Runtime Passthrough", "bool", "0",
          "Enable Level Zero immediate command lists.",
-         "Scrubbed runtime variable; auto-forwarded via ALIA_WORKER_ENV_PASSTHROUGH."},
+         "Scrubbed runtime variable; auto-forwarded via AILA_WORKER_ENV_PASSTHROUGH."},
         {"SYCL_CACHE_PERSISTENT", "Device & Runtime Passthrough", "bool", "0",
          "DPC++ persistent kernel cache.",
          "DANGEROUS: Setting 1 crashes bundled oneAPI runtime unless runtime bug is fixed (issue #4)."},
 
         // 9. Profiling & Debug
-        {"ALIA_SERVER_TOOL_DIAGNOSTICS", "Profiling & Debug", "bool", "0",
-         "Log invalid tool-call blocks at WARN in AliaServer.", ""},
-        {"ALIA_SERVER_PREFIX_DIAG", "Profiling & Debug", "bool", "0",
+        {"AILA_SERVER_TOOL_DIAGNOSTICS", "Profiling & Debug", "bool", "0",
+         "Log invalid tool-call blocks at WARN in AilaServer.", ""},
+        {"AILA_SERVER_PREFIX_DIAG", "Profiling & Debug", "bool", "0",
          "Log prefix-cache take/keep/truncate diagnostics at WARN.", ""},
-        {"ALIA_PROFILE_Q4E_DECODE", "Profiling & Debug", "bool", "0",
+        {"AILA_PROFILE_Q4E_DECODE", "Profiling & Debug", "bool", "0",
          "Per-forward Qwen4Exp decode timing and cache/DMA summary.", ""},
-        {"ALIA_PROFILE_Q35_PREFILL", "Profiling & Debug", "bool", "0",
+        {"AILA_PROFILE_Q35_PREFILL", "Profiling & Debug", "bool", "0",
          "Profile Qwen3.5 prefill operations.", ""},
-        {"ALIA_PROFILE_Q35_DECODE", "Profiling & Debug", "bool", "0",
+        {"AILA_PROFILE_Q35_DECODE", "Profiling & Debug", "bool", "0",
          "Profile Qwen3.5 decode steps.", ""},
-        {"ALIA_PROFILE_Q3_PREFILL", "Profiling & Debug", "bool", "0",
+        {"AILA_PROFILE_Q3_PREFILL", "Profiling & Debug", "bool", "0",
          "Profile Qwen3 / Qwen3-ASR prefill operations.", ""},
-        {"ALIA_PROFILE_Q3_DECODE", "Profiling & Debug", "bool", "0",
+        {"AILA_PROFILE_Q3_DECODE", "Profiling & Debug", "bool", "0",
          "Profile Qwen3 / Qwen3-ASR decode operations.", ""},
-        {"ALIA_TTS_PROFILE", "Profiling & Debug", "bool", "0",
+        {"AILA_TTS_PROFILE", "Profiling & Debug", "bool", "0",
          "Enable detailed TTS stage profiling (talker, mimi, text proj).", ""},
-        {"ALIA_EXECUTION_TRACE_DIR", "Profiling & Debug", "path", "",
+        {"AILA_EXECUTION_TRACE_DIR", "Profiling & Debug", "path", "",
          "Directory for per-domain JSONL execution traces.",
          "Diagnostic only; alters host timing."},
     };
@@ -257,7 +257,7 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
 bool IsScrubbedRuntimeEnvKey(std::string_view key) {
     if (key.empty()) return false;
     const std::wstring wkey(key.begin(), key.end());
-    return alia::runtime::is_scrubbed_runtime_variable(wkey);
+    return aila::runtime::is_scrubbed_runtime_variable(wkey);
 }
 
 std::optional<std::string> ReadProcessEnvUtf8(std::string_view key) {
@@ -275,7 +275,7 @@ bool SetProcessEnvUtf8(std::string_view key, std::string_view value) {
 bool IsScrubbedRuntimeEnvKey(std::string_view key) {
     const std::wstring wkey = Utf8ToWide(key);
     if (wkey.empty()) return false;
-    return alia::runtime::is_scrubbed_runtime_variable(wkey);
+    return aila::runtime::is_scrubbed_runtime_variable(wkey);
 }
 
 std::optional<std::string> ReadProcessEnvUtf8(std::string_view key) {
@@ -371,7 +371,7 @@ size_t ApplyStartupEnvOverrides(const std::map<std::string, std::string>& config
     }
 
     if (!scrubbedKeys.empty()) {
-        std::string currentPassthrough = ReadProcessEnvUtf8("ALIA_WORKER_ENV_PASSTHROUGH").value_or("");
+        std::string currentPassthrough = ReadProcessEnvUtf8("AILA_WORKER_ENV_PASSTHROUGH").value_or("");
         std::set<std::string> seenLower;
         size_t offset = 0;
         while (offset <= currentPassthrough.size()) {
@@ -395,11 +395,11 @@ size_t ApplyStartupEnvOverrides(const std::map<std::string, std::string>& config
             }
         }
         if (modified) {
-            SetProcessEnvUtf8("ALIA_WORKER_ENV_PASSTHROUGH", currentPassthrough);
+            SetProcessEnvUtf8("AILA_WORKER_ENV_PASSTHROUGH", currentPassthrough);
         }
     }
 
     return applied;
 }
 
-} // namespace alia::server
+} // namespace aila::server

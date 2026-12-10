@@ -19,7 +19,7 @@
 
 namespace {
 
-using alia::ipc::Frame;
+using aila::ipc::Frame;
 
 [[noreturn]] void fail(const char* test_name, const std::string& message) {
     throw std::runtime_error(std::string("FAILED: ") + test_name + ": " + message);
@@ -128,7 +128,7 @@ bool write_fragmented(
     while (offset < bytes.size()) {
         const size_t bytes_to_write =
             (std::min)(fragment_sizes[fragment_index % fragment_sizes.size()], bytes.size() - offset);
-        if (!alia::ipc::write_all(handle, bytes.data() + offset, bytes_to_write, error)) {
+        if (!aila::ipc::write_all(handle, bytes.data() + offset, bytes_to_write, error)) {
             return false;
         }
         offset += bytes_to_write;
@@ -142,8 +142,8 @@ std::vector<std::byte> make_raw_frame(
     const std::string& header_json,
     uint32_t declared_attachment_bytes = 0) {
     std::vector<std::byte> bytes(8 + header_json.size());
-    alia::ipc::write_u32_le(bytes.data(), static_cast<uint32_t>(header_json.size()));
-    alia::ipc::write_u32_le(bytes.data() + 4, declared_attachment_bytes);
+    aila::ipc::write_u32_le(bytes.data(), static_cast<uint32_t>(header_json.size()));
+    aila::ipc::write_u32_le(bytes.data() + 4, declared_attachment_bytes);
     for (size_t index = 0; index < header_json.size(); ++index) {
         bytes[8 + index] = static_cast<std::byte>(header_json[index]);
     }
@@ -153,30 +153,30 @@ std::vector<std::byte> make_raw_frame(
 void test_little_endian_helpers() {
     constexpr const char* name = "little-endian helpers";
     std::byte bytes[4]{};
-    alia::ipc::write_u32_le(bytes, 0x78563412u);
+    aila::ipc::write_u32_le(bytes, 0x78563412u);
 
     expect(bytes[0] == std::byte{0x12}, name, "least-significant byte was not written first");
     expect(bytes[3] == std::byte{0x78}, name, "most-significant byte was not written last");
-    expect(alia::ipc::read_u32_le(bytes) == 0x78563412u, name, "read did not invert write");
+    expect(aila::ipc::read_u32_le(bytes) == 0x78563412u, name, "read did not invert write");
 }
 
 void test_round_trip() {
     constexpr const char* name = "frame round trip";
     Frame input;
-    input.header.protocol = alia::ipc::kProtocolVersion;
-    input.header.abi = alia::ipc::kPublicAbiVersion;
+    input.header.protocol = aila::ipc::kProtocolVersion;
+    input.header.abi = aila::ipc::kPublicAbiVersion;
     input.header.request_id = 42;
     input.header.kind = "request";
     input.header.method = "engine.init";
     input.header.payload_json = R"({"model":"C:\\models\\qwen"})";
     input.attachment = {std::byte{1}, std::byte{2}, std::byte{3}};
 
-    const std::vector<std::byte> encoded = alia::ipc::encode_frame(input);
+    const std::vector<std::byte> encoded = aila::ipc::encode_frame(input);
     expect(!encoded.empty(), name, "encoding returned an empty frame");
 
     Frame output;
     std::string error;
-    expect(alia::ipc::decode_frame(encoded, output, error), name, error);
+    expect(aila::ipc::decode_frame(encoded, output, error), name, error);
     expect(output.header.request_id == 42, name, "request id changed");
     expect(output.header.method == "engine.init", name, "method changed");
     expect(output.header.payload_json == input.header.payload_json, name, "payload JSON changed");
@@ -194,29 +194,29 @@ void test_header_preflight_exactly_matches_encoder_boundary() {
         frame.header.payload_json = "\"" + std::string(text_bytes, 'x') + "\"";
     };
     size_t low = 0;
-    size_t high = alia::ipc::kMaxHeaderBytes;
+    size_t high = aila::ipc::kMaxHeaderBytes;
     while (low < high) {
         const size_t middle = low + (high - low + 1) / 2;
         set_payload_size(middle);
         size_t encoded_header_bytes = 0;
-        if (alia::ipc::encoded_header_size(frame.header, encoded_header_bytes)) low = middle;
+        if (aila::ipc::encoded_header_size(frame.header, encoded_header_bytes)) low = middle;
         else high = middle - 1;
     }
 
     set_payload_size(low);
     size_t preflight_bytes = 0;
-    expect(alia::ipc::encoded_header_size(frame.header, preflight_bytes),
+    expect(aila::ipc::encoded_header_size(frame.header, preflight_bytes),
            name, "largest fitting header failed preflight");
-    const std::vector<std::byte> encoded = alia::ipc::encode_frame(frame);
-    expect(!encoded.empty() && alia::ipc::read_u32_le(encoded.data()) == preflight_bytes,
+    const std::vector<std::byte> encoded = aila::ipc::encode_frame(frame);
+    expect(!encoded.empty() && aila::ipc::read_u32_le(encoded.data()) == preflight_bytes,
            name, "preflight size differed from encoded prefix");
-    expect(preflight_bytes == alia::ipc::kMaxHeaderBytes,
+    expect(preflight_bytes == aila::ipc::kMaxHeaderBytes,
            name, "boundary fixture did not exactly fill the header limit");
 
     set_payload_size(low + 1);
     preflight_bytes = 123;
-    expect(!alia::ipc::encoded_header_size(frame.header, preflight_bytes) &&
-               preflight_bytes == 0 && alia::ipc::encode_frame(frame).empty(),
+    expect(!aila::ipc::encoded_header_size(frame.header, preflight_bytes) &&
+               preflight_bytes == 0 && aila::ipc::encode_frame(frame).empty(),
            name, "one-byte oversized header disagreed with encoder");
 }
 
@@ -226,25 +226,25 @@ void test_truncated_frame_is_rejected() {
     input.header.kind = "request";
     input.header.method = "engine.init";
     input.attachment = {std::byte{1}, std::byte{2}, std::byte{3}};
-    std::vector<std::byte> encoded = alia::ipc::encode_frame(input);
+    std::vector<std::byte> encoded = aila::ipc::encode_frame(input);
     expect(!encoded.empty(), name, "fixture encoding failed");
     encoded.pop_back();
 
     Frame output;
     std::string error;
-    expect(!alia::ipc::decode_frame(encoded, output, error), name, "truncated bytes were accepted");
+    expect(!aila::ipc::decode_frame(encoded, output, error), name, "truncated bytes were accepted");
     expect(!error.empty(), name, "rejection did not explain the error");
 }
 
 void test_oversized_header_is_rejected_from_prefix() {
     constexpr const char* name = "oversized header prefix";
     std::vector<std::byte> bytes(8);
-    alia::ipc::write_u32_le(bytes.data(), alia::ipc::kMaxHeaderBytes + 1);
-    alia::ipc::write_u32_le(bytes.data() + 4, 0);
+    aila::ipc::write_u32_le(bytes.data(), aila::ipc::kMaxHeaderBytes + 1);
+    aila::ipc::write_u32_le(bytes.data() + 4, 0);
 
     Frame output;
     std::string error;
-    expect(!alia::ipc::decode_frame(bytes, output, error), name, "oversized header was accepted");
+    expect(!aila::ipc::decode_frame(bytes, output, error), name, "oversized header was accepted");
     expect(error.find("header") != std::string::npos, name, "error did not identify the header bound");
 }
 
@@ -254,18 +254,18 @@ void test_malformed_json_is_rejected() {
 
     Frame output;
     std::string error;
-    expect(!alia::ipc::decode_frame(bytes, output, error), name, "malformed JSON was accepted");
+    expect(!aila::ipc::decode_frame(bytes, output, error), name, "malformed JSON was accepted");
     expect(error.find("JSON") != std::string::npos, name, "error did not identify malformed JSON");
 }
 
 void test_oversized_attachment_is_rejected_from_prefix() {
     constexpr const char* name = "oversized attachment prefix";
     const std::vector<std::byte> bytes =
-        make_raw_frame("{}", alia::ipc::kMaxAttachmentBytes + 1);
+        make_raw_frame("{}", aila::ipc::kMaxAttachmentBytes + 1);
 
     Frame output;
     std::string error;
-    expect(!alia::ipc::decode_frame(bytes, output, error), name, "oversized attachment was accepted");
+    expect(!aila::ipc::decode_frame(bytes, output, error), name, "oversized attachment was accepted");
     expect(error.find("attachment") != std::string::npos, name, "error did not identify attachment bound");
 }
 
@@ -284,8 +284,8 @@ void test_pipe_reads_consecutive_fragmented_frames() {
         "engine.generate",
         R"({"prompt":"hello","tokens":4})",
         {std::byte{0xf0}, std::byte{0x0d}});
-    const std::vector<std::byte> first_encoded = alia::ipc::encode_frame(first);
-    const std::vector<std::byte> second_encoded = alia::ipc::encode_frame(second);
+    const std::vector<std::byte> first_encoded = aila::ipc::encode_frame(first);
+    const std::vector<std::byte> second_encoded = aila::ipc::encode_frame(second);
     expect(!first_encoded.empty() && !second_encoded.empty(), name, "fixture encoding failed");
 
     WriterResult writer_result;
@@ -300,8 +300,8 @@ void test_pipe_reads_consecutive_fragmented_frames() {
     Frame second_output;
     std::string first_error;
     std::string second_error;
-    const bool first_read = alia::ipc::read_frame(reader.get(), first_output, first_error);
-    const bool second_read = alia::ipc::read_frame(reader.get(), second_output, second_error);
+    const bool first_read = aila::ipc::read_frame(reader.get(), first_output, first_error);
+    const bool second_read = aila::ipc::read_frame(reader.get(), second_output, second_error);
     writer_thread.join();
 
     expect(writer_result.success, name, "writer failed: " + writer_result.error);
@@ -330,12 +330,12 @@ void test_pipe_write_frame_round_trip() {
     JoiningThread writer_thread(std::thread(
         [writer = std::move(writer), &input, &writer_result]() {
             writer_result.success =
-                alia::ipc::write_frame(writer.get(), input, writer_result.error);
+                aila::ipc::write_frame(writer.get(), input, writer_result.error);
         }));
 
     Frame output;
     std::string read_error;
-    const bool read_success = alia::ipc::read_frame(reader.get(), output, read_error);
+    const bool read_success = aila::ipc::read_frame(reader.get(), output, read_error);
     writer_thread.join();
 
     expect(writer_result.success, name, "writer failed: " + writer_result.error);
@@ -354,18 +354,18 @@ void test_pipe_rejects_truncated_frame_at_eof() {
         "engine.generate",
         R"({"prompt":"partial"})",
         {std::byte{0x10}, std::byte{0x20}, std::byte{0x30}, std::byte{0x40}});
-    const std::vector<std::byte> encoded = alia::ipc::encode_frame(input);
+    const std::vector<std::byte> encoded = aila::ipc::encode_frame(input);
     expect(!encoded.empty(), name, "fixture encoding failed");
 
     std::string write_error;
     const bool write_success =
-        alia::ipc::write_all(writer.get(), encoded.data(), encoded.size() / 2, write_error);
+        aila::ipc::write_all(writer.get(), encoded.data(), encoded.size() / 2, write_error);
     writer = UniqueHandle{};
 
     Frame sentinel = make_pipe_frame(999, "unchanged", R"({"sentinel":true})", {std::byte{0xee}});
     const Frame original_sentinel = sentinel;
     std::string read_error;
-    const bool read_success = alia::ipc::read_frame(reader.get(), sentinel, read_error);
+    const bool read_success = aila::ipc::read_frame(reader.get(), sentinel, read_error);
 
     expect(write_success, name, "partial fixture write failed: " + write_error);
     expect(!read_success, name, "truncated frame was accepted");
@@ -395,7 +395,7 @@ int main() {
         test_pipe_write_frame_round_trip();
         test_pipe_rejects_truncated_frame_at_eof();
 #endif
-        std::cout << "AliaIpcProtocolTests passed\n";
+        std::cout << "AilaIpcProtocolTests passed\n";
         return 0;
     } catch (const std::exception& exception) {
         std::cerr << exception.what() << '\n';

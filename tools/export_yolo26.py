@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert an Ultralytics YOLO26 detect checkpoint to Alia safetensors."""
+"""Convert an Ultralytics YOLO26 detect checkpoint to Aila safetensors."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ def normalized_name(name: str) -> str | None:
             tail = "cls." + tail[len("one2one_cv3."):]
         elif tail.startswith(("cv2.", "cv3.", "dfl.")):
             return None
-    return f"alia.layers.{layer}.{tail}"
+    return f"aila.layers.{layer}.{tail}"
 
 
 def main() -> int:
@@ -130,7 +130,7 @@ def main() -> int:
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     save_file(tensors, str(output / "model.safetensors"), metadata={
-        "format": "alia-yolo26-weights",
+        "format": "aila-yolo26-weights",
         "format_version": "1",
         "topology_sha256": topology_sha256,
     })
@@ -152,7 +152,7 @@ def main() -> int:
     (output / "config.json").write_text(
         json.dumps(config, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     manifest = {
-        "format": "alia-yolo26-conversion",
+        "format": "aila-yolo26-conversion",
         "format_version": 1,
         "source": str(source),
         "source_sha256": file_sha256(source),
@@ -162,7 +162,7 @@ def main() -> int:
         "num_classes": len(names),
         "dtype": "float16",
         "topology_sha256": topology_sha256,
-        "license_notice": "Ultralytics code/models are AGPL-3.0 or commercially licensed; they are not bundled with Alia.",
+        "license_notice": "Ultralytics code/models are AGPL-3.0 or commercially licensed; they are not bundled with Aila.",
     }
     (output / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

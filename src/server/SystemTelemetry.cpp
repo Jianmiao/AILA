@@ -18,7 +18,7 @@
 #include <thread>
 #include <vector>
 
-namespace alia::server {
+namespace aila::server {
 namespace {
 
 uint64_t FileTimeToU64(const FILETIME& ft) noexcept {
@@ -376,7 +376,7 @@ HardwareSnapshot SystemTelemetrySampler::Sample() {
     return impl_ ? impl_->Sample() : HardwareSnapshot{};
 }
 
-} // namespace alia::server
+} // namespace aila::server
 #else // Linux
 
 #include <algorithm>
@@ -396,7 +396,7 @@ HardwareSnapshot SystemTelemetrySampler::Sample() {
 #include <dirent.h>
 #include <dlfcn.h>
 
-namespace alia::server {
+namespace aila::server {
 namespace {
 
 namespace fs = std::filesystem;
@@ -671,7 +671,7 @@ struct SystemTelemetrySampler::Impl {
         if (candidates.empty()) return;
 
         const GpuCandidate* selected = nullptr;
-        if (const char* pci = std::getenv("ALIA_TELEMETRY_GPU_PCI")) {
+        if (const char* pci = std::getenv("AILA_TELEMETRY_GPU_PCI")) {
             for (const auto& candidate : candidates)
                 if (candidate.pciAddress == pci) selected = &candidate;
         }
@@ -851,6 +851,6 @@ HardwareSnapshot SystemTelemetrySampler::Sample() {
     return impl_ ? impl_->Sample() : HardwareSnapshot{};
 }
 
-} // namespace alia::server
+} // namespace aila::server
 
 #endif // _WIN32

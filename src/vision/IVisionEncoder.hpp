@@ -9,7 +9,7 @@
 
 class Context;
 
-namespace alia {
+namespace aila {
 namespace vision {
 
 using bf16 = sycl::ext::oneapi::bfloat16;
@@ -47,4 +47,4 @@ public:
 };
 
 } // namespace vision
-} // namespace alia
+} // namespace aila

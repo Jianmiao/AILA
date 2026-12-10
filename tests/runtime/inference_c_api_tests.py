@@ -140,15 +140,15 @@ class Api:
         }
         signatures.update({kind + "_release": [U64] for kind in ("client", "model", "session", "request")})
         for name, arguments in signatures.items():
-            function = getattr(self.dll, "alia_inference_" + name)
+            function = getattr(self.dll, "aila_inference_" + name)
             function.argtypes, function.restype = arguments + [c.POINTER(Error)], I32
         for name, kind in (("client", ClientOptions), ("model", ModelOptions), ("request", RequestOptions)):
-            function = getattr(self.dll, "alia_inference_default_" + name + "_options")
+            function = getattr(self.dll, "aila_inference_default_" + name + "_options")
             function.argtypes, function.restype = [c.POINTER(kind), U32], I32
 
     def call(self, name, *args, expect=OK):
         error = output(Error)
-        code = getattr(self.dll, "alia_inference_" + name)(*args, c.byref(error))
+        code = getattr(self.dll, "aila_inference_" + name)(*args, c.byref(error))
         if code != expect or error.code != code:
             raise AssertionError(f"{name}: result={code}, error={error.code}, expected={expect}, "
                                  f"remote={error.remote_error}, message={error.message.decode('utf-8', errors='replace')}")
@@ -156,7 +156,7 @@ class Api:
 
     def defaults(self, name, kind):
         value = kind()
-        assert getattr(self.dll, "alia_inference_default_" + name + "_options")(c.byref(value), c.sizeof(value)) == OK
+        assert getattr(self.dll, "aila_inference_default_" + name + "_options")(c.byref(value), c.sizeof(value)) == OK
         return value
 
     def request_options(self, count):
@@ -167,13 +167,13 @@ class Api:
 
     def read(self, handle, timeout=50):
         event, error = output(Event), output(Error)
-        code = self.dll.alia_inference_request_read(handle, timeout, c.byref(event), c.byref(error))
+        code = self.dll.aila_inference_request_read(handle, timeout, c.byref(event), c.byref(error))
         assert code == error.code
         return code, event
 
     def read_log(self, handle, timeout=50):
         event, error = output(LogEvent), output(Error)
-        code = self.dll.alia_inference_client_read_log(handle, timeout, c.byref(event), c.byref(error))
+        code = self.dll.aila_inference_client_read_log(handle, timeout, c.byref(event), c.byref(error))
         assert code == error.code
         return code, event
 
@@ -286,7 +286,7 @@ class Run:
     def close(self):
         if self.client:
             error = output(Error)
-            self.api.dll.alia_inference_client_shutdown(self.client, 5000, c.byref(error))
+            self.api.dll.aila_inference_client_shutdown(self.client, 5000, c.byref(error))
         for kind, handle in reversed(self.handles):
             self.api.call(kind + "_release", handle)
         self.handles.clear()
@@ -500,7 +500,7 @@ class CApiTests(unittest.TestCase):
             self.api.call("request_read", request, 0, c.byref(event), expect=ARG)
             self.assertEqual(bytes(event), before)
             event.struct_size, error.abi_version = c.sizeof(Event), 99
-            self.assertEqual(self.api.dll.alia_inference_request_read(request, 0, c.byref(event), c.byref(error)), ARG)
+            self.assertEqual(self.api.dll.aila_inference_request_read(request, 0, c.byref(event), c.byref(error)), ARG)
             self.api.call("request_read", session, 0, c.byref(event), expect=HANDLE)
             self.complete(self.api.drain(request), oracle([10, 12], 8))
 
@@ -672,8 +672,8 @@ class CApiTests(unittest.TestCase):
                 state.struct_size = c.sizeof(SessionInfo)
                 error = output(Error)
                 error.abi_version = 99
-                self.assertEqual(self.api.dll.alia_inference_session_reset(session, 0, c.byref(state), c.byref(error)), ARG)
-                self.assertEqual(self.api.dll.alia_inference_session_truncate(session, 0, 0, c.byref(state), c.byref(error)), ARG)
+                self.assertEqual(self.api.dll.aila_inference_session_reset(session, 0, c.byref(state), c.byref(error)), ARG)
+                self.assertEqual(self.api.dll.aila_inference_session_truncate(session, 0, 0, c.byref(state), c.byref(error)), ARG)
                 for length in (before.context_length + 1, 2 ** 32 - 1):
                     self.api.call("session_truncate", session, length, 0, c.byref(state), expect=ARG)
                 self.assertEqual(run.session_info(session).context_length, before.context_length)
@@ -686,7 +686,7 @@ class CApiTests(unittest.TestCase):
                 run.quiet()
 
     def test_17_worker_logs_and_level_control(self):
-        with patch.dict(os.environ, {"ALIA_FAKE_WORKER_LOGS": "1"}), Run(self.api, self.worker) as run:
+        with patch.dict(os.environ, {"AILA_FAKE_WORKER_LOGS": "1"}), Run(self.api, self.worker) as run:
             invalid = output(LogEvent)
             invalid.struct_size -= 1
             self.api.call("client_read_log", run.client, 0, c.byref(invalid), expect=ARG)
@@ -751,7 +751,7 @@ class CApiTests(unittest.TestCase):
                 ids, handle = (I32 * 3)(1, 2, 3), U64(123)
                 bad_error = output(Error)
                 bad_error.struct_size -= 1
-                self.assertEqual(api.dll.alia_inference_request_prefill(
+                self.assertEqual(api.dll.aila_inference_request_prefill(
                     session, ids, 3, 2, 0, c.byref(handle), c.byref(bad_error)), ARG)
                 self.assertEqual(run.session_info(session).context_length, 0)
                 for count, chunk in ((0, 2), (3, 0), (3, 33)):
@@ -902,6 +902,6 @@ if __name__ == "__main__":
     parser.add_argument("--worker", required=True)
     args, remaining = parser.parse_known_args()
     if Path(args.worker).name.lower() != "aliafakeinferenceworker.exe":
-        parser.error("This CPU suite requires AliaFakeInferenceWorker.exe")
+        parser.error("This CPU suite requires AilaFakeInferenceWorker.exe")
     CApiTests.api, CApiTests.worker = Api(args.dll), args.worker
     unittest.main(argv=[sys.argv[0], *remaining], verbosity=2)

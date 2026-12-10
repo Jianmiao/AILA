@@ -8,7 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-# This is an offline comparator. It neither invokes Alia nor sources the
+# This is an offline comparator. It neither invokes Aila nor sources the
 # regression runner, whose top-level code launches model inference.
 function ConvertTo-TraceInteger {
     param([string]$Text, [string]$Label, [System.Collections.Generic.List[string]]$Errors)
@@ -281,7 +281,7 @@ if ($integrityPassed) {
 $report = [ordered]@{
     schemaVersion = 1
     generatedAtUtc = [DateTime]::UtcNow.ToString('o')
-    source = 'ALIA_DEBUG_TOKEN_IDS'
+    source = 'AILA_DEBUG_TOKEN_IDS'
     status = if (-not $integrityPassed) { 'invalid_trace' } elseif ($errors.Count -ne 0) { 'different' } else { 'equal' }
     equal = $integrityPassed -and $errors.Count -eq 0
     integrityPassed = $integrityPassed

@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-namespace alia::vision {
+namespace aila::vision {
 
 class Yolo26Detector {
 public:
@@ -44,4 +44,4 @@ private:
     std::unique_ptr<Impl> impl_;
 };
 
-} // namespace alia::vision
+} // namespace aila::vision

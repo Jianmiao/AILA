@@ -15,13 +15,13 @@ int main() {
     try {
         Context ctx;
         const size_t initial_host=ctx.current_pinned_host_bytes(), initial_device=ctx.current_allocated_bytes();
-        alia::HostArenaConfig cfg;
+        aila::HostArenaConfig cfg;
         cfg.num_layers=2; cfg.num_experts_per_layer=4; cfg.hidden_size=256; cfg.moe_intermediate_size=64;
-        alia::Qwen4ExpHostArena arena;
+        aila::Qwen4ExpHostArena arena;
         std::string error;
         require(arena.Allocate(ctx,cfg,&error),error.c_str());
         require(arena.ResidentExperts()==8,"RAM expert count");
-        require(arena.TotalAllocatedBytes()==alia::memory::LargePageAllocationSize(8*arena.SlotBytes()),"rounded native accounting");
+        require(arena.TotalAllocatedBytes()==aila::memory::LargePageAllocationSize(8*arena.SlotBytes()),"rounded native accounting");
         require(ctx.current_pinned_host_bytes()==initial_host+arena.TotalAllocatedBytes()+arena.SlotBytes(),"Context accounting");
         auto* source=arena.GetExpertPointer(1,3);
 #ifdef __linux__
@@ -29,7 +29,7 @@ int main() {
 #else
         constexpr bool default_pinned = false;
 #endif
-        const bool pinned_arena = alia::env::read_flag("ALIA_Q4E_HOST_ARENA_PINNED", default_pinned);
+        const bool pinned_arena = aila::env::read_flag("AILA_Q4E_HOST_ARENA_PINNED", default_pinned);
         const auto expected_usm_kind = (pinned_arena || ctx.is_large_host_registered(source))
             ? sycl::usm::alloc::host
             : sycl::usm::alloc::unknown;
@@ -55,7 +55,7 @@ int main() {
         try { arena.LoadLayerDirect(0,Bnb4BitHostWeightRef{},Bnb4BitHostWeightRef{}); }
         catch (const std::invalid_argument&) { rejected=true; }
         require(rejected,"missing nested weights must not become zero weights");
-        alia::Qwen4ExpHostArena moved(std::move(arena));
+        aila::Qwen4ExpHostArena moved(std::move(arena));
         require(!arena.IsAllocated() && moved.GetExpertPointer(1,3)==source,"move ownership");
         moved.Release(); ctx.free_device(device);
         require(ctx.current_pinned_host_bytes()==initial_host && ctx.current_allocated_bytes()==initial_device,"cleanup accounting");

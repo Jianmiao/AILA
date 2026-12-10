@@ -10,7 +10,7 @@
 #if __has_include(<oneapi/dnnl/dnnl.hpp>)
 #include <oneapi/dnnl/dnnl.hpp>
 #include <oneapi/dnnl/dnnl_sycl.hpp>
-#define ALIA_HAVE_DNNL 1
+#define AILA_HAVE_DNNL 1
 #endif
 
 namespace ops {
@@ -26,7 +26,7 @@ struct QsaSelectorPolicy {
 };
 
 int qsa_selector_mode(Context& ctx, int topk, int ratio, int blocks) {
-    static const int mode = alia::env::read_int_raw("ALIA_QSA_SELECTOR", -1);
+    static const int mode = aila::env::read_int_raw("AILA_QSA_SELECTOR", -1);
     if (mode >= 0) return mode;
     // A770/Level Zero, Qwen's 512-block budget, through 262K visible tokens.
     // Cache device identification per Context, never in a process-global device flag.
@@ -333,19 +333,19 @@ void qsa_prepare_q_and_cache_k_graph(
         throw std::invalid_argument(
             "qsa_prepare_q_and_cache_k_graph layer out of range");
     if (!indexer_qk.valid() ||
-        indexer_qk.dtype() != alia::DType::bf16 ||
+        indexer_qk.dtype() != aila::DType::bf16 ||
         indexer_qk.numel() < 5 * 128 ||
         !q_norm_w.valid() ||
-        q_norm_w.dtype() != alia::DType::bf16 ||
+        q_norm_w.dtype() != aila::DType::bf16 ||
         q_norm_w.numel() < 128 ||
         !k_cache.valid() ||
-        k_cache.dtype() != alia::DType::bf16 ||
+        k_cache.dtype() != aila::DType::bf16 ||
         k_cache.ndim() != 2 ||
         k_cache.shape(0) <= 0 ||
         k_cache.shape(0) > std::numeric_limits<int>::max() ||
         k_cache.shape(1) != 128 ||
         !q_out.valid() ||
-        q_out.dtype() != alia::DType::bf16 ||
+        q_out.dtype() != aila::DType::bf16 ||
         q_out.numel() < 4 * 128) {
         throw std::invalid_argument(
             "qsa_prepare_q_and_cache_k_graph shape mismatch");
@@ -1215,16 +1215,16 @@ void qsa_compress_one_completed_block_graph(
             "qsa_compress_one_completed_block_graph layer out of range");
     }
     if (!k_cache.valid() ||
-        k_cache.dtype() != alia::DType::bf16 ||
+        k_cache.dtype() != aila::DType::bf16 ||
         k_cache.ndim() != 2 ||
         k_cache.shape(0) <= 0 ||
         k_cache.shape(0) > std::numeric_limits<int>::max() ||
         k_cache.shape(1) != 128 ||
         !k_norm_w.valid() ||
-        k_norm_w.dtype() != alia::DType::bf16 ||
+        k_norm_w.dtype() != aila::DType::bf16 ||
         k_norm_w.numel() < 128 ||
         !compressed_k.valid() ||
-        compressed_k.dtype() != alia::DType::bf16 ||
+        compressed_k.dtype() != aila::DType::bf16 ||
         compressed_k.ndim() != 2 ||
         compressed_k.shape(0) <= 0 ||
         compressed_k.shape(0) > std::numeric_limits<int>::max() ||
@@ -1321,7 +1321,7 @@ void qsa_compute_block_scores_compressed(
     // blocks: each 16-lane sub-group reduces one block from sixteen vec8 loads
     // of its compressed key. Q is staged once per work-group in SLM.
     static const bool s_fast_block_scores =
-        alia::env::read_flag("ALIA_QSA_FAST_BLOCK_SCORES", true);
+        aila::env::read_flag("AILA_QSA_FAST_BLOCK_SCORES", true);
     constexpr int kFastBlocksPerWg = 8;
     constexpr int kFastSgSize = kWgSize / kFastBlocksPerWg;
     if (num_complete_blocks > 514 && s_fast_block_scores) {
@@ -1413,13 +1413,13 @@ void qsa_compute_block_scores_compressed_graph(
         graph_control_layer_blocks_slot(layer) < 0)
         throw std::invalid_argument(
             "qsa_compute_block_scores_compressed_graph requires valid control, max_blocks and layer");
-    if (!q.valid() || q.dtype() != alia::DType::bf16 ||
+    if (!q.valid() || q.dtype() != aila::DType::bf16 ||
         q.numel() < 4 * 128 ||
         !compressed_k.valid() ||
-        compressed_k.dtype() != alia::DType::bf16 ||
+        compressed_k.dtype() != aila::DType::bf16 ||
         compressed_k.numel() < int64_t(max_blocks) * 128 ||
         !scores_out.valid() ||
-        scores_out.dtype() != alia::DType::f32 ||
+        scores_out.dtype() != aila::DType::f32 ||
         scores_out.numel() < max_blocks) {
         throw std::invalid_argument(
             "qsa_compute_block_scores_compressed_graph shape mismatch");
@@ -1766,10 +1766,10 @@ void qsa_select_topk_blocks_graph_legacy_impl(
         throw std::invalid_argument(
             "qsa_select_topk_blocks_graph requires valid graph geometry and layer");
     if (!scores.valid() ||
-        scores.dtype() != alia::DType::f32 ||
+        scores.dtype() != aila::DType::f32 ||
         scores.numel() < max_blocks ||
         !active_blocks_out.valid() ||
-        active_blocks_out.dtype() != alia::DType::s32 ||
+        active_blocks_out.dtype() != aila::DType::s32 ||
         active_blocks_out.numel() < block_topk + compress_ratio) {
         throw std::invalid_argument(
             "qsa_select_topk_blocks_graph shape mismatch");
@@ -1931,10 +1931,10 @@ void qsa_select_topk_blocks_graph_radix_impl(
         throw std::invalid_argument(
             "qsa_select_topk_blocks_graph requires valid graph geometry and layer");
     if (!scores.valid() ||
-        scores.dtype() != alia::DType::f32 ||
+        scores.dtype() != aila::DType::f32 ||
         scores.numel() < max_blocks ||
         !active_blocks_out.valid() ||
-        active_blocks_out.dtype() != alia::DType::s32 ||
+        active_blocks_out.dtype() != aila::DType::s32 ||
         active_blocks_out.numel() < block_topk + compress_ratio) {
         throw std::invalid_argument(
             "qsa_select_topk_blocks_graph shape mismatch");
@@ -2621,7 +2621,7 @@ void qsa_scores_mq_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
 
 } // namespace
 
-#if defined(ALIA_HAVE_DNNL)
+#if defined(AILA_HAVE_DNNL)
 // Block-score GEMM through oneDNN so the tile runs on the XMX (DPAS) units.
 // One query row is Q[row][4][128] and a compressed block is K[block][128]. The
 // head sum is folded into the K dimension: the compressed block is replicated
@@ -2820,8 +2820,8 @@ void qsa_compute_block_scores_compressed_batched(
     // takes the block-score stage from 6.6 ms to 4.8 ms per tile and the 124K
     // prompt from 59.8 s to 57.4 s. A build without oneDNN, or a runtime failure,
     // falls through to the MQ SIMD kernel.
-    static const bool s_scores_dnnl = alia::env::read_flag("ALIA_QSA_SCORES_DNNL", true);
-#if defined(ALIA_HAVE_DNNL)
+    static const bool s_scores_dnnl = aila::env::read_flag("AILA_QSA_SCORES_DNNL", true);
+#if defined(AILA_HAVE_DNNL)
     if (s_scores_dnnl && compress_ratio == 4) {
         if (qsa_scores_dnnl_launch(ctx, q_ptr, comp_k_ptr, scores_ptr, query_count,
                                    max_complete_blocks, start_pos, compress_ratio,
@@ -2833,7 +2833,7 @@ void qsa_compute_block_scores_compressed_batched(
     (void)s_scores_dnnl;
 #endif
 
-    static const bool s_scores_mq = alia::env::read_flag("ALIA_QSA_SCORES_MQ", false);
+    static const bool s_scores_mq = aila::env::read_flag("AILA_QSA_SCORES_MQ", false);
     if (s_scores_mq && compress_ratio == 4) {
         static bool s_logged = false;
         if (!s_logged) {
@@ -2846,7 +2846,7 @@ void qsa_compute_block_scores_compressed_batched(
         return;
     }
 
-    static const bool s_fast_scores = alia::env::read_flag("ALIA_QSA_FAST_BLOCK_SCORES", true);
+    static const bool s_fast_scores = aila::env::read_flag("AILA_QSA_FAST_BLOCK_SCORES", true);
     if (s_fast_scores) {
         // 8 blocks per 128-thread work-group (8 sub-groups of 16 lanes):
         // Q[4, 128] is staged into SLM once per 8 blocks (8x fewer Q global loads),
@@ -2856,7 +2856,7 @@ void qsa_compute_block_scores_compressed_batched(
         // Block-major dispatch walks all queries for one 8-block tile before moving
         // on, so the 2 KB of compressed-K stays hot in L2 across the row sweep
         // instead of being re-streamed from HBM once per query.
-        static const bool s_block_major = alia::env::read_flag("ALIA_QSA_SCORES_BLOCK_MAJOR", true);
+        static const bool s_block_major = aila::env::read_flag("AILA_QSA_SCORES_BLOCK_MAJOR", true);
         const bool block_major = s_block_major;
         const int block_tiles = (max_complete_blocks + kBlocksPerWg - 1) / kBlocksPerWg;
         ctx.queue().submit([&](sycl::handler& cgh) {

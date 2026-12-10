@@ -75,9 +75,9 @@ void test_default_stderr_fallback() {
     expect(SetStdHandle(STD_ERROR_HANDLE, write_handle) != FALSE,
            "could not redirect stderr");
 
-    const auto source = alia::proxy::logging::create_source();
-    alia::proxy::logging::set_callback(nullptr, nullptr);
-    alia::proxy::logging::enqueue(source, 1, "default fallback");
+    const auto source = aila::proxy::logging::create_source();
+    aila::proxy::logging::set_callback(nullptr, nullptr);
+    aila::proxy::logging::enqueue(source, 1, "default fallback");
     std::string output;
     for (int attempt = 0; attempt != 200; ++attempt) {
         DWORD available = 0;
@@ -95,21 +95,21 @@ void test_default_stderr_fallback() {
     SetStdHandle(STD_ERROR_HANDLE, original);
     CloseHandle(write_handle);
     CloseHandle(read_handle);
-    alia::proxy::logging::deactivate(source);
+    aila::proxy::logging::deactivate(source);
     expect(output == "default fallback\n", "NULL callback did not use exact stderr fallback");
 }
 
 void test_callback_replacement_waits_for_old_user_data() {
-    const auto source = alia::proxy::logging::create_source();
+    const auto source = aila::proxy::logging::create_source();
     BlockingCallback old;
-    alia::proxy::logging::set_callback(blocking_callback, &old);
-    alia::proxy::logging::enqueue(source, 1, "old");
+    aila::proxy::logging::set_callback(blocking_callback, &old);
+    aila::proxy::logging::enqueue(source, 1, "old");
     wait_for_callback(old);
 
     std::atomic_bool replacement_called{false};
     std::atomic_bool replacement_returned{false};
     std::thread replace([&] {
-        alia::proxy::logging::set_callback(recording_callback, &replacement_called);
+        aila::proxy::logging::set_callback(recording_callback, &replacement_called);
         replacement_returned.store(true, std::memory_order_release);
     });
     std::this_thread::sleep_for(50ms);
@@ -120,24 +120,24 @@ void test_callback_replacement_waits_for_old_user_data() {
     expect(replacement_returned.load(std::memory_order_acquire),
            "callback replacement did not complete after old callback returned");
 
-    alia::proxy::logging::enqueue(source, 1, "new");
+    aila::proxy::logging::enqueue(source, 1, "new");
     wait_until(replacement_called, "replacement callback was not invoked");
     expect(old.calls.load(std::memory_order_relaxed) == 1,
            "old callback ran after replacement returned");
-    alia::proxy::logging::deactivate(source);
-    alia::proxy::logging::set_callback(nullptr, nullptr);
+    aila::proxy::logging::deactivate(source);
+    aila::proxy::logging::set_callback(nullptr, nullptr);
 }
 
 void test_source_deactivation_waits_for_in_flight_callback() {
-    const auto source = alia::proxy::logging::create_source();
+    const auto source = aila::proxy::logging::create_source();
     BlockingCallback callback;
-    alia::proxy::logging::set_callback(blocking_callback, &callback);
-    alia::proxy::logging::enqueue(source, 1, "active");
+    aila::proxy::logging::set_callback(blocking_callback, &callback);
+    aila::proxy::logging::enqueue(source, 1, "active");
     wait_for_callback(callback);
 
     std::atomic_bool deactivated{false};
     std::thread deactivate([&] {
-        alia::proxy::logging::deactivate(source);
+        aila::proxy::logging::deactivate(source);
         deactivated.store(true, std::memory_order_release);
     });
     std::this_thread::sleep_for(50ms);
@@ -145,47 +145,47 @@ void test_source_deactivation_waits_for_in_flight_callback() {
            "source deactivation returned while callback was in flight");
     release_callback(callback);
     deactivate.join();
-    alia::proxy::logging::enqueue(source, 1, "inactive");
+    aila::proxy::logging::enqueue(source, 1, "inactive");
     std::this_thread::sleep_for(50ms);
     expect(callback.calls.load(std::memory_order_relaxed) == 1,
            "callback ran after source deactivation returned");
-    alia::proxy::logging::set_callback(nullptr, nullptr);
+    aila::proxy::logging::set_callback(nullptr, nullptr);
 }
 
 struct ReentrantCallback {
-    alia::proxy::logging::Source source;
+    aila::proxy::logging::Source source;
     std::atomic_bool returned{false};
 };
 
 void reentrant_unregister_callback(int, const char*, void* user_data) {
     auto& state = *static_cast<ReentrantCallback*>(user_data);
-    alia::proxy::logging::set_callback(nullptr, nullptr);
-    alia::proxy::logging::deactivate(state.source);
+    aila::proxy::logging::set_callback(nullptr, nullptr);
+    aila::proxy::logging::deactivate(state.source);
     state.returned.store(true, std::memory_order_release);
 }
 
 void test_callback_can_reentrantly_unregister_and_deactivate() {
-    ReentrantCallback state{alia::proxy::logging::create_source()};
-    alia::proxy::logging::set_callback(reentrant_unregister_callback, &state);
-    alia::proxy::logging::enqueue(state.source, 1, "reentrant");
+    ReentrantCallback state{aila::proxy::logging::create_source()};
+    aila::proxy::logging::set_callback(reentrant_unregister_callback, &state);
+    aila::proxy::logging::enqueue(state.source, 1, "reentrant");
     wait_until(state.returned, "reentrant callback unregister/deactivate deadlocked");
-    alia::proxy::logging::enqueue(state.source, 1, "after");
+    aila::proxy::logging::enqueue(state.source, 1, "after");
     std::this_thread::sleep_for(50ms);
 }
 
 void test_same_module_callback_exception_is_contained() {
-    const auto source = alia::proxy::logging::create_source();
+    const auto source = aila::proxy::logging::create_source();
     std::atomic_bool threw{false};
-    alia::proxy::logging::set_callback(throwing_callback, &threw);
-    alia::proxy::logging::enqueue(source, 1, "throwing callback");
+    aila::proxy::logging::set_callback(throwing_callback, &threw);
+    aila::proxy::logging::enqueue(source, 1, "throwing callback");
     wait_until(threw, "throwing callback was not invoked");
 
     std::atomic_bool recovered{false};
-    alia::proxy::logging::set_callback(recording_callback, &recovered);
-    alia::proxy::logging::enqueue(source, 1, "dispatcher survived");
+    aila::proxy::logging::set_callback(recording_callback, &recovered);
+    aila::proxy::logging::enqueue(source, 1, "dispatcher survived");
     wait_until(recovered, "callback exception escaped or stopped dispatcher");
-    alia::proxy::logging::deactivate(source);
-    alia::proxy::logging::set_callback(nullptr, nullptr);
+    aila::proxy::logging::deactivate(source);
+    aila::proxy::logging::set_callback(nullptr, nullptr);
 }
 } // namespace
 
@@ -196,7 +196,7 @@ int main() {
         test_source_deactivation_waits_for_in_flight_callback();
         test_callback_can_reentrantly_unregister_and_deactivate();
         test_same_module_callback_exception_is_contained();
-        std::cout << "AliaProxyLoggingTests passed\n";
+        std::cout << "AilaProxyLoggingTests passed\n";
         return 0;
     } catch (const std::exception& exception) {
         std::cerr << exception.what() << '\n';

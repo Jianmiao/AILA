@@ -1,0 +1,6 @@
+{
+  "chars": 252044,
+  "ok": false,
+  "seconds": 4.4,
+  "error": "<HTTPError 502: 'Bad Gateway'>"
+}

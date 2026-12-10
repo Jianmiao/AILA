@@ -1,13 +1,13 @@
 {
   "providers": {
-    "alia": {
+    "aila": {
       "baseUrl": "http://127.0.0.1:8080/v1",
       "api": "openai-completions",
-      "apiKey": "alia-local",
+      "apiKey": "aila-local",
       "models": [
         {
           "id": "qwen4exp",
-          "name": "Qwen3.8-Flash-Next (Alia)",
+          "name": "Qwen3.8-Flash-Next (Aila)",
           "reasoning": true,
           "input": ["text"],
           "contextWindow": 32768,

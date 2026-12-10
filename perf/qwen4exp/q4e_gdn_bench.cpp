@@ -143,10 +143,10 @@ struct GdnFixture {
         for (auto& x : al) x = -2.f + rnd() * .5f;
         dt.resize(vh);
         for (auto& x : dt) x = bf16(-1.f + rnd() * .5f);
-        const auto alloc = [&](size_t n, alia::DType t) {
+        const auto alloc = [&](size_t n, aila::DType t) {
             return Tensor::allocate(ctx, {static_cast<int64_t>(n)}, t);
         };
-        using type = alia::DType;
+        using type = aila::DType;
         in = alloc(input.size(), type::bf16);
         conv_w = alloc(cw.size(), type::bf16);
         norm_w = alloc(nw.size(), type::f32);
@@ -390,7 +390,7 @@ struct Cell {
 
 int main(int argc, char** argv) {
     std::cout << std::unitbuf;
-    alia::env::enable_l0_copy_engine();
+    aila::env::enable_l0_copy_engine();
     try {
         std::vector<int> vh_list{48};
         std::vector<int> rows_list{4096, 8192};
@@ -545,7 +545,7 @@ int main(int argc, char** argv) {
                 r.dram_gbps = dram_bytes / (r.median_ms * 1e6);
                 results[ci][ai] = r;
                 std::ostringstream js;
-                js << "[GDN BENCH] {\"schema\":\"alia.gdn-slm-bench.v1\""
+                js << "[GDN BENCH] {\"schema\":\"aila.gdn-slm-bench.v1\""
                    << ",\"rows\":" << cells[ci].rows
                    << ",\"median_ms\":" << r.median_ms
                    << ",\"gbps\":" << r.gbps

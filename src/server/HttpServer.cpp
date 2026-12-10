@@ -53,17 +53,17 @@ inline DWORD GetCurrentProcessId() { return static_cast<DWORD>(::getpid()); }
 #include <utility>
 #include <vector>
 
-namespace alia::server {
+namespace aila::server {
 namespace {
 
 namespace host = runtime;
 
-// P1 prefix-reuse diagnostics (ALIA_SERVER_PREFIX_DIAG=1). The server runs at
+// P1 prefix-reuse diagnostics (AILA_SERVER_PREFIX_DIAG=1). The server runs at
 // Warning level, so the lines are emitted as warnings; they never change the
 // reuse decision itself.
 bool prefix_diag_enabled() {
     static const bool enabled = [] {
-        const char* value = std::getenv("ALIA_SERVER_PREFIX_DIAG");
+        const char* value = std::getenv("AILA_SERVER_PREFIX_DIAG");
         return value && std::atoi(value) != 0;
     }();
     return enabled;
@@ -145,7 +145,7 @@ class WorkerLogCapture {
 public:
     explicit WorkerLogCapture(std::shared_ptr<host::InferenceClient> client) {
         if (!client) return;
-        const auto path = alia::env::read_string("ALIA_SERVER_WORKER_LOG", "");
+        const auto path = aila::env::read_string("AILA_SERVER_WORKER_LOG", "");
         if (!path.empty()) {
             file.open(std::filesystem::u8path(path), std::ios::binary);
             if (!file) throw std::runtime_error("Cannot open worker diagnostic log");
@@ -468,13 +468,13 @@ public:
         serviceStartedAt = Clock::now();
         engineTelemetry.isMoe = (this->options.backend == "qwen4exp_nf4" || this->options.backend == "diffusion_gemma_nf4");
         engineTelemetry.mtpEnabled = (this->options.mtp == "on");
-        if (const auto it = this->options.env.find("ALIA_Q4E_PLE_HOST_RAM"); it != this->options.env.end()) {
+        if (const auto it = this->options.env.find("AILA_Q4E_PLE_HOST_RAM"); it != this->options.env.end()) {
             engineTelemetry.pleHostRam = (it->second == "1" || it->second == "true" || it->second == "on");
         }
-        if (const auto it = this->options.env.find("ALIA_Q4E_CPU_THREADS"); it != this->options.env.end()) {
+        if (const auto it = this->options.env.find("AILA_Q4E_CPU_THREADS"); it != this->options.env.end()) {
             const int parsed = std::atoi(it->second.c_str());
             if (parsed >= 1 && parsed <= 18) configuredCpuThreads = parsed;
-        } else if (const char* envThreads = std::getenv("ALIA_Q4E_CPU_THREADS")) {
+        } else if (const char* envThreads = std::getenv("AILA_Q4E_CPU_THREADS")) {
             const int parsed = std::atoi(envThreads);
             if (parsed >= 1 && parsed <= 18) configuredCpuThreads = parsed;
         }
@@ -626,7 +626,7 @@ public:
             }
         }
         if (!appliedLogLevel.empty()) {
-            const auto parsedLevel = TryParseLogLevel(appliedLogLevel).value_or(alia::LogLevel::Info);
+            const auto parsedLevel = TryParseLogLevel(appliedLogLevel).value_or(aila::LogLevel::Info);
             SyncLogLevelsToRuntime(parsedLevel);
             const int workerLevel = std::max(0, static_cast<int>(parsedLevel));
             if (llmClient && llmClient->Snapshot().status == wire::DomainStatus::Ready) {
@@ -743,13 +743,13 @@ public:
                 while (diverge < diagCommon && tokens[diverge] == prompt[diverge]) ++diverge;
                 const size_t slotLcp = ComputeMultimodalPrefixLcp(tokens, spans, prompt, promptSpans, maxPrefix);
                 const bool slotExact = (slotLcp == tokens.size());
-                ALIA_LOG_WARN("[PfxDiag] take slot=%zu cached_len=%zu cached_imgs=%zu prompt_len=%zu prompt_imgs=%zu "
+                AILA_LOG_WARN("[PfxDiag] take slot=%zu cached_len=%zu cached_imgs=%zu prompt_len=%zu prompt_imgs=%zu "
                               "diverge_at=%zu lcp=%zu exact=%d cached_tok=%lld prompt_tok=%lld",
                     i, tokens.size(), spans.size(), prompt.size(), promptSpans.size(), diverge, slotLcp, slotExact ? 1 : 0,
                     diverge < tokens.size() ? (long long)tokens[diverge] : -1,
                     diverge < prompt.size() ? (long long)prompt[diverge] : -1);
             }
-            ALIA_LOG_WARN("[PfxDiag] take prompt_len=%zu prompt_imgs=%zu idle=%zu selected_slot=%zu selected_len=%zu lcp=%zu exact=%d",
+            AILA_LOG_WARN("[PfxDiag] take prompt_len=%zu prompt_imgs=%zu idle=%zu selected_slot=%zu selected_len=%zu lcp=%zu exact=%d",
                 prompt.size(), promptSpans.size(), cachedSessions.size(), selected,
                 cachedSessions[selected].tokens.size(), bestLcp, bestExact ? 1 : 0);
         }
@@ -779,7 +779,7 @@ public:
                 }
             }
             if (prefix_diag_enabled()) {
-                ALIA_LOG_WARN("[PfxDiag] keep tokens=%zu imgs=%zu idle_before=%zu max_sessions=%u evicted=%zu stored=%d",
+                AILA_LOG_WARN("[PfxDiag] keep tokens=%zu imgs=%zu idle_before=%zu max_sessions=%u evicted=%zu stored=%d",
                     value.tokens.size(), value.imageSpans.size(), cachedSessions.size() + evictedCount, options.maxSessions,
                     evictedCount, keep ? 1 : 0);
             }
@@ -862,7 +862,7 @@ public:
     }
 
     void ObserveLogLine(const ServerLogEntry& entry) {
-        if (entry.source != "worker:llm" && entry.source != "alia") return;
+        if (entry.source != "worker:llm" && entry.source != "aila") return;
         const std::string_view msg = entry.message;
         std::lock_guard<std::mutex> lock(mutex);
         if (msg.find("Loading native RAM complement:") != std::string_view::npos) {
@@ -1760,7 +1760,7 @@ public:
             item["id"] = id;
             item["object"] = "model";
             item["created"] = Json::Int64(0);
-            item["owned_by"] = "alia";
+            item["owned_by"] = "aila";
             item["backend"] = backend;
             item["modality"] = modality;
             item["vision"] = vision;
@@ -2356,7 +2356,7 @@ void RequestRun::Execute() noexcept {
                 const bool keep = !state.busy && state.contextLength &&
                                   *state.contextLength == completedTokens.size();
                 if (prefix_diag_enabled()) {
-                    ALIA_LOG_WARN("[PfxDiag] release busy=%d ctx_len=%lld completed=%zu imgs=%zu keep=%d",
+                    AILA_LOG_WARN("[PfxDiag] release busy=%d ctx_len=%lld completed=%zu imgs=%zu keep=%d",
                         state.busy ? 1 : 0,
                         state.contextLength ? (long long)*state.contextLength : -1LL,
                         completedTokens.size(), completedImageSpans.size(), keep ? 1 : 0);
@@ -2409,7 +2409,7 @@ void RequestRun::Execute() noexcept {
                 for (size_t i = 0; i < prepared.images.size(); ++i) {
                     auto& img = prepared.images[i];
                     const uint64_t seq = ++sDgVisionTmpSeq;
-                    const auto filePath = tmpDir / ("alia_dgchat_" + std::to_string(pid) + "_" +
+                    const auto filePath = tmpDir / ("aila_dgchat_" + std::to_string(pid) + "_" +
                                                     std::to_string(seq) + img.ext);
                     std::ofstream ofs(filePath, std::ios::binary | std::ios::trunc);
                     if (!ofs.is_open()) {
@@ -2560,7 +2560,7 @@ void RequestRun::Execute() noexcept {
                     else session->Reset(budget);
                 }
                 if (prefix_diag_enabled()) {
-                    ALIA_LOG_WARN("[PfxDiag] truncate cached_len=%zu lcp=%zu restored=%zu",
+                    AILA_LOG_WARN("[PfxDiag] truncate cached_len=%zu lcp=%zu restored=%zu",
                         cachedLen, lcp, restored);
                 }
                 cachedPromptTokens = restored;
@@ -2631,7 +2631,7 @@ void RequestRun::Execute() noexcept {
                     img.bytes.shrink_to_fit();
                 }
                 if (prefix_diag_enabled()) {
-                    ALIA_LOG_WARN("[PfxDiag] vision_fast_path=1 skipped_encode=1 imgs=%zu cached_tokens=%llu prompt_len=%zu",
+                    AILA_LOG_WARN("[PfxDiag] vision_fast_path=1 skipped_encode=1 imgs=%zu cached_tokens=%llu prompt_len=%zu",
                         requestImageSpans.size(), static_cast<unsigned long long>(cachedPromptTokens),
                         prepared.promptIds.size());
                 }
@@ -2645,7 +2645,7 @@ void RequestRun::Execute() noexcept {
                 for (size_t i = 0; i < prepared.images.size(); ++i) {
                     auto& img = prepared.images[i];
                     const uint64_t seq = ++sVisionTmpSeq;
-                    const auto filePath = tmpDir / ("alia_vchat_" + std::to_string(pid) + "_" +
+                    const auto filePath = tmpDir / ("aila_vchat_" + std::to_string(pid) + "_" +
                                                     std::to_string(seq) + img.ext);
                     std::ofstream ofs(filePath, std::ios::binary | std::ios::trunc);
                     if (!ofs.is_open()) {
@@ -3283,14 +3283,14 @@ int RunHttpServer(const ServerOptions& options,
         (options.memorySampleInterval != 0ms && options.memorySampleInterval < 100ms))
         throw std::invalid_argument("--memory-sample-ms must be 0 or 100..60000");
 
-    const auto initialLogLevel = TryParseLogLevel(options.logLevel).value_or(alia::LogLevel::Info);
+    const auto initialLogLevel = TryParseLogLevel(options.logLevel).value_or(aila::LogLevel::Info);
     if (!options.logFile.empty()) {
         std::string fileErr;
         if (!DefaultServerLog().OpenFile(options.logFile, &fileErr)) {
             throw std::runtime_error(fileErr.empty() ? "Cannot open --log-file" : fileErr);
         }
     }
-    InstallAliaLogBridge();
+    InstallAilaLogBridge();
     InstallTrantorLogBridge();
     SyncLogLevelsToRuntime(initialLogLevel);
 
@@ -3325,7 +3325,7 @@ int RunHttpServer(const ServerOptions& options,
         addMod("tts", hasTts);
         addMod("yolo", hasYolo);
         DefaultServerLog().Info("server",
-            "Starting AliaServer build=" + options.expectedBuildId +
+            "Starting AilaServer build=" + options.expectedBuildId +
             " listen=" + options.host + ":" + std::to_string(options.port) +
             " config=" + (options.persistentConfigLoaded ? "loaded" : "defaults") +
             "(" + options.configFile.u8string() + ")" +
@@ -3398,7 +3398,7 @@ int RunHttpServer(const ServerOptions& options,
                 if (!IsAuthorizedBearerHeader(authHeader, service->options.apiKey)) {
                     auto response = JsonResponse(
                         ApiError(401, "invalid_api_key", "Invalid or missing API key").ToJson(), 401);
-                    response->addHeader("WWW-Authenticate", "Bearer realm=\"AliaServer\"");
+                    response->addHeader("WWW-Authenticate", "Bearer realm=\"AilaServer\"");
                     reply(response);
                     return;
                 }
@@ -3798,7 +3798,7 @@ int RunHttpServer(const ServerOptions& options,
                     }
                     limit = parsedLimit;
                 }
-                std::optional<alia::LogLevel> minLevel;
+                std::optional<aila::LogLevel> minLevel;
                 const auto& levelStr = request->getParameter("level");
                 if (!levelStr.empty()) {
                     minLevel = TryParseLogLevel(levelStr);
@@ -3901,7 +3901,7 @@ int RunHttpServer(const ServerOptions& options,
                         options.expectedBuildId, static_cast<int>(dgMaxSeq), DefaultServerLog());
                     loadedDiffusion->Start(mediaLogLevel);
                     const auto loadMs = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - loadStart).count();
-                    const auto releaseEnv = ReadProcessEnvUtf8("ALIA_DG_RELEASE_VISION");
+                    const auto releaseEnv = ReadProcessEnvUtf8("AILA_DG_RELEASE_VISION");
                     const bool releaseVision = releaseEnv && (*releaseEnv == "1" || *releaseEnv == "true" || *releaseEnv == "TRUE");
                     const bool visionEnabled = !releaseVision;
                     DefaultServerLog().Info("worker:llm",
@@ -4113,13 +4113,13 @@ int RunHttpServer(const ServerOptions& options,
         if (!file) throw std::runtime_error("Could not write the server shutdown report");
     }
     DefaultServerLog().Info("server",
-        std::string("AliaServer shutdown ") + (shutdownSucceeded.load() ? "complete" : "failed"));
+        std::string("AilaServer shutdown ") + (shutdownSucceeded.load() ? "complete" : "failed"));
     DefaultServerLog().CloseFile();
-    std::cout << "AliaServer shutdown " << (shutdownSucceeded.load() ? "complete" : "failed") << std::endl;
+    std::cout << "AilaServer shutdown " << (shutdownSucceeded.load() ? "complete" : "failed") << std::endl;
     if (restartRequested) {
         *restartRequested = service->restartRequested.load();
     }
     return shutdownSucceeded.load() ? 0 : 2;
 }
 
-} // namespace alia::server
+} // namespace aila::server

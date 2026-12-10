@@ -6,7 +6,7 @@
 #include <limits>
 #include <vector>
 
-namespace alia::generation {
+namespace aila::generation {
 
 inline constexpr size_t kMaxThinkingCloseTokens = 16;
 
@@ -50,4 +50,4 @@ inline const char* ValidateThinkingBudget(const ThinkingBudgetOptions& options,
     return nullptr;
 }
 
-} // namespace alia::generation
+} // namespace aila::generation

@@ -4,7 +4,7 @@
 #include <sstream>
 #include <string>
 
-namespace alia::chat::test {
+namespace aila::chat::test {
 
 struct Registry {
     int passed = 0;
@@ -63,10 +63,10 @@ inline void expect_eq(
     record_failure(file, line, "values to be equal", message.str());
 }
 
-} // namespace alia::chat::test
+} // namespace aila::chat::test
 
-#define ALIA_CHAT_EXPECT_TRUE(expression) \
-    ::alia::chat::test::expect_true((expression), #expression, __FILE__, __LINE__)
+#define AILA_CHAT_EXPECT_TRUE(expression) \
+    ::aila::chat::test::expect_true((expression), #expression, __FILE__, __LINE__)
 
-#define ALIA_CHAT_EXPECT_EQ(left, right) \
-    ::alia::chat::test::expect_eq((left), (right), #left, #right, __FILE__, __LINE__)
+#define AILA_CHAT_EXPECT_EQ(left, right) \
+    ::aila::chat::test::expect_eq((left), (right), #left, #right, __FILE__, __LINE__)

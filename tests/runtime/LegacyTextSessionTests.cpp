@@ -13,8 +13,8 @@
 #include <vector>
 
 namespace {
-using namespace alia::proxy;
-namespace chat = alia::chat;
+using namespace aila::proxy;
+namespace chat = aila::chat;
 namespace fs = std::filesystem;
 void Expect(bool value, const std::string& message) {
     if (!value) throw std::runtime_error(message);
@@ -46,7 +46,7 @@ std::string Template() {
 class Directory {
 public:
     Directory() : parent(fs::canonical(fs::temp_directory_path())) {
-        path = parent / ("alia-legacy-text-" + std::to_string(GetCurrentProcessId()) + "-" +
+        path = parent / ("aila-legacy-text-" + std::to_string(GetCurrentProcessId()) + "-" +
             std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
         Expect(fs::create_directory(path), "Could not create owned temporary fixture");
         path = fs::canonical(path);
@@ -72,7 +72,7 @@ public:
     ~Directory() {
         std::error_code error;
         if (path.is_absolute() && path.parent_path() == parent &&
-            path.filename().string().rfind("alia-legacy-text-", 0) == 0) fs::remove_all(path, error);
+            path.filename().string().rfind("aila-legacy-text-", 0) == 0) fs::remove_all(path, error);
     }
     fs::path path;
 private:
@@ -96,14 +96,14 @@ private:
 };
 struct Record {
     std::vector<int> prompt, emitted, closes, stops;
-    AliaInferenceRequestOptions options{};
-    AliaInferenceRequestPolicy policy{};
+    AilaInferenceRequestOptions options{};
+    AilaInferenceRequestPolicy policy{};
 };
 class FakeSession;
 class Stream final : public LegacyTokenStream {
 public:
     Stream(FakeSession& state, std::vector<int> tokens, bool length) : state(state), tokens(std::move(tokens)), length(length) {}
-    AliaInferenceEvent Read() override;
+    AilaInferenceEvent Read() override;
     void Cancel() override;
 private:
     FakeSession& state;
@@ -143,7 +143,7 @@ public:
         ++prefills;
     }
     std::unique_ptr<LegacyTokenStream> Submit(const std::vector<int>& tokens,
-        const AliaInferenceRequestOptions& options, const AliaInferenceRequestPolicy& policy) override {
+        const AilaInferenceRequestOptions& options, const AilaInferenceRequestPolicy& policy) override {
         Expect(!tokens.empty() && tokens.size() <= maxPrompt, "Invalid submit prefix");
         Expect(tokens.size() + static_cast<uint64_t>(options.max_new_tokens) <= maxOutstanding, "Submit token reservation overflow");
         Record record;
@@ -168,17 +168,17 @@ public:
         return std::make_unique<Stream>(*this, record.emitted, record.emitted.size() == options.max_new_tokens);
     }
 };
-AliaInferenceEvent Stream::Read() {
+AilaInferenceEvent Stream::Read() {
     Expect(!terminal, "Read after terminal");
-    AliaInferenceEvent event{};
+    AilaInferenceEvent event{};
     if (first < tokens.size()) {
-        event.kind = ALIA_INFERENCE_EVENT_TOKEN;
+        event.kind = AILA_INFERENCE_EVENT_TOKEN;
         event.token_id = tokens[first++];
     } else {
         terminal = true;
-        event.kind = ALIA_INFERENCE_EVENT_TERMINAL;
-        event.progress.status = ALIA_INFERENCE_COMPLETED;
-        event.progress.end_reason = length ? ALIA_INFERENCE_END_LENGTH : ALIA_INFERENCE_END_STOP_TOKEN;
+        event.kind = AILA_INFERENCE_EVENT_TERMINAL;
+        event.progress.status = AILA_INFERENCE_COMPLETED;
+        event.progress.end_reason = length ? AILA_INFERENCE_END_LENGTH : AILA_INFERENCE_END_STOP_TOKEN;
     }
     return event;
 }
@@ -299,9 +299,9 @@ void HybridAnchorAndThinkingPolicy() {
     const auto result = f.adapter->Generate("generate.chat", request, config);
     const auto& first = f.fake->submitted.back();
     Expect(first.options.prompt_opens_think && first.options.thinking_budget_tokens == 1, "Missing prompt thinking state");
-    Expect(first.policy.thinking_policy == ALIA_INFERENCE_THINKING_CLOSE_ONCE &&
-        first.policy.sampling_policy == ALIA_INFERENCE_SAMPLING_HOST &&
-        first.policy.prefill_logits_policy == ALIA_INFERENCE_PREFILL_LOGITS_LEGACY,
+    Expect(first.policy.thinking_policy == AILA_INFERENCE_THINKING_CLOSE_ONCE &&
+        first.policy.sampling_policy == AILA_INFERENCE_SAMPLING_HOST &&
+        first.policy.prefill_logits_policy == AILA_INFERENCE_PREFILL_LOGITS_LEGACY,
         "Legacy reasoning/sampling/logit-row policy changed");
     Expect(first.closes == std::vector<int>({260, 10, 10}), "Legacy thinking suffix changed");
     Expect(first.options.repetition_penalty > 1.1 && first.options.top_k >= 40, "Hybrid sampling tuning was lost");
@@ -335,23 +335,23 @@ void TemplateEnvironmentAndMetadata() {
     Fixture f;
     const auto file = f.directory.path / "override.jinja";
     Write(file, "FILE");
-    Environment path(L"ALIA_CHAT_TEMPLATE_PATH", file.c_str());
+    Environment path(L"AILA_CHAT_TEMPLATE_PATH", file.c_str());
     {
-        Environment text(L"ALIA_CHAT_TEMPLATE", L"ENV");
+        Environment text(L"AILA_CHAT_TEMPLATE", L"ENV");
         auto result = f.adapter->Generate("generate.chat", f.Json("ignored"), f.Config());
-        Expect(f.Prompt() == "ENV" && result.text.find("\"template_name\":\"ALIA_CHAT_TEMPLATE\"") != std::string::npos,
+        Expect(f.Prompt() == "ENV" && result.text.find("\"template_name\":\"AILA_CHAT_TEMPLATE\"") != std::string::npos,
             "Environment template precedence or metadata changed");
         f.adapter->Generate("generate.messages", f.Json("ignored",
             ",\"chat_template_kwargs\":{\"chat_template\":\"REQUEST\"}"), f.Config());
         Expect(f.Prompt() == "REQUEST", "Request template did not override the environment");
     }
     {
-        Environment text(L"ALIA_CHAT_TEMPLATE", nullptr);
+        Environment text(L"AILA_CHAT_TEMPLATE", nullptr);
         const auto result = f.adapter->Generate("generate.chat", f.Json("ignored"), f.Config());
         Expect(f.Prompt() == "FILE" && result.text.find(chat::json_escape_string(file.u8string())) != std::string::npos,
             "Environment file template or metadata changed");
     }
-    Environment noPath(L"ALIA_CHAT_TEMPLATE_PATH", nullptr), noText(L"ALIA_CHAT_TEMPLATE", nullptr);
+    Environment noPath(L"AILA_CHAT_TEMPLATE_PATH", nullptr), noText(L"AILA_CHAT_TEMPLATE", nullptr);
     f.adapter->Generate("generate.messages", f.Json("tokenizer-again"), f.Config());
     Expect(f.Prompt().find("tokenizer-again") != std::string::npos, "Removing template overrides left stale CRT values");
 }
@@ -366,21 +366,21 @@ void PrefillOnlyAndValidation() {
     const auto before = f.fake->context;
     auto config = f.Config();
     config.temperature = std::numeric_limits<float>::quiet_NaN();
-    Error(ALIA_ERR_INVALID_ARGUMENT, [&] { f.adapter->Generate("generate.messages", f.Json("bad"), config); });
-    Error(ALIA_ERR_RUNTIME, [&] { f.adapter->Generate("generate.messages", f.Json("large"), f.Config(600)); });
+    Error(AILA_ERR_INVALID_ARGUMENT, [&] { f.adapter->Generate("generate.messages", f.Json("bad"), config); });
+    Error(AILA_ERR_RUNTIME, [&] { f.adapter->Generate("generate.messages", f.Json("large"), f.Config(600)); });
     Expect(f.fake->context == before, "Invalid request changed context");
-    AliaGenConfigV2 shortConfig{};
+    AilaGenConfigV2 shortConfig{};
     shortConfig.struct_size = sizeof(uint32_t);
     shortConfig.max_new_tokens = -999;
     Expect(LegacyTextSession::Config(&shortConfig).max_new_tokens == GenerationConfig{}.max_new_tokens,
         "Short V2 config read beyond struct_size");
-    shortConfig.struct_size = offsetof(AliaGenConfigV2, use_fixed_seed);
+    shortConfig.struct_size = offsetof(AilaGenConfigV2, use_fixed_seed);
     shortConfig.max_new_tokens = 7;
     shortConfig.thinking_budget_tokens = -9;
     Expect(LegacyTextSession::Config(&shortConfig).max_new_tokens == 7 &&
         LegacyTextSession::Config(&shortConfig).thinking_budget_tokens == -1, "Versioned config conversion changed");
     shortConfig.struct_size = 0;
-    Error(ALIA_ERR_INVALID_ARGUMENT, [&] { LegacyTextSession::Config(&shortConfig); });
+    Error(AILA_ERR_INVALID_ARGUMENT, [&] { LegacyTextSession::Config(&shortConfig); });
 }
 void GenerationReservationBoundary() {
     Fixture f(false, 70000);
@@ -390,7 +390,7 @@ void GenerationReservationBoundary() {
     const auto truncated = f.fake->truncations.size();
     const auto prompt = f.Json("ignored", ",\"chat_template_kwargs\":{\"chat_template\":\"p\"}");
     for (const int maximum : {32768, 32769, (std::numeric_limits<int>::max)()}) {
-        Error(ALIA_ERR_RUNTIME, [&] { f.adapter->Generate("generate.messages", prompt, f.Config(maximum)); });
+        Error(AILA_ERR_RUNTIME, [&] { f.adapter->Generate("generate.messages", prompt, f.Config(maximum)); });
         Expect(f.fake->context == before && f.fake->truncations.size() == truncated,
             "Impossible generation reservation mutated the previous context");
     }
@@ -416,8 +416,8 @@ void StructuredToolsAndLocalErrors() {
     Expect(StringField(result.text, "reasoning_content") == "why" && StringField(result.text, "content") == "hello",
         "Structured reasoning/content split changed");
     const auto before = f.fake->context;
-    Error(ALIA_ERR_JSON_PARSE, [&] { f.adapter->Generate("generate.chat", "{", f.Config()); });
-    Error(ALIA_ERR_VISION_NOT_ENABLED, [&] { f.adapter->Generate("generate.chat",
+    Error(AILA_ERR_JSON_PARSE, [&] { f.adapter->Generate("generate.chat", "{", f.Config()); });
+    Error(AILA_ERR_VISION_NOT_ENABLED, [&] { f.adapter->Generate("generate.chat",
         R"({"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"x.png"}}]}]})", f.Config()); });
     Expect(f.fake->context == before, "Local JSON/media failure changed context");
     f.Output("still-usable");
@@ -431,7 +431,7 @@ void HistoryOverflowDropsWholeTurn() {
     f.adapter->Generate("generate", std::string(90, 'b'), f.Config(10));
     Expect(f.Prompt().find(std::string(70, 'a')) == std::string::npos &&
         f.Prompt().find(std::string(90, 'b')) != std::string::npos, "Overflow did not drop oldest whole turn");
-    Error(ALIA_ERR_CONTEXT_OVERFLOW, [&] { f.adapter->Generate("generate", std::string(400, 'z'), f.Config(10)); });
+    Error(AILA_ERR_CONTEXT_OVERFLOW, [&] { f.adapter->Generate("generate", std::string(400, 'z'), f.Config(10)); });
     f.adapter->Generate("generate", "small", f.Config(10));
     Expect(f.Prompt().find("zzzz") == std::string::npos, "Failed user message stayed in history");
 }
@@ -441,9 +441,9 @@ void DeliverEventLayout() {
     final.finish_reason = "length";
     final.warnings = {"quote \" and newline\n"};
     int calls = 0;
-    const auto callback = [](const AliaChatStreamEvent* event, void* value) -> int {
+    const auto callback = [](const AilaChatStreamEvent* event, void* value) -> int {
         ++*static_cast<int*>(value);
-        Expect(event->struct_size == sizeof(*event) && event->type == ALIA_CHAT_STREAM_FINAL &&
+        Expect(event->struct_size == sizeof(*event) && event->type == AILA_CHAT_STREAM_FINAL &&
             std::string(event->finish_reason) == "length" && !event->text, "Public event layout or nullability changed");
         simdjson::dom::parser parser;
         Expect(parser.parse(std::string(event->warnings_json)).get_array().value().size() == 1, "Warnings are invalid JSON");
@@ -453,7 +453,7 @@ void DeliverEventLayout() {
 }
 }
 int main() {
-    Environment noText(L"ALIA_CHAT_TEMPLATE", nullptr), noPath(L"ALIA_CHAT_TEMPLATE_PATH", nullptr);
+    Environment noText(L"AILA_CHAT_TEMPLATE", nullptr), noPath(L"AILA_CHAT_TEMPLATE_PATH", nullptr);
     const std::pair<const char*, void(*)()> tests[] = {
         {"history and reset", HistoryAndReset},
         {"accepted prefix after overrun", AcceptedPrefixCancellation},

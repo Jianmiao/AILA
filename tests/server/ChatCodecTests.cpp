@@ -23,8 +23,8 @@
 #include <vector>
 
 namespace {
-using namespace alia::server;
-namespace wire = alia::ipc::v2;
+using namespace aila::server;
+namespace wire = aila::ipc::v2;
 namespace fs = std::filesystem;
 
 void Expect(bool condition, const std::string& message) {
@@ -97,7 +97,7 @@ public:
         std::random_device random;
         for (int attempt = 0; attempt < 32; ++attempt) {
             const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
-            const auto candidate = parent_ / ("alia-chat-codec-" + std::to_string(stamp) + "-" + std::to_string(random()));
+            const auto candidate = parent_ / ("aila-chat-codec-" + std::to_string(stamp) + "-" + std::to_string(random()));
             if (fs::create_directory(candidate)) {
                 path = fs::canonical(candidate);
                 return;
@@ -110,7 +110,7 @@ public:
         // temp root; never derive deletion targets from model/request paths.
         std::error_code error;
         if (!path.empty() && path.is_absolute() && path.parent_path() == parent_ &&
-            path.filename().string().rfind("alia-chat-codec-", 0) == 0) fs::remove_all(path, error);
+            path.filename().string().rfind("aila-chat-codec-", 0) == 0) fs::remove_all(path, error);
     }
     TempDirectory(const TempDirectory&) = delete;
     TempDirectory& operator=(const TempDirectory&) = delete;
@@ -508,7 +508,7 @@ void MessagesAndContentParts(const Fixture& fixture) {
     part["text"] = Utf8(0x4e16) + Utf8(0x754c);
     user["content"].append(part);
     const auto prepared = fixture.Prepare(body);
-    Expect(prepared.chatRequest.messages.size() == 4 && prepared.chatRequest.messages[1].role == alia::chat::ChatRole::User,
+    Expect(prepared.chatRequest.messages.size() == 4 && prepared.chatRequest.messages[1].role == aila::chat::ChatRole::User,
            "Interior developer message was not normalized to user");
     const auto& normalized = prepared.chatRequest.messages[2];
     Expect(normalized.name == "visitor" && normalized.content.size() == 1 &&
@@ -761,7 +761,7 @@ void PiClientCompatibility(const Fixture& fixture) {
     const auto developer_first = fixture.Prepare(body);
     auto system_body = body; system_body["messages"][0]["role"] = "system";
     const auto system_first = fixture.Prepare(system_body);
-    Expect(developer_first.chatRequest.messages.front().role == alia::chat::ChatRole::System,
+    Expect(developer_first.chatRequest.messages.front().role == aila::chat::ChatRole::System,
            "A leading developer message must be normalized to system");
     Expect(developer_first.promptIds == system_first.promptIds,
            "A leading developer message must render exactly like a system message");
@@ -876,7 +876,7 @@ void ReasoningEffortTierRouting(const Fixture& fixture) {
     Expect(q38Tok.load((dir.path / "q38").string()), "Could not load Qwen3.8 effort tokenizer");
 
     auto q4Settings = Qwen4ExpSettings(fixture);
-    q4Settings.reasoningEffort = alia::chat::inspect_reasoning_effort_capabilities(q4Tok.chat_template());
+    q4Settings.reasoningEffort = aila::chat::inspect_reasoning_effort_capabilities(q4Tok.chat_template());
     Expect(q4Settings.reasoningEffort.supported && q4Settings.reasoningEffort.default_level == "high",
            "Qwen4 effort capability detection mismatch");
 
@@ -923,7 +923,7 @@ void ReasoningEffortTierRouting(const Fixture& fixture) {
 
     // Qwen3.8 template: low / medium / high(->xhigh) / off
     auto q38Settings = Qwen4ExpSettings(fixture);
-    q38Settings.reasoningEffort = alia::chat::inspect_reasoning_effort_capabilities(q38Tok.chat_template());
+    q38Settings.reasoningEffort = aila::chat::inspect_reasoning_effort_capabilities(q38Tok.chat_template());
     Expect(q38Settings.reasoningEffort.supported && q38Settings.reasoningEffort.default_level == "xhigh",
            "Qwen3.8 effort capability detection mismatch");
 
@@ -1290,11 +1290,11 @@ Json::Value ToolHistory() {
     return body;
 }
 
-PreparedChat ToolOutputRequest(bool stream = true, alia::chat::ToolChoice choice = alia::chat::ToolChoice::Auto) {
+PreparedChat ToolOutputRequest(bool stream = true, aila::chat::ToolChoice choice = aila::chat::ToolChoice::Auto) {
     auto prepared = OutputRequest(stream, true);
     prepared.chatRequest.tool_choice = choice;
     for (const auto* name : {"weather", "calc"}) {
-        alia::chat::ChatTool tool;
+        aila::chat::ChatTool tool;
         tool.name = name;
         prepared.chatRequest.tools.push_back(std::move(tool));
     }
@@ -1305,7 +1305,7 @@ void ToolDefinitionsAndChoice(const Fixture& fixture) {
     auto body = ToolRequest();
     auto prepared = fixture.Prepare(body);
     Expect(prepared.chatRequest.tools.size() == 2 && prepared.parallelToolCalls &&
-        prepared.chatRequest.tool_choice == alia::chat::ToolChoice::Auto, "Tool defaults were lost");
+        prepared.chatRequest.tool_choice == aila::chat::ToolChoice::Auto, "Tool defaults were lost");
     Expect(prepared.chatRequest.tools[0].name == "weather" &&
         Parse(prepared.chatRequest.tools[0].parameters_json) == body["tools"][0]["function"]["parameters"], "Tool schema was altered");
     body["parallel_tool_calls"] = false;
@@ -1316,7 +1316,7 @@ void ToolDefinitionsAndChoice(const Fixture& fixture) {
     }
     body["tool_choice"] = Parse(R"({"type":"function","function":{"name":"calc"}})");
     prepared = fixture.Prepare(body);
-    Expect(prepared.chatRequest.tool_choice == alia::chat::ToolChoice::Function &&
+    Expect(prepared.chatRequest.tool_choice == aila::chat::ToolChoice::Function &&
         prepared.chatRequest.tool_choice_function_name == "calc", "Named tool choice was lost");
     body["tools"][0]["function"].removeMember("parameters");
     Expect(fixture.Prepare(body).chatRequest.tools[0].parameters_json == "{}", "Omitted parameters did not default to an object");
@@ -1483,7 +1483,7 @@ void ToolOutputFormatsAndFragmentation() {
         view.content == "Before \n after" && view.reasoning == "Plan", "Mixed tool/reasoning/text output lost order or IDs");
     const auto length = RunOutput(ToolOutputRequest(), first, 2, wire::EndReason::Length);
     Expect(Inspect(length.frames, true, true).finishReason == "length", "Tools hid a token length termination");
-    auto prepared = ToolOutputRequest(); prepared.chatRequest.tool_choice = alia::chat::ToolChoice::None;
+    auto prepared = ToolOutputRequest(); prepared.chatRequest.tool_choice = aila::chat::ToolChoice::None;
     const auto none = RunOutput(prepared, first, 1);
     Expect(Inspect(none.frames, true).content == first && !none.completion.warnings.empty(), "tool_choice=none changed raw text behavior");
     const auto automatic = RunOutput(ToolOutputRequest(), "No tool needed.", 2);
@@ -1506,11 +1506,11 @@ void ExpectToolFailure(const PreparedChat& prepared, const std::string& text, co
 
 void ToolOutputPolicyAndErrors() {
     const std::string call = R"(<tool_call>{"name":"weather","arguments":{"city":"北京"}}</tool_call>)";
-    auto prepared = ToolOutputRequest(); prepared.chatRequest.tool_choice = alia::chat::ToolChoice::Required;
+    auto prepared = ToolOutputRequest(); prepared.chatRequest.tool_choice = aila::chat::ToolChoice::Required;
     ExpectToolFailure(prepared, "No tool.", "tool_choice_violation");
     ExpectToolFailure(prepared, "", "tool_choice_violation", wire::EndReason::Length);
     RunOutput(prepared, call, 1);
-    prepared.chatRequest.tool_choice = alia::chat::ToolChoice::Function;
+    prepared.chatRequest.tool_choice = aila::chat::ToolChoice::Function;
     prepared.chatRequest.tool_choice_function_name = "calc";
     ExpectToolFailure(prepared, call, "tool_choice_violation");
     prepared.chatRequest.tool_choice_function_name = "weather";
@@ -1544,9 +1544,9 @@ void ToolOutputPolicyAndErrors() {
         R"(<tool_call>{"name":"weather","arguments":{)",
     };
     for (const auto& text : trulyIncompleteBlocks) {
-        ExpectToolFailure(ToolOutputRequest(true, alia::chat::ToolChoice::Required), text, "invalid_tool_call", wire::EndReason::StopToken);
+        ExpectToolFailure(ToolOutputRequest(true, aila::chat::ToolChoice::Required), text, "invalid_tool_call", wire::EndReason::StopToken);
         {
-            const auto reqPrep = ToolOutputRequest(false, alia::chat::ToolChoice::Required);
+            const auto reqPrep = ToolOutputRequest(false, aila::chat::ToolChoice::Required);
             ChatOutput out(Identity(), reqPrep);
             for (const char byte : text) (void)out.PushText(std::string_view(&byte, 1));
             const auto done = out.Finish(Summary(reqPrep, 7, wire::EndReason::StopToken));
@@ -1677,10 +1677,10 @@ void HybridToolMarkerTokens(const Fixture& fixture) {
             Parse(view.toolCalls[0]["function"]["arguments"].asString()) == Parse(R"({"city":"北京"})"),
             "Atomic or mixed-BPE tool markers were lost or duplicated in the HTTP decode path");
     }
-    prepared.chatRequest.tool_choice = alia::chat::ToolChoice::None;
+    prepared.chatRequest.tool_choice = aila::chat::ToolChoice::None;
     Expect(DecodeChatToken(fixture.hybrid, prepared, 248058) == "<tool_call>",
            "special:false tool marker should decode as literal text when tool_choice=none");
-    prepared.chatRequest.tool_choice = alia::chat::ToolChoice::Auto; prepared.chatRequest.tools.clear();
+    prepared.chatRequest.tool_choice = aila::chat::ToolChoice::Auto; prepared.chatRequest.tools.clear();
     Expect(DecodeChatToken(fixture.hybrid, prepared, 248059) == "</tool_call>",
            "special:false tool marker should decode as literal text when tools are absent");
 
@@ -1705,10 +1705,10 @@ void HybridToolMarkerTokens(const Fixture& fixture) {
     auto specialPrepared = PrepareChat(Serialize(ToolRequest()), specialToolTok, fixture.settings);
     Expect(specialToolTok.decode(261).empty() && DecodeChatToken(specialToolTok, specialPrepared, 261) == "<tool_call>",
            "DecodeChatToken did not expose special:true <tool_call> when tools enabled");
-    specialPrepared.chatRequest.tool_choice = alia::chat::ToolChoice::None;
+    specialPrepared.chatRequest.tool_choice = aila::chat::ToolChoice::None;
     Expect(DecodeChatToken(specialToolTok, specialPrepared, 261).empty(),
            "special:true tool marker leaked under tool_choice=none");
-    specialPrepared.chatRequest.tool_choice = alia::chat::ToolChoice::Auto;
+    specialPrepared.chatRequest.tool_choice = aila::chat::ToolChoice::Auto;
     specialPrepared.chatRequest.tools.clear();
     Expect(DecodeChatToken(specialToolTok, specialPrepared, 262).empty(),
            "special:true tool marker leaked when tools absent");
@@ -2318,7 +2318,7 @@ void Batch1P0StreamingAndXmlToolFixes() {
     // P0-5a: Schema-aware XML tool parsing preserves string-typed fields and parses typed numbers/booleans + indentation.
     {
         auto prepared = OutputRequest(true, true, false);
-        alia::chat::ChatTool writeTool;
+        aila::chat::ChatTool writeTool;
         writeTool.name = "write_file";
         writeTool.parameters_json = R"({
             "type": "object",
@@ -2602,9 +2602,9 @@ void Batch2P1OpenAiCompatibilityAndHygiene(const Fixture& fixture) {
             midBody["messages"].append(std::move(m));
         }
         const auto midPrep = PrepareChat(Serialize(midBody), strictTok, fixture.settings);
-        Expect(midPrep.chatRequest.messages[0].role == alia::chat::ChatRole::System &&
-                   midPrep.chatRequest.messages[2].role == alia::chat::ChatRole::User &&
-                   midPrep.chatRequest.messages[3].role == alia::chat::ChatRole::User,
+        Expect(midPrep.chatRequest.messages[0].role == aila::chat::ChatRole::System &&
+                   midPrep.chatRequest.messages[2].role == aila::chat::ChatRole::User &&
+                   midPrep.chatRequest.messages[3].role == aila::chat::ChatRole::User,
                "Mid-conversation system/developer normalization failed");
 
         // Billing header cch pinning
@@ -2662,14 +2662,14 @@ void Batch2P1OpenAiCompatibilityAndHygiene(const Fixture& fixture) {
 }
 
 void Batch3IncrementalXmlToolStreaming() {
-    auto makeWriteRequest = [](bool stream, alia::chat::ToolChoice choice = alia::chat::ToolChoice::Auto) {
+    auto makeWriteRequest = [](bool stream, aila::chat::ToolChoice choice = aila::chat::ToolChoice::Auto) {
         auto prepared = OutputRequest(stream, true, false);
         prepared.options.generation.maxNewTokens = 16384;
         prepared.chatRequest.tool_choice = choice;
-        if (choice == alia::chat::ToolChoice::Function) {
+        if (choice == aila::chat::ToolChoice::Function) {
             prepared.chatRequest.tool_choice_function_name = "write_file";
         }
-        alia::chat::ChatTool writeTool;
+        aila::chat::ChatTool writeTool;
         writeTool.name = "write_file";
         writeTool.parameters_json = R"({
             "type": "object",
@@ -2682,7 +2682,7 @@ void Batch3IncrementalXmlToolStreaming() {
             }
         })";
         prepared.chatRequest.tools.push_back(std::move(writeTool));
-        alia::chat::ChatTool pingTool;
+        aila::chat::ChatTool pingTool;
         pingTool.name = "ping";
         pingTool.parameters_json = R"({"type":"object","properties":{"count":{"type":"integer"}}})";
         prepared.chatRequest.tools.push_back(std::move(pingTool));
@@ -2854,7 +2854,7 @@ void Batch3IncrementalXmlToolStreaming() {
             "<tool_call>\n<function=write_file>\n<parameter=content>ok</parameter></tool",
             "<tool_call>\n<function=write_file>\n<parameter=content>ok</parameter>\n</function>\n</tool"
         };
-        for (const auto choice : {alia::chat::ToolChoice::Auto, alia::chat::ToolChoice::Required}) {
+        for (const auto choice : {aila::chat::ToolChoice::Auto, aila::chat::ToolChoice::Required}) {
             for (const auto& text : midStreamTruncations) {
                 const auto prep = makeWriteRequest(true, choice);
                 const auto run = RunOutput(prep, text, 5, wire::EndReason::Length);
@@ -2877,7 +2877,7 @@ void Batch3IncrementalXmlToolStreaming() {
         //   - Under tool_choice=auto: gracefully converges with finish_reason="stop" + warning (no 502, never finish_reason="tool_calls").
         //   - Under tool_choice=required: still fails strictly with 502 invalid_tool_call.
         for (const auto& text : midStreamTruncations) {
-            const auto autoRun = RunOutput(makeWriteRequest(true, alia::chat::ToolChoice::Auto), text, 5, wire::EndReason::StopToken);
+            const auto autoRun = RunOutput(makeWriteRequest(true, aila::chat::ToolChoice::Auto), text, 5, wire::EndReason::StopToken);
             const auto autoParsed = Parse(autoRun.completion.json);
             const auto autoView = Inspect(autoRun.frames, true, true);
             Expect(!autoRun.completion.failed && autoRun.completion.httpStatus == 200 &&
@@ -2886,7 +2886,7 @@ void Batch3IncrementalXmlToolStreaming() {
                    !autoRun.completion.warnings.empty() &&
                    autoView.finishReason == "stop" && autoView.done == 1 && autoView.errors == 0,
                    "Mid-stream XML StopToken truncation under auto did not degrade cleanly to stop");
-            ExpectToolFailure(makeWriteRequest(true, alia::chat::ToolChoice::Required), text, "invalid_tool_call", wire::EndReason::StopToken);
+            ExpectToolFailure(makeWriteRequest(true, aila::chat::ToolChoice::Required), text, "invalid_tool_call", wire::EndReason::StopToken);
         }
         // 4d. StopToken after all XML parameters closed (missing only </function></tool_call> or </tool_call>)
         // recovers cleanly into a valid tool call.
@@ -2911,7 +2911,7 @@ void Batch3IncrementalXmlToolStreaming() {
         ExpectToolFailure(makeWriteRequest(true),
                           "<tool_call><function=unknown><parameter=x>1</parameter></function></tool_call>",
                           "invalid_tool_call");
-        ExpectToolFailure(makeWriteRequest(true, alia::chat::ToolChoice::Function),
+        ExpectToolFailure(makeWriteRequest(true, aila::chat::ToolChoice::Function),
                           "<tool_call><function=ping><parameter=count>1</parameter></function></tool_call>",
                           "tool_choice_violation");
         ExpectToolFailure(makeWriteRequest(true),
@@ -2974,9 +2974,9 @@ void Batch3IncrementalXmlToolStreaming() {
 
 void Batch3AutoThinkingBudgetReserve(const Fixture& fixture) {
     struct EnvRestore {
-        ~EnvRestore() { alia::test::set_env("ALIA_SERVER_AUTO_THINKING_RESERVE", ""); }
+        ~EnvRestore() { aila::test::set_env("AILA_SERVER_AUTO_THINKING_RESERVE", ""); }
     } envRestore;
-    alia::test::set_env("ALIA_SERVER_AUTO_THINKING_RESERVE", "");
+    aila::test::set_env("AILA_SERVER_AUTO_THINKING_RESERVE", "");
 
     auto longSettings = fixture.settings;
     longSettings.maxContextTokens = 131072;
@@ -3080,16 +3080,16 @@ void Batch3AutoThinkingBudgetReserve(const Fixture& fixture) {
                "Explicit thinking_budget=1000 did not override auto reserve");
     }
 
-    // 7. ALIA_SERVER_AUTO_THINKING_RESERVE=0 disables auto reserve.
+    // 7. AILA_SERVER_AUTO_THINKING_RESERVE=0 disables auto reserve.
     {
-        alia::test::set_env("ALIA_SERVER_AUTO_THINKING_RESERVE", "0");
+        aila::test::set_env("AILA_SERVER_AUTO_THINKING_RESERVE", "0");
         auto body = Request();
         body["max_tokens"] = 16384;
         body["reasoning_effort"] = "xhigh";
         const auto prep = PrepareChat(Serialize(body), fixture.tokenizer, longSettings);
         Expect(!prep.autoThinkingReserve && !prep.options.thinkingBudget.has_value(),
-               "ALIA_SERVER_AUTO_THINKING_RESERVE=0 did not disable auto reserve");
-        alia::test::set_env("ALIA_SERVER_AUTO_THINKING_RESERVE", "1");
+               "AILA_SERVER_AUTO_THINKING_RESERVE=0 did not disable auto reserve");
+        aila::test::set_env("AILA_SERVER_AUTO_THINKING_RESERVE", "1");
     }
 
     // 8. Tokenizer without <think>/</think> special tokens skips auto reserve cleanly without 400.

@@ -9,7 +9,7 @@
 #include <iterator>
 #include <unordered_set>
 
-namespace alia::chat {
+namespace aila::chat {
 namespace {
 
 void set_error(std::string* error, const std::string& message) {
@@ -217,12 +217,12 @@ bool ChatFormatter::render_text(const ChatFormatInput& input,
         name = request_copy.template_options.template_override_path;
     } else {
         const std::string env_template = input.environment_template_text
-            ? *input.environment_template_text : alia::env::read_string("ALIA_CHAT_TEMPLATE", "");
+            ? *input.environment_template_text : aila::env::read_string("AILA_CHAT_TEMPLATE", "");
         const std::string env_path = input.environment_template_path
-            ? *input.environment_template_path : alia::env::read_string("ALIA_CHAT_TEMPLATE_PATH", "");
+            ? *input.environment_template_path : aila::env::read_string("AILA_CHAT_TEMPLATE_PATH", "");
         if (!env_template.empty()) {
             source = env_template;
-            name = "ALIA_CHAT_TEMPLATE";
+            name = "AILA_CHAT_TEMPLATE";
         } else if (!env_path.empty()) {
             source = read_file_text(env_path);
             name = env_path;
@@ -283,4 +283,4 @@ bool ChatFormatter::render_text(const ChatFormatInput& input,
     return true;
 }
 
-} // namespace alia::chat
+} // namespace aila::chat

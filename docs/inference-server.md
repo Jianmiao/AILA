@@ -1,8 +1,8 @@
 # C++ Qwen3 / Qwen3.5 Hybrid / Qwen4Exp 多模态 HTTP/SSE 服务
 
-`AliaServer` 是 Windows x64、普通 MSVC C++17 的本地与受控局域网多模态推理服务，通过 [InferenceClient / IPC v2](inference-ipc-v2-implementation.md) 启动独立 `AliaWorker.exe`（对 DiffusionGemma 及多模态模型通过隔离 IPC v1 Worker 托管）。Worker 加载一份 Qwen3 NF4/BF16、Qwen3.5 Hybrid NF4/BF16、Qwen4Exp NF4 或 DiffusionGemma NF4（Text + Vision）权重（亦可通过 `--asr-model`、`--align-model`、`--tts-model`、`--yolo-model` 协同托管或仅以纯多模态模式运行），最多服务 4 个独立 Session；Hybrid 的 DeltaNet 递归矩阵、卷积历史和 host mirror 也归各 Session。服务默认启用基于最长公共前缀（LCP）+ `Truncate` 的跨请求会话增量复用（`--reuse-sessions 1`）。
+`AilaServer` 是 Windows x64、普通 MSVC C++17 的本地与受控局域网多模态推理服务，通过 [InferenceClient / IPC v2](inference-ipc-v2-implementation.md) 启动独立 `AilaWorker.exe`（对 DiffusionGemma 及多模态模型通过隔离 IPC v1 Worker 托管）。Worker 加载一份 Qwen3 NF4/BF16、Qwen3.5 Hybrid NF4/BF16、Qwen4Exp NF4 或 DiffusionGemma NF4（Text + Vision）权重（亦可通过 `--asr-model`、`--align-model`、`--tts-model`、`--yolo-model` 协同托管或仅以纯多模态模式运行），最多服务 4 个独立 Session；Hybrid 的 DeltaNet 递归矩阵、卷积历史和 host mirror 也归各 Session。服务默认启用基于最长公共前缀（LCP）+ `Truncate` 的跨请求会话增量复用（`--reuse-sessions 1`）。
 
-服务默认监听 `127.0.0.1`（可通过 `--host` 修改，如 `0.0.0.0`），支持 HTTP/1.1、CORS 跨域头（`--cors-origin`）与可选 Bearer 鉴权（`--api-key` / `ALIA_SERVER_API_KEY`），并在根路径 `/` 内置 100% 离线 WebUI 工作台（支持单聊、多路并发推理对比、会话搜索/分支/重命名/导入导出、实时加载进度与一键保存重启、麦克风语音输入与助手朗读、多模态实验室、运行日志查看与 API 接入示例，可通过 `--no-webui` 关闭）。宿主不链接 AliaLib、SYCL、Aurex 或 oneDNN；设备运行时留在 Worker 进程中。默认由 Scheduler 交替推进独立请求；连续 decode 合批（[continuous-batching](continuous-batching.md)）已支持 `qwen3_nf4`、`qwen3_bf16`、`qwen35_nf4` 与 `qwen35_bf16` 的多行权重复用与核函数批处理加速。
+服务默认监听 `127.0.0.1`（可通过 `--host` 修改，如 `0.0.0.0`），支持 HTTP/1.1、CORS 跨域头（`--cors-origin`）与可选 Bearer 鉴权（`--api-key` / `AILA_SERVER_API_KEY`），并在根路径 `/` 内置 100% 离线 WebUI 工作台（支持单聊、多路并发推理对比、会话搜索/分支/重命名/导入导出、实时加载进度与一键保存重启、麦克风语音输入与助手朗读、多模态实验室、运行日志查看与 API 接入示例，可通过 `--no-webui` 关闭）。宿主不链接 AilaLib、SYCL、Aurex 或 oneDNN；设备运行时留在 Worker 进程中。默认由 Scheduler 交替推进独立请求；连续 decode 合批（[continuous-batching](continuous-batching.md)）已支持 `qwen3_nf4`、`qwen3_bf16`、`qwen35_nf4` 与 `qwen35_bf16` 的多行权重复用与核函数批处理加速。
 
 ## 构建与运行
 
@@ -23,27 +23,27 @@ ctest --test-dir build-refactor-server -C Release --output-on-failure
 `-WorkerBuildDir`、`-BuildRoot` 和 `-DependencyRoot` 可覆盖这三个目录。构建脚本从 Worker 的 `build_info.json` 读取完整 Git 身份，编译到宿主 hello 校验中；更新或重新提交 Worker 源码后，先重建 Worker，再重建 Server。构建信息与依赖哈希保存在 `server-build-info.json` 和 `dependency-lock.json`。
 
 ```powershell
-$env:ALIA_KV_QUANT = '0'
-$env:ALIA_VLM_KV_QUANT = '0'
-./build-refactor-server/AliaServer.exe --worker ./build-refactor/AliaWorker.exe --model ./models/qwen3-0.6B-bnb-nf4-offline --port 8080
+$env:AILA_KV_QUANT = '0'
+$env:AILA_VLM_KV_QUANT = '0'
+./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaWorker.exe --model ./models/qwen3-0.6B-bnb-nf4-offline --port 8080
 ```
 
 启动 Hybrid 时可省略 `--backend` 由服务自动检测，也可显式指定；未传 `--model-id` 时默认使用模型目录的规范名（如 `qwen3.5-0.8B-bnb-nf4-offline`）：
 
 ```powershell
-./build-refactor-server/AliaServer.exe --worker ./build-refactor/AliaWorker.exe --backend qwen35_nf4 --model ./models/qwen3.5-0.8B-bnb-nf4-offline --port 8080
+./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaWorker.exe --backend qwen35_nf4 --model ./models/qwen3.5-0.8B-bnb-nf4-offline --port 8080
 ```
 
 未量化 Qwen3.5 BF16 checkpoint 使用独立后端名，仍复用 Qwen3.5 的聊天模板、reasoning、会话隔离与资源额度：
 
 ```powershell
-./build-refactor-server/AliaServer.exe --worker ./build-refactor/AliaWorker.exe --backend qwen35_bf16 --model ./models/Qwen3.5-0.8B --port 8080
+./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaWorker.exe --backend qwen35_bf16 --model ./models/Qwen3.5-0.8B --port 8080
 ```
 
 启动 Qwen4Exp（Qwen3.8-Flash-Next）使用 `qwen4exp_nf4` 后端（推荐使用 `tools/server/start-qwen38.ps1`，默认组合 `--sessions 1 --decode-batch-size 1`；需确保 checkpoint 的 `tokenizer_config.json` 包含合法 `chat_template`，否则服务虽可进入 ready，首条聊天请求会返回 `500 invalid_server_configuration`）：
 
 ```powershell
-./build-refactor-server/AliaServer.exe --worker ./build-refactor/AliaWorker.exe --backend qwen4exp_nf4 --model <QWEN38_MODEL_DIR> --context 12288 --prefill-chunk-size 8192 --kv-type auto --sessions 1 --decode-batch-size 1 --port 8080
+./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaWorker.exe --backend qwen4exp_nf4 --model <QWEN38_MODEL_DIR> --context 12288 --prefill-chunk-size 8192 --kv-type auto --sessions 1 --decode-batch-size 1 --port 8080
 ```
 
 加载完成后，stdout 输出包含 `event=ready`、端口、模型名、backend、`kv_type`、`context_tokens`、`max_new_tokens`、`modalities`（含 `vision`）、`reasoning_effort_*` 和 Worker epoch 的 JSON（与 `/health` 对齐）；`/health` 与最终 report 也提供相同字段。所有值参数同时支持 `--flag value` 与 `--flag=value` 写法（`--mtp` 亦支持 `--mtp=auto|on|off`）。后端与模型配置不匹配时启动失败，不自动切换。Ctrl+C 停止接入新请求、取消活动请求、关闭 socket，并等待 Worker 退出。也可指定 `--shutdown-file PATH`，由受控启动程序创建该文件触发关闭；`--report PATH` 将最终状态写成 JSON。没有 HTTP 关闭端点。
@@ -52,21 +52,21 @@ $env:ALIA_VLM_KV_QUANT = '0'
 
 | 选项 | 默认值 | 约束 |
 | --- | ---: | --- |
-| `--config` | `<exe_dir>/alia-server.json` | 可选持久化 JSON 配置文件；启动时仅在文件存在时读取，命令行显式参数优先级高于配置文件；通过 WebUI 或 `/api/config` 保存时创建/原子更新 |
+| `--config` | `<exe_dir>/aila-server.json` | 可选持久化 JSON 配置文件；启动时仅在文件存在时读取，命令行显式参数优先级高于配置文件；通过 WebUI 或 `/api/config` 保存时创建/原子更新 |
 | `--backend` | `auto`（自动识别） | 显式传 `auto` 或省略时，根据 `--model` 目录下的 `config.json`（及 YOLO26 `manifest.json`）通过 `ModelSpec` 自动推断 `qwen3_nf4`、`qwen3_bf16`、`qwen35_nf4`、`qwen35_bf16`、`qwen4exp_nf4`、`diffusion_gemma_nf4`、`qwen3_asr`、`qwen3_forced_aligner`、`qwen3_tts` 或 `yolo26`（纯多模态模式可解析为具体媒体后端或 `multimodal`）；传入具体后端名时跳过自动推断 |
 | `--kv-type` | `auto` | `auto`、`bf16` 或 `int8`（`qwen4exp_nf4` 适用） |
 | `--asr-model` / `--align-model` / `--tts-model` / `--yolo-model` | 空 | 可选协同托管的多模态模型目录；配置任一模态时可省略 `--model` |
 | `--asr-max-seq` / `--align-max-seq` / `--tts-max-seq` | 4096 | 32–262144，ASR / ForcedAligner / TTS Worker 最大序列长度 |
-| `--log-level` | `info` | `verbose`、`debug`、`info`、`warning`、`error`（未显式指定时回退 `ALIA_LOG_LEVEL`）；支持 `/api/config` 热更新并同步到活跃 Worker |
+| `--log-level` | `info` | `verbose`、`debug`、`info`、`warning`、`error`（未显式指定时回退 `AILA_LOG_LEVEL`）；支持 `/api/config` 热更新并同步到活跃 Worker |
 | `--log-file` | 空 | 可选 UTF-8 日志落盘文件路径（stderr 始终输出结构化日志，stdout 仅保留 `ready` 与关闭摘要） |
-| `--env` | 无 | 可重复传入 `KEY=VALUE`，在启动 Worker 前写入进程环境；受保护的运行时键自动附加到 `ALIA_WORKER_ENV_PASSTHROUGH` |
+| `--env` | 无 | 可重复传入 `KEY=VALUE`，在启动 Worker 前写入进程环境；受保护的运行时键自动附加到 `AILA_WORKER_ENV_PASSTHROUGH` |
 | `--model-id` | 由模型目录名推导（回退按后端） | 未在 CLI 或配置文件显式指定时，优先取模型目录的规范名（如 `Qwen4-35B-A3B-BNB-NF4`，跳过通用名并做字符清洗，YOLO26 子目录如 `n` 自动补前缀 `yolo26-n`），无效或混杂多模态时回退后端默认名；可覆盖为 1–128 个 ASCII 模型名字符（`A-Z a-z 0-9 . _ / -`） |
 | `--host` | `127.0.0.1` | 监听地址（非空且不含空白/控制字符，如 `0.0.0.0`） |
 | `--port` | 8080 | 1–65535，监听端口 |
 | `--cors-origin` | `*` | CORS `Access-Control-Allow-Origin` 响应头（`*`、指定 Origin，或 `none`/`off` 关闭）；支持持久化到 `restart_required.cors_origin` |
-| `--api-key` | 空 | 可选 Bearer 鉴权密钥（拒绝控制字符/换行/NUL）。生效规则见下文鉴权表：命令行显式传 `--api-key ""` 会强制关闭鉴权并阻止回退到 `ALIA_SERVER_API_KEY`；省略 `--api-key` 且配置文件 `api_key` 为空时，仍会回退读取启动环境中的 `ALIA_SERVER_API_KEY`（通过 WebUI 清除后重启若原启动环境存在 `ALIA_SERVER_API_KEY`，重启后会再次生效） |
+| `--api-key` | 空 | 可选 Bearer 鉴权密钥（拒绝控制字符/换行/NUL）。生效规则见下文鉴权表：命令行显式传 `--api-key ""` 会强制关闭鉴权并阻止回退到 `AILA_SERVER_API_KEY`；省略 `--api-key` 且配置文件 `api_key` 为空时，仍会回退读取启动环境中的 `AILA_SERVER_API_KEY`（通过 WebUI 清除后重启若原启动环境存在 `AILA_SERVER_API_KEY`，重启后会再次生效） |
 | `--no-webui` | 关闭=false（默认启用） | 禁用内置离线 WebUI 路由、`/api/config`、`/api/logs` 与 `/api/restart`（使相关端点返回 404） |
-| `--open` | false | 绑定 HTTP 监听端口后立即调用默认浏览器打开 WebUI（仅 CLI 生效，不写入 `alia-server.json`；`0.0.0.0` / `::` 自动映射为 `127.0.0.1`） |
+| `--open` | false | 绑定 HTTP 监听端口后立即调用默认浏览器打开 WebUI（仅 CLI 生效，不写入 `aila-server.json`；`0.0.0.0` / `::` 自动映射为 `127.0.0.1`） |
 | `--no-warmup` | 关闭=false（默认启用） | 跳过启动阶段模型预热（默认启动时提前完成模型加载 + prefill/decode JIT 预热） |
 | `--context` | 4096 | 32–262144 token |
 | `--prefill-chunk-size` | 512 / 8192 | 1–8192，单步调度 prefill 分块大小（`qwen4exp_nf4` 默认 8192，其余后端 512） |
@@ -90,7 +90,7 @@ Server 要求 Worker 的 `allocation_limits_v1` 能力，并检查额度确认�
 
 可用 `--memory-sample-ms 100` 开启独立的运行时USM采样，默认0关闭，允许100–60000ms。启用后 `/health` 增加带状态、年龄和停止标记的 `runtime_memory` 缓存；HTTP线程不作内存RPC。busy/未初始化不表示零占用，查询失败停止采样并保留错误。字段和限制见 [运行时分配快照](runtime-memory.md)。
 
-`--decode-batch-size 2..4` 在启动时要求 Worker 的 `continuous_batching_v1` 能力；不支持、数值越界或未精确回显时启动失败。默认 `1` 保持旧配置帧，不要求该能力。`/health`、ready 消息和最终 report 的 `max_decode_batch_size` 回显配置上限，不表示实际批次大小。prefill 仍独立分块轮转，取消、输出背压、请求槽和资源额度保持各请求的边界。`qwen3_nf4`、`qwen3_bf16`、`qwen35_nf4` 与 `qwen35_bf16` 在 `B=2..4` 下使用多行权重复用；`qwen4exp_nf4` 不支持原生连续合批，但配置合法的较大批上限不会在协议层被自动拒绝，调度器会逐行推进（`tools/server/start-qwen38.ps1` 默认选用 `--sessions 1 --decode-batch-size 1`）。Qwen3 的 `ALIA_PROFILE_Q3_DECODE=1`、Hybrid 的旧单序列诊断及 legacy linear 模式回退为单请求执行；强制单行请配置 `--decode-batch-size 1`。该选项属于服务配置，不是 HTTP 请求 JSON 字段；多 LoRA 与分页 KV 不由本开关启用。
+`--decode-batch-size 2..4` 在启动时要求 Worker 的 `continuous_batching_v1` 能力；不支持、数值越界或未精确回显时启动失败。默认 `1` 保持旧配置帧，不要求该能力。`/health`、ready 消息和最终 report 的 `max_decode_batch_size` 回显配置上限，不表示实际批次大小。prefill 仍独立分块轮转，取消、输出背压、请求槽和资源额度保持各请求的边界。`qwen3_nf4`、`qwen3_bf16`、`qwen35_nf4` 与 `qwen35_bf16` 在 `B=2..4` 下使用多行权重复用；`qwen4exp_nf4` 不支持原生连续合批，但配置合法的较大批上限不会在协议层被自动拒绝，调度器会逐行推进（`tools/server/start-qwen38.ps1` 默认选用 `--sessions 1 --decode-batch-size 1`）。Qwen3 的 `AILA_PROFILE_Q3_DECODE=1`、Hybrid 的旧单序列诊断及 legacy linear 模式回退为单请求执行；强制单行请配置 `--decode-batch-size 1`。该选项属于服务配置，不是 HTTP 请求 JSON 字段；多 LoRA 与分页 KV 不由本开关启用。
 
 ## HTTP 接口
 
@@ -103,23 +103,23 @@ Server 要求 Worker 的 `allocation_limits_v1` 能力，并检查额度确认�
 | `GET /api/logs` | 查询结构化日志环形缓冲区（支持 `since`、`limit` 1..500、`level` 过滤）；`--no-webui` 时返回 404 |
 | `GET /health` | 公开健康探针（开启 `--api-key` 时仍无需鉴权，附带 `auth_required` 布尔标记）：早期 HTTP 绑定后模型加载期间返回 503（`status="initializing"`、`initializing=true`、`init_stage`、`init_detail`、`planned_modalities`）；全部就绪返回 200；停止或 Worker 故障返回 503，附 `modalities` 状态、请求、配置摘要、IPC 和连接计数 |
 | `GET /v1/models` | 返回当前已加载模型（LLM 及已配置的 ASR/Align/TTS/YOLO）的 OpenAI 风格模型列表；所有条目均携带 `id`、`backend`、`modality`、`vision`、`reasoning_effort_supported`、`reasoning_effort_levels`、`default_reasoning_effort` 元信息（媒体模型默认 `id` 亦由其目录名推导并去重，初始化期间返回 503 `server_initializing`） |
-| `POST /v1/chat/completions` | `application/json` 请求；完整 JSON 或 SSE 响应；加载含视觉编码器的 Qwen3.5 Hybrid（NF4/BF16）或 DiffusionGemma NF4（未设置 `ALIA_DG_RELEASE_VISION=1`）时支持 OpenAI 风格 `image_url` / `image`（`data:image/...;base64,...`）多模态对话（纯多模态模式未加载 LLM 时返回 503 `model_not_loaded`） |
+| `POST /v1/chat/completions` | `application/json` 请求；完整 JSON 或 SSE 响应；加载含视觉编码器的 Qwen3.5 Hybrid（NF4/BF16）或 DiffusionGemma NF4（未设置 `AILA_DG_RELEASE_VISION=1`）时支持 OpenAI 风格 `image_url` / `image`（`data:image/...;base64,...`）多模态对话（纯多模态模式未加载 LLM 时返回 503 `model_not_loaded`） |
 | `POST /v1/audio/transcriptions` | Whisper 兼容语音识别（支持 `multipart/form-data` `file` 或 JSON `audio_base64`，支持 `segment_sec` 与 `past_text_conditioning`，返回 `json`/`verbose_json`/`text`） |
 | `POST /v1/audio/alignments` | Qwen3-ForcedAligner 强制时间戳对齐（支持 `multipart/form-data` `file`+`text`+`language` 或 JSON `audio_base64`，返回字/词级毫秒 `start_ms`/`end_ms` 列表） |
 | `POST /v1/audio/speech` | OpenAI 兼容语音合成（`application/json` `input`，支持 `speaker`/`voice`、`instruct`、`reference_audio_base64`/`voice_clone_mode` 声音克隆与采样参数，返回 `audio/wav` 或原始 `pcm`） |
 | `POST /v1/vision/detections` | YOLO26 目标检测（支持 `multipart/form-data` `image`/`file` 或 JSON `image_base64`/`image_url`，返回边界框、置信度与类别） |
 
-当启用 `--api-key`（或 `ALIA_SERVER_API_KEY` / `alia-server.json` 中的 `restart_required.api_key`）时：
+当启用 `--api-key`（或 `AILA_SERVER_API_KEY` / `aila-server.json` 中的 `restart_required.api_key`）时：
 
 | 来源组合 | 最终鉴权行为 |
 | --- | --- |
 | CLI `--api-key <非空>` | 启用鉴权（优先级最高） |
-| CLI `--api-key ""` | 关闭鉴权，且阻止回退到配置或 `ALIA_SERVER_API_KEY` |
+| CLI `--api-key ""` | 关闭鉴权，且阻止回退到配置或 `AILA_SERVER_API_KEY` |
 | 省略 CLI，配置 `api_key` 非空 | 启用鉴权 |
-| 省略 CLI，配置 `api_key` 为空或缺省 | 若进程环境中存在非空 `ALIA_SERVER_API_KEY` 则回退启用；否则关闭（注意 `POST /api/restart` 继承原启动环境） |
+| 省略 CLI，配置 `api_key` 为空或缺省 | 若进程环境中存在非空 `AILA_SERVER_API_KEY` 则回退启用；否则关闭（注意 `POST /api/restart` 继承原启动环境） |
 
 - **公开端点（无需鉴权）**：`OPTIONS *`（CORS 预检）、`GET /health` 以及 `--no-webui` 未关闭时的静态 WebUI 资源（`/`、`/index.html`、`/app.css`、`/i18n.js`、`/markdown.js`、`/extras.js`、`/app.js`、`/favicon.ico`）。
-- **受保护端点（必须携带 `Authorization: Bearer <apiKey>`）**：`/v1/models`、`/v1/chat/completions`、`/v1/audio/transcriptions`、`/v1/audio/alignments`、`/v1/audio/speech`、`/v1/vision/detections`、`/api/config`（GET/POST）、`/api/logs`、`/api/restart`。缺少或密钥不匹配时使用常量时间比对拒绝并返回 HTTP `401 Unauthorized`（响应头 `WWW-Authenticate: Bearer realm="AliaServer"`，错误码 `invalid_api_key`）。
+- **受保护端点（必须携带 `Authorization: Bearer <apiKey>`）**：`/v1/models`、`/v1/chat/completions`、`/v1/audio/transcriptions`、`/v1/audio/alignments`、`/v1/audio/speech`、`/v1/vision/detections`、`/api/config`（GET/POST）、`/api/logs`、`/api/restart`。缺少或密钥不匹配时使用常量时间比对拒绝并返回 HTTP `401 Unauthorized`（响应头 `WWW-Authenticate: Bearer realm="AilaServer"`，错误码 `invalid_api_key`）。
 - 开启 CORS 时（默认 `--cors-origin *`，设为 `none`/`off` 可关闭），所有普通 JSON、SSE 流式、401/4xx/5xx 错误及 `OPTIONS` 预检响应均携带 `Access-Control-Allow-Origin`、`Access-Control-Allow-Methods: GET, POST, OPTIONS`、`Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With` 与 `Access-Control-Max-Age: 86400`。
 
 示例：
@@ -187,7 +187,7 @@ Invoke-RestMethod -Uri http://127.0.0.1:8080/v1/chat/completions -Method Post -C
 
 响应 `message.tool_calls` 包含响应内稳定的 `id`、`type` 和 `function:{name,arguments}`；arguments 是 JSON 字符串。只有调用且无可见文本时 `content:null`，reasoning 仍独立。正常调用使用 `finish_reason:"tool_calls"`；已到生成上限且调用完整时保留 `length`。没有工具或选择 none 时沿用普通 tokenizer 解码与文本输出，解码后可见的意外工具块作为文本保留。Server 不执行函数。
 
-启用工具时，HTTP 解码保留 tokenizer 中独立的 `<tool_call>` / `</tool_call>` token，也接受与普通 BPE 标签混合的输出。该处理只作用于工具 HTTP 请求；公共 Tokenizer 和旧 ABI 的解码规则保持原样。排查格式失败可在启动 Server 前设置 `ALIA_SERVER_TOOL_DIAGNOSTICS=1`：WARN 日志包含请求 ID、具体原因及最多 4096 字节的 JSON 转义工具块，可能包含模型生成的参数内容，默认关闭。
+启用工具时，HTTP 解码保留 tokenizer 中独立的 `<tool_call>` / `</tool_call>` token，也接受与普通 BPE 标签混合的输出。该处理只作用于工具 HTTP 请求；公共 Tokenizer 和旧 ABI 的解码规则保持原样。排查格式失败可在启动 Server 前设置 `AILA_SERVER_TOOL_DIAGNOSTICS=1`：WARN 日志包含请求 ID、具体原因及最多 4096 字节的 JSON 转义工具块，可能包含模型生成的参数内容，默认关闭。
 
 SSE 在完整工具块验证后发布调用；较长参数再按最多 1024 个原始 UTF-8 字节拆分，保证每帧不超过 HTTP 的 16 KiB 交付上限。首个工具 delta 带 index/id/type/name，后续同 index 只带 arguments 片段，客户端按 index 拼接。所有帧计入既有序列化输出预算。未闭合或损坏的块、未声明函数返回 502 `invalid_tool_call`；未满足 required/指定函数或违反 parallel=false 返回 `tool_choice_violation`；超过 128 次调用返回 `tool_call_limit_exceeded`。后续错误仍走唯一的 error + `[DONE]` 终态，客户端应将该请求视为失败。
 
@@ -238,7 +238,7 @@ HTTP trace 在 Qwen3 0.6B NF4、Qwen3.5 0.8B NF4、Hybrid BF16 文本夹具上�
 预热后的性能与生命周期测量使用 `tools/server/service_benchmark.py`。该工具为每个 prompt/seed 先建立独立单请求参考，再测 1/2/4 并发的短请求与长短混合请求；保存原始 SSE、逐请求时刻、health、进程内存/句柄采样和最终报告。示例：
 
 ```powershell
-python tools/server/service_benchmark.py --server ./build-refactor-server/AliaServer.exe --worker ./build-refactor/AliaWorker.exe --model ./models/qwen3-0.6B-bnb-nf4-offline --output ./tmp/refactor/service-q3 --mode probe
+python tools/server/service_benchmark.py --server ./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaWorker.exe --model ./models/qwen3-0.6B-bnb-nf4-offline --output ./tmp/refactor/service-q3 --mode probe
 ```
 
 默认 probe 只生成两条短串行请求，不提供性能或长期稳定性结论。它限制 context≤512、生成≤16 token、最多60秒，并先经过 `gpu_run_guard.py` 的系统故障检查；存在未审查证据时阻断启动。只有调查与低压力验证完成后才使用 `--allow-stress --mode benchmark|lifecycle|both`，此开关不会清除已有故障。压力模式保留 1/2/4 和 mixed 场景，默认整轮300秒，`--max-run-seconds`可设置明确上限；超过期限请求关闭服务，仍未结束则仅终止本次 Job。
@@ -260,10 +260,10 @@ TTFT 从客户端开始请求到首个非空 content/reasoning 事件，排除 r
 Python runner 仅依赖标准库，持有自己的子进程句柄和唯一 shutdown 文件，保存原始 HTTP/SSE、启动参数、日志、health 样本及最终 report；框架 ERROR/FATAL 日志也使验收失败。CPU CTest 另包括真实 loopback Channel 的读写事件回归。先运行 CPU fake 组，再独占 GPU 运行真实模型组：
 
 ```powershell
-python tests/server/socket_tests.py --server ./build-refactor-server/AliaServer.exe --worker ./build-refactor/AliaFakeInferenceWorker.exe --mode fake --output ./tmp/refactor/server-sockets-fake
-python tests/server/socket_tests.py --server ./build-refactor-server/AliaServer.exe --worker ./build-refactor/AliaWorker.exe --model ./models/qwen3-0.6B-bnb-nf4-offline --mode gpu --output ./tmp/refactor/server-sockets-gpu
-python tests/server/socket_tests.py --server ./build-refactor-server/AliaServer.exe --worker ./build-refactor/AliaWorker.exe --model ./models/qwen3.5-0.8B-bnb-nf4-offline --backend qwen35_nf4 --mode gpu --output ./tmp/refactor/server-sockets-hybrid-gpu
-python tests/server/socket_tests.py --server ./build-refactor-server/AliaServer.exe --worker ./build-refactor/AliaWorker.exe --model ./models/Qwen3.5-0.8B --backend qwen35_bf16 --mode gpu --output ./tmp/refactor/server-sockets-hybrid-bf16-gpu
+python tests/server/socket_tests.py --server ./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaFakeInferenceWorker.exe --mode fake --output ./tmp/refactor/server-sockets-fake
+python tests/server/socket_tests.py --server ./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaWorker.exe --model ./models/qwen3-0.6B-bnb-nf4-offline --mode gpu --output ./tmp/refactor/server-sockets-gpu
+python tests/server/socket_tests.py --server ./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaWorker.exe --model ./models/qwen3.5-0.8B-bnb-nf4-offline --backend qwen35_nf4 --mode gpu --output ./tmp/refactor/server-sockets-hybrid-gpu
+python tests/server/socket_tests.py --server ./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaWorker.exe --model ./models/Qwen3.5-0.8B --backend qwen35_bf16 --mode gpu --output ./tmp/refactor/server-sockets-hybrid-bf16-gpu
 ```
 
 Fake 模式自动创建专用 tokenizer，用每 token 约 4 KiB 的文本稳定触发 socket 背压，并单独启动故障 Worker 验证失败终态。GPU 组验证真实推理的 JSON/SSE 一致性、1/2/4 并发独立 seed、连接行为、断连隔离和活动请求关闭。短文本 GPU 请求不保证填满网络缓冲区，因此慢读门限由 fake socket 组验收。记录的冷启动/JIT 与端到端用例耗时不是服务性能基准。
@@ -271,8 +271,8 @@ Fake 模式自动创建专用 tokenizer，用每 token 约 4 KiB 的文本稳定
 工具调用另有专用 socket 组，覆盖请求校验、JSON/XML 调用、结果历史、并发隔离、失败后恢复、长参数 SSE 分片以及 none/无工具兼容：
 
 ```powershell
-python tests/server/tool_socket_tests.py --server ./build-refactor-server/AliaServer.exe --worker ./build-refactor/AliaFakeInferenceWorker.exe --mode fake --output ./tmp/refactor/server-tool-sockets-fake
-python tests/server/tool_socket_tests.py --server ./build-refactor-server/AliaServer.exe --worker ./build-refactor/AliaFakeInferenceWorker.exe --mode fake --backend qwen35_nf4 --output ./tmp/refactor/server-tool-sockets-hybrid-fake
+python tests/server/tool_socket_tests.py --server ./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaFakeInferenceWorker.exe --mode fake --output ./tmp/refactor/server-tool-sockets-fake
+python tests/server/tool_socket_tests.py --server ./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaFakeInferenceWorker.exe --mode fake --backend qwen35_nf4 --output ./tmp/refactor/server-tool-sockets-hybrid-fake
 ```
 
 Fake 工具夹具同时覆盖独立标签 token 和普通 BPE 标签；真实模型组验证实际生成的调用与单请求参考，不能要求模型稳定生成专门的损坏输出。Qwen3.5 的 GPU 用例明确要求完整 XML 格式：0.8B NF4 在原较短请求中漏生成 `<function=weather>`，逐 token 记录与独立词表解码确认该错误来自模型输出，服务正确返回 502；原失败、格式明确后成功的诊断均保留。因此这些用例验收协议、解码与会话隔离，不代表任意自然语言请求的工具调用成功率。GPU 执行由外层机器守卫、Windows Job 和 watchdog 串行管理，独立旧 Server 的普通文本对照与工具验证分别留档。
@@ -282,7 +282,7 @@ Fake 工具夹具同时覆盖独立标签 token 和普通 BPE 标签；真实模
 按真实普通用户体感梳理的服务端与 WebUI 体验改进项（**1–11 项均已完成**）：
 
 1. **早期 HTTP 就绪与加载进度页 + `--open` 自动打开浏览器** *(已实现)*：服务先绑定 HTTP 端口再异步加载 LLM/ASR/TTS/YOLO 模型；加载期间 `/health` 返回 `503` + `init_stage`，WebUI 显示实时初始化进度与日志流并在就绪后自动切入工作台；新增 `--open` 参数于监听绑定后自动拉起默认浏览器。
-2. **WebUI 一键「保存并重启服务」（`POST /api/restart`）** *(已实现)*：支持将当前/已编辑配置持久化到 `alia-server.json` 后受控释放 Worker 与监听端口，并以纯净初始 OS 环境块及 `--worker` + `--config` 自重启 `AliaServer.exe`（避免旧 CLI 参数或上一轮 `_putenv_s` 覆盖新配置），前端自动轮询目标地址直到重新就绪并跳转刷新。
+2. **WebUI 一键「保存并重启服务」（`POST /api/restart`）** *(已实现)*：支持将当前/已编辑配置持久化到 `aila-server.json` 后受控释放 Worker 与监听端口，并以纯净初始 OS 环境块及 `--worker` + `--config` 自重启 `AilaServer.exe`（避免旧 CLI 参数或上一轮 `_putenv_s` 覆盖新配置），前端自动轮询目标地址直到重新就绪并跳转刷新。
 3. **多模态融入主对话与实验室操作效率提升** *(已实现)*：
    - 对话输入框支持麦克风语音输入（浏览器录制并重采样编码为 16kHz 单声道 PCM16 WAV 送入 `/v1/audio/transcriptions`）；
    - 助手回复操作栏支持一键朗读（调用 `/v1/audio/speech` 在气泡下方内联播放）；
@@ -293,6 +293,6 @@ Fake 工具夹具同时覆盖独立标签 token 和普通 BPE 标签；真实模
 7. **顶栏自适应精简** *(已完成)*：将 `.topbar-actions` 次要操作（日志、API、语言、主题）收拢进 `#topbar-more-wrap` 响应式分组（宽屏 `>= 1180px` 内联平铺，中窄屏自动折叠为弹出菜单），避免挤压标题与模型徽章。
 8. **纯多模态（无 LLM）模式首页引导** *(已完成)*：当 `modalities.llm === false` 时禁用对话输入并隐藏并发/参数入口，在首页直接呈现可点击的已加载模态能力卡片与未加载提示，并在首次就绪时自动打开首个已加载模态实验室。
 9. **CORS 跨域支持** *(已完成)*：新增 `--cors-origin`（默认 `*`，`none`/`off` 可关闭）及 `restart_required.cors_origin`；`registerPreRoutingAdvice` 在鉴权与路由检查之前处理 `OPTIONS` 预检返回 `204 No Content`，`registerPreSendingAdvice` 为所有 JSON/SSE/4xx/5xx/OPTIONS 响应统一附加 `Access-Control-Allow-*` 响应头，支持 Cherry Studio / LobeChat / 浏览器端客户端直连。
-10. **局域网共享可选 API Key 鉴权（`--api-key`）** *(已完成)*：支持 `--api-key`、环境变量 `ALIA_SERVER_API_KEY` 与 `alia-server.json` 持久化重启；对 `/v1/*` 与 `/api/*` 执行常量时间 Bearer 校验（无效返回 401 + `WWW-Authenticate`），保留 `OPTIONS`、`/health`（含 `auth_required`）及静态 WebUI 页面公开访问；`GET /api/config` 对专用 `api_key` 字段仅返回 `api_key_configured` 不泄露明文（环境变量映射按受保护接口回显）；WebUI 内置 `#auth-modal` 登录弹窗（`localStorage` 持久化并自动注入 Bearer 头）、顶栏入口及 `#api-modal` 自动示例集成。
+10. **局域网共享可选 API Key 鉴权（`--api-key`）** *(已完成)*：支持 `--api-key`、环境变量 `AILA_SERVER_API_KEY` 与 `aila-server.json` 持久化重启；对 `/v1/*` 与 `/api/*` 执行常量时间 Bearer 校验（无效返回 401 + `WWW-Authenticate`），保留 `OPTIONS`、`/health`（含 `auth_required`）及静态 WebUI 页面公开访问；`GET /api/config` 对专用 `api_key` 字段仅返回 `api_key_configured` 不泄露明文（环境变量映射按受保护接口回显）；WebUI 内置 `#auth-modal` 登录弹窗（`localStorage` 持久化并自动注入 Bearer 头）、顶栏入口及 `#api-modal` 自动示例集成。
 11. **错误提示友好化映射** *(已完成)*：新增共享 `formatFriendlyError` 中英文映射器，将 401 鉴权失败、413 超限、上下文溢出（`context_length_exceeded`）、429 槽位繁忙、503 初始化/模型未加载、超时/流式停滞、音视频/图片解码失败及网络断连翻译为带可操作参数建议的提示卡片，并在聊天错误框、多模态实验室与服务配置横幅中保留可折叠原始报错详情。
 

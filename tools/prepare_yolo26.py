@@ -2,7 +2,7 @@
 """Download YOLO26 checkpoints and optional COCO val2017 assets.
 
 All assets are kept in the repository-local, gitignored models/yolo26 tree.
-Ultralytics is an optional development dependency and is never used by Alia at
+Ultralytics is an optional development dependency and is never used by Aila at
 runtime. Users are responsible for complying with the Ultralytics license.
 """
 
@@ -112,7 +112,7 @@ def main() -> int:
 
     args.root.mkdir(parents=True, exist_ok=True)
     manifest = {
-        "format": "alia-yolo26-assets",
+        "format": "aila-yolo26-assets",
         "format_version": 1,
         "checkpoints": download_checkpoints(args.root, scales),
         "coco": download_coco(args.root) if args.with_coco else [],

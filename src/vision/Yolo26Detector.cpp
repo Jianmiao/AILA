@@ -26,17 +26,17 @@
 #include <wincodec.h>
 #endif
 
-namespace alia::vision {
+namespace aila::vision {
 namespace {
 
 using f16 = sycl::half;
 
 void dump_irtensor(Context& ctx, const std::string& name, const Tensor& tensor) {
-    static const std::string directory = alia::env::read_string("ALIA_YOLO_DUMP_DIR", "");
+    static const std::string directory = aila::env::read_string("AILA_YOLO_DUMP_DIR", "");
     if (directory.empty()) return;
     uint16_t dtype = 0;
-    if (tensor.dtype() == alia::DType::f16) dtype = 10;
-    else if (tensor.dtype() == alia::DType::f32) dtype = 12;
+    if (tensor.dtype() == aila::DType::f16) dtype = 10;
+    else if (tensor.dtype() == aila::DType::f32) dtype = 12;
     else return;
     ctx.synchronize();
     std::vector<uint8_t> payload(tensor.size_bytes());
@@ -88,7 +88,7 @@ int checked_int64(int64_t value, const char* what) {
 Tensor& weight(ModelWeights& weights, const std::string& name) {
     if (!weights.has(name)) throw std::runtime_error("YOLO26 weight not found: " + name);
     Tensor& value = weights.get(name);
-    if (value.dtype() != alia::DType::f16) {
+    if (value.dtype() != aila::DType::f16) {
         throw std::runtime_error("YOLO26 weight must be FP16: " + name);
     }
     return value;
@@ -163,7 +163,7 @@ public:
         silu_ = silu;
         out_h_ = (in_h_ + 2 * pad_ - kernel_) / stride_ + 1;
         out_w_ = (in_w_ + 2 * pad_ - kernel_) / stride_ + 1;
-        output_ = Tensor::allocate(ctx, {1, out_channels_, out_h_, out_w_}, alia::DType::f16);
+        output_ = Tensor::allocate(ctx, {1, out_channels_, out_h_, out_w_}, aila::DType::f16);
 
         const std::string stem = direct ? prefix : prefix + ".conv";
         weight_ = &weight(weights, stem + ".weight");
@@ -211,7 +211,7 @@ public:
         width_ = checked_int64(input.shape(3), "maxpool width");
         kernel_ = kernel;
         pad_ = kernel / 2;
-        output_ = Tensor::allocate(ctx, input.shape(), alia::DType::f16);
+        output_ = Tensor::allocate(ctx, input.shape(), aila::DType::f16);
     }
     void forward(Context& ctx) {
         const auto in_v = aurex::TensorView::make_4d(
@@ -241,7 +241,7 @@ public:
         cv1_.init(ctx, weights, prefix + ".cv1", input, first_channels, 3, 1, 1, true);
         cv2_.init(ctx, weights, prefix + ".cv2", cv1_.output(), output_channels, 3, 1, 1, true);
         add_ = shortcut && channels == output_channels;
-        if (add_) output_ = Tensor::allocate(ctx, input.shape(), alia::DType::f16);
+        if (add_) output_ = Tensor::allocate(ctx, input.shape(), aila::DType::f16);
     }
     void forward(Context& ctx) {
         cv1_.forward(ctx); cv2_.forward(ctx);
@@ -267,7 +267,7 @@ public:
         blocks_[0].init(ctx, weights, prefix + ".m.0", cv1_.output(), shortcut);
         blocks_[1].init(ctx, weights, prefix + ".m.1", blocks_[0].output(), shortcut);
         concat_ = Tensor::allocate(ctx, {1, 2 * hidden, input.shape(2), input.shape(3)},
-                                   alia::DType::f16);
+                                   aila::DType::f16);
         cv3_.init(ctx, weights, prefix + ".cv3", concat_, channels, 1, 1, 1, true);
     }
     void forward(Context& ctx) {
@@ -296,15 +296,15 @@ public:
         key_dim_ = head_dim_ / 2;
         const int qkv_channels = channels_ + 2 * heads_ * key_dim_;
         qkv_.init(ctx, weights, prefix + ".qkv", input, qkv_channels, 1, 1, 1, false);
-        q_packed_ = Tensor::allocate(ctx, {heads_, tokens_, key_dim_}, alia::DType::f16);
-        k_packed_ = Tensor::allocate(ctx, {heads_, key_dim_, tokens_}, alia::DType::f16);
-        scores_ = Tensor::allocate(ctx, {heads_, tokens_, tokens_}, alia::DType::f32);
-        scores_f16_ = Tensor::allocate(ctx, {heads_, tokens_, tokens_}, alia::DType::f16);
-        context_ = Tensor::allocate(ctx, input.shape(), alia::DType::f16);
-        v_packed_ = Tensor::allocate(ctx, input.shape(), alia::DType::f16);
+        q_packed_ = Tensor::allocate(ctx, {heads_, tokens_, key_dim_}, aila::DType::f16);
+        k_packed_ = Tensor::allocate(ctx, {heads_, key_dim_, tokens_}, aila::DType::f16);
+        scores_ = Tensor::allocate(ctx, {heads_, tokens_, tokens_}, aila::DType::f32);
+        scores_f16_ = Tensor::allocate(ctx, {heads_, tokens_, tokens_}, aila::DType::f16);
+        context_ = Tensor::allocate(ctx, input.shape(), aila::DType::f16);
+        v_packed_ = Tensor::allocate(ctx, input.shape(), aila::DType::f16);
         pe_.init(ctx, weights, prefix + ".pe", v_packed_, channels_, 3, 1,
                  channels_, false);
-        sum_ = Tensor::allocate(ctx, input.shape(), alia::DType::f16);
+        sum_ = Tensor::allocate(ctx, input.shape(), aila::DType::f16);
         proj_.init(ctx, weights, prefix + ".proj", sum_, channels_, 1, 1, 1, false);
     }
     void forward(Context& ctx) {
@@ -383,11 +383,11 @@ public:
     void init(Context& ctx, ModelWeights& weights, const std::string& prefix, Tensor& input) {
         input_ = &input;
         attention_.init(ctx, weights, prefix + ".attn", input);
-        attn_sum_ = Tensor::allocate(ctx, input.shape(), alia::DType::f16);
+        attn_sum_ = Tensor::allocate(ctx, input.shape(), aila::DType::f16);
         const int channels = checked_int64(input.shape(1), "PSA channels");
         ffn1_.init(ctx, weights, prefix + ".ffn.0", attn_sum_, 2 * channels, 1, 1, 1, true);
         ffn2_.init(ctx, weights, prefix + ".ffn.1", ffn1_.output(), channels, 1, 1, 1, false);
-        output_ = Tensor::allocate(ctx, input.shape(), alia::DType::f16);
+        output_ = Tensor::allocate(ctx, input.shape(), aila::DType::f16);
     }
     void forward(Context& ctx) {
         attention_.forward(ctx);
@@ -411,17 +411,17 @@ public:
         hidden_ = channels / 2;
         cv1_.init(ctx, weights, prefix + ".cv1", input, channels, 1, 1, 1, true);
         a_ = Tensor::view(ctx, cv1_.output().data(), {1, hidden_, input.shape(2), input.shape(3)},
-                          alia::DType::f16);
+                          aila::DType::f16);
         b_ = Tensor::view(ctx, static_cast<f16*>(cv1_.output().data()) +
                          static_cast<size_t>(hidden_) * input.shape(2) * input.shape(3),
-                         {1, hidden_, input.shape(2), input.shape(3)}, alia::DType::f16);
+                         {1, hidden_, input.shape(2), input.shape(3)}, aila::DType::f16);
         blocks_.resize(static_cast<size_t>(repeats));
         Tensor* current = &b_;
         for (int i = 0; i < repeats; ++i) {
             blocks_[static_cast<size_t>(i)].init(ctx, weights, prefix + ".m." + std::to_string(i), *current);
             current = &blocks_[static_cast<size_t>(i)].output();
         }
-        concat_ = Tensor::allocate(ctx, input.shape(), alia::DType::f16);
+        concat_ = Tensor::allocate(ctx, input.shape(), aila::DType::f16);
         cv2_.init(ctx, weights, prefix + ".cv2", concat_, channels, 1, 1, 1, true);
     }
     void forward(Context& ctx) {
@@ -448,9 +448,9 @@ public:
         cv1_.init(ctx, weights, prefix + ".cv1", input, 2 * hidden_, 1, 1, 1, true);
         const int64_t plane = static_cast<int64_t>(hidden_) * input.shape(2) * input.shape(3);
         first_ = Tensor::view(ctx, cv1_.output().data(), {1, hidden_, input.shape(2), input.shape(3)},
-                              alia::DType::f16);
+                              aila::DType::f16);
         second_ = Tensor::view(ctx, static_cast<f16*>(cv1_.output().data()) + plane,
-                               {1, hidden_, input.shape(2), input.shape(3)}, alia::DType::f16);
+                               {1, hidden_, input.shape(2), input.shape(3)}, aila::DType::f16);
         kinds_c3k_ = c3k;
         attention_ = attention;
         Tensor* current = &second_;
@@ -477,7 +477,7 @@ public:
             }
         }
         concat_ = Tensor::allocate(ctx, {1, static_cast<int64_t>((2 + repeats) * hidden_),
-                                         input.shape(2), input.shape(3)}, alia::DType::f16);
+                                         input.shape(2), input.shape(3)}, aila::DType::f16);
         cv2_.init(ctx, weights, prefix + ".cv2", concat_, out_channels, 1, 1, 1, true);
     }
     void forward(Context& ctx) {
@@ -518,9 +518,9 @@ public:
         pools_[1].init(ctx, pools_[0].output(), 5);
         pools_[2].init(ctx, pools_[1].output(), 5);
         concat_ = Tensor::allocate(ctx, {1, 2 * channels, input.shape(2), input.shape(3)},
-                                   alia::DType::f16);
+                                   aila::DType::f16);
         cv2_.init(ctx, weights, prefix + ".cv2", concat_, channels, 1, 1, 1, true);
-        output_ = Tensor::allocate(ctx, input.shape(), alia::DType::f16);
+        output_ = Tensor::allocate(ctx, input.shape(), aila::DType::f16);
     }
     void forward(Context& ctx) {
         cv1_.forward(ctx);
@@ -802,37 +802,37 @@ struct Yolo26Detector::Impl {
         // Ultralytics switches the two shallow C3k2 blocks from Bottleneck to
         // C3k for the m/l/x variants while retaining Bottleneck for n/s.
         const bool wide_c3k = cfg.scale == "m" || cfg.scale == "l" || cfg.scale == "x";
-        input = Tensor::allocate(*ctx, {1, 3, 640, 640}, alia::DType::f16);
-        layer0.init(*ctx, *weights, "alia.layers.0", input, c1, 3, 2, 1, true);
-        layer1.init(*ctx, *weights, "alia.layers.1", layer0.output(), c2, 3, 2, 1, true);
-        layer2.init(*ctx, *weights, "alia.layers.2", layer1.output(), c3, repeats, wide_c3k, 0.25f);
-        layer3.init(*ctx, *weights, "alia.layers.3", layer2.output(), c3, 3, 2, 1, true);
-        layer4.init(*ctx, *weights, "alia.layers.4", layer3.output(), c4, repeats, wide_c3k, 0.25f);
-        layer5.init(*ctx, *weights, "alia.layers.5", layer4.output(), c4, 3, 2, 1, true);
-        layer6.init(*ctx, *weights, "alia.layers.6", layer5.output(), c4, repeats, true, 0.5f);
-        layer7.init(*ctx, *weights, "alia.layers.7", layer6.output(), c5, 3, 2, 1, true);
-        layer8.init(*ctx, *weights, "alia.layers.8", layer7.output(), c5, repeats, true, 0.5f);
-        layer9.init(*ctx, *weights, "alia.layers.9", layer8.output());
-        layer10.init(*ctx, *weights, "alia.layers.10", layer9.output(), repeats);
-        up11 = Tensor::allocate(*ctx, {1, c5, 40, 40}, alia::DType::f16);
-        cat12 = Tensor::allocate(*ctx, {1, c5 + c4, 40, 40}, alia::DType::f16);
-        layer13.init(*ctx, *weights, "alia.layers.13", cat12, c4, repeats, true, 0.5f);
-        up14 = Tensor::allocate(*ctx, {1, c4, 80, 80}, alia::DType::f16);
-        cat15 = Tensor::allocate(*ctx, {1, 2 * c4, 80, 80}, alia::DType::f16);
-        layer16.init(*ctx, *weights, "alia.layers.16", cat15, c3, repeats, true, 0.5f);
-        layer17.init(*ctx, *weights, "alia.layers.17", layer16.output(), c3, 3, 2, 1, true);
-        cat18 = Tensor::allocate(*ctx, {1, c3 + c4, 40, 40}, alia::DType::f16);
-        layer19.init(*ctx, *weights, "alia.layers.19", cat18, c4, repeats, true, 0.5f);
-        layer20.init(*ctx, *weights, "alia.layers.20", layer19.output(), c4, 3, 2, 1, true);
-        cat21 = Tensor::allocate(*ctx, {1, c4 + c5, 20, 20}, alia::DType::f16);
-        layer22.init(*ctx, *weights, "alia.layers.22", cat21, c5, 1, true, 0.5f, true);
+        input = Tensor::allocate(*ctx, {1, 3, 640, 640}, aila::DType::f16);
+        layer0.init(*ctx, *weights, "aila.layers.0", input, c1, 3, 2, 1, true);
+        layer1.init(*ctx, *weights, "aila.layers.1", layer0.output(), c2, 3, 2, 1, true);
+        layer2.init(*ctx, *weights, "aila.layers.2", layer1.output(), c3, repeats, wide_c3k, 0.25f);
+        layer3.init(*ctx, *weights, "aila.layers.3", layer2.output(), c3, 3, 2, 1, true);
+        layer4.init(*ctx, *weights, "aila.layers.4", layer3.output(), c4, repeats, wide_c3k, 0.25f);
+        layer5.init(*ctx, *weights, "aila.layers.5", layer4.output(), c4, 3, 2, 1, true);
+        layer6.init(*ctx, *weights, "aila.layers.6", layer5.output(), c4, repeats, true, 0.5f);
+        layer7.init(*ctx, *weights, "aila.layers.7", layer6.output(), c5, 3, 2, 1, true);
+        layer8.init(*ctx, *weights, "aila.layers.8", layer7.output(), c5, repeats, true, 0.5f);
+        layer9.init(*ctx, *weights, "aila.layers.9", layer8.output());
+        layer10.init(*ctx, *weights, "aila.layers.10", layer9.output(), repeats);
+        up11 = Tensor::allocate(*ctx, {1, c5, 40, 40}, aila::DType::f16);
+        cat12 = Tensor::allocate(*ctx, {1, c5 + c4, 40, 40}, aila::DType::f16);
+        layer13.init(*ctx, *weights, "aila.layers.13", cat12, c4, repeats, true, 0.5f);
+        up14 = Tensor::allocate(*ctx, {1, c4, 80, 80}, aila::DType::f16);
+        cat15 = Tensor::allocate(*ctx, {1, 2 * c4, 80, 80}, aila::DType::f16);
+        layer16.init(*ctx, *weights, "aila.layers.16", cat15, c3, repeats, true, 0.5f);
+        layer17.init(*ctx, *weights, "aila.layers.17", layer16.output(), c3, 3, 2, 1, true);
+        cat18 = Tensor::allocate(*ctx, {1, c3 + c4, 40, 40}, aila::DType::f16);
+        layer19.init(*ctx, *weights, "aila.layers.19", cat18, c4, repeats, true, 0.5f);
+        layer20.init(*ctx, *weights, "aila.layers.20", layer19.output(), c4, 3, 2, 1, true);
+        cat21 = Tensor::allocate(*ctx, {1, c4 + c5, 20, 20}, aila::DType::f16);
+        layer22.init(*ctx, *weights, "aila.layers.22", cat21, c5, 1, true, 0.5f, true);
         const int box_channels = (std::max)(16, c3 / 4);
         const int cls_channels = (std::max)(c3, (std::min)(cfg.num_classes, 100));
-        detect[0].init(*ctx, *weights, "alia.layers.23", 0, layer16.output(), box_channels, cls_channels, cfg.num_classes);
-        detect[1].init(*ctx, *weights, "alia.layers.23", 1, layer19.output(), box_channels, cls_channels, cfg.num_classes);
-        detect[2].init(*ctx, *weights, "alia.layers.23", 2, layer22.output(), box_channels, cls_channels, cfg.num_classes);
-        decoded_boxes = Tensor::allocate(*ctx, {4, 8400}, alia::DType::f32);
-        class_scores = Tensor::allocate(*ctx, {cfg.num_classes, 8400}, alia::DType::f32);
+        detect[0].init(*ctx, *weights, "aila.layers.23", 0, layer16.output(), box_channels, cls_channels, cfg.num_classes);
+        detect[1].init(*ctx, *weights, "aila.layers.23", 1, layer19.output(), box_channels, cls_channels, cfg.num_classes);
+        detect[2].init(*ctx, *weights, "aila.layers.23", 2, layer22.output(), box_channels, cls_channels, cfg.num_classes);
+        decoded_boxes = Tensor::allocate(*ctx, {4, 8400}, aila::DType::f32);
+        class_scores = Tensor::allocate(*ctx, {cfg.num_classes, 8400}, aila::DType::f32);
     }
 
     void forward() {
@@ -1001,7 +1001,7 @@ bool Yolo26Detector::init(Context& ctx, ModelWeights& weights, const Yolo26Confi
     try {
         impl_->ctx = &ctx; impl_->weights = &weights; impl_->cfg = config;
         impl_->initialize();
-        ALIA_LOG_INFO("[YOLO26] Loaded scale=%s classes=%d input=640x640 dtype=fp16",
+        AILA_LOG_INFO("[YOLO26] Loaded scale=%s classes=%d input=640x640 dtype=fp16",
                       config.scale.c_str(), config.num_classes);
         return true;
     } catch (const std::exception& e) {
@@ -1073,4 +1073,4 @@ double Yolo26Detector::last_device_wall_ms() const { return impl_->device_wall_m
 double Yolo26Detector::last_postprocess_ms() const { return impl_->postprocess_ms; }
 const Yolo26Config& Yolo26Detector::config() const { return impl_->cfg; }
 
-} // namespace alia::vision
+} // namespace aila::vision

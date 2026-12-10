@@ -1,6 +1,6 @@
 #include "chat/ToolPolicy.hpp"
 
-namespace alia::chat {
+namespace aila::chat {
 
 ToolPolicyValidation validate_tool_policy(
     const ChatRequest& request,
@@ -48,4 +48,4 @@ ToolPolicyValidation validate_tool_policy(
     return validation;
 }
 
-} // namespace alia::chat
+} // namespace aila::chat

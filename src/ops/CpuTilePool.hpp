@@ -102,7 +102,7 @@ inline int DefaultTilePoolThreads() {
 // owns, otherwise the host thread can be pinned onto a pool worker's core.
 inline int ConfiguredTilePoolThreads() {
     static const int threads = std::clamp(
-        alia::env::read_int("ALIA_Q4E_CPU_THREADS", DefaultTilePoolThreads()),
+        aila::env::read_int("AILA_Q4E_CPU_THREADS", DefaultTilePoolThreads()),
         1, 18);
     return threads;
 }
@@ -133,13 +133,13 @@ inline void PinCurrentThreadToNonWorkerCores(int reserved_begin = 2, int reserve
 }
 
 inline bool TilePoolPinningEnabled() {
-    static const bool enabled = alia::env::read_flag("ALIA_Q4E_CPU_POOL_PIN", true);
+    static const bool enabled = aila::env::read_flag("AILA_Q4E_CPU_POOL_PIN", true);
     return enabled;
 }
 
 inline int TilePoolSpinMicroseconds() {
     static const int spin_us = std::clamp(
-        alia::env::read_int_raw("ALIA_Q4E_CPU_POOL_SPIN_US", 500), 0, 100000);
+        aila::env::read_int_raw("AILA_Q4E_CPU_POOL_SPIN_US", 500), 0, 100000);
     return spin_us;
 }
 
@@ -214,7 +214,7 @@ public:
 private:
     void Consume() noexcept {
         static const int s_claim_tiles = std::clamp(
-            alia::env::read_int_raw("ALIA_Q4E_CPU_POOL_CLAIM", 1), 1, 16);
+            aila::env::read_int_raw("AILA_Q4E_CPU_POOL_CLAIM", 1), 1, 16);
         while (!failed_.load(std::memory_order_acquire)) {
             const int first = next_.fetch_add(s_claim_tiles, std::memory_order_relaxed);
             if (first >= tileCount_) return;

@@ -4,7 +4,7 @@
 #include <string>
 #include <cstdint>
 
-namespace alia {
+namespace aila {
 namespace audio {
 
 // ECAPA-TDNN speaker encoder for Qwen3TTS voice cloning.
@@ -95,4 +95,4 @@ private:
 };
 
 } // namespace audio
-} // namespace alia
+} // namespace aila

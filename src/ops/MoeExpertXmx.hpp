@@ -4,16 +4,16 @@
 // workstream A): per chunk NF4 dequant, activation gather, batched oneDNN
 // matmul (gate_up), SwiGLU, batched matmul (down), scatter.  The A/W storage
 // element type is bf16 by default and fp16 when
-// ALIA_Q4E_PREFILL_EXPERT_XMX_W_F16 is set (fp16 keeps 11 mantissa bits in the
+// AILA_Q4E_PREFILL_EXPERT_XMX_W_F16 is set (fp16 keeps 11 mantissa bits in the
 // same 2 bytes/elem and the same XMX throughput class).  The kernel structure
 // mirrors the measured probe
 // tmp/q4e-bottleneck-audit-20261016/expert_shape_probe2.cpp.
 //
-// ALIA_Q4E_PREFILL_EXPERT_XMX_C1_F32 (int, default 0): non-zero keeps the
+// AILA_Q4E_PREFILL_EXPERT_XMX_C1_F32 (int, default 0): non-zero keeps the
 // gate_up destination (c1) in f32 instead of bf16, so SwiGLU reads the
 // unrounded GEMM output.  With the default bf16 storage the down GEMM's A
 // input (a2) stays bf16 either way.
-// ALIA_Q4E_PREFILL_EXPERT_XMX_W_F16 (int, default 0): non-zero stores the
+// AILA_Q4E_PREFILL_EXPERT_XMX_W_F16 (int, default 0): non-zero stores the
 // weight banks (wgu/wdn), the gathered a1 and the SwiGLU a2 as fp16 and forces
 // the gate_up dst (c1) to f32, so both GEMMs run f16 x f16 -> f32.  When both
 // flags are set W_F16 wins with c1 f32.
@@ -63,15 +63,15 @@ struct MoeExpertXmxScratch {
     // build the plan on the host.
     void* d_plan = {};
     int max_chunk_rows = 0;   // total padded rows (B * M) per chunk; 4096 per the plan
-    // Set at scratch_create from ALIA_Q4E_PREFILL_EXPERT_XMX_C1_F32: c1 holds
+    // Set at scratch_create from AILA_Q4E_PREFILL_EXPERT_XMX_C1_F32: c1 holds
     // f32 gate_up results and SwiGLU reads f32.  Latched per scratch, so a
     // scratch's numeric mode never changes while work is queued.
     bool c1_f32 = false;
-    // Set at scratch_create from ALIA_Q4E_PREFILL_EXPERT_XMX_W_F16: the weight
+    // Set at scratch_create from AILA_Q4E_PREFILL_EXPERT_XMX_W_F16: the weight
     // banks, a1 and a2 hold fp16 (same 2 bytes/elem) and c1 is forced to f32
     // (f16 x f16 -> f32 on both GEMMs).  Latched per scratch like c1_f32.
     bool w_f16 = false;
-    // Set at scratch_create from ALIA_Q4E_PREFILL_EXPERT_XMX_W_KN: the weight
+    // Set at scratch_create from AILA_Q4E_PREFILL_EXPERT_XMX_W_KN: the weight
     // banks hold [K][N] with N contiguous instead of the packed [N][K] order with
     // K contiguous.  oneDNN's canonical matmul B operand is N contiguous, so the
     // default forces a strided view ({b,h,2I} with K stride 1) that the systolic
@@ -88,7 +88,7 @@ struct MoeExpertXmxScratch {
 
 // Allocates the full flag-on footprint (375 MiB at 4096 rows / H=2560 / I=640,
 // +10 MiB more when the gate_up destination is f32, i.e.
-// ALIA_Q4E_PREFILL_EXPERT_XMX_C1_F32 or _W_F16) through ctx, so the device
+// AILA_Q4E_PREFILL_EXPERT_XMX_C1_F32 or _W_F16) through ctx, so the device
 // budget and the backend VRAM reserve see it.  The hidden/intermediate
 // parameters default to the gated production shape; a scratch must be recreated
 // if the model shape changes.  Returns false when the allocation budget rejects

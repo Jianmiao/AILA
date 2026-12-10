@@ -37,17 +37,17 @@ host 快照按需分配，额度按最大保留数量预留；禁用快照仍保
 | `LoadQwen35Nf4` / `LoadQwen35Bf16` | NF4 或 BF16 / 仅 BF16 KV | 支持 (`1..4`) | 不适用 |
 | `LoadQwen4ExpNf4` | NF4 / BF16 或 INT8 KV | 不支持（调度器逐行推进） | 支持 |
 
-Qwen3 检查 `ALIA_KV_QUANT=0`；Qwen3.5 检查有效 `ALIA_VLM_KV_QUANT`，未设置时回退到 `ALIA_KV_QUANT`，显式 scoped 值 0 优先于全局值 1；这两个后端在加载及显式创建会话时拒绝量化 KV，返回 `InvalidArgument`。Qwen4Exp 允许 BF16 与 INT8 KV（`ALIA_KV_QUANT=1` + `ALIA_KV_QUANT_FORMAT=int8`）。旧入口保留原有配置语义。
+Qwen3 检查 `AILA_KV_QUANT=0`；Qwen3.5 检查有效 `AILA_VLM_KV_QUANT`，未设置时回退到 `AILA_KV_QUANT`，显式 scoped 值 0 优先于全局值 1；这两个后端在加载及显式创建会话时拒绝量化 KV，返回 `InvalidArgument`。Qwen4Exp 允许 BF16 与 INT8 KV（`AILA_KV_QUANT=1` + `AILA_KV_QUANT_FORMAT=int8`）。旧入口保留原有配置语义。
 
 ## 使用步骤
 
-以下代码运行于链接 `AliaLib` 的进程；`promptA`、`promptB` 为已经准备好的模型 token。模板格式化与输出文本解析继续由上层完成。
+以下代码运行于链接 `AilaLib` 的进程；`promptA`、`promptB` 为已经准备好的模型 token。模板格式化与输出文本解析继续由上层完成。
 
 ```cpp
 #include "inference/Model.hpp"
 #include "inference/Request.hpp"
 
-using namespace alia::inference;
+using namespace aila::inference;
 
 auto runtime = DeviceRuntime::Create();
 ModelOptions limits;
@@ -122,19 +122,19 @@ Qwen3 的 `Truncate(length)` 恢复到指定长度；Hybrid 向前截断时返�
 
 `LoadQwen3Nf4`、`LoadQwen35Nf4`、`LoadQwen35Bf16` 与 `LoadQwen4ExpNf4` 共用同一共享会话执行、采样、预算和故障框架。视觉、ASR/TTS、Diffusion 等能力通过独立媒体 Worker 或旧入口提供；Hybrid 媒体 setter 只作用于旧默认 Session。发布显式 Session 后，backend 拒绝 reload 或 LoRA 替换，且 `ExecutionPolicy` 中与会话状态布局相关的开关（如 `q35_force_host_grouped_linear`）在存在活动会话时保持冻结。接口约定见 [IPC v2 文档](inference-ipc-v2.md) 与 [HTTP/SSE 服务](inference-server.md)。
 
-本轮主任务已统一验证 `AliaRuntimeFaultTests` 的 7 组 CPU 用例通过，覆盖同步 SYCL/oneDNN 类型注入、首因不被后续 drain 覆盖、成功工作仍需通过最终 drain、普通 host/file/参数/准入失败保持局部、清理设备故障覆盖普通失败、析构与有界诊断、权重恢复边界。`AliaSchedulerTests` 新增的 3 组生命周期故障用例也已通过，整个测试目标为 22/22；覆盖已完成未读流保留、Submit 准入竞争回滚及日志回调重入报告。CPU 测试使用可注入的异常类型和 drain/gate，不创建 SYCL Context，不代表真实 GPU/driver 故障注入。
+本轮主任务已统一验证 `AilaRuntimeFaultTests` 的 7 组 CPU 用例通过，覆盖同步 SYCL/oneDNN 类型注入、首因不被后续 drain 覆盖、成功工作仍需通过最终 drain、普通 host/file/参数/准入失败保持局部、清理设备故障覆盖普通失败、析构与有界诊断、权重恢复边界。`AilaSchedulerTests` 新增的 3 组生命周期故障用例也已通过，整个测试目标为 22/22；覆盖已完成未读流保留、Submit 准入竞争回滚及日志回调重入报告。CPU 测试使用可注入的异常类型和 drain/gate，不创建 SYCL Context，不代表真实 GPU/driver 故障注入。
 
 构建后运行 CPU 状态/日志/生命周期测试，以及真实模型会话测试：
 
 ```powershell
-ctest --test-dir build-refactor -C Release -R '^Alia(RequestState|Scheduler|RuntimeFault|DeferredLogging|SessionMemory)Tests$' --output-on-failure
-$env:ALIA_QWEN3_TEST_MODEL = 'E:\RiderProjects\Alia\models\qwen3-0.6B-bnb-nf4-offline'
-$env:ALIA_KV_QUANT = '0'
-ctest --test-dir build-refactor -C Release -R '^AliaQwen3(Session|Scheduler)Tests$' --output-on-failure
+ctest --test-dir build-refactor -C Release -R '^Aila(RequestState|Scheduler|RuntimeFault|DeferredLogging|SessionMemory)Tests$' --output-on-failure
+$env:AILA_QWEN3_TEST_MODEL = 'E:\RiderProjects\Aila\models\qwen3-0.6B-bnb-nf4-offline'
+$env:AILA_KV_QUANT = '0'
+ctest --test-dir build-refactor -C Release -R '^AilaQwen3(Session|Scheduler)Tests$' --output-on-failure
 
-$env:ALIA_QWEN35_TEST_MODEL = 'E:\RiderProjects\Alia\models\qwen3.5-0.8B-bnb-nf4-offline'
-$env:ALIA_VLM_KV_QUANT = '0'
-ctest --test-dir build-refactor -C Release -R '^AliaQwen35SessionTests$' --output-on-failure
+$env:AILA_QWEN35_TEST_MODEL = 'E:\RiderProjects\Aila\models\qwen3.5-0.8B-bnb-nf4-offline'
+$env:AILA_VLM_KV_QUANT = '0'
+ctest --test-dir build-refactor -C Release -R '^AilaQwen35SessionTests$' --output-on-failure
 ```
 
 未提供模型时 GPU 用例以返回码 77 标记跳过。GPU 检查与 benchmark 必须串行运行。会话用例使用相同的各自分块形状，对照独立执行与交错执行的每步 logits 和生成 token，并覆盖取消、回滚、资源回收、Busy 和所有者生命周期。Hybrid 额外覆盖旧入口有效末行、快照淘汰/禁用、host/device 额度和 scoped KV 配置。跨源码版本的 CLI 回归应另用 `perf/compare-token-traces.ps1` 比较完整 trace；测试不能用不完整日志宣称 token 一致。

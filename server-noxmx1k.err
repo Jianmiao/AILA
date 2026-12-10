@@ -1,0 +1,121 @@
+[2026-12-09 22:27:04.385] [INFO] [server] Auto-detected backend=qwen4exp_nf4 from E:\ALIA\models\Qwen4-35B-A3B-BNB-NF4 (model_type=qwen4_moe, bnb_nf4, vision)
+[2026-12-09 22:27:04.385] [INFO] [server] Default sampling: temperature=1.00 top_p=0.95 top_k=20 source=generation_config
+[2026-12-09 22:27:04.385] [INFO] [server] Starting AliaServer build=alia-0.4.0-abi1-7019f8e8b4c548c41a41ca57bdaf32799d745e1a listen=127.0.0.1:8080 config=defaults(E:\ALIA-src\build-merged-server\alia-server.json) model_id=Qwen4-35B-A3B-BNB-NF4 backend=qwen4exp_nf4 kv_type=int8 modalities=[llm] context=524288 max_new_tokens=auto sessions=1 decode_batch=1 reuse_sessions=1 log_level=info env_overrides=1
+[2026-12-09 22:27:04.409] [INFO] [server] HTTP server bound on http://127.0.0.1:8080 (initializing models)
+[2026-12-09 22:27:04.629] [INFO] [alia] [Tokenizer] Loaded vocab: 248044 tokens (max_id=248043)
+[2026-12-09 22:27:04.853] [INFO] [alia] [Tokenizer] Loaded 247587 merge rules
+[2026-12-09 22:27:04.997] [INFO] [alia] [Tokenizer] Loaded 33 added tokens from tokenizer.json (27 special)
+[2026-12-09 22:27:04.999] [INFO] [alia] [Tokenizer] Loaded chat_template from E:\ALIA\models\Qwen4-35B-A3B-BNB-NF4/chat_template.jinja (length: 11670)
+[2026-12-09 22:27:04.999] [INFO] [alia] [Tokenizer] Loaded 33 added tokens from tokenizer_config.json (total special tokens: 33)
+[2026-12-09 22:27:04.999] [INFO] [alia] [Tokenizer] Special tokens: im_start=248045 im_end=248046 eot=248044 total_special=33
+[2026-12-09 22:27:04.999] [INFO] [worker:llm] Starting LLM worker: E:\ALIA-src\build-merged\AliaWorker.exe
+[2026-12-09 22:27:05.251] [INFO] [worker:llm] Loading LLM model backend=qwen4exp_nf4 kv_type=int8 path=E:\ALIA\models\Qwen4-35B-A3B-BNB-NF4 warmup=on
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [SafeTensors] Lazily indexing sharded weights from 33 shard(s)
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] LLM model ready in 25549 ms (epoch=e14eb9d4397c629d902bf5377789abb5, max_seq=524288)
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [SafeTensors] Lazy index complete: 4415 host tensors indexed across 33 shards
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Vision] Erased temporal patch source GPU weight after 2D fuse: 3.38 MB freed
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Vision] Qwen4Exp NF4 vision weights enabled (nf4_blocks=27/27 merger_nf4=1)
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [LoadedModel] Qwen4Exp vision encoder ready (out_hidden=2048 image_token_id=248056)
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] Uploading model embed_tokens and lm_head...
+[2026-12-09 22:27:30.549] [INFO] [server] HTTP server listening on http://127.0.0.1:8080 (ready)
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] Loading hyper_connection_mixer...
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] Loading 40 layers...
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] Initializing PLE (Layer 1, embed_dim=2048, staging_cap=8192)...
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] DXGI VRAM Budget: hw=15933 MB budget=15489 MB other_used=96 MB avail=13439 MB ceiling=14533 MB
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] Memory Admission Accounting: Total VRAM=15933 MB, Static Weights=1954.0 MB, Session State=551.1 MB (KV=160.0 MB element_bytes=1 kv_scales=2.5 MB, IndexerK=0.0 MB, IndexerCompressedK=320.0 MB, Recurrent=62.8 MB), MTP=0.0 MB, Workspace=1708.6 MB, Reserve Headroom=1400 MB, Expert Cache=10319 MB
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] KV Streaming: enabled=1 initial_resident_tokens=16384 n_slots=4096 logical_blocks=131072 device_kv_mb=168.3 host_kv_mb=5200.0 host_indexer_k_mb=0.0
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] KV Streaming AutoTier: budget_for_kv_mb=169.6 resident_tokens=16384 n_slots=4096 device_kv_mb=162.5
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] Loading native RAM complement: 3602 experts, 5.46 GiB; GPU-only experts=6638
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4ExpPle] Offloaded 128 N-gram shards into host RAM (11.92 GiB in 3.07 s)
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] Adaptive residency ready: expert_mmap_fallback=0 small_host_staging_mib=49.5
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] Prefill MoE mode: expert-major, Router pred: ids-only
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] Prefill Dense Linear: XMX Joint Matrix (direct_io=enabled)
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] Backend successfully loaded (40 layers, hidden=2048, experts=256, top_k=8, max_seq_len=524288)
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Qwen4Exp] Released 33 unused safetensors shard mapping(s)
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Q4E KV] ALIA_KV_QUANT=1 format=int8
+[2026-12-09 22:27:30.549] [INFO] [worker:llm] [Q4E Warmup] rows=16 prefill_ms=1085.3 decode_ms=41.5 total_ms=1193.2
+[2026-12-09 22:27:46.221] [INFO] [worker:llm] [Q4E KV] ALIA_KV_QUANT=1 format=int8
+[2026-12-09 22:27:46.222] [INFO] [http] admitted id=chatcmpl-e14eb9d4397c-1 method=POST path=/v1/chat/completions model=Qwen4-35B-A3B-BNB-NF4 stream=false images=0 prompt_tokens=124233 cached_tokens=0 lcp=0 trunc_restored=0
+[2026-12-09 22:27:49.682] [INFO] [worker:llm] [QSAProf] chunk_start=0 rows=2048 tile=2048 blocks=512 stage=27.6 score=0.0 select=1.5 attn=14.5 ms
+[2026-12-09 22:27:49.682] [INFO] [worker:llm] [QSAProf] chunk_start=0 rows=2048 tile=2048 blocks=1024 stage=27.6 score=1.2 select=0.4 attn=21.2 ms
+[2026-12-09 22:27:49.682] [INFO] [worker:llm] [QSAProf] chunk_start=0 rows=2048 tile=2048 blocks=1536 stage=27.6 score=0.8 select=0.5 attn=20.2 ms
+[2026-12-09 22:27:49.682] [INFO] [worker:llm] [QSAProf] chunk_start=0 rows=2048 tile=2048 blocks=2048 stage=27.6 score=1.0 select=0.5 attn=20.3 ms
+[2026-12-09 22:27:53.020] [INFO] [worker:llm] [QSAProf] chunk_start=8192 rows=2048 tile=2048 blocks=2560 stage=30.2 score=1.2 select=1.1 attn=20.3 ms
+[2026-12-09 22:27:53.020] [INFO] [worker:llm] [QSAProf] chunk_start=8192 rows=2048 tile=2048 blocks=3072 stage=30.2 score=1.4 select=0.6 attn=20.4 ms
+[2026-12-09 22:27:53.020] [INFO] [worker:llm] [QSAProf] chunk_start=8192 rows=2048 tile=2048 blocks=3584 stage=30.2 score=1.6 select=0.7 attn=20.3 ms
+[2026-12-09 22:27:53.020] [INFO] [worker:llm] [QSAProf] chunk_start=8192 rows=2048 tile=2048 blocks=4096 stage=30.2 score=1.8 select=1.2 attn=20.3 ms
+[2026-12-09 22:27:56.403] [INFO] [worker:llm] [QSAProf] chunk_start=16384 rows=2048 tile=2048 blocks=4608 stage=29.9 score=2.0 select=0.8 attn=20.4 ms
+[2026-12-09 22:27:56.403] [INFO] [worker:llm] [QSAProf] chunk_start=16384 rows=2048 tile=2048 blocks=5120 stage=29.9 score=2.2 select=0.8 attn=20.5 ms
+[2026-12-09 22:27:56.403] [INFO] [worker:llm] [QSAProf] chunk_start=16384 rows=2048 tile=2048 blocks=5632 stage=29.9 score=2.4 select=1.0 attn=21.4 ms
+[2026-12-09 22:27:56.403] [INFO] [worker:llm] [QSAProf] chunk_start=16384 rows=2048 tile=2048 blocks=6144 stage=29.9 score=2.6 select=1.0 attn=21.7 ms
+[2026-12-09 22:27:59.856] [INFO] [worker:llm] [QSAProf] chunk_start=24576 rows=2048 tile=2048 blocks=6656 stage=31.0 score=2.8 select=1.0 attn=20.8 ms
+[2026-12-09 22:27:59.856] [INFO] [worker:llm] [QSAProf] chunk_start=24576 rows=2048 tile=2048 blocks=7168 stage=31.0 score=3.0 select=1.1 attn=20.5 ms
+[2026-12-09 22:27:59.856] [INFO] [worker:llm] [QSAProf] chunk_start=24576 rows=2048 tile=2048 blocks=7680 stage=31.0 score=3.2 select=1.2 attn=20.6 ms
+[2026-12-09 22:27:59.856] [INFO] [worker:llm] [QSAProf] chunk_start=24576 rows=2048 tile=2048 blocks=8192 stage=31.0 score=3.4 select=1.2 attn=20.6 ms
+[2026-12-09 22:28:03.412] [INFO] [worker:llm] [QSAProf] chunk_start=32768 rows=2048 tile=2048 blocks=8704 stage=31.2 score=3.6 select=1.3 attn=20.6 ms
+[2026-12-09 22:28:03.412] [INFO] [worker:llm] [QSAProf] chunk_start=32768 rows=2048 tile=2048 blocks=9216 stage=31.2 score=3.8 select=1.3 attn=21.0 ms
+[2026-12-09 22:28:03.412] [INFO] [worker:llm] [QSAProf] chunk_start=32768 rows=2048 tile=2048 blocks=9728 stage=31.2 score=4.2 select=1.4 attn=21.5 ms
+[2026-12-09 22:28:03.412] [INFO] [worker:llm] [QSAProf] chunk_start=32768 rows=2048 tile=2048 blocks=10240 stage=31.2 score=4.9 select=1.5 attn=21.2 ms
+[2026-12-09 22:28:06.986] [INFO] [worker:llm] [QSAProf] chunk_start=40960 rows=2048 tile=2048 blocks=10752 stage=31.9 score=4.4 select=1.5 attn=20.7 ms
+[2026-12-09 22:28:06.986] [INFO] [worker:llm] [QSAProf] chunk_start=40960 rows=2048 tile=2048 blocks=11264 stage=31.9 score=4.6 select=1.6 attn=20.7 ms
+[2026-12-09 22:28:06.986] [INFO] [worker:llm] [QSAProf] chunk_start=40960 rows=2048 tile=2048 blocks=11776 stage=31.9 score=4.9 select=1.6 attn=20.7 ms
+[2026-12-09 22:28:06.986] [INFO] [worker:llm] [QSAProf] chunk_start=40960 rows=2048 tile=2048 blocks=12288 stage=31.9 score=5.0 select=1.7 attn=21.1 ms
+[2026-12-09 22:28:10.608] [INFO] [worker:llm] [QSAProf] chunk_start=49152 rows=2048 tile=2048 blocks=12800 stage=33.8 score=5.2 select=1.8 attn=20.7 ms
+[2026-12-09 22:28:10.608] [INFO] [worker:llm] [QSAProf] chunk_start=49152 rows=2048 tile=2048 blocks=13312 stage=33.8 score=5.5 select=1.8 attn=22.2 ms
+[2026-12-09 22:28:10.608] [INFO] [worker:llm] [QSAProf] chunk_start=49152 rows=2048 tile=2048 blocks=13824 stage=33.8 score=5.7 select=1.9 attn=20.7 ms
+[2026-12-09 22:28:10.608] [INFO] [worker:llm] [QSAProf] chunk_start=49152 rows=2048 tile=2048 blocks=14336 stage=33.8 score=5.8 select=1.9 attn=20.7 ms
+[2026-12-09 22:28:14.301] [INFO] [worker:llm] [QSAProf] chunk_start=57344 rows=2048 tile=2048 blocks=14848 stage=35.1 score=6.1 select=2.0 attn=22.2 ms
+[2026-12-09 22:28:14.301] [INFO] [worker:llm] [QSAProf] chunk_start=57344 rows=2048 tile=2048 blocks=15360 stage=35.1 score=6.2 select=2.0 attn=20.6 ms
+[2026-12-09 22:28:14.301] [INFO] [worker:llm] [QSAProf] chunk_start=57344 rows=2048 tile=2048 blocks=15872 stage=35.1 score=6.6 select=2.3 attn=20.7 ms
+[2026-12-09 22:28:14.301] [INFO] [worker:llm] [QSAProf] chunk_start=57344 rows=2048 tile=2048 blocks=16384 stage=35.1 score=6.6 select=2.1 attn=20.7 ms
+[2026-12-09 22:28:18.091] [INFO] [worker:llm] [QSAProf] chunk_start=65536 rows=1820 tile=1820 blocks=16839 stage=35.4 score=6.1 select=2.1 attn=18.9 ms
+[2026-12-09 22:28:18.091] [INFO] [worker:llm] [QSAProf] chunk_start=65536 rows=1820 tile=1820 blocks=17294 stage=35.4 score=6.3 select=2.1 attn=19.7 ms
+[2026-12-09 22:28:18.091] [INFO] [worker:llm] [QSAProf] chunk_start=65536 rows=1820 tile=1820 blocks=17749 stage=35.4 score=6.6 select=2.2 attn=18.8 ms
+[2026-12-09 22:28:18.091] [INFO] [worker:llm] [QSAProf] chunk_start=65536 rows=1820 tile=1820 blocks=18204 stage=35.4 score=6.6 select=2.2 attn=18.8 ms
+[2026-12-09 22:28:18.091] [INFO] [worker:llm] [QSAProf] chunk_start=65536 rows=912 tile=1820 blocks=18432 stage=35.4 score=3.4 select=1.2 attn=9.5 ms
+[2026-12-09 22:28:21.933] [INFO] [worker:llm] [QSAProf] chunk_start=73728 rows=1638 tile=1638 blocks=18841 stage=37.3 score=6.1 select=2.3 attn=17.4 ms
+[2026-12-09 22:28:21.933] [INFO] [worker:llm] [QSAProf] chunk_start=73728 rows=1638 tile=1638 blocks=19251 stage=37.3 score=6.3 select=2.1 attn=16.6 ms
+[2026-12-09 22:28:21.933] [INFO] [worker:llm] [QSAProf] chunk_start=73728 rows=1638 tile=1638 blocks=19660 stage=37.3 score=6.4 select=2.1 attn=17.5 ms
+[2026-12-09 22:28:21.933] [INFO] [worker:llm] [QSAProf] chunk_start=73728 rows=1638 tile=1638 blocks=20070 stage=37.3 score=6.5 select=2.2 attn=16.6 ms
+[2026-12-09 22:28:21.933] [INFO] [worker:llm] [QSAProf] chunk_start=73728 rows=1638 tile=1638 blocks=20479 stage=37.3 score=6.6 select=2.2 attn=16.6 ms
+[2026-12-09 22:28:21.933] [INFO] [worker:llm] [QSAProf] chunk_start=73728 rows=2 tile=1638 blocks=20480 stage=37.3 score=0.2 select=0.2 attn=2.6 ms
+[2026-12-09 22:28:25.821] [INFO] [worker:llm] [QSAProf] chunk_start=81920 rows=1489 tile=1489 blocks=20852 stage=38.2 score=6.2 select=2.1 attn=15.2 ms
+[2026-12-09 22:28:25.821] [INFO] [worker:llm] [QSAProf] chunk_start=81920 rows=1489 tile=1489 blocks=21224 stage=38.2 score=6.3 select=2.1 attn=15.2 ms
+[2026-12-09 22:28:25.821] [INFO] [worker:llm] [QSAProf] chunk_start=81920 rows=1489 tile=1489 blocks=21596 stage=38.2 score=6.4 select=2.1 attn=15.2 ms
+[2026-12-09 22:28:25.821] [INFO] [worker:llm] [QSAProf] chunk_start=81920 rows=1489 tile=1489 blocks=21969 stage=38.2 score=6.6 select=2.1 attn=16.9 ms
+[2026-12-09 22:28:25.821] [INFO] [worker:llm] [QSAProf] chunk_start=81920 rows=1489 tile=1489 blocks=22341 stage=38.2 score=6.6 select=2.2 attn=15.2 ms
+[2026-12-09 22:28:25.821] [INFO] [worker:llm] [QSAProf] chunk_start=81920 rows=747 tile=1489 blocks=22528 stage=38.2 score=3.4 select=1.2 attn=8.0 ms
+[2026-12-09 22:28:29.756] [INFO] [worker:llm] [QSAProf] chunk_start=90112 rows=1365 tile=1365 blocks=22869 stage=37.6 score=6.2 select=2.1 attn=14.1 ms
+[2026-12-09 22:28:29.756] [INFO] [worker:llm] [QSAProf] chunk_start=90112 rows=1365 tile=1365 blocks=23210 stage=37.6 score=6.3 select=2.1 attn=14.1 ms
+[2026-12-09 22:28:29.756] [INFO] [worker:llm] [QSAProf] chunk_start=90112 rows=1365 tile=1365 blocks=23551 stage=37.6 score=6.4 select=2.2 attn=14.6 ms
+[2026-12-09 22:28:29.756] [INFO] [worker:llm] [QSAProf] chunk_start=90112 rows=1365 tile=1365 blocks=23893 stage=37.6 score=6.5 select=2.2 attn=14.1 ms
+[2026-12-09 22:28:29.756] [INFO] [worker:llm] [QSAProf] chunk_start=90112 rows=1365 tile=1365 blocks=24234 stage=37.6 score=6.7 select=2.2 attn=14.1 ms
+[2026-12-09 22:28:29.756] [INFO] [worker:llm] [QSAProf] chunk_start=90112 rows=1365 tile=1365 blocks=24575 stage=37.6 score=6.7 select=2.2 attn=14.1 ms
+[2026-12-09 22:28:29.756] [INFO] [worker:llm] [QSAProf] chunk_start=90112 rows=2 tile=1365 blocks=24576 stage=37.6 score=0.2 select=0.2 attn=2.6 ms
+[2026-12-09 22:28:33.806] [INFO] [worker:llm] [QSAProf] chunk_start=98304 rows=1260 tile=1260 blocks=24891 stage=39.1 score=6.2 select=2.1 attn=13.1 ms
+[2026-12-09 22:28:33.806] [INFO] [worker:llm] [QSAProf] chunk_start=98304 rows=1260 tile=1260 blocks=25206 stage=39.1 score=6.9 select=2.2 attn=14.4 ms
+[2026-12-09 22:28:33.806] [INFO] [worker:llm] [QSAProf] chunk_start=98304 rows=1260 tile=1260 blocks=25521 stage=39.1 score=6.4 select=2.4 attn=14.8 ms
+[2026-12-09 22:28:33.806] [INFO] [worker:llm] [QSAProf] chunk_start=98304 rows=1260 tile=1260 blocks=25836 stage=39.1 score=6.6 select=2.2 attn=13.1 ms
+[2026-12-09 22:28:33.806] [INFO] [worker:llm] [QSAProf] chunk_start=98304 rows=1260 tile=1260 blocks=26151 stage=39.1 score=6.6 select=2.3 attn=13.2 ms
+[2026-12-09 22:28:33.806] [INFO] [worker:llm] [QSAProf] chunk_start=98304 rows=1260 tile=1260 blocks=26466 stage=39.1 score=6.6 select=2.3 attn=13.1 ms
+[2026-12-09 22:28:33.806] [INFO] [worker:llm] [QSAProf] chunk_start=98304 rows=632 tile=1260 blocks=26624 stage=39.1 score=3.4 select=1.2 attn=7.0 ms
+[2026-12-09 22:28:37.868] [INFO] [worker:llm] [QSAProf] chunk_start=106496 rows=1170 tile=1170 blocks=26916 stage=39.9 score=6.2 select=2.1 attn=12.1 ms
+[2026-12-09 22:28:37.868] [INFO] [worker:llm] [QSAProf] chunk_start=106496 rows=1170 tile=1170 blocks=27209 stage=39.9 score=6.3 select=2.2 attn=12.1 ms
+[2026-12-09 22:28:37.868] [INFO] [worker:llm] [QSAProf] chunk_start=106496 rows=1170 tile=1170 blocks=27501 stage=39.9 score=6.4 select=2.2 attn=12.5 ms
+[2026-12-09 22:28:37.868] [INFO] [worker:llm] [QSAProf] chunk_start=106496 rows=1170 tile=1170 blocks=27794 stage=39.9 score=6.4 select=2.2 attn=12.8 ms
+[2026-12-09 22:28:37.868] [INFO] [worker:llm] [QSAProf] chunk_start=106496 rows=1170 tile=1170 blocks=28086 stage=39.9 score=6.5 select=2.2 attn=12.1 ms
+[2026-12-09 22:28:37.868] [INFO] [worker:llm] [QSAProf] chunk_start=106496 rows=1170 tile=1170 blocks=28379 stage=39.9 score=6.5 select=2.3 attn=12.0 ms
+[2026-12-09 22:28:37.868] [INFO] [worker:llm] [QSAProf] chunk_start=106496 rows=1170 tile=1170 blocks=28671 stage=39.9 score=6.6 select=2.3 attn=12.0 ms
+[2026-12-09 22:28:37.868] [INFO] [worker:llm] [QSAProf] chunk_start=106496 rows=2 tile=1170 blocks=28672 stage=39.9 score=0.2 select=0.2 attn=2.5 ms
+[2026-12-09 22:28:41.977] [INFO] [worker:llm] [QSAProf] chunk_start=114688 rows=1092 tile=1092 blocks=28945 stage=41.2 score=6.4 select=2.7 attn=12.4 ms
+[2026-12-09 22:28:41.977] [INFO] [worker:llm] [QSAProf] chunk_start=114688 rows=1092 tile=1092 blocks=29218 stage=41.2 score=6.6 select=2.5 attn=11.7 ms
+[2026-12-09 22:28:41.977] [INFO] [worker:llm] [QSAProf] chunk_start=114688 rows=1092 tile=1092 blocks=29491 stage=41.2 score=6.4 select=2.3 attn=11.8 ms
+[2026-12-09 22:28:41.977] [INFO] [worker:llm] [QSAProf] chunk_start=114688 rows=1092 tile=1092 blocks=29764 stage=41.2 score=6.5 select=2.4 attn=11.7 ms
+[2026-12-09 22:28:41.977] [INFO] [worker:llm] [QSAProf] chunk_start=114688 rows=1092 tile=1092 blocks=30037 stage=41.2 score=6.5 select=2.3 attn=11.7 ms
+[2026-12-09 22:28:41.977] [INFO] [worker:llm] [QSAProf] chunk_start=114688 rows=1092 tile=1092 blocks=30310 stage=41.2 score=6.6 select=2.3 attn=11.7 ms
+[2026-12-09 22:28:41.977] [INFO] [worker:llm] [QSAProf] chunk_start=114688 rows=1092 tile=1092 blocks=30583 stage=41.2 score=6.6 select=2.3 attn=11.7 ms
+[2026-12-09 22:28:41.977] [INFO] [worker:llm] [QSAProf] chunk_start=114688 rows=548 tile=1092 blocks=30720 stage=41.2 score=3.4 select=1.4 attn=7.0 ms
+[2026-12-09 22:28:43.341] [INFO] [worker:llm] [QSAProf] chunk_start=122880 rows=1080 tile=1080 blocks=30990 stage=18.2 score=6.6 select=2.3 attn=11.7 ms
+[2026-12-09 22:28:43.341] [INFO] [worker:llm] [QSAProf] chunk_start=122880 rows=273 tile=1080 blocks=31058 stage=18.2 score=1.8 select=0.8 attn=4.6 ms
+[2026-12-09 22:28:43.341] [INFO] [worker:llm] [Q4E DecodeTrim] reason=dxgi_low_headroom cap=8192->64 usm_mb=14192.4->13233.2 freed_mb=959.2 dxgi_used_mb=14405->13447/16258 dxgi_avail_mb=615->1574
+[2026-12-09 22:28:43.981] [INFO] [http] finished id=chatcmpl-e14eb9d4397c-1 status=completed finish_reason=length generated_tokens=32 duration_ms=59581 tok_per_s=0.54

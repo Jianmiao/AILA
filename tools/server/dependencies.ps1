@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [Alias('BuildRoot')]
+    [Ailas('BuildRoot')]
     [string]$DependencyRoot,
     [int]$Parallelism = 4
 )
@@ -58,7 +58,7 @@ function Install-DependencyPatch {
     $canonicalPatch = Join-Path $DependencyRoot "patches/$Name.patch"
     [IO.File]::WriteAllBytes($canonicalPatch, $checked.Bytes)
     $sourcePath = Join-Path $DependencyRoot "sources/$SourceName"
-    # Keep git apply from resolving relative paths against Alia's parent checkout.
+    # Keep git apply from resolving relative paths against Aila's parent checkout.
     if (-not (Test-Path -LiteralPath (Join-Path $sourcePath '.git'))) {
         Invoke-DependencyCommand 'git.exe' @('-C', $sourcePath, 'init',
             '--initial-branch=codex/server-dependency') "init-$SourceName-patch-root"
@@ -127,7 +127,7 @@ $dependencyPrefix = "$prefix;$vcpkgPrefix"
 # vcpkg's Drogon port unconditionally adds TLS/DNS/compression dependencies.
 # Only JsonCpp and zlib use vcpkg; the pinned framework sources are built below.
 $manifest = [ordered]@{
-    name = 'alia-server-dependencies'
+    name = 'aila-server-dependencies'
     'version-string' = '0.1.0'
     'builtin-baseline' = $baseline
     dependencies = @('jsoncpp', 'zlib')
@@ -218,7 +218,7 @@ if (-not $connectionHeader.Contains('virtual size_t pendingWriteBytes() const = 
 # probe prefix, missing extension, changed patch, or changed installed artifact.
 $lock = [ordered]@{
     schemaVersion = 1
-    purpose = 'alia-server-dependencies'
+    purpose = 'aila-server-dependencies'
     pendingWriteBytesApi = 1
     compiler = 'MSVC'
     cxxStandard = 17

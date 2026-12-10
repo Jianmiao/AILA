@@ -23,7 +23,7 @@ void expect_true(
     std::cerr << file << ':' << line << ": expected " << expression << '\n';
 }
 
-#define ALIA_EXPECT_TRUE(results, expression) \
+#define AILA_EXPECT_TRUE(results, expression) \
     expect_true((results), (expression), #expression, __FILE__, __LINE__)
 
 void temporal_pair_patch_source_is_releasable(TestResults& results) {
@@ -32,9 +32,9 @@ void temporal_pair_patch_source_is_releasable(TestResults& results) {
     constexpr int64_t temporal_pair_numel =
         static_cast<int64_t>(hidden_size) * 3 * 2 * patch_size * patch_size;
 
-    ALIA_EXPECT_TRUE(
+    AILA_EXPECT_TRUE(
         results,
-        alia::vision::qwen35_visual_temporal_patch_weight_can_release(
+        aila::vision::qwen35_visual_temporal_patch_weight_can_release(
             temporal_pair_numel, hidden_size, patch_size));
 }
 
@@ -44,22 +44,22 @@ void spatial_patch_source_is_not_releasable(TestResults& results) {
     constexpr int64_t spatial_numel =
         static_cast<int64_t>(hidden_size) * 3 * patch_size * patch_size;
 
-    ALIA_EXPECT_TRUE(
+    AILA_EXPECT_TRUE(
         results,
-        !alia::vision::qwen35_visual_temporal_patch_weight_can_release(
+        !aila::vision::qwen35_visual_temporal_patch_weight_can_release(
             spatial_numel, hidden_size, patch_size));
 }
 
 void invalid_shape_inputs_are_not_releasable(TestResults& results) {
-    ALIA_EXPECT_TRUE(
+    AILA_EXPECT_TRUE(
         results,
-        !alia::vision::qwen35_visual_temporal_patch_weight_can_release(0, 1024, 16));
-    ALIA_EXPECT_TRUE(
+        !aila::vision::qwen35_visual_temporal_patch_weight_can_release(0, 1024, 16));
+    AILA_EXPECT_TRUE(
         results,
-        !alia::vision::qwen35_visual_temporal_patch_weight_can_release(1024, 0, 16));
-    ALIA_EXPECT_TRUE(
+        !aila::vision::qwen35_visual_temporal_patch_weight_can_release(1024, 0, 16));
+    AILA_EXPECT_TRUE(
         results,
-        !alia::vision::qwen35_visual_temporal_patch_weight_can_release(1024, 1024, 0));
+        !aila::vision::qwen35_visual_temporal_patch_weight_can_release(1024, 1024, 0));
 }
 
 }  // namespace
@@ -70,7 +70,7 @@ int main() {
     spatial_patch_source_is_not_releasable(results);
     invalid_shape_inputs_are_not_releasable(results);
 
-    std::cout << "AliaQwen35VisionWeightsTests: " << results.passed
+    std::cout << "AilaQwen35VisionWeightsTests: " << results.passed
               << " passed, " << results.failed << " failed\n";
     return results.failed == 0 ? 0 : 1;
 }

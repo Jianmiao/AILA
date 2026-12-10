@@ -26,13 +26,13 @@ class Context;
 }
 
 class Context {
-    using Trace = alia::diagnostics::ExecutionTrace;
-    using TraceScope = alia::diagnostics::ExecutionScope;
-    using TraceStage = alia::diagnostics::ExecutionStage;
+    using Trace = aila::diagnostics::ExecutionTrace;
+    using TraceScope = aila::diagnostics::ExecutionScope;
+    using TraceStage = aila::diagnostics::ExecutionStage;
 public:
     Context() : Context(nullptr) {}
     explicit Context(Trace* trace, bool enableProfiling = false)
-        : trace_(trace), async_errors_(std::make_shared<alia::AsyncErrorState>()),
+        : trace_(trace), async_errors_(std::make_shared<aila::AsyncErrorState>()),
           q_(select_default_device(),
              [errors = async_errors_](sycl::exception_list exceptions) noexcept {
                  for (const auto& error : exceptions) errors->Record(error);
@@ -85,7 +85,7 @@ public:
         }
         host_budget_.Check(bytes, "Uncached host");
         const auto allocation =
-            alia::memory::AllocateUncachedHost(q_.get_context(), bytes);
+            aila::memory::AllocateUncachedHost(q_.get_context(), bytes);
         bool recorded = false;
         try {
             const auto inserted = alloc_bytes_.emplace(
@@ -103,7 +103,7 @@ public:
             if (recorded) {
                 alloc_bytes_.erase(allocation.ptr);
             }
-            alia::memory::FreeUncachedHost(
+            aila::memory::FreeUncachedHost(
                 allocation.native_context, allocation.ptr);
             throw;
         }
@@ -116,9 +116,9 @@ public:
     void* alloc_large_host(size_t bytes) {
         async_errors_->Rethrow();
         CheckTrace();
-        bytes = alia::memory::LargePageAllocationSize(bytes);
+        bytes = aila::memory::LargePageAllocationSize(bytes);
         host_budget_.Check(bytes, "Large-page host");
-        void* ptr = alia::memory::AllocateLargePages(bytes);
+        void* ptr = aila::memory::AllocateLargePages(bytes);
         bool registered = false;
 #if __has_include(<sycl/ext/oneapi/experimental/register_host_memory.hpp>)
         if (should_register_large_host_memory() &&
@@ -148,7 +148,7 @@ public:
                 } catch (...) {}
             }
 #endif
-            alia::memory::FreeLargePages(ptr, bytes);
+            aila::memory::FreeLargePages(ptr, bytes);
             throw;
         }
     }
@@ -176,15 +176,15 @@ public:
         // Any device free could release a backing buffer containing cached_device_token_.dev_ptr.
         cached_device_token_.valid = false;
         auto it = alloc_bytes_.find(ptr);
-        alia::diagnostics::ExecutionFields fields;
+        aila::diagnostics::ExecutionFields fields;
         AllocationKind kind = AllocationKind::Device;
         void* native_context = nullptr;
         bool host_registered = false;
         if (it != alloc_bytes_.end()) {
             fields.bytes = it->second.bytes;
             fields.memory = it->second.IsHost()
-                                ? alia::diagnostics::TraceMemory::PinnedHost
-                                : alia::diagnostics::TraceMemory::Device;
+                                ? aila::diagnostics::TraceMemory::PinnedHost
+                                : aila::diagnostics::TraceMemory::Device;
             kind = it->second.kind;
             native_context = it->second.native_context;
             host_registered = it->second.host_registered;
@@ -205,10 +205,10 @@ public:
                 } catch (...) {}
             }
 #endif
-            alia::memory::FreeLargePages(ptr, fields.bytes);
+            aila::memory::FreeLargePages(ptr, fields.bytes);
             break;
         case AllocationKind::UncachedHost:
-            alia::memory::FreeUncachedHost(native_context, ptr);
+            aila::memory::FreeUncachedHost(native_context, ptr);
             break;
         case AllocationKind::Device:
         case AllocationKind::PinnedHost:
@@ -223,7 +223,7 @@ public:
     void set_allocation_limits(size_t deviceBytes, size_t pinnedHostBytes) {
         if ((deviceBytes && device_budget_.Current() > deviceBytes) ||
             (pinnedHostBytes && host_budget_.Current() > pinnedHostBytes)) {
-            throw alia::memory::AllocationLimitExceeded("Existing");
+            throw aila::memory::AllocationLimitExceeded("Existing");
         }
         device_budget_.SetLimit(deviceBytes);
         host_budget_.SetLimit(pinnedHostBytes);
@@ -433,7 +433,7 @@ public:
 
 private:
     static inline sycl::device select_default_device() {
-        alia::env::ensure_sycl_runtime_initialized();
+        aila::env::ensure_sycl_runtime_initialized();
         return sycl::device(sycl::default_selector_v);
     }
 
@@ -441,7 +441,7 @@ private:
     Trace* trace_ = nullptr;
     void CheckTrace() const { if (trace_) trace_->Check(); }
     // Declared before q_: it also remains alive in the handler's shared capture.
-    std::shared_ptr<alia::AsyncErrorState> async_errors_;
+    std::shared_ptr<aila::AsyncErrorState> async_errors_;
     sycl::queue q_;
     enum class AllocationKind : unsigned char {
         Device,
@@ -463,14 +463,14 @@ private:
 #ifdef _WIN32
             char* v = nullptr;
             size_t len = 0;
-            if (_dupenv_s(&v, &len, "ALIA_REGISTER_LARGE_HOST_MEMORY") != 0 || !v) {
+            if (_dupenv_s(&v, &len, "AILA_REGISTER_LARGE_HOST_MEMORY") != 0 || !v) {
                 return true;
             }
             const bool ok = !(*v == '0' && v[1] == '\0');
             free(v);
             return ok;
 #else
-            const char* v = std::getenv("ALIA_REGISTER_LARGE_HOST_MEMORY");
+            const char* v = std::getenv("AILA_REGISTER_LARGE_HOST_MEMORY");
             if (!v || !*v) return true;
             return !(v[0] == '0' && v[1] == '\0');
 #endif
@@ -478,7 +478,7 @@ private:
         return enabled;
     }
     std::unordered_map<void*, Allocation> alloc_bytes_;
-    alia::memory::AllocationBudget device_budget_, host_budget_;
+    aila::memory::AllocationBudget device_budget_, host_budget_;
     std::unordered_map<std::type_index, std::shared_ptr<void>> workspaces_;
     std::shared_ptr<aurex::Context> aurex_ctx_;
     void* scratchpad_ = nullptr;

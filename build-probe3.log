@@ -1,0 +1,20 @@
+ninja: Entering directory `E:\ALIA-src\build-merged'
+[1/2] Building CXX object CMakeFiles\AliaQsaAttentionProbe.dir\tests\ops\QsaAttentionProbe.cpp.obj
+FAILED: CMakeFiles/AliaQsaAttentionProbe.dir/tests/ops/QsaAttentionProbe.cpp.obj 
+C:\PROGRA~2\Intel\oneAPI\compiler\2026.2\bin\icx-cl.exe  /nologo /TP -DALIA_HAS_LEVEL_ZERO=1 -DALIA_VERSION=\"0.4.0\" -DNOMINMAX -DWIN32_LEAN_AND_MEAN -IE:\ALIA-src\include -IE:\ALIA-src\third_party\soxr -IE:\ALIA-src\src\utils -IE:\ALIA-src\src\core -IE:\ALIA-src\src\ops -IE:\ALIA-src\src\memory -IE:\ALIA-src\src\models -IE:\ALIA-src\src\audio -IE:\ALIA-src\src\bench -IE:\ALIA-src\src\lora -IE:\ALIA-src\src -IE:\ALIA-src\third_party\dr_libs -IE:\ALIA-src\src\templates\jinja -IE:\ALIA-src -IE:\ALIA-src\third_party\simdjson -IE:\Aurex\include -external:I"C:\Program Files\LevelZeroSDK\1.33.1\include" -external:W0 /DWIN32 /D_WINDOWS /EHsc -O3 -ffast-math /Qstd=c++17 /EHsc /Qftz /O2 /Ob2 /DNDEBUG -MD -fsycl -fsycl-targets=spir64_gen -fno-sycl-rdc -Xs "-device dg2 -options \"-ze-intel-enable-auto-large-GRF-mode -Xfinalizer -SBIDBundle -Xfinalizer -SWSBDepReduction -Xfinalizer -nopresched -Xfinalizer -twoSrcBundleBCR\"" /EHsc -fsycl-device-code-split=per_kernel -fsycl-default-sub-group-size=16 -QMMD -QMT CMakeFiles\AliaQsaAttentionProbe.dir\tests\ops\QsaAttentionProbe.cpp.obj -QMF CMakeFiles\AliaQsaAttentionProbe.dir\tests\ops\QsaAttentionProbe.cpp.obj.d /FoCMakeFiles\AliaQsaAttentionProbe.dir\tests\ops\QsaAttentionProbe.cpp.obj /FdCMakeFiles\AliaQsaAttentionProbe.dir\ -c E:\ALIA-src\tests\ops\QsaAttentionProbe.cpp
+In file included from E:\ALIA-src\tests\ops\QsaAttentionProbe.cpp:15:
+In file included from E:\ALIA-src\src\ops\AttentionOps.cpp:1:
+
+In file included from E:\ALIA-src\src\ops\Ops.hpp:3:
+
+In file included from E:\ALIA-src\src\core\Context.hpp:3:
+
+C:\Program Files (x86)\Intel\oneAPI\compiler\latest\include\sycl\sycl.hpp(53,10): fatal error: 'algorithm' file not found
+
+   53 | #include <algorithm>
+
+      |          ^~~~~~~~~~~
+
+1 error generated.
+
+ninja: build stopped: subcommand failed.

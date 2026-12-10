@@ -19,7 +19,7 @@ void InferenceEngine::align_backend_context_to_sequence(const std::vector<int>& 
         };
 
         if (actual_len > accepted_len) {
-            ALIA_LOG_INFO("%s KV decode overrun: backend_len=%d accepted_len=%d; replaying accepted tail",
+            AILA_LOG_INFO("%s KV decode overrun: backend_len=%d accepted_len=%d; replaying accepted tail",
                           log_tag, actual_len, accepted_len);
             if (!backend_->truncate_kv_cache(prompt_len)) {
                 backend_->reset();
@@ -57,7 +57,7 @@ void InferenceEngine::align_backend_context_to_sequence(const std::vector<int>& 
 
         int final_len = backend_->get_current_context_len();
         if (final_len != accepted_len) {
-            ALIA_LOG_WARN("%s KV context alignment ended at %d, expected %d",
+            AILA_LOG_WARN("%s KV context alignment ended at %d, expected %d",
                           log_tag, final_len, accepted_len);
         }
     }
@@ -79,7 +79,7 @@ Tensor* InferenceEngine::forward_prompt_tokens(const std::vector<int>& token_ids
             const int default_chunk = (model_spec_.family == ModelFamily::Qwen4Exp)
                 ? 8192
                 : (model_spec_.qwen35_text.hidden_size >= 4096 ? 256 : 512);
-            int configured = alia::env::read_int("ALIA_Q35_PREFILL_CHUNK", default_chunk);
+            int configured = aila::env::read_int("AILA_Q35_PREFILL_CHUNK", default_chunk);
             if (configured > 0) {
                 chunk_size = std::max(1, std::min(configured, len));
             }
@@ -103,7 +103,7 @@ Tensor* InferenceEngine::forward_prompt_tokens(const std::vector<int>& token_ids
             }
             const int slice_len = next - pos;
             if (model_spec_.family == ModelFamily::Qwen4Exp) {
-                ALIA_LOG_DEBUG("[Q4E PrefillSlice] start=%d count=%d checkpoint_after=%d", pos, slice_len, checkpoint_after);
+                AILA_LOG_DEBUG("[Q4E PrefillSlice] start=%d count=%d checkpoint_after=%d", pos, slice_len, checkpoint_after);
             }
             ForwardOptions slice_options = options;
             slice_options.checkpoint_after = checkpoint_after;
@@ -180,15 +180,15 @@ std::string InferenceEngine::decode_with_special_tokens(const std::vector<int>& 
 void InferenceEngine::debug_dump_prompt_text(const char* label,
                                 const std::string& prompt_text,
                                 int prompt_tokens) const {
-        if (!alia::env::read_flag("ALIA_DEBUG_PROMPT_TEXT", false)) return;
-        int max_chars = alia::env::read_int("ALIA_DEBUG_PROMPT_TEXT_MAX_CHARS", 20000);
+        if (!aila::env::read_flag("AILA_DEBUG_PROMPT_TEXT", false)) return;
+        int max_chars = aila::env::read_int("AILA_DEBUG_PROMPT_TEXT_MAX_CHARS", 20000);
         std::string shown = prompt_text;
         bool truncated = false;
         if (max_chars > 0 && static_cast<int>(shown.size()) > max_chars) {
             shown.resize(static_cast<size_t>(max_chars));
             truncated = true;
         }
-        ALIA_LOG_INFO("[DebugPromptText] %s tokens=%d chars=%zu%s\n----- BEGIN RENDERED PROMPT -----\n%s\n----- END RENDERED PROMPT -----",
+        AILA_LOG_INFO("[DebugPromptText] %s tokens=%d chars=%zu%s\n----- BEGIN RENDERED PROMPT -----\n%s\n----- END RENDERED PROMPT -----",
                       label,
                       prompt_tokens,
                       prompt_text.size(),
@@ -196,26 +196,26 @@ void InferenceEngine::debug_dump_prompt_text(const char* label,
                       shown.c_str());
     }
 
-alia::chat::ChatRequest InferenceEngine::make_chat_request_from_legacy(
+aila::chat::ChatRequest InferenceEngine::make_chat_request_from_legacy(
         const std::vector<Message>& messages,
         const GenerationConfig& config,
-        const alia::chat::ChatRequest* source_request) const {
-        alia::chat::ChatRequest request;
+        const aila::chat::ChatRequest* source_request) const {
+        aila::chat::ChatRequest request;
         request.generation_config = config;
         request.messages.reserve(messages.size());
         for (size_t i = 0; i < messages.size(); ++i) {
             const auto& legacy_msg = messages[i];
-            alia::chat::ChatMessage msg;
-            msg.role = alia::chat::role_from_string(legacy_msg.role);
+            aila::chat::ChatMessage msg;
+            msg.role = aila::chat::role_from_string(legacy_msg.role);
             for (const auto& part : legacy_msg.content) {
-                alia::chat::ChatContentPart out;
+                aila::chat::ChatContentPart out;
                 out.type = part.type;
                 out.text = part.text;
                 if (part.type == ContentType::Text && !part.text.empty()) {
                     // Strip thinking blocks from assistant history or previous turns
                     // to avoid multi-turn reasoning pollution.
-                    if (msg.role == alia::chat::ChatRole::Assistant || i + 1 < messages.size()) {
-                        out.text = alia::chat::strip_thinking_blocks(part.text);
+                    if (msg.role == aila::chat::ChatRole::Assistant || i + 1 < messages.size()) {
+                        out.text = aila::chat::strip_thinking_blocks(part.text);
                     }
                 }
                 out.uri = part.uri;
@@ -241,8 +241,8 @@ alia::chat::ChatRequest InferenceEngine::make_chat_request_from_legacy(
         return request;
     }
 
-alia::chat::ChatFormatInput InferenceEngine::make_chat_format_input(const alia::chat::ChatRequest& request) const {
-        alia::chat::ChatFormatInput input;
+aila::chat::ChatFormatInput InferenceEngine::make_chat_format_input(const aila::chat::ChatRequest& request) const {
+        aila::chat::ChatFormatInput input;
         input.request = &request;
         input.family = model_spec_.family;
         input.is_qwen35_0p8b =
@@ -265,18 +265,18 @@ std::string InferenceEngine::current_model_family_name() const {
         }
     }
 
-std::string InferenceEngine::tool_choice_name(const alia::chat::ChatRequest& request) const {
+std::string InferenceEngine::tool_choice_name(const aila::chat::ChatRequest& request) const {
         switch (request.tool_choice) {
-        case alia::chat::ToolChoice::None: return "none";
-        case alia::chat::ToolChoice::Required: return "required";
-        case alia::chat::ToolChoice::Function: return "function:" + request.tool_choice_function_name;
-        case alia::chat::ToolChoice::Auto: return "auto";
+        case aila::chat::ToolChoice::None: return "none";
+        case aila::chat::ToolChoice::Required: return "required";
+        case aila::chat::ToolChoice::Function: return "function:" + request.tool_choice_function_name;
+        case aila::chat::ToolChoice::Auto: return "auto";
         }
         return "auto";
     }
 
-std::string InferenceEngine::tool_policy_name(alia::chat::ToolPolicyMode policy) const {
-        return policy == alia::chat::ToolPolicyMode::Strict ? "strict" : "warn";
+std::string InferenceEngine::tool_policy_name(aila::chat::ToolPolicyMode policy) const {
+        return policy == aila::chat::ToolPolicyMode::Strict ? "strict" : "warn";
     }
 
 std::vector<int> InferenceEngine::thinking_close_token_ids() const {
@@ -311,18 +311,18 @@ std::string InferenceEngine::generate(const std::string& user_message,
         chat_session_.add_user_text(user_message);
 
         auto make_session_request = [&]() {
-            alia::chat::ChatRequest request = chat_session_.to_request_without_reasoning();
+            aila::chat::ChatRequest request = chat_session_.to_request_without_reasoning();
             request.generation_config = gen_config;
             return request;
         };
 
-        alia::chat::ChatRequest request = make_session_request();
+        aila::chat::ChatRequest request = make_session_request();
         std::string out = generate_chat_request_text(request, token_callback);
         while (last_error_code_ == EngineErrorCode::ContextOverflow) {
             if (!chat_session_.drop_oldest_turn()) {
                 break;
             }
-            ALIA_LOG_WARN("[Generate] Chat history truncated to fit context window (%zu messages remaining)",
+            AILA_LOG_WARN("[Generate] Chat history truncated to fit context window (%zu messages remaining)",
                           chat_session_.message_count_without_system());
             request = make_session_request();
             out = generate_chat_request_text(request, token_callback);
@@ -333,7 +333,7 @@ std::string InferenceEngine::generate(const std::string& user_message,
             return "";
         }
 
-        alia::chat::AssistantChatResult result = alia::chat::parse_assistant_output(out);
+        aila::chat::AssistantChatResult result = aila::chat::parse_assistant_output(out);
         chat_session_.add_assistant_result(result, false);
         return out;
 
@@ -342,7 +342,7 @@ std::string InferenceEngine::generate(const std::string& user_message,
 std::string InferenceEngine::generate_messages(const std::vector<Message>& messages,
                                   const GenerationConfig& gen_config,
                                   std::function<void(const std::string&)> token_callback,
-                                  const alia::chat::ChatRequest* structured_request) {
+                                  const aila::chat::ChatRequest* structured_request) {
         clear_error();
         last_generation_finish_reason_ = "stop";
         last_generation_prompt_tokens_ = 0;
@@ -384,7 +384,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                 tuned = true;
             }
             if (tuned) {
-                ALIA_LOG_INFO("[Qwen3.5] Applied anti-loop sampling defaults "
+                AILA_LOG_INFO("[Qwen3.5] Applied anti-loop sampling defaults "
                               "(temp=%.2f top_k=%d rep=%.2f pres=%.2f freq=%.2f)",
                               tuned_cfg.temperature, tuned_cfg.top_k,
                               tuned_cfg.repetition_penalty,
@@ -428,7 +428,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                         return "";
                     }
 
-                    alia::vision::VisionEncodeResult encoded;
+                    aila::vision::VisionEncodeResult encoded;
                     std::string vision_err;
                     if (!vision_encoder_->encode_image(p, encoded, &vision_err)) {
                         set_error(EngineErrorCode::RuntimeError,
@@ -446,7 +446,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                                   "Vision embedding size mismatch with language hidden size");
                         return "";
                     }
-                    ALIA_LOG_INFO("[Vision] Encoded image '%s' -> %d tokens",
+                    AILA_LOG_INFO("[Vision] Encoded image '%s' -> %d tokens",
                                   p.uri.c_str(), encoded.token_count);
 
                     ContentPart ph;
@@ -578,19 +578,19 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
             render_messages.push_back(std::move(out_msg));
         }
 
-        alia::chat::ChatRequest chat_request =
+        aila::chat::ChatRequest chat_request =
             make_chat_request_from_legacy(render_messages, tuned_cfg, structured_request);
-        alia::chat::ChatFormatTextResult rendered;
+        aila::chat::ChatFormatTextResult rendered;
         std::string render_error;
         if (!chat_formatter_.render_text(make_chat_format_input(chat_request), true, rendered, &render_error)) {
-            ALIA_LOG_ERROR("[GenerateMessages] Template render failed: %s", render_error.c_str());
+            AILA_LOG_ERROR("[GenerateMessages] Template render failed: %s", render_error.c_str());
             set_error(EngineErrorCode::TemplateError, render_error);
             return "";
         }
         last_generation_template_name_ = rendered.template_name;
-        if (alia::env::read_flag("ALIA_DEBUG_CHAT_TEMPLATE", false) ||
-            alia::env::read_flag("ALIA_DEBUG_PROMPT_TEXT", false)) {
-            ALIA_LOG_INFO("[ChatTemplate] source=%s", rendered.template_name.c_str());
+        if (aila::env::read_flag("AILA_DEBUG_CHAT_TEMPLATE", false) ||
+            aila::env::read_flag("AILA_DEBUG_PROMPT_TEXT", false)) {
+            AILA_LOG_INFO("[ChatTemplate] source=%s", rendered.template_name.c_str());
         }
         std::vector<int> full_ids = tokenizer_.encode(rendered.text);
         auto rendered_ends_with = [](const std::string& text, const std::string& suffix) -> bool {
@@ -607,7 +607,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
             gen_config.snapshot_policy == SnapshotPolicy::ReusablePrefix &&
             total_vision_tokens == 0 && total_audio_tokens == 0) {
             std::string stable_err;
-            alia::chat::ChatFormatTextResult stable_rendered;
+            aila::chat::ChatFormatTextResult stable_rendered;
             if (chat_formatter_.render_text(make_chat_format_input(chat_request), false, stable_rendered, &stable_err)) {
                 std::vector<int> stable_ids = tokenizer_.encode(stable_rendered.text);
                 if (!stable_ids.empty() && stable_ids.size() < full_ids.size() &&
@@ -626,11 +626,11 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                     }
                 }
             } else {
-                ALIA_LOG_WARN("[GenerateMessages] Stable-prefix render failed; skipping recurrent prefill anchor: %s",
+                AILA_LOG_WARN("[GenerateMessages] Stable-prefix render failed; skipping recurrent prefill anchor: %s",
                               stable_err.c_str());
             }
         }
-        if (alia::env::read_flag("ALIA_DEBUG_PROMPT_TEXT", false)) {
+        if (aila::env::read_flag("AILA_DEBUG_PROMPT_TEXT", false)) {
             debug_dump_prompt_text("[GenerateMessages]", rendered.text,
                                    static_cast<int>(full_ids.size()));
         }
@@ -747,8 +747,8 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
             }
             const int text_pos_delta = max_pos + 1 - static_cast<int>(full_ids.size());
             backend_->set_mrope_positions(*ctx_, pos_t, pos_h, pos_w, text_pos_delta);
-            ALIA_LOG_INFO("[Vision] Injecting %zu image embeddings into prompt", total_vision_tokens);
-            ALIA_LOG_INFO("[Vision] Applied multimodal text RoPE positions (delta=%d)", text_pos_delta);
+            AILA_LOG_INFO("[Vision] Injecting %zu image embeddings into prompt", total_vision_tokens);
+            AILA_LOG_INFO("[Vision] Applied multimodal text RoPE positions (delta=%d)", text_pos_delta);
         }
 
         if (total_audio_tokens > 0) {
@@ -778,7 +778,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
 
             backend_->set_embedding_overrides(audio_positions, audio_embeddings_flat, model_spec_.audio.output_dim);
 
-            if (!alia::env::read_flag("ALIA_NO_MROPE", false)) {
+            if (!aila::env::read_flag("AILA_NO_MROPE", false)) {
                 int total_len = static_cast<int>(full_ids.size());
                 std::vector<int> pos_t(total_len), pos_h(total_len), pos_w(total_len);
                 for (int i = 0; i < total_len; ++i) {
@@ -786,25 +786,25 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                 }
                 backend_->set_mrope_positions(*ctx_, pos_t, pos_h, pos_w, 0);
             }
-            ALIA_LOG_INFO("[Audio] Injecting %zu audio embeddings into prompt", total_audio_tokens);
+            AILA_LOG_INFO("[Audio] Injecting %zu audio embeddings into prompt", total_audio_tokens);
         }
 
         int max_ctx = backend_->max_seq_len();
         int total_prompt_len = static_cast<int>(full_ids.size());
         last_generation_prompt_tokens_ = total_prompt_len;
-        bool debug_token_ids = alia::env::read_flag("ALIA_DEBUG_TOKEN_IDS", false);
+        bool debug_token_ids = aila::env::read_flag("AILA_DEBUG_TOKEN_IDS", false);
         if (debug_token_ids) {
             int show_n = std::min<int>(static_cast<int>(full_ids.size()), 64);
-            ALIA_LOG_INFO("[DebugToken] prompt_tokens=%d (showing %d)", total_prompt_len, show_n);
+            AILA_LOG_INFO("[DebugToken] prompt_tokens=%d (showing %d)", total_prompt_len, show_n);
             for (int i = 0; i < show_n; ++i) {
                 int tid = full_ids[(size_t)i];
                 std::string piece = tokenizer_.decode(tid);
-                ALIA_LOG_INFO("[DebugToken] prompt[%d]=%d text='%s'", i, tid, piece.c_str());
+                AILA_LOG_INFO("[DebugToken] prompt[%d]=%d text='%s'", i, tid, piece.c_str());
             }
         }
         int available_decode_tokens = max_ctx - total_prompt_len;
         if (available_decode_tokens <= 0) {
-            ALIA_LOG_WARN("[GenerateMessages] Prompt exceeds context window (prompt=%d max_seq=%d)",
+            AILA_LOG_WARN("[GenerateMessages] Prompt exceeds context window (prompt=%d max_seq=%d)",
                           total_prompt_len, max_ctx);
             set_error(EngineErrorCode::ContextOverflow, "Prompt exceeds context window");
             return "";
@@ -835,7 +835,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
             dg_cfg.max_denoising_steps =
                 std::min(dgc.max_denoising_steps, 25);
             const int steps_override =
-                alia::env::read_int_raw("ALIA_DIFFUSION_STEPS", -1);
+                aila::env::read_int_raw("AILA_DIFFUSION_STEPS", -1);
             if (steps_override > 0) {
                 dg_cfg.max_denoising_steps = steps_override;
             }
@@ -919,7 +919,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                     mtp_->RestoreSnapshot(*mtp_state_, reusable_prefix);
                 }
                 if (requested_reusable_prefix > reusable_prefix) {
-                    ALIA_LOG_INFO("[GenerateMessages] Incremental prefill rollback: requested reuse=%d actual reuse=%d reprefill=%d",
+                    AILA_LOG_INFO("[GenerateMessages] Incremental prefill rollback: requested reuse=%d actual reuse=%d reprefill=%d",
                                   requested_reusable_prefix, reusable_prefix,
                                   requested_reusable_prefix - reusable_prefix);
                 }
@@ -942,10 +942,10 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
         }
 
         if (prefill_start > 0) {
-            ALIA_LOG_INFO("[GenerateMessages] Incremental prefill: reusing %d cached tokens, prefilling %d new tokens",
+            AILA_LOG_INFO("[GenerateMessages] Incremental prefill: reusing %d cached tokens, prefilling %d new tokens",
                           prefill_start, new_tokens_to_prefill);
         } else {
-            ALIA_LOG_INFO("[GenerateMessages] Full prefill: %d tokens", total_prompt_len);
+            AILA_LOG_INFO("[GenerateMessages] Full prefill: %d tokens", total_prompt_len);
         }
 
         if (mtp_state_ && (total_vision_tokens > 0 || total_audio_tokens > 0)) {
@@ -955,7 +955,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
         auto t_start = std::chrono::high_resolution_clock::now();
         Tensor* logits_ptr = nullptr;
         bool tokenwise_prefill = (model_spec_.family == ModelFamily::Qwen35Hybrid || model_spec_.family == ModelFamily::Qwen4Exp) &&
-                                 alia::env::read_flag("ALIA_Q35_PREFILL_TOKENWISE", false);
+                                 aila::env::read_flag("AILA_Q35_PREFILL_TOKENWISE", false);
         if (!tokenwise_prefill) {
             int snapshot_after_len =
                 (recurrent_prefill_anchor > prefill_start &&
@@ -966,7 +966,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                                                new_tokens_to_prefill,
                                                snapshot_after_len, false, forward_options);
         } else {
-            ALIA_LOG_INFO("[Qwen3.5] Tokenwise prefill enabled for debug");
+            AILA_LOG_INFO("[Qwen3.5] Tokenwise prefill enabled for debug");
             int* one_token_device = token_input_staging_.data_as<int>();
             try {
                 for (int i = 0; i < new_tokens_to_prefill; ++i) {
@@ -985,10 +985,10 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
         }
         Tensor& logits = *logits_ptr;
 
-        if (alia::env::read_flag("ALIA_DEBUG_Q35_LOGITS", false)) {
+        if (aila::env::read_flag("AILA_DEBUG_Q35_LOGITS", false)) {
             int vocab = config_.vocab_size;
             std::vector<float> host_logits((size_t)vocab, 0.0f);
-            if (logits.dtype() == alia::DType::f32) {
+            if (logits.dtype() == aila::DType::f32) {
                 ctx_->memcpy_d2h(host_logits.data(), logits.data(),
                                  host_logits.size() * sizeof(float));
             } else {
@@ -1006,11 +1006,11 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
             std::partial_sort(order.begin(), order.begin() + topn, order.end(),
                               [&](int a, int b) { return host_logits[(size_t)a] > host_logits[(size_t)b]; });
 
-            ALIA_LOG_INFO("[DebugLogits] top-%d after prefill:", topn);
+            AILA_LOG_INFO("[DebugLogits] top-%d after prefill:", topn);
             for (int i = 0; i < topn; ++i) {
                 int tid = order[(size_t)i];
                 std::string piece = tokenizer_.decode(tid);
-                ALIA_LOG_INFO("  rank=%d id=%d logit=%.4f text='%s'",
+                AILA_LOG_INFO("  rank=%d id=%d logit=%.4f text='%s'",
                               i + 1, tid, host_logits[(size_t)tid], piece.c_str());
             }
         }
@@ -1043,7 +1043,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
             output_text += piece;
             token_callback(piece);
         };
-        alia::chat::ThinkingBudgetController think_budget;
+        aila::chat::ThinkingBudgetController think_budget;
         think_budget.start(
             restore_open_think_prefix,
             tuned_cfg.thinking_budget_tokens,
@@ -1103,7 +1103,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                 int step_index = generated_count;
                 generated_count++;
                 if (same_token_run >= 48) {
-                    ALIA_LOG_WARN("[GenerateMessages] Loop guard triggered (token=%d run=%d)",
+                    AILA_LOG_WARN("[GenerateMessages] Loop guard triggered (token=%d run=%d)",
                                   current_token, same_token_run);
                     hit_loop_guard = true;
                     stop_decode = true;
@@ -1111,7 +1111,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                 }
                 if (debug_token_ids && step_index < 64) {
                     std::string piece = tokenizer_.decode(current_token);
-                    ALIA_LOG_INFO("[DebugToken] step=%d id=%d text='%s'",
+                    AILA_LOG_INFO("[DebugToken] step=%d id=%d text='%s'",
                                   step_index, current_token, piece.c_str());
                 }
                 if (streaming) {
@@ -1140,7 +1140,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                 if (window_ok) {
                     int check_last = last_token;
                     int check_run = same_token_run;
-                    alia::inference::SamplingInput mtp_sampling{
+                    aila::inference::SamplingInput mtp_sampling{
                         tuned_cfg, generated_token_ids, mtp_rng, false, false};
                     auto win = mtp_->ForwardWindow(q4e_session, *mtp_state_, pending_token, [&](int first) {
                         if (generation_abort_requested_ || tokenizer_.is_eos(first)) return false;
@@ -1243,7 +1243,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                     int step_index = generated_count;
                     generated_count++;
                     if (same_token_run >= 48) {
-                        ALIA_LOG_WARN("[GenerateMessages] Loop guard triggered (token=%d run=%d)",
+                        AILA_LOG_WARN("[GenerateMessages] Loop guard triggered (token=%d run=%d)",
                                       current_token, same_token_run);
                         hit_loop_guard = true;
                         stop_decode = true;
@@ -1252,7 +1252,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
 
                     if (debug_token_ids && step_index < 64) {
                         std::string piece = tokenizer_.decode(current_token);
-                        ALIA_LOG_INFO("[DebugToken] step=%d id=%d text='%s'",
+                        AILA_LOG_INFO("[DebugToken] step=%d id=%d text='%s'",
                                       step_index, current_token, piece.c_str());
                     }
                     if (streaming) {
@@ -1303,7 +1303,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                     int step_index = generated_count;
                     generated_count++;
                     if (same_token_run >= 48) {
-                        ALIA_LOG_WARN("[GenerateMessages] Loop guard triggered (token=%d run=%d)",
+                        AILA_LOG_WARN("[GenerateMessages] Loop guard triggered (token=%d run=%d)",
                                       current_token, same_token_run);
                         hit_loop_guard = true;
                         break;
@@ -1311,7 +1311,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
 
                     if (debug_token_ids && step_index < 64) {
                         std::string piece = tokenizer_.decode(current_token);
-                        ALIA_LOG_INFO("[DebugToken] step=%d id=%d text='%s'",
+                        AILA_LOG_INFO("[DebugToken] step=%d id=%d text='%s'",
                                       step_index, current_token, piece.c_str());
                     }
                     if (streaming) {
@@ -1361,7 +1361,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
                            last_generation_think_close_truncated_);
         last_generation_generated_tokens_ = static_cast<int>(generated_token_ids.size());
         last_generation_finish_reason_ =
-            alia::chat::decode_finish_reason(hit_loop_guard, hit_length, false);
+            aila::chat::decode_finish_reason(hit_loop_guard, hit_length, false);
 
         if (!streaming && !generated_token_ids.empty()) {
             output_text = tokenizer_.decode(generated_token_ids);
@@ -1376,7 +1376,7 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
         }
 
         double ms = std::chrono::duration<double, std::milli>(t_end - t_start).count();
-        ALIA_LOG_INFO("[GenerateMessages] Prompt=%d Generated=%zu in %.2f ms",
+        AILA_LOG_INFO("[GenerateMessages] Prompt=%d Generated=%zu in %.2f ms",
                       total_prompt_len, generated_token_ids.size(), ms);
 
         if (retain_prefix) {
@@ -1393,13 +1393,13 @@ std::string InferenceEngine::generate_messages(const std::vector<Message>& messa
     }
 
 std::string InferenceEngine::generate_chat_request_text(
-        const alia::chat::ChatRequest& request,
+        const aila::chat::ChatRequest& request,
         std::function<void(const std::string&)> token_callback) {
         std::vector<Message> legacy_messages;
         legacy_messages.reserve(request.messages.size());
         for (const auto& chat_msg : request.messages) {
             Message legacy;
-            legacy.role = alia::chat::role_to_string(chat_msg.role);
+            legacy.role = aila::chat::role_to_string(chat_msg.role);
             for (const auto& part : chat_msg.content) {
                 ContentPart out;
                 out.type = part.type;
@@ -1414,16 +1414,16 @@ std::string InferenceEngine::generate_chat_request_text(
         return generate_messages(legacy_messages, request.generation_config, token_callback, &request);
     }
 
-alia::chat::AssistantChatResult InferenceEngine::generate_chat_request_result(
-        const alia::chat::ChatRequest& request,
+aila::chat::AssistantChatResult InferenceEngine::generate_chat_request_result(
+        const aila::chat::ChatRequest& request,
         std::function<void(const std::string&)> token_callback) {
         std::string raw = generate_chat_request_text(request, token_callback);
         if (last_error_code_ != EngineErrorCode::Ok) {
             return {};
         }
-        alia::chat::AssistantChatResult result = alia::chat::parse_assistant_output(raw);
+        aila::chat::AssistantChatResult result = aila::chat::parse_assistant_output(raw);
         result.finish_reason =
-            alia::chat::decode_finish_reason(
+            aila::chat::decode_finish_reason(
                 last_generation_finish_reason_ == "loop_guard",
                 last_generation_finish_reason_ == "length",
                 !result.tool_calls.empty());
@@ -1433,8 +1433,8 @@ alia::chat::AssistantChatResult InferenceEngine::generate_chat_request_result(
         if (last_generation_think_close_truncated_) {
             result.warnings.emplace_back("reasoning budget exhausted but max_new_tokens prevented forced close");
         }
-        const alia::chat::ToolPolicyValidation policy_validation =
-            alia::chat::validate_tool_policy(request, result);
+        const aila::chat::ToolPolicyValidation policy_validation =
+            aila::chat::validate_tool_policy(request, result);
         result.warnings.insert(result.warnings.end(),
                                policy_validation.warnings.begin(),
                                policy_validation.warnings.end());
@@ -1451,20 +1451,20 @@ alia::chat::AssistantChatResult InferenceEngine::generate_chat_request_result(
         return result;
     }
 
-alia::chat::StructuredStreamEvent InferenceEngine::make_final_stream_event(
-        const alia::chat::AssistantChatResult& result) const {
-        return alia::chat::final_stream_event_from_result(result);
+aila::chat::StructuredStreamEvent InferenceEngine::make_final_stream_event(
+        const aila::chat::AssistantChatResult& result) const {
+        return aila::chat::final_stream_event_from_result(result);
     }
 
 int InferenceEngine::generate_chat_request_stream(
-        const alia::chat::ChatRequest& request,
+        const aila::chat::ChatRequest& request,
         ChatStreamCallback callback) {
         if (!callback) {
             set_error(EngineErrorCode::InvalidArgument, "chat stream callback is null");
             return -1;
         }
 
-        alia::chat::StructuredStreamParser parser;
+        aila::chat::StructuredStreamParser parser;
         bool aborted = false;
 
         generation_abort_requested_ = false;
@@ -1474,7 +1474,7 @@ int InferenceEngine::generate_chat_request_stream(
                 return;
             }
 
-            std::vector<alia::chat::StructuredStreamEvent> events;
+            std::vector<aila::chat::StructuredStreamEvent> events;
             parser.push(piece, events);
             for (const auto& event : events) {
                 if (!callback(event)) {
@@ -1485,7 +1485,7 @@ int InferenceEngine::generate_chat_request_stream(
             }
         };
 
-        alia::chat::AssistantChatResult result =
+        aila::chat::AssistantChatResult result =
             generate_chat_request_result(request, token_callback);
         generation_abort_requested_ = false;
 
@@ -1496,7 +1496,7 @@ int InferenceEngine::generate_chat_request_stream(
             return 1;
         }
 
-        std::vector<alia::chat::StructuredStreamEvent> tail_events;
+        std::vector<aila::chat::StructuredStreamEvent> tail_events;
         parser.finish(tail_events);
         for (const auto& event : tail_events) {
             if (!callback(event)) {
@@ -1514,10 +1514,10 @@ std::string InferenceEngine::generate_messages_json(const std::string& messages_
                                        const GenerationConfig& gen_config,
                                        std::function<void(const std::string&)> token_callback) {
         clear_error();
-        alia::chat::ChatRequest request;
+        aila::chat::ChatRequest request;
         std::string parse_error;
-        if (!alia::chat::parse_chat_request_json(messages_json, gen_config, request, &parse_error)) {
-            ALIA_LOG_ERROR("[GenerateMessages] Invalid messages JSON: %s", parse_error.c_str());
+        if (!aila::chat::parse_chat_request_json(messages_json, gen_config, request, &parse_error)) {
+            AILA_LOG_ERROR("[GenerateMessages] Invalid messages JSON: %s", parse_error.c_str());
             set_error(EngineErrorCode::JsonParseError, parse_error);
             return "";
         }
@@ -1528,17 +1528,17 @@ std::string InferenceEngine::generate_chat_json(const std::string& chat_request_
                                    const GenerationConfig& gen_config,
                                    std::function<void(const std::string&)> token_callback) {
         clear_error();
-        alia::chat::ChatRequest request;
+        aila::chat::ChatRequest request;
         std::string parse_error;
-        if (!alia::chat::parse_chat_request_json(chat_request_json, gen_config, request, &parse_error)) {
-            ALIA_LOG_ERROR("[GenerateChatJson] Invalid chat request JSON: %s", parse_error.c_str());
+        if (!aila::chat::parse_chat_request_json(chat_request_json, gen_config, request, &parse_error)) {
+            AILA_LOG_ERROR("[GenerateChatJson] Invalid chat request JSON: %s", parse_error.c_str());
             set_error(EngineErrorCode::JsonParseError, parse_error);
             return "";
         }
 
-        alia::chat::AssistantChatResult result = generate_chat_request_result(request, token_callback);
+        aila::chat::AssistantChatResult result = generate_chat_request_result(request, token_callback);
         if (last_error_code_ != EngineErrorCode::Ok) {
             return "";
         }
-        return alia::chat::assistant_result_to_json(result);
+        return aila::chat::assistant_result_to_json(result);
     }

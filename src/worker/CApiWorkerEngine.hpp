@@ -10,7 +10,7 @@
 #include <unordered_map>
 #include <vector>
 
-namespace alia::worker {
+namespace aila::worker {
 
 // Adapts the in-process C API to the worker dispatcher.
 class CApiWorkerEngine final : public WorkerEngineApi {
@@ -34,22 +34,22 @@ public:
     void set_log_level(int level) override;
 
     bool generate_text(
-        const alia::worker::TextGenerationRequest& request,
+        const aila::worker::TextGenerationRequest& request,
         std::string& output) override;
 
     int generate_stream(
-        const alia::worker::TextGenerationRequest& request,
-        const alia::worker::TokenStreamCallback& token_callback,
-        const alia::worker::StructuredStreamCallback& structured_callback) override;
+        const aila::worker::TextGenerationRequest& request,
+        const aila::worker::TokenStreamCallback& token_callback,
+        const aila::worker::StructuredStreamCallback& structured_callback) override;
 
     bool transcribe(
-        const alia::worker::AsrRequest& request,
+        const aila::worker::AsrRequest& request,
         const std::function<void(std::string_view)>& token_callback,
         std::string& transcript,
         std::string& language) override;
 
     bool transcribe_stream_create(
-        uint64_t id, const alia::worker::AsrStreamConfig& config) override;
+        uint64_t id, const aila::worker::AsrStreamConfig& config) override;
 
     bool transcribe_stream_feed(uint64_t id, const float* samples, size_t count) override;
 
@@ -59,25 +59,25 @@ public:
     bool transcribe_stream_destroy(uint64_t id) noexcept override;
 
     bool process_audio(
-        const alia::worker::AudioRequest& request,
+        const aila::worker::AudioRequest& request,
         std::vector<float>& output) override;
 
     int synthesize_stream(
-        const alia::worker::AudioRequest& request,
-        const alia::worker::AudioStreamCallback& callback) override;
+        const aila::worker::AudioRequest& request,
+        const aila::worker::AudioStreamCallback& callback) override;
 
     bool align(
-        const alia::worker::AlignmentRequest& request,
-        std::vector<alia::worker::AlignedWordResult>& output) override;
+        const aila::worker::AlignmentRequest& request,
+        std::vector<aila::worker::AlignedWordResult>& output) override;
 
-    bool detect(const alia::worker::DetectionRequest& request,
-                std::vector<alia::worker::DetectionResult>& output) override;
+    bool detect(const aila::worker::DetectionRequest& request,
+                std::vector<aila::worker::DetectionResult>& output) override;
 
 private:
-    AliaEngine* engine_ = nullptr;
-    std::unordered_map<uint64_t, AliaTranscribeStream*> asr_streams_;
-    int local_error_code_ = ALIA_OK;
+    AilaEngine* engine_ = nullptr;
+    std::unordered_map<uint64_t, AilaTranscribeStream*> asr_streams_;
+    int local_error_code_ = AILA_OK;
     std::string local_error_message_;
 };
 
-} // namespace alia::worker
+} // namespace aila::worker

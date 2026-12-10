@@ -13,7 +13,7 @@
 #include <vector>
 #include <sycl/sycl.hpp>
 
-namespace alia {
+namespace aila {
 
 class Qwen4ExpExpertExecutor;
 
@@ -23,11 +23,11 @@ inline constexpr int32_t kAdaptiveNotResident = -1;
 /// Configuration for Qwen4ExpAdaptiveCache
 struct AdaptiveCacheConfig {
     // Upper bound for the ping-pong staging depth; the live value is
-    // configurable (ALIA_Q4E_STAGING_SLOTS) so the prefill fill/DMA pipeline
+    // configurable (AILA_Q4E_STAGING_SLOTS) so the prefill fill/DMA pipeline
     // can be deepened at the cost of resident expert slots.
     static constexpr int kMaxStagingSlots = 64;
     // Upper bound for the number of staging banks. The live value is
-    // configurable (ALIA_Q4E_PREFILL_STAGING_BANKS, default 2 = historical
+    // configurable (AILA_Q4E_PREFILL_STAGING_BANKS, default 2 = historical
     // ping-pong); deeper banks let the prefill pump keep host fill and DMA in
     // flight across several chunks at the cost of VRAM/host staging bytes.
     static constexpr int kMaxStagingBanks = 4;
@@ -390,4 +390,4 @@ private:
     mutable AdaptiveCacheStats stats_{};
 };
 
-} // namespace alia
+} // namespace aila

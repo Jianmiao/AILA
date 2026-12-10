@@ -17,16 +17,16 @@
 #include <mutex>
 #include <optional>
 
-namespace alia::proxy {
+namespace aila::proxy {
 namespace {
-namespace chat = alia::chat;
+namespace chat = aila::chat;
 thread_local logging::Source textLogSource;
 class LogScope {
 public:
     explicit LogScope(logging::Source value) : previous(std::move(textLogSource)) {
         static std::once_flag installed;
         std::call_once(installed, [] {
-            alia::set_log_callback([](int level, const char* message, void*) {
+            aila::set_log_callback([](int level, const char* message, void*) {
                 logging::enqueue(textLogSource, level, message ? message : "");
             });
         });
@@ -42,7 +42,7 @@ std::optional<std::string> Environment(const wchar_t* name) {
     if (!length) return std::nullopt;
     std::wstring value(length, L'\0');
     const auto copied = GetEnvironmentVariableW(name, value.data(), length);
-    if (copied >= length) throw LegacyTextError(ALIA_ERR_RUNTIME, "Environment changed during text adapter configuration");
+    if (copied >= length) throw LegacyTextError(AILA_ERR_RUNTIME, "Environment changed during text adapter configuration");
     value.resize(copied);
     const int count = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, value.data(),
         static_cast<int>(value.size()), nullptr, 0, nullptr, nullptr);
@@ -64,7 +64,7 @@ void ValidateConfig(const GenerationConfig& config) {
         !std::isfinite(config.repetition_penalty) || !std::isfinite(config.presence_penalty) ||
         !std::isfinite(config.frequency_penalty) || config.max_new_tokens < 0 ||
         (config.do_sample && config.repetition_penalty <= 0))
-        throw LegacyTextError(ALIA_ERR_INVALID_ARGUMENT, "Generation configuration contains invalid numeric values");
+        throw LegacyTextError(AILA_ERR_INVALID_ARGUMENT, "Generation configuration contains invalid numeric values");
 }
 GenerationConfig Tune(GenerationConfig config, bool hybrid) {
     if (hybrid && config.do_sample) {
@@ -91,29 +91,29 @@ std::unique_ptr<LegacyTextSession> LegacyTextSession::TryCreate(
     const std::string& modelDirectory,
     int capacity, logging::Source source) {
     LogScope logs(source);
-    if (!Flag(L"ALIA_LEGACY_TEXT_V2")) return {};
+    if (!Flag(L"AILA_LEGACY_TEXT_V2")) return {};
     ModelSpec spec;
     std::string error;
-    if (!alia::modelspec::load_from_dir(modelDirectory, spec, &error)) return {};
+    if (!aila::modelspec::load_from_dir(modelDirectory, spec, &error)) return {};
     const bool hybrid = spec.family == ModelFamily::Qwen35Hybrid;
     if ((!hybrid && spec.family != ModelFamily::Qwen3Dense) || spec.vision.enabled || spec.audio_token_id >= 0)
         return {};
     const bool nf4 = spec.is_bitsandbytes_4bit() && spec.quantization.bnb_4bit_quant_type == "nf4";
     if ((!nf4 && spec.is_quantized()) ||
-        (hybrid && !Flag(L"ALIA_Q35_LINEAR_DELTA", true))) return {};
-    const auto scopedKv = Environment(L"ALIA_VLM_KV_QUANT");
-    if (hybrid && scopedKv ? std::atoi(scopedKv->c_str()) != 0 : Flag(L"ALIA_KV_QUANT")) return {};
+        (hybrid && !Flag(L"AILA_Q35_LINEAR_DELTA", true))) return {};
+    const auto scopedKv = Environment(L"AILA_VLM_KV_QUANT");
+    if (hybrid && scopedKv ? std::atoi(scopedKv->c_str()) != 0 : Flag(L"AILA_KV_QUANT")) return {};
     Tokenizer tokenizer;
     if (!tokenizer.load(modelDirectory))
-        throw LegacyTextError(ALIA_ERR_RUNTIME, "Tokenizer could not be loaded from the model directory");
+        throw LegacyTextError(AILA_ERR_RUNTIME, "Tokenizer could not be loaded from the model directory");
     uint32_t chunk = 512;
     if (hybrid) {
-        const auto configured = Environment(L"ALIA_Q35_PREFILL_CHUNK");
+        const auto configured = Environment(L"AILA_Q35_PREFILL_CHUNK");
         if (configured && std::atoi(configured->c_str()) > 0) chunk = static_cast<uint32_t>(std::atoi(configured->c_str()));
-        if (Flag(L"ALIA_Q35_PREFILL_TOKENWISE")) chunk = 1;
+        if (Flag(L"AILA_Q35_PREFILL_TOKENWISE")) chunk = 1;
     }
-    const uint32_t backend = !hybrid ? (nf4 ? ALIA_INFERENCE_QWEN3_NF4 : ALIA_INFERENCE_QWEN3_BF16)
-        : nf4 ? ALIA_INFERENCE_QWEN35_NF4 : ALIA_INFERENCE_QWEN35_BF16;
+    const uint32_t backend = !hybrid ? (nf4 ? AILA_INFERENCE_QWEN3_NF4 : AILA_INFERENCE_QWEN3_BF16)
+        : nf4 ? AILA_INFERENCE_QWEN35_NF4 : AILA_INFERENCE_QWEN35_BF16;
     auto session = CreateLegacyTokenSession(runtimeDirectory, apiDirectory, modelDirectory, backend, static_cast<uint32_t>(capacity), source);
     logging::enqueue(source, 1, "[Inference] Legacy text ABI uses shared Model/Session/Request over IPC v2");
     return std::make_unique<LegacyTextSession>(std::move(spec), std::move(tokenizer), std::move(session), chunk, std::move(source));
@@ -127,7 +127,7 @@ LegacyTextSession::LegacyTextSession(ModelSpec value, Tokenizer tokenizer,
           ? "You are a helpful text assistant. Reply in the user's language when possible. Do not assume images or videos unless explicitly provided."
           : "You are a helpful assistant.") {}
 
-GenerationConfig LegacyTextSession::Config(const AliaGenConfig* input) {
+GenerationConfig LegacyTextSession::Config(const AilaGenConfig* input) {
     GenerationConfig result;
     if (!input) return result;
 #define COPY(field) result.field = input->field
@@ -138,17 +138,17 @@ GenerationConfig LegacyTextSession::Config(const AliaGenConfig* input) {
     result.do_sample = input->do_sample != 0;
     return result;
 }
-GenerationConfig LegacyTextSession::Config(const AliaGenConfigV2* input) {
+GenerationConfig LegacyTextSession::Config(const AilaGenConfigV2* input) {
     GenerationConfig result;
     if (!input) return result;
-    if (!input->struct_size) throw LegacyTextError(ALIA_ERR_INVALID_ARGUMENT, "Generation V2 struct_size must be positive");
-#define COPY(field) if (input->struct_size >= offsetof(AliaGenConfigV2, field) + sizeof(input->field)) result.field = input->field
+    if (!input->struct_size) throw LegacyTextError(AILA_ERR_INVALID_ARGUMENT, "Generation V2 struct_size must be positive");
+#define COPY(field) if (input->struct_size >= offsetof(AilaGenConfigV2, field) + sizeof(input->field)) result.field = input->field
     COPY(max_new_tokens); COPY(temperature); COPY(top_k); COPY(top_p);
     COPY(repetition_penalty); COPY(presence_penalty); COPY(frequency_penalty);
     COPY(decode_chunk_size); COPY(stream_chunk_size); COPY(thinking_budget_tokens); COPY(sampling_seed);
 #undef COPY
-    if (input->struct_size >= offsetof(AliaGenConfigV2, do_sample) + sizeof(input->do_sample)) result.do_sample = input->do_sample != 0;
-    if (input->struct_size >= offsetof(AliaGenConfigV2, use_fixed_seed) + sizeof(input->use_fixed_seed)) result.use_fixed_seed = input->use_fixed_seed != 0;
+    if (input->struct_size >= offsetof(AilaGenConfigV2, do_sample) + sizeof(input->do_sample)) result.do_sample = input->do_sample != 0;
+    if (input->struct_size >= offsetof(AilaGenConfigV2, use_fixed_seed) + sizeof(input->use_fixed_seed)) result.use_fixed_seed = input->use_fixed_seed != 0;
     result.thinking_budget_tokens = std::max(-1, result.thinking_budget_tokens);
     return result;
 }
@@ -161,8 +161,8 @@ chat::ChatFormatInput LegacyTextSession::FormatInput(const chat::ChatRequest& re
     input.tokenizer_chat_template = tokenizer.chat_template();
     input.bos_token = tokenizer.bos_token();
     input.eos_token = tokenizer.eos_token();
-    input.environment_template_text = Environment(L"ALIA_CHAT_TEMPLATE").value_or("");
-    input.environment_template_path = Environment(L"ALIA_CHAT_TEMPLATE_PATH").value_or("");
+    input.environment_template_text = Environment(L"AILA_CHAT_TEMPLATE").value_or("");
+    input.environment_template_path = Environment(L"AILA_CHAT_TEMPLATE_PATH").value_or("");
     return input;
 }
 
@@ -190,7 +190,7 @@ void LegacyTextSession::Align(const std::vector<int>& prompt, const std::vector<
     actual = session->ContextLength();
     Replay(generated, actual - prompt.size(), generated.size());
     if (session->ContextLength() != accepted)
-        throw LegacyTextError(ALIA_ERR_RUNTIME, "Could not restore the accepted generation prefix");
+        throw LegacyTextError(AILA_ERR_RUNTIME, "Could not restore the accepted generation prefix");
 }
 
 LegacyTextSession::Generated LegacyTextSession::GenerateChat(const chat::ChatRequest& request, const TokenCallback& callback) {
@@ -202,27 +202,27 @@ LegacyTextSession::Generated LegacyTextSession::GenerateChat(const chat::ChatReq
     ValidateConfig(config);
     for (const auto& message : request.messages) {
         for (const auto& part : message.content) {
-            if (part.type == ContentType::Image) throw LegacyTextError(ALIA_ERR_VISION_NOT_ENABLED, "Vision content is not enabled for this backend");
-            if (part.type == ContentType::Video) throw LegacyTextError(ALIA_ERR_TEMPLATE, "Video content is not enabled yet in this backend");
-            if (part.type == ContentType::Audio) throw LegacyTextError(ALIA_ERR_RUNTIME, "Audio encoder is not initialized");
+            if (part.type == ContentType::Image) throw LegacyTextError(AILA_ERR_VISION_NOT_ENABLED, "Vision content is not enabled for this backend");
+            if (part.type == ContentType::Video) throw LegacyTextError(AILA_ERR_TEMPLATE, "Video content is not enabled yet in this backend");
+            if (part.type == ContentType::Audio) throw LegacyTextError(AILA_ERR_RUNTIME, "Audio encoder is not initialized");
         }
     }
     chat::ChatFormatTextResult rendered;
     std::string error;
     if (!formatter.render_text(FormatInput(renderedRequest), true, rendered, &error))
-        throw LegacyTextError(ALIA_ERR_TEMPLATE, error);
+        throw LegacyTextError(AILA_ERR_TEMPLATE, error);
     auto full = tokenizer.encode(rendered.text);
-    if (full.empty()) throw LegacyTextError(ALIA_ERR_TEMPLATE, "Chat template encoded an empty prompt");
-    if (full.size() >= session->Capacity()) throw LegacyTextError(ALIA_ERR_CONTEXT_OVERFLOW, "Prompt exceeds context window");
+    if (full.empty()) throw LegacyTextError(AILA_ERR_TEMPLATE, "Chat template encoded an empty prompt");
+    if (full.size() >= session->Capacity()) throw LegacyTextError(AILA_ERR_CONTEXT_OVERFLOW, "Prompt exceeds context window");
     const uint32_t maximum = std::min(static_cast<uint32_t>(config.max_new_tokens), session->Capacity() - static_cast<uint32_t>(full.size()));
     if (maximum > session->MaxGeneratedTokens())
-        throw LegacyTextError(ALIA_ERR_RUNTIME, "Generation exceeds the shared runtime's negotiated token limit");
+        throw LegacyTextError(AILA_ERR_RUNTIME, "Generation exceeds the shared runtime's negotiated token limit");
     // Every generation Request carries at least one prompt token. Reject an
     // impossible reservation before Truncate/Replay changes useful context.
     // Peers may still exhaust the shared credit at Submit; this is a static
     // capacity check, not a reservation of currently available credit.
     if (maximum && maximum >= session->MaxOutstandingTokens())
-        throw LegacyTextError(ALIA_ERR_RUNTIME, "Generation leaves no shared token credit for its required prompt");
+        throw LegacyTextError(AILA_ERR_RUNTIME, "Generation leaves no shared token credit for its required prompt");
 
     const bool restoreThink = hybrid && (EndsWith(rendered.text, "<think>\n") || EndsWith(rendered.text, "<think>\r\n") || EndsWith(rendered.text, "<think>"));
     size_t anchor = 0;
@@ -238,9 +238,9 @@ LegacyTextSession::Generated LegacyTextSession::GenerateChat(const chat::ChatReq
             }
         }
     }
-    AliaInferenceRequestOptions options{};
+    AilaInferenceRequestOptions options{};
     options.struct_size = sizeof(options);
-    options.abi_version = ALIA_INFERENCE_ABI_VERSION;
+    options.abi_version = AILA_INFERENCE_ABI_VERSION;
     options.max_new_tokens = maximum;
     options.prefill_chunk_size = prefillChunk;
     options.do_sample = config.do_sample;
@@ -259,7 +259,7 @@ LegacyTextSession::Generated LegacyTextSession::GenerateChat(const chat::ChatReq
     std::vector<int> closes;
     if (options.thinking_budget_tokens > 0) {
         if (options.thinking_open_token_id < 0 || options.thinking_close_token_id < 0)
-            throw LegacyTextError(ALIA_ERR_TEMPLATE, "Reasoning budget requires tokenizer thinking markers");
+            throw LegacyTextError(AILA_ERR_TEMPLATE, "Reasoning budget requires tokenizer thinking markers");
         closes = {options.thinking_close_token_id};
         const auto suffix = tokenizer.encode("\n\n");
         closes.insert(closes.end(), suffix.begin(), suffix.end());
@@ -274,15 +274,15 @@ LegacyTextSession::Generated LegacyTextSession::GenerateChat(const chat::ChatReq
     for (int id = 0; id < vocab; ++id) if (tokenizer.is_eos(id)) stops.push_back(id);
     options.stop_token_ids = stops.data();
     options.stop_token_count = static_cast<uint32_t>(stops.size());
-    AliaInferenceRequestPolicy policy{};
+    AilaInferenceRequestPolicy policy{};
     policy.struct_size = sizeof(policy);
-    policy.abi_version = ALIA_INFERENCE_ABI_VERSION;
-    policy.thinking_policy = ALIA_INFERENCE_THINKING_CLOSE_ONCE;
-    if (hybrid) policy.prefill_logits_policy = ALIA_INFERENCE_PREFILL_LOGITS_LEGACY;
+    policy.abi_version = AILA_INFERENCE_ABI_VERSION;
+    policy.thinking_policy = AILA_INFERENCE_THINKING_CLOSE_ONCE;
+    if (hybrid) policy.prefill_logits_policy = AILA_INFERENCE_PREFILL_LOGITS_LEGACY;
     // Legacy positive-budget decoding samples on the host even when the
     // device sampler could otherwise handle this top-k configuration.
     if (config.do_sample && (config.thinking_budget_tokens > 0 || config.temperature <= 0 || config.top_p <= 0))
-        policy.sampling_policy = ALIA_INFERENCE_SAMPLING_HOST;
+        policy.sampling_policy = AILA_INFERENCE_SAMPLING_HOST;
 
     size_t common = 0;
     while (common < std::min(cachedIds.size(), full.size()) && cachedIds[common] == full[common]) ++common;
@@ -317,19 +317,19 @@ LegacyTextSession::Generated LegacyTextSession::GenerateChat(const chat::ChatReq
     int last = -1, run = 0;
     const auto cancelAndDrain = [&] {
         stream->Cancel();
-        while (stream->Read().kind != ALIA_INFERENCE_EVENT_TERMINAL) {}
+        while (stream->Read().kind != AILA_INFERENCE_EVENT_TERMINAL) {}
     };
     try {
         for (;;) {
             const auto event = stream->Read();
-            if (event.kind == ALIA_INFERENCE_EVENT_TERMINAL) {
-                if (event.progress.status != ALIA_INFERENCE_COMPLETED)
-                    throw LegacyTextError(ALIA_ERR_RUNTIME, "Text request ended without caller cancellation");
-                generated.finishReason = event.progress.end_reason == ALIA_INFERENCE_END_LENGTH ? "length" : "stop";
+            if (event.kind == AILA_INFERENCE_EVENT_TERMINAL) {
+                if (event.progress.status != AILA_INFERENCE_COMPLETED)
+                    throw LegacyTextError(AILA_ERR_RUNTIME, "Text request ended without caller cancellation");
+                generated.finishReason = event.progress.end_reason == AILA_INFERENCE_END_LENGTH ? "length" : "stop";
                 break;
             }
-            if (event.kind != ALIA_INFERENCE_EVENT_TOKEN || event.token_id < 0 || event.token_id >= vocab)
-                throw LegacyTextError(ALIA_ERR_RUNTIME, "Text request returned an invalid token event");
+            if (event.kind != AILA_INFERENCE_EVENT_TOKEN || event.token_id < 0 || event.token_id >= vocab)
+                throw LegacyTextError(AILA_ERR_RUNTIME, "Text request returned an invalid token event");
             if (tokenizer.is_eos(event.token_id)) { stop = true; break; }
             accepted.push_back(event.token_id);
             run = event.token_id == last ? run + 1 : 1;
@@ -406,14 +406,14 @@ LegacyTextResult LegacyTextSession::Generate(std::string_view method, const std:
                     history.add_assistant_result(chat::parse_assistant_output(generated.text), false);
                     return {std::move(generated.text), generated.aborted};
                 } catch (const LegacyTextError& error) {
-                    if (error.Code() != ALIA_ERR_CONTEXT_OVERFLOW || !history.drop_oldest_turn()) throw;
+                    if (error.Code() != AILA_ERR_CONTEXT_OVERFLOW || !history.drop_oldest_turn()) throw;
                 }
             }
         } catch (...) { history.remove_last_user_message(); throw; }
     }
     chat::ChatRequest request;
     std::string error;
-    if (!chat::parse_chat_request_json(input, config, request, &error)) throw LegacyTextError(ALIA_ERR_JSON_PARSE, error);
+    if (!chat::parse_chat_request_json(input, config, request, &error)) throw LegacyTextError(AILA_ERR_JSON_PARSE, error);
     chat::StructuredStreamParser parser;
     if (structured) callback = [&](const std::string& piece) {
         std::vector<chat::StructuredStreamEvent> events;
@@ -434,15 +434,15 @@ LegacyTextResult LegacyTextSession::Generate(std::string_view method, const std:
     return {chat::assistant_result_to_json(result), false};
 }
 
-int LegacyTextSession::Deliver(const chat::StructuredStreamEvent& input, AliaChatStreamCallback callback, void* userData) {
-    AliaChatStreamEvent event{};
+int LegacyTextSession::Deliver(const chat::StructuredStreamEvent& input, AilaChatStreamCallback callback, void* userData) {
+    AilaChatStreamEvent event{};
     event.struct_size = sizeof(event);
     switch (input.type) {
-    case chat::StructuredStreamEventType::ReasoningDelta: event.type = ALIA_CHAT_STREAM_REASONING_DELTA; break;
-    case chat::StructuredStreamEventType::ContentDelta: event.type = ALIA_CHAT_STREAM_CONTENT_DELTA; break;
-    case chat::StructuredStreamEventType::ToolCallDelta: event.type = ALIA_CHAT_STREAM_TOOL_CALL_DELTA; break;
-    case chat::StructuredStreamEventType::Warning: event.type = ALIA_CHAT_STREAM_WARNING; break;
-    case chat::StructuredStreamEventType::Final: event.type = ALIA_CHAT_STREAM_FINAL; break;
+    case chat::StructuredStreamEventType::ReasoningDelta: event.type = AILA_CHAT_STREAM_REASONING_DELTA; break;
+    case chat::StructuredStreamEventType::ContentDelta: event.type = AILA_CHAT_STREAM_CONTENT_DELTA; break;
+    case chat::StructuredStreamEventType::ToolCallDelta: event.type = AILA_CHAT_STREAM_TOOL_CALL_DELTA; break;
+    case chat::StructuredStreamEventType::Warning: event.type = AILA_CHAT_STREAM_WARNING; break;
+    case chat::StructuredStreamEventType::Final: event.type = AILA_CHAT_STREAM_FINAL; break;
     }
     const auto nullable = [](const std::string& text) { return text.empty() ? nullptr : text.c_str(); };
     event.text = nullable(input.text);
@@ -464,4 +464,4 @@ int LegacyTextSession::Deliver(const chat::StructuredStreamEvent& input, AliaCha
     event.tool_calls_json = nullable(calls);
     return callback(&event, userData);
 }
-} // namespace alia::proxy
+} // namespace aila::proxy

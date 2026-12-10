@@ -4,7 +4,7 @@
 #include <optional>
 #include <string>
 
-namespace alia::server {
+namespace aila::server {
 
 struct HardwareSnapshot {
     std::string gpuName;
@@ -42,4 +42,4 @@ private:
     Impl* impl_ = nullptr;
 };
 
-} // namespace alia::server
+} // namespace aila::server

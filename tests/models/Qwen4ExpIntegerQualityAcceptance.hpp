@@ -63,8 +63,8 @@ struct IntegerQualityReplay {
     int phase=0; // 0 NF4 observation / 1 integer replacement; only count>1 callbacks.
     std::string prefix;
     explicit IntegerQualityReplay(Context& c,Qwen4ExpBnb4Backend& b,const std::string& path):ctx(c),backend(b),prefix(path){
-        auto alloc=[&](int64_t n,alia::DType type){return Tensor::allocate(ctx,{n},type);};
-        const auto bf=alia::DType::bf16,fp=alia::DType::f32,byte=alia::DType::u8,si=alia::DType::s32;
+        auto alloc=[&](int64_t n,aila::DType type){return Tensor::allocate(ctx,{n},type);};
+        const auto bf=aila::DType::bf16,fp=aila::DType::f32,byte=aila::DType::u8,si=aila::DType::s32;
         x=alloc(M*H,bf);reference_h=alloc(M*I,bf);reference_down=alloc(M*H,fp);verify_down=alloc(M*H,fp);h=alloc(M*I,bf);down=alloc(M*H,fp);
         qx=alloc(M*H,byte);qh=alloc(M*I,byte);xs=alloc(M*H/64,fp);hs=alloc(M*I/64,fp);
         weights=alloc(2*I*H,byte);scales=alloc(2*I*H/64,fp);vnni=alloc(M*H,byte);
@@ -256,29 +256,29 @@ struct IntegerQualityReplay {
 
 void test_integer_quality(const std::string& directory,bool state_only=false){
     std::cout<<std::unitbuf<<std::setprecision(10);
-    alia::test::set_env("ALIA_Q35_PREFILL_CHUNK","2048");
+    aila::test::set_env("AILA_Q35_PREFILL_CHUNK","2048");
     InferenceEngine engine;expect(engine.init(directory,2560),"R2b quality model init");
     auto& ctx=Access::Ctx(engine);auto& b=Access::Backend(engine);
-    IntegerQualityReplay replay(ctx,b,alia::env::read_string("ALIA_Q4E_INTEGER_QUALITY_PREFIX","tmp/r2b-quality"));
-    std::ifstream input(alia::env::read_string("ALIA_Q4E_WINDOW_PROMPT_FILE",""));expect(bool(input),"R2b quality prompt");
+    IntegerQualityReplay replay(ctx,b,aila::env::read_string("AILA_Q4E_INTEGER_QUALITY_PREFIX","tmp/r2b-quality"));
+    std::ifstream input(aila::env::read_string("AILA_Q4E_WINDOW_PROMPT_FILE",""));expect(bool(input),"R2b quality prompt");
     const std::string body((std::istreambuf_iterator<char>(input)),std::istreambuf_iterator<char>());
     GenerationConfig config;config.do_sample=false;config.thinking_budget_tokens=0;
-    alia::chat::ChatRequest request;std::string error;
-    expect(alia::chat::parse_chat_request_json(body,config,request,&error),"R2b quality request");
-    expect(request.messages.size()==1 && request.messages[0].role==alia::chat::ChatRole::User,"R2b single user prompt");
+    aila::chat::ChatRequest request;std::string error;
+    expect(aila::chat::parse_chat_request_json(body,config,request,&error),"R2b quality request");
+    expect(request.messages.size()==1 && request.messages[0].role==aila::chat::ChatRole::User,"R2b single user prompt");
     for(auto& part:request.messages[0].content){std::string flat;bool newline=false;for(char c:part.text){if(c=='\r'||c=='\n'){if(!newline)flat+=' ';newline=true;}else{flat+=c;newline=false;}}part.text=std::move(flat);}
-    alia::chat::ChatMessage system;system.role=alia::chat::ChatRole::System;system.content.push_back(alia::chat::ChatContentPart::text_part("You are a helpful assistant."));request.messages.insert(request.messages.begin(),std::move(system));
-    alia::chat::ChatFormatter formatter;alia::chat::ChatFormatTextResult rendered;
+    aila::chat::ChatMessage system;system.role=aila::chat::ChatRole::System;system.content.push_back(aila::chat::ChatContentPart::text_part("You are a helpful assistant."));request.messages.insert(request.messages.begin(),std::move(system));
+    aila::chat::ChatFormatter formatter;aila::chat::ChatFormatTextResult rendered;
     expect(formatter.render_text(engine.make_chat_format_input(request),true,rendered,&error),"R2b format");
     Tokenizer tokenizer;expect(tokenizer.load(directory),"R2b tokenizer");auto prompt=tokenizer.encode(rendered.text);expect(prompt.size()>64 && prompt.size()<2400,"R2b prompt length");
     const auto target=tokenizer.encode("Begin by agreeing on stable identifiers and a single request register. Mara should define the permission decisions and choose a small set of pilot requests. Meanwhile, Jon can prepare the receiving room and arrange the wall inspection. The technician can check the cable route and rehearse restoring a sample backup before connecting the capture workflow to shared storage.");
-    expect(target.size()>=48,"R2b teacher targets");auto id=Tensor::allocate(ctx,{state_only?257:1},alia::DType::s32);
+    expect(target.size()>=48,"R2b teacher targets");auto id=Tensor::allocate(ctx,{state_only?257:1},aila::DType::s32);
     struct Drain{Context& c;~Drain(){try{c.synchronize();}catch(...){}}}drain{ctx};
     if(state_only){
         // Isolate the longer causal check from checkpoint/replay so each job
         // stays inside the runner's 240-second watchdog. Both retain count>1.
-        static const auto part=alia::env::read_string(
-            "ALIA_Q4E_INTEGER_STATE_PART","causal");
+        static const auto part=aila::env::read_string(
+            "AILA_Q4E_INTEGER_STATE_PART","causal");
         expect(part=="causal" || part=="checkpoint","Integer state part");
         const bool causal=part=="causal";
         const int count=causal?257:65,anchor=causal?129:33,tail=count-anchor;

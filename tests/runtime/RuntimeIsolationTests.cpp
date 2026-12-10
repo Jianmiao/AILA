@@ -26,8 +26,8 @@ namespace {
 
 namespace fs = std::filesystem;
 
-#ifndef ALIA_FAKE_WORKER_PATH
-#error ALIA_FAKE_WORKER_PATH must name the built fake worker
+#ifndef AILA_FAKE_WORKER_PATH
+#error AILA_FAKE_WORKER_PATH must name the built fake worker
 #endif
 
 using namespace std::chrono_literals;
@@ -93,7 +93,7 @@ public:
         }
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
         path_ = fs::path(temp_path) /
-            (L"AliaRuntimeIsolation-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+            (L"AilaRuntimeIsolation-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
              std::to_wstring(stamp)) /
             L"插件";
         fs::create_directories(path_);
@@ -156,8 +156,8 @@ private:
 };
 
 fs::path stage_fake_worker(const TempDirectory& temp) {
-    const fs::path source = fs::path(ALIA_FAKE_WORKER_PATH);
-    const fs::path destination = temp.path() / L"AliaWorker.exe";
+    const fs::path source = fs::path(AILA_FAKE_WORKER_PATH);
+    const fs::path destination = temp.path() / L"AilaWorker.exe";
     std::error_code error;
     fs::copy_file(source, destination, fs::copy_options::overwrite_existing, error);
     if (error) {
@@ -166,20 +166,20 @@ fs::path stage_fake_worker(const TempDirectory& temp) {
     return fs::absolute(destination).lexically_normal();
 }
 
-alia::runtime::ExpectedHandshake expected_fake_handshake(std::string build_id = "fake-worker-v1") {
+aila::runtime::ExpectedHandshake expected_fake_handshake(std::string build_id = "fake-worker-v1") {
     return {
-        alia::ipc::kProtocolVersion,
-        alia::ipc::kPublicAbiVersion,
+        aila::ipc::kProtocolVersion,
+        aila::ipc::kPublicAbiVersion,
         std::move(build_id),
     };
 }
 
-alia::ipc::Frame request_frame(
+aila::ipc::Frame request_frame(
     uint64_t request_id,
     std::string method,
     std::string payload_json = "{}",
     std::vector<std::byte> attachment = {}) {
-    alia::ipc::Frame frame;
+    aila::ipc::Frame frame;
     frame.header.request_id = request_id;
     frame.header.kind = "request";
     frame.header.method = std::move(method);
@@ -293,12 +293,12 @@ void expect_path_error(
     const char* test_name,
     const std::string& expected_detail = {}) {
     const std::string message = expect_runtime_error(
-        [&] { (void)alia::runtime::require_worker_executable(candidate); },
+        [&] { (void)aila::runtime::require_worker_executable(candidate); },
         test_name);
     expect(
-        message.find("ALIA_RUNTIME_DLL_DIR") != std::string::npos,
+        message.find("AILA_RUNTIME_DLL_DIR") != std::string::npos,
         test_name,
-        "diagnostic did not name ALIA_RUNTIME_DLL_DIR: " + message);
+        "diagnostic did not name AILA_RUNTIME_DLL_DIR: " + message);
     expect(
         message.find(utf8(normalized_absolute(candidate).wstring())) != std::string::npos,
         test_name,
@@ -314,27 +314,27 @@ void expect_path_error(
 void test_runtime_directory_resolution() {
     constexpr const char* name = "runtime directory resolution";
     TempDirectory temp;
-    const fs::path module = temp.path() / L"AliaShared.dll";
+    const fs::path module = temp.path() / L"AilaShared.dll";
     create_empty_file(module);
-    const fs::path relative_runtime = temp.path() / L"alia_runtime";
+    const fs::path relative_runtime = temp.path() / L"aila_runtime";
     const fs::path absolute_runtime = temp.path() / L"absolute runtime";
     fs::create_directories(relative_runtime);
     fs::create_directories(absolute_runtime);
-    create_empty_file(relative_runtime / L"AliaWorker.exe");
-    create_empty_file(absolute_runtime / L"AliaWorker.exe");
+    create_empty_file(relative_runtime / L"AilaWorker.exe");
+    create_empty_file(absolute_runtime / L"AilaWorker.exe");
 
     expect(
-        alia::runtime::resolve_runtime_directory(module, std::nullopt) ==
+        aila::runtime::resolve_runtime_directory(module, std::nullopt) ==
             normalized_absolute(module.parent_path()),
         name,
         "unset override did not select the proxy directory");
     expect(
-        alia::runtime::resolve_runtime_directory(module, L"alia_runtime") ==
+        aila::runtime::resolve_runtime_directory(module, L"aila_runtime") ==
             normalized_absolute(relative_runtime),
         name,
         "relative override was not based on the proxy directory");
     expect(
-        alia::runtime::resolve_runtime_directory(module, absolute_runtime.wstring()) ==
+        aila::runtime::resolve_runtime_directory(module, absolute_runtime.wstring()) ==
             normalized_absolute(absolute_runtime),
         name,
         "absolute override changed unexpectedly");
@@ -344,15 +344,15 @@ void test_runtime_directory_resolution() {
     CurrentDirectoryRestore restore;
     fs::current_path(different_cwd);
     expect(
-        alia::runtime::resolve_runtime_directory(module, L"alia_runtime") ==
+        aila::runtime::resolve_runtime_directory(module, L"aila_runtime") ==
             normalized_absolute(relative_runtime),
         name,
         "current working directory affected relative resolution");
 
     expect(
-        alia::runtime::resolve_runtime_directory(
+        aila::runtime::resolve_runtime_directory(
             module,
-            std::optional<std::wstring>{L"folder\\..\\.\\alia_runtime"}) ==
+            std::optional<std::wstring>{L"folder\\..\\.\\aila_runtime"}) ==
             normalized_absolute(relative_runtime),
         name,
         "dotted relative override was not lexically normalized");
@@ -364,10 +364,10 @@ void test_worker_validation() {
 
     const fs::path valid = temp.path() / L"valid runtime";
     fs::create_directories(valid);
-    create_empty_file(valid / L"AliaWorker.exe");
+    create_empty_file(valid / L"AilaWorker.exe");
     expect(
-        alia::runtime::require_worker_executable(valid / L".") ==
-            normalized_absolute(valid / L"AliaWorker.exe"),
+        aila::runtime::require_worker_executable(valid / L".") ==
+            normalized_absolute(valid / L"AilaWorker.exe"),
         name,
         "valid worker path was not returned normalized and absolute");
 
@@ -379,41 +379,41 @@ void test_worker_validation() {
 
     const fs::path missing_worker = temp.path() / L"missing worker";
     fs::create_directories(missing_worker);
-    expect_path_error(missing_worker, name, "AliaWorker.exe");
+    expect_path_error(missing_worker, name, "AilaWorker.exe");
 
     const fs::path worker_is_directory = temp.path() / L"worker is directory";
-    fs::create_directories(worker_is_directory / L"AliaWorker.exe");
-    expect_path_error(worker_is_directory, name, "AliaWorker.exe");
+    fs::create_directories(worker_is_directory / L"AilaWorker.exe");
+    expect_path_error(worker_is_directory, name, "AilaWorker.exe");
 }
 
 void test_runtime_directory_override_reads_unicode() {
     constexpr const char* name = "runtime directory override environment read";
-    constexpr const wchar_t* variable = L"ALIA_RUNTIME_DLL_DIR";
+    constexpr const wchar_t* variable = L"AILA_RUNTIME_DLL_DIR";
     EnvironmentRestore restore(variable);
 
     const std::wstring configured = L"C:\\runtime files\\插件\\.\\oneAPI";
     expect(SetEnvironmentVariableW(variable, configured.c_str()) != FALSE, name, "set failed");
     expect(
-        alia::runtime::runtime_directory_override() ==
+        aila::runtime::runtime_directory_override() ==
             std::optional<std::wstring>{configured},
         name,
         "Unicode environment value was not preserved exactly");
 
     expect(SetEnvironmentVariableW(variable, nullptr) != FALSE, name, "unset failed");
     expect(
-        !alia::runtime::runtime_directory_override().has_value(),
+        !aila::runtime::runtime_directory_override().has_value(),
         name,
         "unset variable did not map to nullopt");
 
     expect(SetEnvironmentVariableW(variable, L"") != FALSE, name, "empty set failed");
     expect(
-        !alia::runtime::runtime_directory_override().has_value(),
+        !aila::runtime::runtime_directory_override().has_value(),
         name,
         "empty variable did not map to nullopt");
 }
 
 struct ParsedEnvironment {
-    alia::runtime::EnvironmentMap values;
+    aila::runtime::EnvironmentMap values;
     std::vector<std::wstring> names;
 };
 
@@ -462,23 +462,23 @@ std::vector<wchar_t> make_environment_block(
 
 void test_isolated_environment_replaces_path() {
     constexpr const char* name = "isolated child environment";
-    alia::runtime::EnvironmentMap inherited{
+    aila::runtime::EnvironmentMap inherited{
         {L"Path", L"C:\\HostPython;C:\\HostOneAPI"},
-        {L"ALIA_LOG_LEVEL", L"debug"},
+        {L"AILA_LOG_LEVEL", L"debug"},
         {L"Other", L"retained=value"},
     };
-    const fs::path runtime = L"C:\\Alia Runtime\\插件";
+    const fs::path runtime = L"C:\\Aila Runtime\\插件";
     const fs::path system_root = L"D:\\Windows";
     const std::wstring expected_path =
         runtime.wstring() + L";" + (system_root / L"System32").wstring() + L";" +
         system_root.wstring();
 
     const std::vector<wchar_t> block =
-        alia::runtime::build_isolated_environment(inherited, runtime, system_root);
+        aila::runtime::build_isolated_environment(inherited, runtime, system_root);
     const ParsedEnvironment parsed = parse_serialized_environment(block, name);
 
     expect(parsed.values.size() == 3, name, "variable count changed unexpectedly");
-    expect(parsed.values.at(L"ALIA_LOG_LEVEL") == L"debug", name, "ALIA variable changed");
+    expect(parsed.values.at(L"AILA_LOG_LEVEL") == L"debug", name, "AILA variable changed");
     expect(parsed.values.at(L"OTHER") == L"retained=value", name, "ordinary variable changed");
     expect(parsed.values.at(L"PATH") == expected_path, name, "PATH was not replaced exactly");
     expect(
@@ -487,7 +487,7 @@ void test_isolated_environment_replaces_path() {
         name,
         "host PATH entries leaked into child PATH");
 
-    alia::runtime::CaseInsensitiveLess less;
+    aila::runtime::CaseInsensitiveLess less;
     for (size_t index = 1; index < parsed.names.size(); ++index) {
         expect(
             less(parsed.names[index - 1], parsed.names[index]),
@@ -498,7 +498,7 @@ void test_isolated_environment_replaces_path() {
 
 void test_isolated_environment_scrubs_runtime_instrumentation() {
     constexpr const char* name = "isolated child environment runtime instrumentation scrub";
-    alia::runtime::EnvironmentMap inherited{
+    aila::runtime::EnvironmentMap inherited{
         // torch.xpu-style host instrumentation that must not reach the worker.
         {L"XPTI_TRACE_ENABLE", L"1"},
         {L"XPTI_FRAMEWORK_DISPATCHER", L"xptifw.dll"},
@@ -515,18 +515,18 @@ void test_isolated_environment_scrubs_runtime_instrumentation() {
         {L"SYCL_CACHE_PERSISTENT", L"1"},
         {L"SYCL_CACHE_DIR", L"C:\\HostPython\\libsycl_cache"},
         // Tuning and engine variables that must keep flowing to the worker.
-        {L"ALIA_LOG_LEVEL", L"debug"},
+        {L"AILA_LOG_LEVEL", L"debug"},
         {L"ONEAPI_DEVICE_SELECTOR", L"level_zero:0"},
         {L"ZE_AFFINITY_MASK", L"0"},
         {L"ZE_FLAT_DEVICE_HIERARCHY", L"COMPOSITE"},
         {L"URSULA", L"not a UR_ variable prefix match victim"},
         {L"SYCLONE", L"not a SYCL_CACHE_ variable prefix match victim"},
     };
-    const fs::path runtime = L"C:\\Alia Runtime";
+    const fs::path runtime = L"C:\\Aila Runtime";
     const fs::path system_root = L"C:\\Windows";
 
     const ParsedEnvironment parsed = parse_serialized_environment(
-        alia::runtime::build_isolated_environment(inherited, runtime, system_root),
+        aila::runtime::build_isolated_environment(inherited, runtime, system_root),
         name);
 
     for (const wchar_t* scrubbed : {
@@ -548,7 +548,7 @@ void test_isolated_environment_scrubs_runtime_instrumentation() {
             name,
             "host instrumentation variable leaked into worker: " + utf8(scrubbed));
     }
-    expect(parsed.values.at(L"ALIA_LOG_LEVEL") == L"debug", name, "ALIA variable was dropped");
+    expect(parsed.values.at(L"AILA_LOG_LEVEL") == L"debug", name, "AILA variable was dropped");
     expect(
         parsed.values.at(L"ONEAPI_DEVICE_SELECTOR") == L"level_zero:0",
         name,
@@ -567,28 +567,28 @@ void test_isolated_environment_scrubs_runtime_instrumentation() {
         name,
         "non-prefix SYCL variable was scrubbed");
     expect(
-        alia::runtime::is_scrubbed_runtime_variable(L"xpti_subscribers") &&
-            alia::runtime::is_scrubbed_runtime_variable(L"Ur_Enable_Layers") &&
-            alia::runtime::is_scrubbed_runtime_variable(L"sycl_cache_persistent") &&
-            !alia::runtime::is_scrubbed_runtime_variable(L"ZE_AFFINITY_MASK") &&
-            !alia::runtime::is_scrubbed_runtime_variable(L"SYCL_DEVICE_ALLOWLIST"),
+        aila::runtime::is_scrubbed_runtime_variable(L"xpti_subscribers") &&
+            aila::runtime::is_scrubbed_runtime_variable(L"Ur_Enable_Layers") &&
+            aila::runtime::is_scrubbed_runtime_variable(L"sycl_cache_persistent") &&
+            !aila::runtime::is_scrubbed_runtime_variable(L"ZE_AFFINITY_MASK") &&
+            !aila::runtime::is_scrubbed_runtime_variable(L"SYCL_DEVICE_ALLOWLIST"),
         name,
         "scrub predicate did not match case-insensitively");
 }
 
 void test_isolated_environment_passthrough_restores_variables() {
     constexpr const char* name = "isolated child environment passthrough";
-    alia::runtime::EnvironmentMap inherited{
-        {L"ALIA_WORKER_ENV_PASSTHROUGH", L" ZES_ENABLE_SYSMAN ;; ur_l0_use_copy_engine\t"},
+    aila::runtime::EnvironmentMap inherited{
+        {L"AILA_WORKER_ENV_PASSTHROUGH", L" ZES_ENABLE_SYSMAN ;; ur_l0_use_copy_engine\t"},
         {L"ZES_ENABLE_SYSMAN", L"1"},
         {L"UR_L0_USE_COPY_ENGINE", L"0"},
         {L"XPTI_TRACE_ENABLE", L"1"},
     };
-    const fs::path runtime = L"C:\\Alia Runtime";
+    const fs::path runtime = L"C:\\Aila Runtime";
     const fs::path system_root = L"C:\\Windows";
 
     const ParsedEnvironment parsed = parse_serialized_environment(
-        alia::runtime::build_isolated_environment(inherited, runtime, system_root),
+        aila::runtime::build_isolated_environment(inherited, runtime, system_root),
         name);
 
     expect(
@@ -604,7 +604,7 @@ void test_isolated_environment_passthrough_restores_variables() {
         name,
         "unlisted instrumentation variable was forwarded");
     expect(
-        parsed.values.at(L"ALIA_WORKER_ENV_PASSTHROUGH") ==
+        parsed.values.at(L"AILA_WORKER_ENV_PASSTHROUGH") ==
             L" ZES_ENABLE_SYSMAN ;; ur_l0_use_copy_engine\t",
         name,
         "passthrough configuration variable itself was dropped");
@@ -615,11 +615,11 @@ void test_hidden_drive_environment_entries_are_preserved() {
     const std::vector<wchar_t> source = make_environment_block({
         L"=D:=D:\\work",
         L"=ExitCode=00000000",
-        L"ALIA_LOG_LEVEL=debug",
+        L"AILA_LOG_LEVEL=debug",
         L"Path=C:\\HostPython",
     });
-    const alia::runtime::EnvironmentMap inherited =
-        alia::runtime::parse_environment_block(source);
+    const aila::runtime::EnvironmentMap inherited =
+        aila::runtime::parse_environment_block(source);
 
     expect(inherited.size() == 3, name, "synthetic environment entry count changed");
     expect(inherited.at(L"=d:") == L"D:\\work", name, "hidden drive entry was not parsed");
@@ -627,16 +627,16 @@ void test_hidden_drive_environment_entries_are_preserved() {
         inherited.find(L"=ExitCode") == inherited.end(),
         name,
         "non-drive native pseudo entry was not skipped");
-    expect(inherited.at(L"alia_log_level") == L"debug", name, "ordinary entry was not parsed");
+    expect(inherited.at(L"aila_log_level") == L"debug", name, "ordinary entry was not parsed");
 
-    const std::vector<wchar_t> isolated = alia::runtime::build_isolated_environment(
+    const std::vector<wchar_t> isolated = aila::runtime::build_isolated_environment(
         inherited,
-        fs::path(L"C:\\Alia Runtime"),
+        fs::path(L"C:\\Aila Runtime"),
         fs::path(L"C:\\Windows"));
     const ParsedEnvironment parsed = parse_serialized_environment(isolated, name);
     expect(parsed.values.size() == 3, name, "hidden drive entry changed variable count");
     expect(parsed.values.at(L"=D:") == L"D:\\work", name, "hidden drive entry changed");
-    expect(parsed.values.at(L"ALIA_LOG_LEVEL") == L"debug", name, "ALIA entry changed");
+    expect(parsed.values.at(L"AILA_LOG_LEVEL") == L"debug", name, "AILA entry changed");
     expect(parsed.names.front() == L"=D:", name, "hidden drive entry was not sorted first");
 
     const std::wstring first_entry(isolated.data());
@@ -648,60 +648,60 @@ void test_isolated_environment_validates_entries() {
     const fs::path runtime = L"C:\\runtime";
     const fs::path system_root = L"C:\\Windows";
 
-    alia::runtime::EnvironmentMap bad_equals{{L"BAD=NAME", L"value"}};
+    aila::runtime::EnvironmentMap bad_equals{{L"BAD=NAME", L"value"}};
     (void)expect_runtime_error(
-        [&] { (void)alia::runtime::build_isolated_environment(bad_equals, runtime, system_root); },
+        [&] { (void)aila::runtime::build_isolated_environment(bad_equals, runtime, system_root); },
         name);
 
-    alia::runtime::EnvironmentMap bad_hidden_drive{{L"=1:", L"C:\\work"}};
+    aila::runtime::EnvironmentMap bad_hidden_drive{{L"=1:", L"C:\\work"}};
     (void)expect_runtime_error(
         [&] {
-            (void)alia::runtime::build_isolated_environment(
+            (void)aila::runtime::build_isolated_environment(
                 bad_hidden_drive,
                 runtime,
                 system_root);
         },
         name);
 
-    alia::runtime::EnvironmentMap bad_name_nul;
+    aila::runtime::EnvironmentMap bad_name_nul;
     bad_name_nul.emplace(std::wstring(L"BAD\0NAME", 8), L"value");
     (void)expect_runtime_error(
-        [&] { (void)alia::runtime::build_isolated_environment(bad_name_nul, runtime, system_root); },
+        [&] { (void)aila::runtime::build_isolated_environment(bad_name_nul, runtime, system_root); },
         name);
 
-    alia::runtime::EnvironmentMap bad_value_nul;
+    aila::runtime::EnvironmentMap bad_value_nul;
     bad_value_nul.emplace(L"BAD_VALUE", std::wstring(L"bad\0value", 9));
     (void)expect_runtime_error(
-        [&] { (void)alia::runtime::build_isolated_environment(bad_value_nul, runtime, system_root); },
+        [&] { (void)aila::runtime::build_isolated_environment(bad_value_nul, runtime, system_root); },
         name);
 
-    alia::runtime::EnvironmentMap equals_in_value{{L"LEGAL", L"left=right"}};
+    aila::runtime::EnvironmentMap equals_in_value{{L"LEGAL", L"left=right"}};
     const ParsedEnvironment parsed = parse_serialized_environment(
-        alia::runtime::build_isolated_environment(equals_in_value, runtime, system_root),
+        aila::runtime::build_isolated_environment(equals_in_value, runtime, system_root),
         name);
     expect(parsed.values.at(L"LEGAL") == L"left=right", name, "equals in value was not preserved");
 }
 
 void test_current_environment_and_system_root() {
     constexpr const char* name = "current environment and system root";
-    constexpr const wchar_t* variable = L"ALIA_RUNTIME_ISOLATION_TEST_VALUE";
+    constexpr const wchar_t* variable = L"AILA_RUNTIME_ISOLATION_TEST_VALUE";
     EnvironmentRestore restore(variable);
     const std::wstring value = L"Unicode 插件 value";
     expect(SetEnvironmentVariableW(variable, value.c_str()) != FALSE, name, "set failed");
 
-    const alia::runtime::EnvironmentMap environment = alia::runtime::current_environment();
+    const aila::runtime::EnvironmentMap environment = aila::runtime::current_environment();
     const auto found = environment.find(variable);
     expect(found != environment.end(), name, "current environment omitted test variable");
     expect(found->second == value, name, "current environment changed Unicode value");
 
-    const fs::path system_root = alia::runtime::system_root_directory();
+    const fs::path system_root = aila::runtime::system_root_directory();
     expect(system_root.is_absolute(), name, "system root was not absolute");
     expect(fs::is_directory(system_root), name, "system root was not an existing directory");
 }
 
 void test_proxy_module_path() {
     constexpr const char* name = "proxy module path";
-    const fs::path module_path = alia::runtime::proxy_module_path(GetModuleHandleW(nullptr));
+    const fs::path module_path = aila::runtime::proxy_module_path(GetModuleHandleW(nullptr));
     expect(module_path.is_absolute(), name, "module path was not absolute");
     expect(module_path == module_path.lexically_normal(), name, "module path was not normalized");
     expect(fs::is_regular_file(module_path), name, "module path did not name the test executable");
@@ -710,8 +710,8 @@ void test_proxy_module_path() {
 void test_worker_start_isolates_process_context_and_queues_events() {
     constexpr const char* name = "worker start isolation and queued event pipe";
     EnvironmentRestore path_restore(L"PATH");
-    EnvironmentRestore sentinel_restore(L"ALIA_TEST_SENTINEL");
-    EnvironmentRestore unrelated_handle_restore(L"ALIA_TEST_UNRELATED_HANDLE");
+    EnvironmentRestore sentinel_restore(L"AILA_TEST_SENTINEL");
+    EnvironmentRestore unrelated_handle_restore(L"AILA_TEST_UNRELATED_HANDLE");
     EnvironmentRestore xpti_restore(L"XPTI_SUBSCRIBERS");
     EnvironmentRestore ur_restore(L"UR_ENABLE_LAYERS");
     expect(
@@ -719,7 +719,7 @@ void test_worker_start_isolates_process_context_and_queues_events() {
         name,
         "could not install synthetic host PATH");
     expect(
-        SetEnvironmentVariableW(L"ALIA_TEST_SENTINEL", L"retained-插件") != FALSE,
+        SetEnvironmentVariableW(L"AILA_TEST_SENTINEL", L"retained-插件") != FALSE,
         name,
         "could not install inherited sentinel");
     expect(
@@ -736,7 +736,7 @@ void test_worker_start_isolates_process_context_and_queues_events() {
     inheritable_security.nLength = sizeof(inheritable_security);
     inheritable_security.bInheritHandle = TRUE;
     const std::wstring unrelated_event_name =
-        L"Local\\AliaNoInherit-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
+        L"Local\\AilaNoInherit-" + std::to_wstring(GetCurrentProcessId()) + L"-" +
         std::to_wstring(std::chrono::steady_clock::now().time_since_epoch().count());
     TestHandle unrelated_handle(CreateEventW(
         &inheritable_security,
@@ -748,7 +748,7 @@ void test_worker_start_isolates_process_context_and_queues_events() {
         std::to_wstring(reinterpret_cast<uintptr_t>(unrelated_handle.get()));
     expect(
         SetEnvironmentVariableW(
-            L"ALIA_TEST_UNRELATED_HANDLE",
+            L"AILA_TEST_UNRELATED_HANDLE",
             unrelated_handle_value.c_str()) != FALSE,
         name,
         "could not publish unrelated test handle value");
@@ -758,14 +758,14 @@ void test_worker_start_isolates_process_context_and_queues_events() {
     const fs::path runtime = normalized_absolute(temp.path());
     const fs::path expected_runtime = long_existing_path(runtime);
     const fs::path expected_worker = long_existing_path(worker);
-    alia::runtime::WorkerProcess process;
+    aila::runtime::WorkerProcess process;
     process.start(runtime, worker, expected_fake_handshake());
 
     expect(process.healthy(), name, "worker was not healthy after its handshake");
-    const alia::ipc::Frame response =
+    const aila::ipc::Frame response =
         process.request(request_frame(10, "test.inspect"), 2s);
     const Inspection inspection = parse_inspection(response.header.payload_json, name);
-    const fs::path system_root = alia::runtime::system_root_directory();
+    const fs::path system_root = aila::runtime::system_root_directory();
     const std::wstring expected_path =
         expected_runtime.wstring() + L";" +
         (system_root / L"System32").lexically_normal().wstring() + L";" +
@@ -809,7 +809,7 @@ void test_worker_start_isolates_process_context_and_queues_events() {
         "STARTUPINFOEX handle list leaked an unrelated inheritable handle");
 
     process.shutdown(2s);
-    const std::vector<alia::ipc::Frame> events = process.take_events();
+    const std::vector<aila::ipc::Frame> events = process.take_events();
     expect(events.size() == 1, name, "event pipe did not queue exactly one fake log event");
     expect(events.front().header.kind == "event", name, "event kind changed");
     expect(events.front().header.method == "log", name, "event method changed");
@@ -822,11 +822,11 @@ void test_worker_start_isolates_process_context_and_queues_events() {
 
 void test_worker_start_passthrough_forwards_requested_variable() {
     constexpr const char* name = "worker start environment passthrough";
-    EnvironmentRestore passthrough_restore(L"ALIA_WORKER_ENV_PASSTHROUGH");
+    EnvironmentRestore passthrough_restore(L"AILA_WORKER_ENV_PASSTHROUGH");
     EnvironmentRestore xpti_restore(L"XPTI_SUBSCRIBERS");
     EnvironmentRestore ur_restore(L"UR_ENABLE_LAYERS");
     expect(
-        SetEnvironmentVariableW(L"ALIA_WORKER_ENV_PASSTHROUGH", L"UR_ENABLE_LAYERS") != FALSE,
+        SetEnvironmentVariableW(L"AILA_WORKER_ENV_PASSTHROUGH", L"UR_ENABLE_LAYERS") != FALSE,
         name,
         "could not configure passthrough list");
     expect(
@@ -842,9 +842,9 @@ void test_worker_start_passthrough_forwards_requested_variable() {
 
     TempDirectory temp;
     const fs::path worker = stage_fake_worker(temp);
-    alia::runtime::WorkerProcess process;
+    aila::runtime::WorkerProcess process;
     process.start(temp.path(), worker, expected_fake_handshake());
-    const alia::ipc::Frame response =
+    const aila::ipc::Frame response =
         process.request(request_frame(11, "test.inspect"), 2s);
     const Inspection inspection = parse_inspection(response.header.payload_json, name);
     expect(
@@ -862,21 +862,21 @@ void test_worker_request_framing_is_repeatable() {
     constexpr const char* name = "worker request framing";
     TempDirectory temp;
     const fs::path worker = stage_fake_worker(temp);
-    alia::runtime::WorkerProcess process;
+    aila::runtime::WorkerProcess process;
     process.start(temp.path(), worker, expected_fake_handshake());
 
-    const alia::ipc::Frame first_request =
+    const aila::ipc::Frame first_request =
         request_frame(41, "test.ping", "{\"sequence\":1}", bytes({0, 1, 127, 255}));
-    const alia::ipc::Frame first = process.request(first_request, 2s);
+    const aila::ipc::Frame first = process.request(first_request, 2s);
     expect(first.header.request_id == 41, name, "first response request ID changed");
     expect(first.header.kind == "result", name, "first response kind was not result");
     expect(first.header.method == "test.ping", name, "first response method changed");
     expect(first.header.payload_json == "{\"sequence\":1}", name, "first payload changed");
     expect(first.attachment == first_request.attachment, name, "first attachment changed");
 
-    const alia::ipc::Frame second_request =
+    const aila::ipc::Frame second_request =
         request_frame(42, "test.ping", "{\"sequence\":2}", bytes({9, 8, 7}));
-    const alia::ipc::Frame second = process.request(second_request, 2s);
+    const aila::ipc::Frame second = process.request(second_request, 2s);
     expect(second.header.request_id == 42, name, "second response request ID changed");
     expect(second.header.kind == "result", name, "second response kind was not result");
     expect(second.header.payload_json == "{\"sequence\":2}", name, "second payload changed");
@@ -889,9 +889,9 @@ void test_worker_stream_preserves_unrelated_log_events() {
     constexpr const char* name = "worker stream preserves unrelated logs";
     TempDirectory temp;
     const fs::path worker = stage_fake_worker(temp);
-    alia::runtime::WorkerProcess process;
+    aila::runtime::WorkerProcess process;
     process.start(temp.path(), worker, expected_fake_handshake());
-    alia::ipc::Frame initialized;
+    aila::ipc::Frame initialized;
     try {
         initialized = process.request(
             request_frame(51, "engine.init", R"({"model":"m","maxSeqLen":1024})"), 2s);
@@ -901,14 +901,14 @@ void test_worker_stream_preserves_unrelated_log_events() {
     expect(initialized.header.kind == "result", name, "fake engine init failed");
 
     size_t stream_events = 0;
-    const alia::ipc::Frame response = process.request_stream(
+    const aila::ipc::Frame response = process.request_stream(
         request_frame(52, "generate.stream", R"({"input":"x","config":null})"),
-        [&](const alia::ipc::Frame& event) {
+        [&](const aila::ipc::Frame& event) {
             ++stream_events;
             if (event.header.payload_json.find("\"event\":\"end\"") != std::string::npos) {
-                return alia::runtime::WorkerProcess::StreamEventAction::End;
+                return aila::runtime::WorkerProcess::StreamEventAction::End;
             }
-            return alia::runtime::WorkerProcess::StreamEventAction::Continue;
+            return aila::runtime::WorkerProcess::StreamEventAction::Continue;
         },
         2s);
     expect(response.header.kind == "result", name, "stream request failed");
@@ -926,7 +926,7 @@ void test_event_transport_rejects_invalid_protocol_and_abi() {
     for (const char* method : {"test.invalid-event-protocol", "test.invalid-event-abi"}) {
         TempDirectory temp;
         const fs::path worker = stage_fake_worker(temp);
-        alia::runtime::WorkerProcess process;
+        aila::runtime::WorkerProcess process;
         process.start(temp.path(), worker, expected_fake_handshake());
         const auto started = std::chrono::steady_clock::now();
         const std::string error = expect_runtime_error(
@@ -938,8 +938,8 @@ void test_event_transport_rejects_invalid_protocol_and_abi() {
                name,
                "invalid event error was not actionable: " + error);
         for (const auto& queued : process.take_events()) {
-            expect(queued.header.protocol == alia::ipc::kProtocolVersion &&
-                       queued.header.abi == alia::ipc::kPublicAbiVersion,
+            expect(queued.header.protocol == aila::ipc::kProtocolVersion &&
+                       queued.header.abi == aila::ipc::kPublicAbiVersion,
                    name,
                    "invalid event escaped through take_events");
         }
@@ -952,7 +952,7 @@ void test_worker_log_handler_receives_valid_logs_and_rejects_malformed_logs() {
     constexpr const char* name = "worker log event validation";
     TempDirectory temp;
     const fs::path worker = stage_fake_worker(temp);
-    alia::runtime::WorkerProcess process;
+    aila::runtime::WorkerProcess process;
     std::mutex capture_mutex;
     std::vector<std::pair<int, std::string>> captured;
     process.set_log_handler([&](int level, std::string_view message) {
@@ -989,9 +989,9 @@ void test_stream_timeout_during_slow_callback_is_bounded() {
     constexpr const char* name = "stream timeout during slow callback";
     TempDirectory temp;
     const fs::path worker = stage_fake_worker(temp);
-    alia::runtime::WorkerProcess process;
+    aila::runtime::WorkerProcess process;
     process.start(temp.path(), worker, expected_fake_handshake());
-    const alia::ipc::Frame initialized = process.request(
+    const aila::ipc::Frame initialized = process.request(
         request_frame(62, "engine.init", R"({"model":"m","maxSeqLen":1024})"), 2s);
     expect(initialized.header.kind == "result", name, "fake engine init failed");
 
@@ -1002,10 +1002,10 @@ void test_stream_timeout_during_slow_callback_is_bounded() {
                 request_frame(
                     63,
                     "generate.stream",
-                    R"({"input":"__alia_stream_slow_response__","config":null})"),
-                [&](const alia::ipc::Frame&) {
+                    R"({"input":"__aila_stream_slow_response__","config":null})"),
+                [&](const aila::ipc::Frame&) {
                     std::this_thread::sleep_for(150ms);
-                    return alia::runtime::WorkerProcess::StreamEventAction::Cancel;
+                    return aila::runtime::WorkerProcess::StreamEventAction::Cancel;
                 },
                 50ms);
         },
@@ -1024,7 +1024,7 @@ void test_external_stream_cancel_reaps_worker_that_stops_draining_commands() {
     constexpr const char* name = "external stream cancel with non-draining worker";
     TempDirectory temp;
     const fs::path worker = stage_fake_worker(temp);
-    alia::runtime::WorkerProcess process;
+    aila::runtime::WorkerProcess process;
     process.start(temp.path(), worker, expected_fake_handshake());
     expect(process.request(
                request_frame(64, "engine.init", R"({"model":"m","maxSeqLen":1024})"),
@@ -1037,12 +1037,12 @@ void test_external_stream_cancel_reaps_worker_that_stops_draining_commands() {
             (void)process.request_stream(
                 request_frame(
                     65, "tts.synthesize_stream",
-                    R"({"text":"__alia_tts_ignore_cancel__","referenceAudioPath":null,"speakerName":null,"instructText":null,"language":null,"config":null})"),
-                [](const alia::ipc::Frame& event) {
+                    R"({"text":"__aila_tts_ignore_cancel__","referenceAudioPath":null,"speakerName":null,"instructText":null,"language":null,"config":null})"),
+                [](const aila::ipc::Frame& event) {
                     return event.header.payload_json.find("\"event\":\"end\"") !=
                             std::string::npos
-                        ? alia::runtime::WorkerProcess::StreamEventAction::End
-                        : alia::runtime::WorkerProcess::StreamEventAction::Continue;
+                        ? aila::runtime::WorkerProcess::StreamEventAction::End
+                        : aila::runtime::WorkerProcess::StreamEventAction::Continue;
                 },
                 10s,
                 [] { return true; },
@@ -1063,7 +1063,7 @@ void test_worker_shutdown_is_bounded_idempotent_and_leak_free() {
     {
         TempDirectory temp;
         const fs::path worker = stage_fake_worker(temp);
-        alia::runtime::WorkerProcess process;
+        aila::runtime::WorkerProcess process;
         process.start(temp.path(), worker, expected_fake_handshake());
         const auto started = std::chrono::steady_clock::now();
         process.shutdown(2s);
@@ -1084,7 +1084,7 @@ void test_worker_shutdown_is_bounded_idempotent_and_leak_free() {
     {
         TempDirectory temp;
         const fs::path worker = stage_fake_worker(temp);
-        alia::runtime::WorkerProcess process;
+        aila::runtime::WorkerProcess process;
         process.start(temp.path(), worker, expected_fake_handshake());
     }
     expect(
@@ -1099,14 +1099,14 @@ void test_worker_shutdown_is_bounded_idempotent_and_leak_free() {
 
 void test_worker_shutdown_escalates_when_worker_ignores_request() {
     constexpr const char* name = "worker ignored shutdown escalation";
-    EnvironmentRestore mode_restore(L"ALIA_FAKE_WORKER_MODE");
-    expect(SetEnvironmentVariableW(L"ALIA_FAKE_WORKER_MODE", L"ignore-shutdown") != FALSE,
+    EnvironmentRestore mode_restore(L"AILA_FAKE_WORKER_MODE");
+    expect(SetEnvironmentVariableW(L"AILA_FAKE_WORKER_MODE", L"ignore-shutdown") != FALSE,
            name, "could not configure fake worker mode");
     const DWORD handles_before = process_handle_count();
     {
         TempDirectory temp;
         const fs::path worker = stage_fake_worker(temp);
-        alia::runtime::WorkerProcess process;
+        aila::runtime::WorkerProcess process;
         process.start(temp.path(), worker, expected_fake_handshake());
         const auto started = std::chrono::steady_clock::now();
         process.shutdown(200ms);
@@ -1124,7 +1124,7 @@ void test_worker_crash_fails_request_without_hanging() {
     constexpr const char* name = "worker crash request failure";
     TempDirectory temp;
     const fs::path worker = stage_fake_worker(temp);
-    alia::runtime::WorkerProcess process;
+    aila::runtime::WorkerProcess process;
     process.start(temp.path(), worker, expected_fake_handshake());
 
     const auto started = std::chrono::steady_clock::now();
@@ -1153,7 +1153,7 @@ void test_worker_partial_response_obeys_request_deadline() {
     constexpr const char* name = "worker partial response deadline";
     TempDirectory temp;
     const fs::path worker = stage_fake_worker(temp);
-    alia::runtime::WorkerProcess process;
+    aila::runtime::WorkerProcess process;
     process.start(temp.path(), worker, expected_fake_handshake());
 
     const auto started = std::chrono::steady_clock::now();
@@ -1174,14 +1174,14 @@ void test_worker_partial_response_obeys_request_deadline() {
 
 void test_worker_blocked_write_obeys_request_deadline() {
     constexpr const char* name = "worker blocked write deadline";
-    EnvironmentRestore mode_restore(L"ALIA_FAKE_WORKER_MODE");
+    EnvironmentRestore mode_restore(L"AILA_FAKE_WORKER_MODE");
     expect(
-        SetEnvironmentVariableW(L"ALIA_FAKE_WORKER_MODE", L"stop-reading") != FALSE,
+        SetEnvironmentVariableW(L"AILA_FAKE_WORKER_MODE", L"stop-reading") != FALSE,
         name,
         "could not configure fake worker mode");
     TempDirectory temp;
     const fs::path worker = stage_fake_worker(temp);
-    alia::runtime::WorkerProcess process;
+    aila::runtime::WorkerProcess process;
     process.start(temp.path(), worker, expected_fake_handshake());
 
     std::vector<std::byte> attachment(8 * 1024 * 1024, std::byte{0x5a});
@@ -1203,14 +1203,14 @@ void test_worker_blocked_write_obeys_request_deadline() {
 
 void test_worker_partial_handshake_obeys_start_deadline() {
     constexpr const char* name = "worker partial handshake deadline";
-    EnvironmentRestore mode_restore(L"ALIA_FAKE_WORKER_MODE");
+    EnvironmentRestore mode_restore(L"AILA_FAKE_WORKER_MODE");
     expect(
-        SetEnvironmentVariableW(L"ALIA_FAKE_WORKER_MODE", L"partial-handshake") != FALSE,
+        SetEnvironmentVariableW(L"AILA_FAKE_WORKER_MODE", L"partial-handshake") != FALSE,
         name,
         "could not configure fake worker mode");
     TempDirectory temp;
     const fs::path worker = stage_fake_worker(temp);
-    alia::runtime::WorkerProcess process;
+    aila::runtime::WorkerProcess process;
 
     const auto started = std::chrono::steady_clock::now();
     const std::string error = expect_runtime_error(
@@ -1233,47 +1233,47 @@ void test_worker_partial_handshake_obeys_start_deadline() {
 void test_worker_executable_reparse_points_are_rejected() {
     constexpr const char* name = "worker executable reparse containment";
     expect(
-        alia::runtime::detail::worker_file_attributes_are_safe(FILE_ATTRIBUTE_ARCHIVE),
+        aila::runtime::detail::worker_file_attributes_are_safe(FILE_ATTRIBUTE_ARCHIVE),
         name,
         "ordinary worker file attributes were rejected");
     expect(
-        !alia::runtime::detail::worker_file_attributes_are_safe(
+        !aila::runtime::detail::worker_file_attributes_are_safe(
             FILE_ATTRIBUTE_ARCHIVE | FILE_ATTRIBUTE_REPARSE_POINT),
         name,
         "reparse-point worker attributes were accepted");
     expect(
-        !alia::runtime::detail::worker_file_attributes_are_safe(FILE_ATTRIBUTE_DIRECTORY),
+        !aila::runtime::detail::worker_file_attributes_are_safe(FILE_ATTRIBUTE_DIRECTORY),
         name,
         "directory worker attributes were accepted");
     expect(
-        !alia::runtime::detail::worker_file_attributes_are_safe(INVALID_FILE_ATTRIBUTES),
+        !aila::runtime::detail::worker_file_attributes_are_safe(INVALID_FILE_ATTRIBUTES),
         name,
         "invalid worker attributes were accepted");
     expect(
-        alia::runtime::detail::runtime_component_attributes_are_safe(
+        aila::runtime::detail::runtime_component_attributes_are_safe(
             FILE_ATTRIBUTE_DIRECTORY),
         name,
         "ordinary runtime directory attributes were rejected");
     expect(
-        !alia::runtime::detail::runtime_component_attributes_are_safe(
+        !aila::runtime::detail::runtime_component_attributes_are_safe(
             FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT),
         name,
         "reparse runtime component attributes were accepted");
     expect(
-        !alia::runtime::detail::runtime_component_attributes_are_safe(FILE_ATTRIBUTE_ARCHIVE),
+        !aila::runtime::detail::runtime_component_attributes_are_safe(FILE_ATTRIBUTE_ARCHIVE),
         name,
         "non-directory runtime component attributes were accepted");
 
     TempDirectory temp;
-    const fs::path link = temp.path() / L"AliaWorker.exe";
-    const fs::path target = fs::absolute(fs::path(ALIA_FAKE_WORKER_PATH)).lexically_normal();
+    const fs::path link = temp.path() / L"AilaWorker.exe";
+    const fs::path target = fs::absolute(fs::path(AILA_FAKE_WORKER_PATH)).lexically_normal();
     DWORD flags = SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
     BOOL created = CreateSymbolicLinkW(link.c_str(), target.c_str(), flags);
     if (created == FALSE && GetLastError() == ERROR_INVALID_PARAMETER) {
         created = CreateSymbolicLinkW(link.c_str(), target.c_str(), 0);
     }
     if (created != FALSE) {
-        alia::runtime::WorkerProcess process;
+        aila::runtime::WorkerProcess process;
         const std::string error = expect_runtime_error(
             [&] { process.start(temp.path(), link, expected_fake_handshake()); },
             name);
@@ -1287,7 +1287,7 @@ void test_worker_executable_reparse_points_are_rejected() {
     fs::create_directories(real_runtime);
     fs::copy_file(
         target,
-        real_runtime / L"AliaWorker.exe",
+        real_runtime / L"AilaWorker.exe",
         fs::copy_options::overwrite_existing);
     const fs::path runtime_link = temp.path() / L"runtime link";
     flags = SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE;
@@ -1299,12 +1299,12 @@ void test_worker_executable_reparse_points_are_rejected() {
             SYMBOLIC_LINK_FLAG_DIRECTORY);
     }
     if (created != FALSE) {
-        alia::runtime::WorkerProcess process;
+        aila::runtime::WorkerProcess process;
         const std::string error = expect_runtime_error(
             [&] {
                 process.start(
                     runtime_link,
-                    runtime_link / L"AliaWorker.exe",
+                    runtime_link / L"AilaWorker.exe",
                     expected_fake_handshake());
             },
             name);
@@ -1319,7 +1319,7 @@ void test_worker_handshake_mismatch_reaps_process() {
     constexpr const char* name = "worker handshake mismatch";
     TempDirectory temp;
     const fs::path worker = stage_fake_worker(temp);
-    alia::runtime::WorkerProcess process;
+    aila::runtime::WorkerProcess process;
     const auto started = std::chrono::steady_clock::now();
     const std::string error = expect_runtime_error(
         [&] {
@@ -1373,7 +1373,7 @@ int main() {
         test_worker_partial_handshake_obeys_start_deadline();
         test_worker_executable_reparse_points_are_rejected();
         test_worker_handshake_mismatch_reaps_process();
-        std::cout << "AliaRuntimeIsolationTests passed\n";
+        std::cout << "AilaRuntimeIsolationTests passed\n";
         return 0;
     } catch (const std::exception& exception) {
         std::cerr << exception.what() << '\n';

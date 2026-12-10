@@ -32,14 +32,14 @@ $targetWorkDir = if ([string]::IsNullOrWhiteSpace($WorkDir)) {
 New-Item -ItemType Directory -Force -Path $agentDir, $sessionDir, $targetWorkDir | Out-Null
 
 $settings = @{
-    defaultProvider = 'alia'
+    defaultProvider = 'aila'
     defaultModel    = $ModelId
     defaultTools    = @($Tools.Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_ })
     compaction      = @{
         reserveTokens    = 4096
         keepRecentTokens = 8192
         modelOverrides   = @{
-            "alia/$ModelId" = @{
+            "aila/$ModelId" = @{
                 reserveTokens    = 4096
                 keepRecentTokens = 8192
             }
@@ -48,14 +48,14 @@ $settings = @{
 }
 $models = @{
     providers = @{
-        alia = @{
+        aila = @{
             baseUrl = $Endpoint.TrimEnd('/')
             api     = 'openai-completions'
-            apiKey  = 'alia-isolated-local'
+            apiKey  = 'aila-isolated-local'
             models  = @(
                 @{
                     id            = $ModelId
-                    name          = "Qwen3.8-Flash-Next (Alia Isolated)"
+                    name          = "Qwen3.8-Flash-Next (Aila Isolated)"
                     reasoning     = $true
                     input         = @('text')
                     output        = @('text')
@@ -111,7 +111,7 @@ try {
         '--no-themes',
         '--no-context-files',
         '--no-mcp',
-        '--provider', 'alia',
+        '--provider', 'aila',
         '--model', $ModelId,
         '--thinking', $Thinking,
         '--tools', $Tools

@@ -56,10 +56,10 @@ struct CpuExpertDagTestHooks {
 // [tasks,H] out; no nested per-expert parallel_for or repeated x conversion.
 // nf4_scale_shift only affects Q8 backends: effective nested blocksize 256
 // uses an exact integer shift. Default false retains division for CPU shadows.
-// A64 specialization defaults to the cached ALIA_Q4E_CPU_A64_SPECIALIZE flag;
-// A64 row2 defaults to cached ALIA_Q4E_CPU_A64_ROW2. Explicit overrides
+// A64 specialization defaults to the cached AILA_Q4E_CPU_A64_SPECIALIZE flag;
+// A64 row2 defaults to cached AILA_Q4E_CPU_A64_ROW2. Explicit overrides
 // let tests compare each independent path without changing ENV. The cached,
-// default-off ALIA_Q4E_CPU_PER_EXPERT_DAG applies only to A64 and only when
+// default-off AILA_Q4E_CPU_PER_EXPERT_DAG applies only to A64 and only when
 // timings is null: overlapping phases cannot use the old serial timing fields.
 // It returns only after every descendant task drains, including exceptions.
 void cpu_expert_batch_forward(const CpuExpertTask* tasks, int count,

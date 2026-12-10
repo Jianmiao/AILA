@@ -21,7 +21,7 @@
 // dequantized oracle; output sentinel tails must stay -9.
 //
 // Usage (see docs/plans/qwen38-r1-decode-misc-2026-10-15.md section 3):
-//   AliaQwen4ExpDecodeMiscBench.exe --arms all --samples 20 --warm 3
+//   AilaQwen4ExpDecodeMiscBench.exe --arms all --samples 20 --warm 3
 #include "core/Context.hpp"
 #include "core/Tensor.hpp"
 #include "ops/Bnb4BitLinear.hpp"
@@ -51,7 +51,7 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 using bf16 = sycl::ext::oneapi::bfloat16;
-using DataType = alia::DType;
+using DataType = aila::DType;
 
 // Production Qwen3.8-Flash-Next shapes (config.json + backend load code).
 constexpr int kHidden = 2560;
@@ -675,7 +675,7 @@ double lookup(const std::vector<std::pair<std::string, double>>& results, const 
 
 int main(int argc, char** argv) {
     std::cout << std::unitbuf;
-    alia::env::enable_l0_copy_engine();
+    aila::env::enable_l0_copy_engine();
     try {
         int samples = 20;
         int warm = 3;

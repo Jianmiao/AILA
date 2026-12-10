@@ -6,7 +6,7 @@
 // implementation artefact, by copying the same total volume at several chunk
 // sizes with several copies in flight.
 //
-// Usage: AliaH2DBandwidthProbe [total_mb] [chunk_kb]
+// Usage: AilaH2DBandwidthProbe [total_mb] [chunk_kb]
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>

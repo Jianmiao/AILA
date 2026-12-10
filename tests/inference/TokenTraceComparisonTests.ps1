@@ -4,7 +4,7 @@ Set-StrictMode -Version Latest
 $comparator = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\perf\compare-token-traces.ps1'))
 $pwshPath = (Get-Command pwsh -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
 $tempParent = [IO.Path]::GetFullPath([IO.Path]::GetTempPath()).TrimEnd('\', '/')
-$testRoot = [IO.Path]::GetFullPath((Join-Path $tempParent ('Alia token trace tests ' + [guid]::NewGuid().ToString('N'))))
+$testRoot = [IO.Path]::GetFullPath((Join-Path $tempParent ('Aila token trace tests ' + [guid]::NewGuid().ToString('N'))))
 $tempPrefix = $tempParent + [IO.Path]::DirectorySeparatorChar
 if (-not $testRoot.StartsWith($tempPrefix, [StringComparison]::OrdinalIgnoreCase)) {
     throw 'Test directory is outside the intended temporary parent.'

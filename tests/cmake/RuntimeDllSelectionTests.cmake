@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.24)
 
 get_filename_component(REPO_ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
-include("${REPO_ROOT}/cmake/AliaRuntimeDllSelection.cmake" OPTIONAL)
+include("${REPO_ROOT}/cmake/AilaRuntimeDllSelection.cmake" OPTIONAL)
 
 set(FIXTURE_ROOT "${CMAKE_CURRENT_BINARY_DIR}/runtime-dll-selection-fixture")
 set(SHARED_DIR "${FIXTURE_ROOT}/shared")
@@ -14,7 +14,7 @@ file(WRITE "${SHARED_DIR}/libhwloc-15.dll" "selected shared hwloc")
 file(WRITE "${COMPILER_DIR}/umf.dll" "conflicting compiler runtime")
 file(WRITE "${COMPILER_DIR}/compiler-only.dll" "compiler-only runtime")
 
-alia_select_runtime_dlls(
+aila_select_runtime_dlls(
     OUTPUT_FILES selected_files
     DIRECTORIES "${SHARED_DIR}" "${COMPILER_DIR}"
 )

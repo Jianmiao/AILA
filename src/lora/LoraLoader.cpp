@@ -13,11 +13,11 @@
 
 using bf16 = sycl::ext::oneapi::bfloat16;
 
-namespace alia {
+namespace aila {
 namespace lora {
 
 // ============================================================
-// PEFT key → Alia base weight name
+// PEFT key → Aila base weight name
 // "base_model.model.model.layers.N.self_attn.q_proj.lora_A.weight"
 //   → "model.layers.N.self_attn.q_proj.weight"
 // ============================================================
@@ -71,7 +71,7 @@ bool LoraLoader::load(const std::string& lora_dir, LoraAdapter& adapter,
         return false;
     }
 
-    ALIA_LOG_INFO("[LoRA] adapter_config: r=%d alpha=%d scaling=%.1f target_modules=%zu",
+    AILA_LOG_INFO("[LoRA] adapter_config: r=%d alpha=%d scaling=%.1f target_modules=%zu",
                   adapter.config.r, adapter.config.lora_alpha,
                   adapter.config.scaling, adapter.config.target_modules.size());
 
@@ -142,7 +142,7 @@ bool LoraLoader::load(const std::string& lora_dir, LoraAdapter& adapter,
         return false;
     }
 
-    ALIA_LOG_INFO("[LoRA] adapter_model.safetensors: %zu tensors", entries.size());
+    AILA_LOG_INFO("[LoRA] adapter_model.safetensors: %zu tensors", entries.size());
 
     // 4. Group lora_A and lora_B tensors by base weight name
     std::unordered_map<std::string, const TensorEntry*> a_entries; // base_name → entry
@@ -181,7 +181,7 @@ bool LoraLoader::load(const std::string& lora_dir, LoraAdapter& adapter,
         pair.out_features = static_cast<int>(b_entry->shape[0]);
 
         if (static_cast<int>(b_entry->shape[1]) != pair.r) {
-            ALIA_LOG_WARN("[LoRA] Rank mismatch for %s: A rank=%d, B rank=%lld — skipping",
+            AILA_LOG_WARN("[LoRA] Rank mismatch for %s: A rank=%d, B rank=%lld — skipping",
                           base_name.c_str(), pair.r,
                           (long long)b_entry->shape[1]);
             skipped++;
@@ -201,7 +201,7 @@ bool LoraLoader::load(const std::string& lora_dir, LoraAdapter& adapter,
         adapter.pairs.push_back(std::move(pair));
     }
 
-    ALIA_LOG_INFO("[LoRA] Parsed %zu LoRA pairs%s",
+    AILA_LOG_INFO("[LoRA] Parsed %zu LoRA pairs%s",
                   adapter.pairs.size(),
                   (skipped > 0 ? (" (" + std::to_string(skipped) + " skipped)").c_str() : ""));
     return true;
@@ -217,7 +217,7 @@ int LoraLoader::merge_into_weights(Context& ctx, const LoraAdapter& adapter,
 
     for (const auto& pair : adapter.pairs) {
         if (!weights.has(pair.weight_name)) {
-            ALIA_LOG_WARN("[LoRA] Weight '%s' not found in model — skipping",
+            AILA_LOG_WARN("[LoRA] Weight '%s' not found in model — skipping",
                           pair.weight_name.c_str());
             continue;
         }
@@ -226,7 +226,7 @@ int LoraLoader::merge_into_weights(Context& ctx, const LoraAdapter& adapter,
 
         // Validate shape: weight should be [out_features, in_features] in bf16
         if (weight.ndim() != 2) {
-            ALIA_LOG_WARN("[LoRA] Weight '%s' is not 2D — skipping",
+            AILA_LOG_WARN("[LoRA] Weight '%s' is not 2D — skipping",
                           pair.weight_name.c_str());
             continue;
         }
@@ -234,7 +234,7 @@ int LoraLoader::merge_into_weights(Context& ctx, const LoraAdapter& adapter,
         int64_t w_in = weight.shape(1);
 
         if (w_out != pair.out_features || w_in != pair.in_features) {
-            ALIA_LOG_WARN("[LoRA] Shape mismatch for '%s': weight=[%lld,%lld] lora=[%d,%d] — skipping",
+            AILA_LOG_WARN("[LoRA] Shape mismatch for '%s': weight=[%lld,%lld] lora=[%d,%d] — skipping",
                           pair.weight_name.c_str(),
                           (long long)w_out, (long long)w_in,
                           pair.out_features, pair.in_features);
@@ -282,9 +282,9 @@ int LoraLoader::merge_into_weights(Context& ctx, const LoraAdapter& adapter,
     }
 
     ctx.synchronize();
-    ALIA_LOG_INFO("[LoRA] Merged %d weight matrices", merged);
+    AILA_LOG_INFO("[LoRA] Merged %d weight matrices", merged);
     return merged;
 }
 
 } // namespace lora
-} // namespace alia
+} // namespace aila

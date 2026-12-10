@@ -1,6 +1,6 @@
-# Alia Project Guide
+# Aila Project Guide
 
-Alia is a high-performance SYCL & Level Zero LLM inference engine optimized for Intel Arc GPUs (DG2 / Alchemist, e.g. A770). It integrates **Aurex** (`Aurex::aurex`) for ESIMD XMX GEMM, native Level Zero Regular Command List Decode Graphs, and fused Domain-I kernels, supporting bitsandbytes NF4-quantized and BF16 models (Qwen3 dense, Qwen3.5 Hybrid, Qwen4Exp MoE Hybrid, DiffusionGemma) with shared-model multi-session execution, continuous batching, multimodal co-hosting (ASR/TTS/YOLO26), and isolated C++ HTTP/SSE serving with an embedded offline WebUI.
+Aila is a high-performance SYCL & Level Zero LLM inference engine optimized for Intel Arc GPUs (DG2 / Alchemist, e.g. A770). It integrates **Aurex** (`Aurex::aurex`) for ESIMD XMX GEMM, native Level Zero Regular Command List Decode Graphs, and fused Domain-I kernels, supporting bitsandbytes NF4-quantized and BF16 models (Qwen3 dense, Qwen3.5 Hybrid, Qwen4Exp MoE Hybrid, DiffusionGemma) with shared-model multi-session execution, continuous batching, multimodal co-hosting (ASR/TTS/YOLO26), and isolated C++ HTTP/SSE serving with an embedded offline WebUI.
 
 ---
 
@@ -12,14 +12,14 @@ Alia is a high-performance SYCL & Level Zero LLM inference engine optimized for 
   - Intel oneAPI Base Toolkit 2026.2 (`icx-cl 2026.2.0`, oneDNN 3.13.2, oneTBB, SYCL / Level Zero SDK 1.33.1)
   - Microsoft Visual Studio 2022 / Build Tools (MSVC v143/v145, C++17 / C++20 for Aurex)
   - CMake >= 3.24, Ninja >= 1.12, Python >= 3.10, PowerShell 7 (`pwsh`)
-  - Sibling **Aurex** repo (`../Aurex` by default, override via `build.ps1 -AurexDir <path>` or `-DALIA_AUREX_DIR=<path>`)
+  - Sibling **Aurex** repo (`../Aurex` by default, override via `build.ps1 -AurexDir <path>` or `-DAILA_AUREX_DIR=<path>`)
 
 ### Building the Primary Runtime (Worker, Lib, Tests)
 `build.ps1` supports `-Profile Dev|Dev-AOT|Release|Benchmark|Custom`:
 
 | Profile | Mode | Purpose |
 |---|---|---|
-| `Dev` | JIT (`ALIA_SYCL_AOT_DG2=OFF`, `SYCL_CACHE_PERSISTENT=0`) | Fast compile for CPU/logic development |
+| `Dev` | JIT (`AILA_SYCL_AOT_DG2=OFF`, `SYCL_CACHE_PERSISTENT=0`) | Fast compile for CPU/logic development |
 | `Dev-AOT` | DG2 AOT + `-fno-sycl-rdc` + `per_source` | Recommended GPU kernel/runtime iteration (~3× faster incremental AOT builds) |
 | `Release` / `Benchmark` | DG2 AOT + `-fno-sycl-rdc` + `per_kernel` | Production builds & benchmarking |
 
@@ -30,17 +30,17 @@ pwsh -NoProfile -File build.ps1 -BuildDir build-aot -Profile Dev-AOT
 # Release / Benchmark build
 pwsh -NoProfile -File build.ps1 -BuildDir build-refactor -Profile Release
 ```
-Note: `SYCL_CACHE_PERSISTENT=1` is disabled by default because `sycl9.dll` on Windows oneAPI 2026.2 can crash (`0xC0000005`). Per-TU `-fno-sycl-rdc` is active only when both `ALIA_SYCL_AOT_DG2=ON` and `ALIA_SYCL_NO_RDC=ON` (JIT `Dev` keeps `-Xs` `-Xfinalizer` flags on the link line); bundled SYCL PCH (`cmake/AliaSyclPch.cmake`) is automatically disabled when effective `-fno-sycl-rdc` (`ALIA_SYCL_USE_NO_RDC`) is ON.
+Note: `SYCL_CACHE_PERSISTENT=1` is disabled by default because `sycl9.dll` on Windows oneAPI 2026.2 can crash (`0xC0000005`). Per-TU `-fno-sycl-rdc` is active only when both `AILA_SYCL_AOT_DG2=ON` and `AILA_SYCL_NO_RDC=ON` (JIT `Dev` keeps `-Xs` `-Xfinalizer` flags on the link line); bundled SYCL PCH (`cmake/AilaSyclPch.cmake`) is automatically disabled when effective `-fno-sycl-rdc` (`AILA_SYCL_USE_NO_RDC`) is ON.
 
 Artifacts produced in the build directory:
-- `Alia.exe`: Standalone CLI inference binary.
-- `AliaWorker.exe`: IPC v2 inference worker host.
-- `AliaShared.dll`: Public C ABI export (`alia_api.h`) with legacy adapter.
-- `AliaInference.dll`: Core async C ABI export (`alia_inference.h`).
+- `Aila.exe`: Standalone CLI inference binary.
+- `AilaWorker.exe`: IPC v2 inference worker host.
+- `AilaShared.dll`: Public C ABI export (`aila_api.h`) with legacy adapter.
+- `AilaInference.dll`: Core async C ABI export (`aila_inference.h`).
 - CTest test executables (CPU, ABI, GPU kernel/batch/session/policy suites).
 
 ### Building the HTTP/SSE Inference Server
-Prerequisites: build the primary Worker directory first (`build-refactor/` by default, or pass `-WorkerBuildDir`), which must contain `AliaWorker.exe`, `AliaFakeInferenceWorker.exe`, and `build_info.json` (`schemaVersion: 2`).
+Prerequisites: build the primary Worker directory first (`build-refactor/` by default, or pass `-WorkerBuildDir`), which must contain `AilaWorker.exe`, `AilaFakeInferenceWorker.exe`, and `build_info.json` (`schemaVersion: 2`).
 
 ```powershell
 # First-time build (also builds and locks pinned Drogon/Trantor/JsonCpp/zlib dependencies into build-refactor-server-deps/)
@@ -50,7 +50,7 @@ pwsh -NoProfile -File tools/server/build.ps1
 pwsh -NoProfile -File tools/server/build.ps1 -SkipDependencies
 ```
 Artifacts produced in `build-refactor-server/`:
-- `AliaServer.exe`: High-concurrency Drogon-based HTTP/SSE OpenAI-compatible server (pure MSVC C++17, zero SYCL/Aurex/oneDNN linkage).
+- `AilaServer.exe`: High-concurrency Drogon-based HTTP/SSE OpenAI-compatible server (pure MSVC C++17, zero SYCL/Aurex/oneDNN linkage).
 
 ---
 
@@ -62,14 +62,14 @@ Artifacts produced in `build-refactor-server/`:
 +-------------------------------------------------------------+
                               | HTTP / SSE (Port 8080)
 +-------------------------------------------------------------+
-|               AliaServer.exe (Pure MSVC C++17)              |
+|               AilaServer.exe (Pure MSVC C++17)              |
 |  - Drogon HTTP / SSE + Embedded WebUI   - ChatCodec / Jinja |
 |  - CORS / Optional Bearer Auth          - ServerLog / Config|
 |  - MediaWorkerClient (ASR/TTS/YOLO)     - host::InferenceClient|
 +-------------------------------------------------------------+
                               | Win32 Named Pipes (IPC v2)
 +-------------------------------------------------------------+
-|             AliaWorker.exe (Intel oneAPI DPC++/SYCL)        |
+|             AilaWorker.exe (Intel oneAPI DPC++/SYCL)        |
 |  - worker::InferenceWorker         - inference::Scheduler   |
 |  - DeviceRuntime (USM Ledger)      - LoadedModel (Weights)  |
 |  - Sessions (KV Cache / DeltaNet)  - BatchDecodeExecutor    |
@@ -103,15 +103,15 @@ Artifacts produced in `build-refactor-server/`:
 
 ### Continuous Decode Batching & Aurex Decode Graphs
 - **Batch Bounds**: Configurable via `--decode-batch-size 1..4` (default 1) for `qwen3_nf4`, `qwen3_bf16`, `qwen35_nf4`, and `qwen35_bf16` (`qwen4exp_nf4` keeps `SupportsDecodeBatch() == false`).
-- **Aurex Level Zero Decode Graphs**: Single-row text decode on `Qwen3Backend` (`ALIA_Q3_DECODE_GRAPH=1`) and `Qwen35HybridBackend` (`ALIA_Q35_DECODE_GRAPH=1`) captures the full layer stack into a closed native Level Zero Regular Command List (`aurex::ExecutableGraph`) with fixed-address `GraphControl` indirect replay and dedicated fixed-address `decode_logits`, automatically guarded against unsupported modes (quantized KV, decode window/sink, LoRA, multimodal/MRoPE).
+- **Aurex Level Zero Decode Graphs**: Single-row text decode on `Qwen3Backend` (`AILA_Q3_DECODE_GRAPH=1`) and `Qwen35HybridBackend` (`AILA_Q35_DECODE_GRAPH=1`) captures the full layer stack into a closed native Level Zero Regular Command List (`aurex::ExecutableGraph`) with fixed-address `GraphControl` indirect replay and dedicated fixed-address `decode_logits`, automatically guarded against unsupported modes (quantized KV, decode window/sink, LoRA, multimodal/MRoPE).
 - **Multi-Row Decode Projections & LM Head**:
-  - NF4: `Bnb4BitLinear::ForwardDecodeRows` routes standard packed NF4 projections through Aurex NF4 GEMV (`Aurex::aurex`) when packed weight / blocksize / K alignment checks pass, and uses Alia's `packed_nf4_decode_rows_bf16<2..4>` weight-reuse path for Qwen4Exp verification windows; `try_forward_decode_gate_up_swiglu` dispatches fused `rows=1..4` `Gate+Up+SwiGLU`.
-  - BF16: `Linear::ForwardDecodeRows` (`bf16_gemv_bf16` / Aurex BF16 GEMV) reuses `lm_head` and BF16 weights across 2–4 rows; `HybridDecodeBatchExecutor` dispatches per-row Aurex/Alia symmetry for mixed text+multimodal batches.
+  - NF4: `Bnb4BitLinear::ForwardDecodeRows` routes standard packed NF4 projections through Aurex NF4 GEMV (`Aurex::aurex`) when packed weight / blocksize / K alignment checks pass, and uses Aila's `packed_nf4_decode_rows_bf16<2..4>` weight-reuse path for Qwen4Exp verification windows; `try_forward_decode_gate_up_swiglu` dispatches fused `rows=1..4` `Gate+Up+SwiGLU`.
+  - BF16: `Linear::ForwardDecodeRows` (`bf16_gemv_bf16` / Aurex BF16 GEMV) reuses `lm_head` and BF16 weights across 2–4 rows; `HybridDecodeBatchExecutor` dispatches per-row Aurex/Aila symmetry for mixed text+multimodal batches.
 - **Multi-Row Elementwise, Norm & DeltaNet**:
   - `ops::rms_norm_decode_rows`, `ops::fused_add_rms_norm_decode_rows`, `ops::sigmoid_mul_rows`, `ops::decode_prepare_qkv*_rows`, and `run_linear_delta_decode_rows_gpu` eliminate per-row launch loops while preserving B=1 row arithmetic.
 - **Multi-Row Decode Attention (`attention_decode_rows`)**:
   - Graph-symmetric decode paths invoke Aurex SDPA per session (`Aurex/src/kernels/sdpa_bf16.cpp`).
-  - Inside Alia's `attention_decode_rows`: eligible `head_dim == 256` rows at or above threshold use multi-row exact-partial-merge with private `[4, head, tile, stride]` scratch blocks; contiguous BF16 KV rows, `head_dim == 128`, window/sink, or mixed-threshold rows dispatch per-row.
+  - Inside Aila's `attention_decode_rows`: eligible `head_dim == 256` rows at or above threshold use multi-row exact-partial-merge with private `[4, head, tile, stride]` scratch blocks; contiguous BF16 KV rows, `head_dim == 128`, window/sink, or mixed-threshold rows dispatch per-row.
 
 ### Model Backends
 - `Qwen3Backend` (unified NF4 + BF16 via `WeightPrecision`): Dense Qwen3 models (0.6B, 4B) with GQA full attention and Aurex Decode Graph support.
@@ -125,7 +125,7 @@ Artifacts produced in `build-refactor-server/`:
 ## 4. Chat Template & Reasoning Engine
 
 - **Jinja2 Templating**: Native high-speed C++ Jinja engine (`src/templates/jinja/`) formatting prompts according to tokenizer chat templates.
-- **Thinking Block Stripping**: `alia::chat::strip_thinking_blocks` automatically strips historical `<think>...</think>` blocks from external multi-turn history (`mm_history_`), preventing reasoning pollution across turns.
+- **Thinking Block Stripping**: `aila::chat::strip_thinking_blocks` automatically strips historical `<think>...</think>` blocks from external multi-turn history (`mm_history_`), preventing reasoning pollution across turns.
 - **Thinking Budget Control**: `ThinkingBudgetController` monitors reasoning token generation against `max_thinking_tokens` / `thinking_budget`. When exhausted, it forcefully injects `</think>\n` to transition the model to content generation.
 
 ---
@@ -137,7 +137,7 @@ All incremental target builds, operator tests, CTest suites, and real-model acce
 
 ```powershell
 # Incremental build of specific target(s) only:
-pwsh -NoProfile -File tools/verify-q4e.ps1 -Tier build -Targets Alia,AliaQwen4ExpKernelTests
+pwsh -NoProfile -File tools/verify-q4e.ps1 -Tier build -Targets Aila,AilaQwen4ExpKernelTests
 
 # Tier 1 (Fast Inner Loop, ~2 min): Operator & kernel unit suites (Bnb4BitLinear, GDN, MoeExpertXmx, HostArena, ArenaVerify, ExpertReader)
 pwsh -NoProfile -File tools/verify-q4e.ps1 -Tier fast
@@ -161,21 +161,21 @@ ctest --test-dir build-refactor --output-on-failure
 
 ### 3. Server CTest & Socket Concurrency Tests (CPU Fake Worker)
 ```powershell
-ctest --test-dir build-refactor-server -C Release -E AliaServerPipeTests --output-on-failure
-python tests/server/socket_tests.py --server build-refactor-server/AliaServer.exe --worker build-refactor/AliaFakeInferenceWorker.exe --mode fake --output tmp/socket-fake
-python tests/server/batching_socket_tests.py --server build-refactor-server/AliaServer.exe --worker build-refactor/AliaFakeInferenceWorker.exe --output tmp/batch-fake
-python tests/server/tool_socket_tests.py --server build-refactor-server/AliaServer.exe --worker build-refactor/AliaFakeInferenceWorker.exe --mode fake --output tmp/tool-fake
+ctest --test-dir build-refactor-server -C Release -E AilaServerPipeTests --output-on-failure
+python tests/server/socket_tests.py --server build-refactor-server/AilaServer.exe --worker build-refactor/AilaFakeInferenceWorker.exe --mode fake --output tmp/socket-fake
+python tests/server/batching_socket_tests.py --server build-refactor-server/AilaServer.exe --worker build-refactor/AilaFakeInferenceWorker.exe --output tmp/batch-fake
+python tests/server/tool_socket_tests.py --server build-refactor-server/AilaServer.exe --worker build-refactor/AilaFakeInferenceWorker.exe --mode fake --output tmp/tool-fake
 ```
 
 ### 4. GPU Real HTTP & Concurrency Acceptance
 ```powershell
-python tests/server/socket_tests.py --server build-refactor-server/AliaServer.exe --worker build-refactor/AliaWorker.exe --model models/qwen3-0.6B-bnb-nf4-offline --mode gpu --case incremental_utf8_json_sse --output tmp/gpu-http
-python tests/server/batching_gpu_tests.py --server build-refactor-server/AliaServer.exe --worker build-refactor/AliaWorker.exe --backend qwen3_nf4 --model models/qwen3-0.6B-bnb-nf4-offline --output tmp/gpu-batching
+python tests/server/socket_tests.py --server build-refactor-server/AilaServer.exe --worker build-refactor/AilaWorker.exe --model models/qwen3-0.6B-bnb-nf4-offline --mode gpu --case incremental_utf8_json_sse --output tmp/gpu-http
+python tests/server/batching_gpu_tests.py --server build-refactor-server/AilaServer.exe --worker build-refactor/AilaWorker.exe --backend qwen3_nf4 --model models/qwen3-0.6B-bnb-nf4-offline --output tmp/gpu-batching
 ```
 
 ### 5. Service Benchmark & DXGI Memory Profiling
 ```powershell
-python tools/server/service_benchmark.py --server build-refactor-server/AliaServer.exe --worker build-refactor/AliaWorker.exe --model models/qwen3-0.6B-bnb-nf4-offline --output tmp/bench-probe --mode probe
+python tools/server/service_benchmark.py --server build-refactor-server/AilaServer.exe --worker build-refactor/AilaWorker.exe --model models/qwen3-0.6B-bnb-nf4-offline --output tmp/bench-probe --mode probe
 ```
 
 ---
@@ -186,7 +186,7 @@ python tools/server/service_benchmark.py --server build-refactor-server/AliaServ
 - **Class Methods & Public Types**: `PascalCase` with `camelCase` private members.
 - **SYCL Types**: `using bf16 = sycl::ext::oneapi::bfloat16;`.
 - **Sub-group Attribute**: Explicit `[[sycl::reqd_sub_group_size(16)]]` or `[[sycl::reqd_sub_group_size(8)]]`.
-- **Environment Variables**: Cached read-once static locals via `read_env_int_local` or `alia::env::read_*`.
+- **Environment Variables**: Cached read-once static locals via `read_env_int_local` or `aila::env::read_*`.
 - **Zero Allocations on Hot Path**: Decode loops must never issue dynamic USM allocations or rebind oneDNN descriptors. Scratchpads and intermediate buffers must be pre-allocated per execution slot.
 - **Memory Safety & Cancellation**: Canceled requests must drain submitted GPU work before freeing USM; never free device pointers while kernels may still reference them.
 
@@ -215,10 +215,10 @@ To keep the codebase lean, deterministic, and free of dead experimental baggage,
    - Run `-Tier real` (real-model E2E tolerance + `--preset-model` checkpoint parity + `tools/prefill-bench.ps1` back-to-back A/B) before changing any production default.
 2. **Aurex-First Operator & ESIMD Boundary (`../Aurex`)**:
    - **Put reusable GPU kernels in Aurex**: Implement all new or upgraded ESIMD / XMX (`dpasw`) / general-purpose GPU operator kernels and their native Level Zero `GraphBuilder` nodes (GEMM/GEMV, quantized ops, fused activations/norms, attention/GDN scans, argmax) in the sibling `../Aurex` repo and consume them via `aurex::*` / `aurex::GraphBuilder` so every model backend benefits. Keep `src/` free of `*Esimd*` files and `SYCL_ESIMD_KERNEL` definitions.
-   - **Keep runtime orchestration and memory management in Alia**: Graph-level scheduling (`GraphControl` single-submit command lists, Main Copy Engine host KV offload pipelines), host/mmap residency (`embed_tokens`, snapshots), and VRAM budget/compression policies (BF16 absmax compaction, Q8 `lm_head`, N-tiling, session budgets) stay in Alia.
-   - **Cross-repo gate**: Before modifying `../Aurex`, read `../Aurex/AGENTS.md` and satisfy its kernel gates (`spillMemSize == 0 B`, `privateMemSize == 0 B`, exact L0 `numKernelArgs` ABI, all Aurex GPU test suites passing), then verify end-to-end in Alia and commit both repos.
+   - **Keep runtime orchestration and memory management in Aila**: Graph-level scheduling (`GraphControl` single-submit command lists, Main Copy Engine host KV offload pipelines), host/mmap residency (`embed_tokens`, snapshots), and VRAM budget/compression policies (BF16 absmax compaction, Q8 `lm_head`, N-tiling, session budgets) stay in Aila.
+   - **Cross-repo gate**: Before modifying `../Aurex`, read `../Aurex/AGENTS.md` and satisfy its kernel gates (`spillMemSize == 0 B`, `privateMemSize == 0 B`, exact L0 `numKernelArgs` ABI, all Aurex GPU test suites passing), then verify end-to-end in Aila and commit both repos.
 3. **Zero Dead-Experiment Retention (Test-Then-Prune)**:
-   - Develop candidate kernels or schedules behind a default-OFF flag or inside the subsystem's existing `--bench` harness (`AliaBnb4BitLinearKernelTests`, `AliaGdnChunkTests`, `AliaMoeExpertXmxTests`, `AliaQsaAttentionProbe`).
+   - Develop candidate kernels or schedules behind a default-OFF flag or inside the subsystem's existing `--bench` harness (`AilaBnb4BitLinearKernelTests`, `AilaGdnChunkTests`, `AilaMoeExpertXmxTests`, `AilaQsaAttentionProbe`).
    - Measure paired back-to-back A/B in a single session. If a candidate wins and passes Tier 2 + Tier 3, promote it and **delete the superseded branch**. If it is neutral or negative, **revert/delete it immediately**—never leave losing or superseded kernel modes parked behind environment flags in production files.
 4. **No Ad-Hoc Probe Headers or One-Off Campaign Scripts**:
    - Do not add new `tests/models/*Probe.hpp` or `*Acceptance.hpp` files included into `Qwen4ExpToleranceTests.cpp`. Add unit/operator tests to the canonical test binary for that subsystem.
@@ -231,7 +231,7 @@ To keep the codebase lean, deterministic, and free of dead experimental baggage,
    - Effective precedence is strictly: `Explicit Environment Variable > CLI / Server Flag > Code Default`.
    - Before modifying a code default, verify all call sites and update `docs/Environment_Variables.md` in the same commit.
 7. **Hardware & Numeric Safety Invariants**:
-   - **VRAM Headroom**: Maintain 1.0–1.5 GB actual free VRAM headroom at peak 8K prefill on 16 GB Arc A770 (`ALIA_Q4E_VRAM_RESERVE_MB=1400`, default `ALIA_Q4E_MAX_GPU_SLOTS` cap = `3072` MTP / `3456` non-MTP Q8 head / `3360` non-Q8 head, further bounded by `expert_cache_bytes / slot_bytes - 2 * staging_slots`, with multi-phase `buf_.phase_scratch` aliasing); never pre-allocate full-context scratch buffers at model load (`ALIA_Q4E_RUNTIME_MIN_CAP` causes severe WDDM eviction stalls).
+   - **VRAM Headroom**: Maintain 1.0–1.5 GB actual free VRAM headroom at peak 8K prefill on 16 GB Arc A770 (`AILA_Q4E_VRAM_RESERVE_MB=1400`, default `AILA_Q4E_MAX_GPU_SLOTS` cap = `3072` MTP / `3456` non-MTP Q8 head / `3360` non-Q8 head, further bounded by `expert_cache_bytes / slot_bytes - 2 * staging_slots`, with multi-phase `buf_.phase_scratch` aliasing); never pre-allocate full-context scratch buffers at model load (`AILA_Q4E_RUNTIME_MIN_CAP` causes severe WDDM eviction stalls).
    - **Two-Level SLM Reductions**: Any two-level reduction staged through SLM must include an explicit `item.barrier(sycl::access::fence_space::local_space)` between the per-subgroup write and the second-level read.
    - **Single-Row vs. Multi-Row Symmetry**: Single-row and batched (`_rows`) entry points for the same operator must dispatch to numerically symmetric kernel variants so verification and interior-checkpoint canaries stay aligned.
 8. **Commit on Every Completed Round**:

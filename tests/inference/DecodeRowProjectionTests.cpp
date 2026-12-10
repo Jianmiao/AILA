@@ -17,7 +17,7 @@
 
 namespace {
 using bf16 = sycl::ext::oneapi::bfloat16;
-using DataType = alia::DType;
+using DataType = aila::DType;
 constexpr int MaxRows = 4;
 constexpr int Block = 64;
 constexpr size_t Guard = 32;
@@ -320,11 +320,11 @@ int main(int argc, char** argv) {
         return 77;
     }
     if (argc == 2 && std::string(argv[1]) == "--help") {
-        std::cout << "Usage: AliaDecodeRowProjectionTests --run\n";
+        std::cout << "Usage: AilaDecodeRowProjectionTests --run\n";
         return 0;
     }
     try {
-        Expect(argc == 2 && std::string(argv[1]) == "--run", "Usage: AliaDecodeRowProjectionTests --run");
+        Expect(argc == 2 && std::string(argv[1]) == "--run", "Usage: AilaDecodeRowProjectionTests --run");
         std::cout << std::setprecision(9)
                   << "[CONTRACT] B1..4=original_B1_bitwise cpu=double_dot_forward_error_bound"
                      " device_budget_bytes=" << DeviceBudget

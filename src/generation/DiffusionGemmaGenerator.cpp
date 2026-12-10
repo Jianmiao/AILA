@@ -94,10 +94,10 @@ bool DiffusionGemmaGenerator::generate(
         return false;
     }
     const auto generation_start = std::chrono::steady_clock::now();
-    ALIA_LOG_INFO(
+    AILA_LOG_INFO(
         "[DiffusionGemma] Generating up to %d tokens (canvas=%d steps=%d)",
         max_new_tokens, canvas_len, cfg.max_denoising_steps);
-    const bool profile = alia::env::read_flag("ALIA_PROFILE_DG", false);
+    const bool profile = aila::env::read_flag("AILA_PROFILE_DG", false);
     double profile_encode_ms = 0.0;
     double profile_decode_ms = 0.0;
     double profile_host_ms = 0.0;
@@ -105,7 +105,7 @@ bool DiffusionGemmaGenerator::generate(
 
     if (!prompt_ids.empty()) {
         const auto encode_start = std::chrono::steady_clock::now();
-        ALIA_LOG_DEBUG("[DiffusionGemma] Encoding prompt (%zu tokens)",
+        AILA_LOG_DEBUG("[DiffusionGemma] Encoding prompt (%zu tokens)",
                        prompt_ids.size());
         int* prompt_device = static_cast<int*>(
             ctx.alloc_device(prompt_ids.size() * sizeof(int)));
@@ -127,7 +127,7 @@ bool DiffusionGemmaGenerator::generate(
                                      encode_start)
                                      .count();
         }
-        ALIA_LOG_DEBUG("[DiffusionGemma] Prompt encoded");
+        AILA_LOG_DEBUG("[DiffusionGemma] Prompt encoded");
     }
 
     output_ids.clear();
@@ -161,13 +161,13 @@ bool DiffusionGemmaGenerator::generate(
     bool all_finished = false;
     int generated = 0;
     const bool debug_probes =
-        alia::env::read_flag("ALIA_DG_DEBUG_PROBES", false);
+        aila::env::read_flag("AILA_DG_DEBUG_PROBES", false);
     const bool step_timing =
-        alia::env::read_flag("ALIA_DG_STEP_TIMING", false);
+        aila::env::read_flag("AILA_DG_STEP_TIMING", false);
     const std::string dump_dir =
-        alia::env::read_string("ALIA_DG_DUMP_DIR", "");
+        aila::env::read_string("AILA_DG_DUMP_DIR", "");
     const std::string token_dump_path =
-        alia::env::read_string("ALIA_DG_TOKEN_DUMP", "");
+        aila::env::read_string("AILA_DG_TOKEN_DUMP", "");
     std::ofstream committed_token_dump;
     if (!token_dump_path.empty()) {
         // A token-only dump is intentionally independent of DUMP_DIR: it
@@ -181,20 +181,20 @@ bool DiffusionGemmaGenerator::generate(
                                   std::ios::binary | std::ios::trunc);
     }
     const bool use_gpu_sampling =
-        alia::env::read_flag("ALIA_DG_GPU_SAMPLING", false);
+        aila::env::read_flag("AILA_DG_GPU_SAMPLING", false);
 
     static const float env_conf_thresh =
-        alia::env::read_float("ALIA_DG_CONFIDENCE_THRESHOLD", -1.0f);
+        aila::env::read_float("AILA_DG_CONFIDENCE_THRESHOLD", -1.0f);
     const float effective_conf_thresh =
         (env_conf_thresh >= 0.0f) ? env_conf_thresh : cfg.confidence_threshold;
 
     static const int env_stab_thresh =
-        alia::env::read_int("ALIA_DG_STABILITY_THRESHOLD", -1);
+        aila::env::read_int("AILA_DG_STABILITY_THRESHOLD", -1);
     const int effective_stab_thresh =
         (env_stab_thresh > 0) ? env_stab_thresh : cfg.stability_threshold;
 
     static const int env_parallel_canvases =
-        alia::env::read_int("ALIA_DG_PARALLEL_CANVASES", -1);
+        aila::env::read_int("AILA_DG_PARALLEL_CANVASES", -1);
     const int effective_parallel_canvases =
         (env_parallel_canvases > 0) ? env_parallel_canvases : cfg.num_parallel_canvases;
 
@@ -232,7 +232,7 @@ bool DiffusionGemmaGenerator::generate(
         for (int cur_step = cfg.max_denoising_steps; cur_step >= 1;
              --cur_step) {
             const auto step_start = std::chrono::steady_clock::now();
-            ALIA_LOG_DEBUG("[DiffusionGemma] Canvas %d/%d step %d", c + 1,
+            AILA_LOG_DEBUG("[DiffusionGemma] Canvas %d/%d step %d", c + 1,
                            max_canvases, cur_step);
             if (cur_step == cfg.max_denoising_steps || !use_gpu_sampling) {
                 ctx.memcpy_h2d(canvas_device, canvas.data(),
@@ -259,7 +259,7 @@ bool DiffusionGemmaGenerator::generate(
 
                 // If fused post logits is disabled, compute argmax/entropy on demand
                 static const bool fused_post_logits =
-                    alia::env::read_flag("ALIA_DG_FUSED_POST_LOGITS", true);
+                    aila::env::read_flag("AILA_DG_FUSED_POST_LOGITS", true);
 
                 if (!fused_post_logits) {
                     const auto lv = aurex::TensorView::make_1d(
@@ -350,13 +350,13 @@ bool DiffusionGemmaGenerator::generate(
                     mean_entropy += entropy[static_cast<size_t>(i)];
                 }
                 mean_entropy /= static_cast<float>(canvas_len);
-                ALIA_LOG_DEBUG("[DG] step=%d mean_entropy=%.4f stable=%d (history_len=%d)",
+                AILA_LOG_DEBUG("[DG] step=%d mean_entropy=%.4f stable=%d (history_len=%d)",
                                cur_step, mean_entropy, stable ? 1 : 0, history_len);
 
                 const bool confident = (mean_entropy < effective_conf_thresh);
                 if (stable && confident) {
                     finished_denoising = true;
-                    ALIA_LOG_INFO(
+                    AILA_LOG_INFO(
                         "[DiffusionGemma] Canvas %d early stopped at step %d/%d (mean_entropy=%.4f, stable_steps=%d)",
                         c + 1, cur_step, cfg.max_denoising_steps, mean_entropy, ST);
                 }
@@ -467,7 +467,7 @@ bool DiffusionGemmaGenerator::generate(
                         max_l = std::max(max_l, processed_host[i]);
                         sum_l += processed_host[i];
                     }
-                    ALIA_LOG_INFO(
+                    AILA_LOG_INFO(
                         "[DG-DEBUG] step=%d logits min=%.4f max=%.4f mean=%.4f "
                         "entropy0=%.4f argmax0=%d argmax1=%d argmax2=%d "
                         "argmax3=%d argmax4=%d",
@@ -514,7 +514,7 @@ bool DiffusionGemmaGenerator::generate(
                     mean_entropy += entropy[static_cast<size_t>(i)];
                 }
                 mean_entropy /= static_cast<float>(canvas_len);
-                ALIA_LOG_DEBUG("[DG] step=%d mean_entropy=%.4f", cur_step,
+                AILA_LOG_DEBUG("[DG] step=%d mean_entropy=%.4f", cur_step,
                                mean_entropy);
                 const bool confident =
                     mean_entropy < effective_conf_thresh;
@@ -610,7 +610,7 @@ bool DiffusionGemmaGenerator::generate(
             for (int i = 0; i < std::min(16, canvas_len); ++i) {
                 tok_list += std::to_string(commit[static_cast<size_t>(i)]) + " ";
             }
-            ALIA_LOG_INFO("[DG-DEBUG] committed tokens: %s", tok_list.c_str());
+            AILA_LOG_INFO("[DG-DEBUG] committed tokens: %s", tok_list.c_str());
         }
         // EOS handling: truncate output after the first EOS in this canvas.
         bool eos_found = false;
@@ -677,14 +677,14 @@ bool DiffusionGemmaGenerator::generate(
                                      std::chrono::steady_clock::now() -
                                      generation_start)
                                      .count();
-    ALIA_LOG_INFO(
+    AILA_LOG_INFO(
         "[DiffusionGemma] Generated %zu tokens in %d canvas(es), %.2f ms "
         "(memory current=%.2f MB peak=%.2f MB)",
         output_ids.size(), max_canvases, generation_ms,
         ctx.current_allocated_bytes() / (1024.0 * 1024.0),
         ctx.peak_allocated_bytes() / (1024.0 * 1024.0));
     if (profile) {
-        ALIA_LOG_INFO(
+        AILA_LOG_INFO(
             "[DG Profile] encode=%.2f ms decode+logits=%.2f ms "
             "host_sampling=%.2f ms soft_embedding=%.2f ms",
             profile_encode_ms, profile_decode_ms, profile_host_ms,

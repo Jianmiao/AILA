@@ -18,7 +18,7 @@ namespace Json {
 class Value;
 }
 
-namespace alia::server {
+namespace aila::server {
 
 struct ServerLogEntry {
     uint64_t seq = 0;
@@ -30,10 +30,10 @@ struct ServerLogEntry {
 };
 
 bool IsValidLogLevelName(std::string_view value) noexcept;
-std::optional<alia::LogLevel> TryParseLogLevel(std::string_view value) noexcept;
-std::string CanonicalLogLevelName(alia::LogLevel level) noexcept;
-std::string UpperLogLevelName(alia::LogLevel level) noexcept;
-alia::LogLevel ClampWorkerLogLevel(int rawLevel) noexcept;
+std::optional<aila::LogLevel> TryParseLogLevel(std::string_view value) noexcept;
+std::string CanonicalLogLevelName(aila::LogLevel level) noexcept;
+std::string UpperLogLevelName(aila::LogLevel level) noexcept;
+aila::LogLevel ClampWorkerLogLevel(int rawLevel) noexcept;
 
 class ServerLog final {
 public:
@@ -45,30 +45,30 @@ public:
     ServerLog(const ServerLog&) = delete;
     ServerLog& operator=(const ServerLog&) = delete;
 
-    void SetLevel(alia::LogLevel level) noexcept;
-    alia::LogLevel Level() const noexcept;
+    void SetLevel(aila::LogLevel level) noexcept;
+    aila::LogLevel Level() const noexcept;
 
     void SetStderrEnabled(bool enabled) noexcept;
     bool OpenFile(const std::filesystem::path& path, std::string* errorOut = nullptr);
     void CloseFile() noexcept;
     std::filesystem::path FilePath() const;
 
-    void Log(alia::LogLevel level, std::string_view source, std::string_view message);
+    void Log(aila::LogLevel level, std::string_view source, std::string_view message);
 
-    void Verbose(std::string_view source, std::string_view message) { Log(alia::LogLevel::Verbose, source, message); }
-    void Debug(std::string_view source, std::string_view message) { Log(alia::LogLevel::Debug, source, message); }
-    void Info(std::string_view source, std::string_view message) { Log(alia::LogLevel::Info, source, message); }
-    void Warn(std::string_view source, std::string_view message) { Log(alia::LogLevel::Warning, source, message); }
-    void Error(std::string_view source, std::string_view message) { Log(alia::LogLevel::Error, source, message); }
+    void Verbose(std::string_view source, std::string_view message) { Log(aila::LogLevel::Verbose, source, message); }
+    void Debug(std::string_view source, std::string_view message) { Log(aila::LogLevel::Debug, source, message); }
+    void Info(std::string_view source, std::string_view message) { Log(aila::LogLevel::Info, source, message); }
+    void Warn(std::string_view source, std::string_view message) { Log(aila::LogLevel::Warning, source, message); }
+    void Error(std::string_view source, std::string_view message) { Log(aila::LogLevel::Error, source, message); }
 
     std::vector<ServerLogEntry> Query(uint64_t sinceSeq = 0,
                                       size_t limit = kDefaultMaxEntries,
-                                      std::optional<alia::LogLevel> minLevel = std::nullopt,
+                                      std::optional<aila::LogLevel> minLevel = std::nullopt,
                                       uint64_t* latestSeqOut = nullptr) const;
 
     Json::Value QueryJson(uint64_t sinceSeq = 0,
                           size_t limit = kDefaultMaxEntries,
-                          std::optional<alia::LogLevel> minLevel = std::nullopt) const;
+                          std::optional<aila::LogLevel> minLevel = std::nullopt) const;
 
     void Clear() noexcept;
 
@@ -79,7 +79,7 @@ public:
 private:
     const size_t maxEntries_;
     mutable std::mutex mutex_;
-    alia::LogLevel minLevel_ = alia::LogLevel::Info;
+    aila::LogLevel minLevel_ = aila::LogLevel::Info;
     bool stderrEnabled_ = true;
     std::filesystem::path filePath_;
     std::ofstream file_;
@@ -89,8 +89,8 @@ private:
 };
 
 ServerLog& DefaultServerLog();
-void InstallAliaLogBridge();
+void InstallAilaLogBridge();
 void InstallTrantorLogBridge();
-void SyncLogLevelsToRuntime(alia::LogLevel level);
+void SyncLogLevelsToRuntime(aila::LogLevel level);
 
-} // namespace alia::server
+} // namespace aila::server

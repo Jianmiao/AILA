@@ -9,18 +9,18 @@
 
 #ifdef _WIN32
 #include <Windows.h>
-#define ALIA_WORKER_FILE_NAME L"AliaWorker.exe"
-#define ALIA_WORKER_TEXT "AliaWorker.exe"
-#define ALIA_SERVER_TEXT "AliaServer.exe"
-#define ALIA_SPLIT_WORKER_TEXT "alia_runtime\\AliaWorker.exe"
+#define AILA_WORKER_FILE_NAME L"AilaWorker.exe"
+#define AILA_WORKER_TEXT "AilaWorker.exe"
+#define AILA_SERVER_TEXT "AilaServer.exe"
+#define AILA_SPLIT_WORKER_TEXT "aila_runtime\\AilaWorker.exe"
 #else
 #include <cstdio>
 #include <unistd.h>
 extern char** environ;
-#define ALIA_WORKER_FILE_NAME "AliaWorker"
-#define ALIA_WORKER_TEXT "AliaWorker"
-#define ALIA_SERVER_TEXT "AliaServer"
-#define ALIA_SPLIT_WORKER_TEXT "alia_runtime/AliaWorker"
+#define AILA_WORKER_FILE_NAME "AilaWorker"
+#define AILA_WORKER_TEXT "AilaWorker"
+#define AILA_SERVER_TEXT "AilaServer"
+#define AILA_SPLIT_WORKER_TEXT "aila_runtime/AilaWorker"
 namespace {
 // Windows CRT semantics: an empty value removes the variable.
 inline int _putenv_s(const char* name, const char* value) {
@@ -45,7 +45,7 @@ inline int _putenv_s(const char* name, const char* value) {
 #include <string>
 #include <vector>
 
-namespace alia::server {
+namespace aila::server {
 namespace {
 
 constexpr size_t kMaxConfigBytes = 256 * 1024;
@@ -55,7 +55,7 @@ constexpr size_t kDefaultAutoMinBodyBytes = 2 * 1024 * 1024;
 constexpr size_t kMinOutputBytes = 4096;
 constexpr size_t kMaxOutputBytes = 256 * 1024 * 1024;
 constexpr size_t kDefaultAutoMinOutputBytes = 256 * 1024;
-constexpr uint32_t kMaxConfiguredMaxNewTokens = alia::ipc::v2::kExtendedMaxGeneratedTokensV2;
+constexpr uint32_t kMaxConfiguredMaxNewTokens = aila::ipc::v2::kExtendedMaxGeneratedTokensV2;
 constexpr uint64_t kMinRequestTimeoutMs = 1000;
 constexpr uint64_t kMaxRequestTimeoutMs = 86400000;
 
@@ -234,8 +234,8 @@ std::filesystem::path CurrentServerExecutablePath() {
 
 std::filesystem::path DefaultConfigPath() {
     const auto exePath = CurrentServerExecutablePath();
-    if (exePath.empty()) return std::filesystem::path(L"alia-server.json");
-    return (exePath.parent_path() / L"alia-server.json").lexically_normal();
+    if (exePath.empty()) return std::filesystem::path(L"aila-server.json");
+    return (exePath.parent_path() / L"aila-server.json").lexically_normal();
 }
 
 std::optional<std::string> InferServerBackendFromModelDir(const std::filesystem::path& modelDir,
@@ -245,7 +245,7 @@ std::optional<std::string> InferServerBackendFromModelDir(const std::filesystem:
     if (!std::filesystem::is_directory(modelDir, ec)) return std::nullopt;
     ModelSpec spec;
     std::string err;
-    if (!alia::modelspec::load_from_dir(modelDir.u8string(), spec, &err)) {
+    if (!aila::modelspec::load_from_dir(modelDir.u8string(), spec, &err)) {
         if (detail) *detail = err;
         return std::nullopt;
     }
@@ -337,7 +337,7 @@ bool IsGenericDirectoryName(std::string_view lowerName) noexcept {
            lowerName == "model" || lowerName == "models" ||
            lowerName == "checkpoint" || lowerName == "checkpoints" ||
            lowerName == "weights" || lowerName == "hf" ||
-           lowerName == "export" || lowerName == "alia" ||
+           lowerName == "export" || lowerName == "aila" ||
            lowerName == "latest" || lowerName == "final" || lowerName == "current";
 }
 
@@ -374,7 +374,7 @@ std::string DefaultFallbackModelId(std::string_view backend) {
     if (backend == "qwen3_forced_aligner") return "qwen3-forced-aligner";
     if (backend == "qwen3_tts") return "qwen3-tts";
     if (backend == "yolo26") return "yolo26";
-    if (backend == "multimodal") return "alia-multimodal";
+    if (backend == "multimodal") return "aila-multimodal";
     return "qwen3.5";
 }
 
@@ -1217,12 +1217,12 @@ std::filesystem::path DefaultWorkerExecutable() {
         return {};
     }
     const auto exeDir = exePath.parent_path();
-    const auto splitWorker = (exeDir / L"alia_runtime" / ALIA_WORKER_FILE_NAME).lexically_normal();
+    const auto splitWorker = (exeDir / L"aila_runtime" / AILA_WORKER_FILE_NAME).lexically_normal();
     std::error_code ec;
     if (std::filesystem::is_regular_file(splitWorker, ec)) {
         return splitWorker;
     }
-    const auto siblingWorker = (exeDir / ALIA_WORKER_FILE_NAME).lexically_normal();
+    const auto siblingWorker = (exeDir / AILA_WORKER_FILE_NAME).lexically_normal();
     if (std::filesystem::is_regular_file(siblingWorker, ec)) {
         return siblingWorker;
     }
@@ -1271,9 +1271,9 @@ constexpr CliOptionDef kCliOptions[] = {
     {"--model", {}, CliArgKind::Required, "--model PATH",
      "LLM (or single-modality) model directory"},
     {"--worker", {}, CliArgKind::Required, "--worker PATH",
-     "Path to " ALIA_WORKER_TEXT " (default: " ALIA_SPLIT_WORKER_TEXT " or sibling " ALIA_WORKER_TEXT ")"},
+     "Path to " AILA_WORKER_TEXT " (default: " AILA_SPLIT_WORKER_TEXT " or sibling " AILA_WORKER_TEXT ")"},
     {"--config", {}, CliArgKind::Required, "--config PATH",
-     "Persistent JSON config file (default: alia-server.json beside " ALIA_SERVER_TEXT ")"},
+     "Persistent JSON config file (default: aila-server.json beside " AILA_SERVER_TEXT ")"},
     {"--backend", {}, CliArgKind::Required, "--backend NAME",
      "auto (default: infer from --model), qwen3_nf4, qwen3_bf16, qwen35_nf4, qwen35_bf16, qwen4exp_nf4, diffusion_gemma_nf4, qwen3_asr, qwen3_forced_aligner, qwen3_tts, yolo26"},
     {"--model-id", {}, CliArgKind::Required, "--model-id NAME",
@@ -1301,7 +1301,7 @@ constexpr CliOptionDef kCliOptions[] = {
     {"--cors-origin", {}, CliArgKind::Required, "--cors-origin VALUE",
      "CORS Allow-Origin header (*, origin URL, or none/off) (*)"},
     {"--api-key", {}, CliArgKind::Required, "--api-key VALUE",
-     "Optional Bearer API key (or ALIA_SERVER_API_KEY env; pass \"\" to disable)"},
+     "Optional Bearer API key (or AILA_SERVER_API_KEY env; pass \"\" to disable)"},
     {"--log-level", {}, CliArgKind::Required, "--log-level LEVEL",
      "verbose, debug, info (default), warning, error"},
     {"--log-file", {}, CliArgKind::Required, "--log-file PATH",
@@ -1526,7 +1526,7 @@ ModelSamplingDefaults ResolveModelSamplingDefaults(const std::filesystem::path& 
 
 std::string ServerCliUsage() {
     std::string out =
-        "AliaServer --model <model_dir> [--worker <" ALIA_WORKER_TEXT ">] [options]\n"
+        "AilaServer --model <model_dir> [--worker <" AILA_WORKER_TEXT ">] [options]\n"
         "  Value flags accept \"--<option> value\" and \"--<option>=value\"; multimodal-only mode uses --asr-model/--align-model/--tts-model/--yolo-model.\n";
     constexpr size_t kLabelWidth = 28;
     for (const auto& def : kCliOptions) {
@@ -1585,12 +1585,12 @@ CliParseResult ParseServerCliArgs(const std::vector<std::string>& args, ServerOp
                 }
                 if (name == "--ple-host-ram") {
                     if (inlineValue == "1" || inlineValue == "on" || inlineValue == "true") {
-                        result.cliEnvOverrides["ALIA_Q4E_PLE_HOST_RAM"] = "1";
+                        result.cliEnvOverrides["AILA_Q4E_PLE_HOST_RAM"] = "1";
                         result.cliProvided.env = true;
                         continue;
                     }
                     if (inlineValue == "0" || inlineValue == "off" || inlineValue == "false") {
-                        result.cliEnvOverrides["ALIA_Q4E_PLE_HOST_RAM"] = "0";
+                        result.cliEnvOverrides["AILA_Q4E_PLE_HOST_RAM"] = "0";
                         result.cliProvided.env = true;
                         continue;
                     }
@@ -1599,12 +1599,12 @@ CliParseResult ParseServerCliArgs(const std::vector<std::string>& args, ServerOp
                 throw std::invalid_argument("Option " + std::string(name) + " does not accept a value");
             }
             if (name == "--ple-host-ram") {
-                result.cliEnvOverrides["ALIA_Q4E_PLE_HOST_RAM"] = "1";
+                result.cliEnvOverrides["AILA_Q4E_PLE_HOST_RAM"] = "1";
                 result.cliProvided.env = true;
                 continue;
             }
             if (name == "--no-ple-host-ram") {
-                result.cliEnvOverrides["ALIA_Q4E_PLE_HOST_RAM"] = "0";
+                result.cliEnvOverrides["AILA_Q4E_PLE_HOST_RAM"] = "0";
                 result.cliProvided.env = true;
                 continue;
             }
@@ -1708,7 +1708,7 @@ CliParseResult ParseServerCliArgs(const std::vector<std::string>& args, ServerOp
             result.cliProvided.mtpMaxContext = true;
         } else if (name == "--cpu-threads") {
             const uint64_t threads = ParseCliUnsigned(value, 1, 18, name);
-            result.cliEnvOverrides["ALIA_Q4E_CPU_THREADS"] = std::to_string(threads);
+            result.cliEnvOverrides["AILA_Q4E_CPU_THREADS"] = std::to_string(threads);
             result.cliProvided.env = true;
         } else if (name == "--reuse-sessions") {
             options.reuseSessions = ParseCliUnsigned(value, 0, 1, name) != 0;
@@ -1893,17 +1893,17 @@ void ResolveServerStartupOptions(const CliParseResult& parsed, ServerOptions& op
     options.appliedEnvCount = ApplyStartupEnvOverrides(fileConfig.restartRequired.env, parsed.cliEnvOverrides);
 
     if (!cliProvided.logLevel && !filePresence.logLevel) {
-        if (const auto envLog = ReadProcessEnvUtf8("ALIA_LOG_LEVEL"); envLog && !envLog->empty()) {
-            options.logLevel = CanonicalLogLevelName(alia::log_level_from_string(*envLog));
+        if (const auto envLog = ReadProcessEnvUtf8("AILA_LOG_LEVEL"); envLog && !envLog->empty()) {
+            options.logLevel = CanonicalLogLevelName(aila::log_level_from_string(*envLog));
         }
     }
     if (const auto parsedLevel = TryParseLogLevel(options.logLevel)) {
         DefaultServerLog().SetLevel(*parsedLevel);
     }
     if (!cliProvided.apiKey && options.apiKey.empty()) {
-        if (const auto envKey = ReadProcessEnvUtf8("ALIA_SERVER_API_KEY"); envKey && !envKey->empty()) {
+        if (const auto envKey = ReadProcessEnvUtf8("AILA_SERVER_API_KEY"); envKey && !envKey->empty()) {
             if (!IsValidApiKey(*envKey)) {
-                throw std::invalid_argument("Invalid ALIA_SERVER_API_KEY");
+                throw std::invalid_argument("Invalid AILA_SERVER_API_KEY");
             }
             options.apiKey = *envKey;
         }
@@ -1961,7 +1961,7 @@ void ResolveServerStartupOptions(const CliParseResult& parsed, ServerOptions& op
     }
     if (options.workerExecutable.empty()) {
         throw std::invalid_argument(
-            "--worker is required (auto-lookup checked " ALIA_SPLIT_WORKER_TEXT " and " ALIA_WORKER_TEXT " beside " ALIA_SERVER_TEXT ")");
+            "--worker is required (auto-lookup checked " AILA_SPLIT_WORKER_TEXT " and " AILA_WORKER_TEXT " beside " AILA_SERVER_TEXT ")");
     }
 
     options.backend = options.configuredBackend;
@@ -2022,20 +2022,20 @@ void ResolveServerStartupOptions(const CliParseResult& parsed, ServerOptions& op
         options.prefillChunkSize = 8192;
     }
     {
-        // Propagate --prefill-chunk-size / alia-server.json prefill_chunk_size to
-        // ALIA_Q35_PREFILL_CHUNK so Qwen4ExpLoader sizes its prefill workspace to match,
+        // Propagate --prefill-chunk-size / aila-server.json prefill_chunk_size to
+        // AILA_Q35_PREFILL_CHUNK so Qwen4ExpLoader sizes its prefill workspace to match,
         // while keeping explicit --env / config env overrides higher precedence and
         // avoiding synthetic pollution of options.env.
-        const bool explicitCliChunkEnv = parsed.cliEnvOverrides.count("ALIA_Q35_PREFILL_CHUNK") > 0;
-        const bool explicitFileChunkEnv = fileConfig.restartRequired.env.count("ALIA_Q35_PREFILL_CHUNK") > 0;
+        const bool explicitCliChunkEnv = parsed.cliEnvOverrides.count("AILA_Q35_PREFILL_CHUNK") > 0;
+        const bool explicitFileChunkEnv = fileConfig.restartRequired.env.count("AILA_Q35_PREFILL_CHUNK") > 0;
         if (cliProvided.prefillChunkSize && !explicitCliChunkEnv) {
-            _putenv_s("ALIA_Q35_PREFILL_CHUNK", std::to_string(options.prefillChunkSize).c_str());
+            _putenv_s("AILA_Q35_PREFILL_CHUNK", std::to_string(options.prefillChunkSize).c_str());
         } else if (filePresence.prefillChunkSize && !explicitCliChunkEnv && !explicitFileChunkEnv) {
-            _putenv_s("ALIA_Q35_PREFILL_CHUNK", std::to_string(options.prefillChunkSize).c_str());
+            _putenv_s("AILA_Q35_PREFILL_CHUNK", std::to_string(options.prefillChunkSize).c_str());
         }
     }
     if (!cliProvided.kvType && !filePresence.kvType) {
-        if (const auto envKv = ReadProcessEnvUtf8("ALIA_SERVER_KV_TYPE"); envKv && !envKv->empty()) {
+        if (const auto envKv = ReadProcessEnvUtf8("AILA_SERVER_KV_TYPE"); envKv && !envKv->empty()) {
             options.configuredKvType = *envKv;
         }
     }
@@ -2044,8 +2044,8 @@ void ResolveServerStartupOptions(const CliParseResult& parsed, ServerOptions& op
     }
     options.kvType = options.configuredKvType;
     if (options.kvType == "auto") {
-        const auto envQuant = ReadProcessEnvUtf8("ALIA_KV_QUANT");
-        const auto envFmt = ReadProcessEnvUtf8("ALIA_KV_QUANT_FORMAT");
+        const auto envQuant = ReadProcessEnvUtf8("AILA_KV_QUANT");
+        const auto envFmt = ReadProcessEnvUtf8("AILA_KV_QUANT_FORMAT");
         const bool envInt8 = envQuant && std::atoi(envQuant->c_str()) != 0 &&
             envFmt && (*envFmt == "int8" || *envFmt == "INT8");
         if (options.backend == "qwen4exp_nf4" && (options.contextTokens > 65536 || envInt8)) {
@@ -2062,14 +2062,14 @@ void ResolveServerStartupOptions(const CliParseResult& parsed, ServerOptions& op
     }
 
     if (options.mtp == "on") {
-        _putenv_s("ALIA_Q4E_SERVER_MTP", "1");
+        _putenv_s("AILA_Q4E_SERVER_MTP", "1");
     } else if (options.mtp == "off") {
-        _putenv_s("ALIA_Q4E_SERVER_MTP", "0");
-        _putenv_s("ALIA_Q4E_MTP_DRAFT", "0");
+        _putenv_s("AILA_Q4E_SERVER_MTP", "0");
+        _putenv_s("AILA_Q4E_MTP_DRAFT", "0");
     }
     if (cliProvided.mtpMaxContext || filePresence.mtpMaxContext) {
-        _putenv_s("ALIA_Q4E_MTP_MAX_CONTEXT", std::to_string(options.mtpMaxContext).c_str());
-    } else if (const auto envMtpCtx = ReadProcessEnvUtf8("ALIA_Q4E_MTP_MAX_CONTEXT")) {
+        _putenv_s("AILA_Q4E_MTP_MAX_CONTEXT", std::to_string(options.mtpMaxContext).c_str());
+    } else if (const auto envMtpCtx = ReadProcessEnvUtf8("AILA_Q4E_MTP_MAX_CONTEXT")) {
         uint64_t parsedCtx = 0;
         const std::string_view sv(*envMtpCtx);
         const auto res = std::from_chars(sv.data(), sv.data() + sv.size(), parsedCtx);
@@ -2078,16 +2078,16 @@ void ResolveServerStartupOptions(const CliParseResult& parsed, ServerOptions& op
         }
     }
     if (!options.warmup) {
-        _putenv_s("ALIA_INIT_WARMUP", "0");
+        _putenv_s("AILA_INIT_WARMUP", "0");
     } else {
-        const auto existingWarmup = ReadProcessEnvUtf8("ALIA_INIT_WARMUP");
+        const auto existingWarmup = ReadProcessEnvUtf8("AILA_INIT_WARMUP");
         if (!existingWarmup || existingWarmup->empty()) {
-            _putenv_s("ALIA_INIT_WARMUP", "1");
+            _putenv_s("AILA_INIT_WARMUP", "1");
         }
         if (options.maxDecodeBatchSize > 1) {
-            const auto existingBatch = ReadProcessEnvUtf8("ALIA_INIT_WARMUP_BATCH");
+            const auto existingBatch = ReadProcessEnvUtf8("AILA_INIT_WARMUP_BATCH");
             if (!existingBatch || existingBatch->empty()) {
-                _putenv_s("ALIA_INIT_WARMUP_BATCH", std::to_string(options.maxDecodeBatchSize).c_str());
+                _putenv_s("AILA_INIT_WARMUP_BATCH", std::to_string(options.maxDecodeBatchSize).c_str());
             }
         }
     }
@@ -2290,4 +2290,4 @@ std::vector<std::string> CaptureEnvironmentBlock() {
 
 #endif
 
-} // namespace alia::server
+} // namespace aila::server

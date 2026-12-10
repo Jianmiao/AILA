@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-namespace alia {
+namespace aila {
 
 // Precomputed top 72 decode-hot experts per layer for Qwen3.8-Flash-Next (qwen4_exp)
 // Ordered hottest-to-coldest by normalized multi-domain decode frequency across
@@ -431,4 +431,4 @@ static const uint16_t kQwen4Exp35BDefaultHotKeys[7200] = {
       326,  7027,  3040,  3068,  7045,   343,  5501,  3931,    60,  7757,  7354,  8898,  8125,  4510,   999,  7662,  5379,  7139,  8514,  9664
 };
 
-} // namespace alia
+} // namespace aila

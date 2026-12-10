@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace alia::generation {
+namespace aila::generation {
 
 // Optional engine-side guard that suppresses stop tokens (EOS) while the model
 // is inside an unclosed <tool_call>...</tool_call> block, preventing premature
@@ -47,4 +47,4 @@ inline const char* ValidateToolCallGuard(const ToolCallGuardOptions& options,
     return nullptr;
 }
 
-} // namespace alia::generation
+} // namespace aila::generation

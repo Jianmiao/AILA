@@ -1,6 +1,6 @@
 #include "worker/WorkerDispatcher.hpp"
 
-#include "alia_api.h"
+#include "aila_api.h"
 #include "simdjson.h"
 
 #include <cstdint>
@@ -36,17 +36,17 @@ void operator delete[](void* memory, size_t) noexcept { std::free(memory); }
 
 namespace {
 
-using alia::ipc::Frame;
-using alia::worker::WorkerDispatcher;
-using alia::worker::WorkerEngineApi;
-using alia::worker::TextGenerationMethod;
-using alia::worker::TextGenerationRequest;
-using alia::worker::AlignmentMethod;
-using alia::worker::AlignmentRequest;
-using alia::worker::AlignedWordResult;
-using alia::worker::DetectionMethod;
-using alia::worker::DetectionRequest;
-using alia::worker::DetectionResult;
+using aila::ipc::Frame;
+using aila::worker::WorkerDispatcher;
+using aila::worker::WorkerEngineApi;
+using aila::worker::TextGenerationMethod;
+using aila::worker::TextGenerationRequest;
+using aila::worker::AlignmentMethod;
+using aila::worker::AlignmentRequest;
+using aila::worker::AlignedWordResult;
+using aila::worker::DetectionMethod;
+using aila::worker::DetectionRequest;
+using aila::worker::DetectionResult;
 
 [[noreturn]] void fail(const char* test_name, const std::string& message) {
     throw std::runtime_error(std::string("FAILED: ") + test_name + ": " + message);
@@ -124,10 +124,10 @@ struct EngineState {
     int init_calls = 0;
     int reset_calls = 0;
     int context_length = 37;
-    int init_result = ALIA_OK;
-    int last_error_code = ALIA_OK;
+    int init_result = AILA_OK;
+    int last_error_code = AILA_OK;
     std::string last_error_message;
-    alia::worker::GenerationStats generation_stats{};
+    aila::worker::GenerationStats generation_stats{};
     std::string model;
     int max_seq_len = 0;
     int log_level = -1;
@@ -139,13 +139,13 @@ struct EngineState {
     int stream_calls = 0;
     uint64_t asr_stream_id = 0;
     std::vector<float> asr_samples;
-    alia::worker::AsrRequest asr_request;
-    alia::worker::AsrStreamConfig asr_stream_config;
+    aila::worker::AsrRequest asr_request;
+    aila::worker::AsrStreamConfig asr_stream_config;
     int asr_transcribe_calls = 0;
     int asr_create_calls = 0;
     int asr_destroy_calls = 0;
     int audio_calls = 0;
-    alia::worker::AudioRequest audio_request;
+    aila::worker::AudioRequest audio_request;
     std::vector<float> audio_result{0.25f, -0.5f, 1.0f};
     int alignment_calls = 0;
     AlignmentRequest alignment_request;
@@ -182,7 +182,7 @@ public:
 
     int last_error_code() const override { return state_.last_error_code; }
     std::string last_error_message() const override { return state_.last_error_message; }
-    alia::worker::GenerationStats last_generation_stats() const override { return state_.generation_stats; }
+    aila::worker::GenerationStats last_generation_stats() const override { return state_.generation_stats; }
     void set_log_level(int level) override { state_.log_level = level; }
 
     bool generate_text(
@@ -196,14 +196,14 @@ public:
 
     int generate_stream(
         const TextGenerationRequest& request,
-        const alia::worker::TokenStreamCallback& token_callback,
-        const alia::worker::StructuredStreamCallback& structured_callback) override {
+        const aila::worker::TokenStreamCallback& token_callback,
+        const aila::worker::StructuredStreamCallback& structured_callback) override {
         ++state_.stream_calls;
         state_.generation_request = request;
         if (request.method == TextGenerationMethod::GenerateChatJsonStreamEx) {
-            AliaChatStreamEvent event{};
+            AilaChatStreamEvent event{};
             event.struct_size = sizeof(event);
-            event.type = ALIA_CHAT_STREAM_TOOL_CALL_DELTA;
+            event.type = AILA_CHAT_STREAM_TOOL_CALL_DELTA;
             event.text = u8"工具";
             event.tool_call_id = nullptr;
             event.tool_name = "search";
@@ -218,7 +218,7 @@ public:
     }
 
     bool transcribe(
-        const alia::worker::AsrRequest& request,
+        const aila::worker::AsrRequest& request,
         const std::function<void(std::string_view)>& callback,
         std::string& transcript,
         std::string& language) override {
@@ -230,7 +230,7 @@ public:
         return true;
     }
     bool transcribe_stream_create(
-        uint64_t id, const alia::worker::AsrStreamConfig& config) override {
+        uint64_t id, const aila::worker::AsrStreamConfig& config) override {
         ++state_.asr_create_calls;
         state_.asr_stream_id = id;
         state_.asr_stream_config = config;
@@ -254,7 +254,7 @@ public:
     }
 
     bool process_audio(
-        const alia::worker::AudioRequest& request,
+        const aila::worker::AudioRequest& request,
         std::vector<float>& output) override {
         ++state_.audio_calls;
         state_.audio_request = request;
@@ -263,8 +263,8 @@ public:
     }
 
     int synthesize_stream(
-        const alia::worker::AudioRequest& request,
-        const alia::worker::AudioStreamCallback& callback) override {
+        const aila::worker::AudioRequest& request,
+        const aila::worker::AudioStreamCallback& callback) override {
         ++state_.audio_calls;
         state_.audio_request = request;
         const float first[]{0.25f, -0.5f};
@@ -362,7 +362,7 @@ void test_context_reset_and_second_init_are_deterministic() {
     const Frame second_init = request(53, "engine.init", R"({"model":"model-b","maxSeqLen":2048})");
     const Frame second_response = dispatcher.dispatch(second_init, should_shutdown);
     expect_response_identity(second_response, second_init, "error", name);
-    expect(payload_integer(second_response, "code", name) == ALIA_ERR_INVALID_ARGUMENT,
+    expect(payload_integer(second_response, "code", name) == AILA_ERR_INVALID_ARGUMENT,
            name,
            "second init returned the wrong code");
     expect(payload_string(second_response, "message", name).find("already initialized") != std::string::npos,
@@ -381,7 +381,7 @@ void test_invalid_requests_return_structured_errors() {
     const Frame malformed = request(60, "engine.init", "{");
     const Frame malformed_response = dispatcher.dispatch(malformed, should_shutdown);
     expect_response_identity(malformed_response, malformed, "error", name);
-    expect(payload_integer(malformed_response, "code", name) == ALIA_ERR_JSON_PARSE,
+    expect(payload_integer(malformed_response, "code", name) == AILA_ERR_JSON_PARSE,
            name,
            "malformed JSON returned the wrong code");
     expect(!payload_string(malformed_response, "message", name).empty(),
@@ -391,7 +391,7 @@ void test_invalid_requests_return_structured_errors() {
     const Frame missing_model = request(61, "engine.init", R"({"maxSeqLen":4096})");
     const Frame missing_model_response = dispatcher.dispatch(missing_model, should_shutdown);
     expect_response_identity(missing_model_response, missing_model, "error", name);
-    expect(payload_integer(missing_model_response, "code", name) == ALIA_ERR_INVALID_ARGUMENT,
+    expect(payload_integer(missing_model_response, "code", name) == AILA_ERR_INVALID_ARGUMENT,
            name,
            "missing model returned the wrong code");
     expect(payload_string(missing_model_response, "message", name).find("model") != std::string::npos,
@@ -400,7 +400,7 @@ void test_invalid_requests_return_structured_errors() {
 
     const Frame bad_length = request(62, "engine.init", R"({"model":"m","maxSeqLen":0})");
     const Frame bad_length_response = dispatcher.dispatch(bad_length, should_shutdown);
-    expect(payload_integer(bad_length_response, "code", name) == ALIA_ERR_INVALID_ARGUMENT,
+    expect(payload_integer(bad_length_response, "code", name) == AILA_ERR_INVALID_ARGUMENT,
            name,
            "invalid maxSeqLen returned the wrong code");
     expect(payload_string(bad_length_response, "message", name).find("maxSeqLen") != std::string::npos,
@@ -411,14 +411,14 @@ void test_invalid_requests_return_structured_errors() {
     bad_kind.header.kind = "event";
     const Frame bad_kind_response = dispatcher.dispatch(bad_kind, should_shutdown);
     expect_response_identity(bad_kind_response, bad_kind, "error", name);
-    expect(payload_integer(bad_kind_response, "code", name) == ALIA_ERR_INVALID_ARGUMENT,
+    expect(payload_integer(bad_kind_response, "code", name) == AILA_ERR_INVALID_ARGUMENT,
            name,
            "invalid kind returned the wrong code");
 
     const Frame unknown = request(64, "engine.not_real");
     const Frame unknown_response = dispatcher.dispatch(unknown, should_shutdown);
     expect_response_identity(unknown_response, unknown, "error", name);
-    expect(payload_integer(unknown_response, "code", name) == ALIA_ERR_INVALID_ARGUMENT,
+    expect(payload_integer(unknown_response, "code", name) == AILA_ERR_INVALID_ARGUMENT,
            name,
            "unknown method returned the wrong code");
     expect(state.init_calls == 0, name, "invalid requests reached init");
@@ -428,7 +428,7 @@ void test_init_failure_propagates_engine_error() {
     constexpr const char* name = "init failure propagates engine last error";
     EngineState state;
     state.init_result = -1;
-    state.last_error_code = ALIA_ERR_RUNTIME;
+    state.last_error_code = AILA_ERR_RUNTIME;
     state.last_error_message = "GPU unavailable: synthetic";
     int destructions = 0;
     WorkerDispatcher dispatcher(fake_engine(state, destructions));
@@ -438,7 +438,7 @@ void test_init_failure_propagates_engine_error() {
     const Frame response = dispatcher.dispatch(command, should_shutdown);
 
     expect_response_identity(response, command, "error", name);
-    expect(payload_integer(response, "code", name) == ALIA_ERR_RUNTIME,
+    expect(payload_integer(response, "code", name) == AILA_ERR_RUNTIME,
            name,
            "engine error code changed");
     expect(payload_string(response, "message", name) == state.last_error_message,
@@ -460,7 +460,7 @@ void test_init_rejects_embedded_nul_model() {
     const Frame response = dispatcher.dispatch(command, should_shutdown);
 
     expect_response_identity(response, command, "error", name);
-    expect(payload_integer(response, "code", name) == ALIA_ERR_INVALID_ARGUMENT,
+    expect(payload_integer(response, "code", name) == AILA_ERR_INVALID_ARGUMENT,
            name,
            "embedded NUL returned the wrong code");
     expect(payload_string(response, "message", name).find("NUL") != std::string::npos,
@@ -498,7 +498,7 @@ void test_protocol_and_abi_mismatches_are_rejected() {
     ++protocol.header.protocol;
     const Frame protocol_response = dispatcher.dispatch(protocol, should_shutdown);
     expect_response_identity(protocol_response, protocol, "error", name);
-    expect(payload_integer(protocol_response, "code", name) == ALIA_ERR_INVALID_ARGUMENT,
+    expect(payload_integer(protocol_response, "code", name) == AILA_ERR_INVALID_ARGUMENT,
            name,
            "protocol mismatch returned the wrong code");
     expect(payload_string(protocol_response, "message", name).find("protocol") != std::string::npos,
@@ -509,7 +509,7 @@ void test_protocol_and_abi_mismatches_are_rejected() {
     ++abi.header.abi;
     const Frame abi_response = dispatcher.dispatch(abi, should_shutdown);
     expect_response_identity(abi_response, abi, "error", name);
-    expect(payload_integer(abi_response, "code", name) == ALIA_ERR_INVALID_ARGUMENT,
+    expect(payload_integer(abi_response, "code", name) == AILA_ERR_INVALID_ARGUMENT,
            name,
            "ABI mismatch returned the wrong code");
     expect(payload_string(abi_response, "message", name).find("ABI") != std::string::npos,
@@ -533,7 +533,7 @@ void test_ping_and_exception_containment() {
     const Frame throwing = request(101, "engine.context_length");
     const Frame throwing_response = dispatcher.dispatch(throwing, should_shutdown);
     expect_response_identity(throwing_response, throwing, "error", name);
-    expect(payload_integer(throwing_response, "code", name) == ALIA_ERR_RUNTIME,
+    expect(payload_integer(throwing_response, "code", name) == AILA_ERR_RUNTIME,
            name,
            "exception returned the wrong code");
     expect(payload_string(throwing_response, "message", name).find("synthetic context failure") !=
@@ -602,7 +602,7 @@ void test_generation_forwards_every_legacy_config_field() {
     expect(response.header.kind == "result", name, "legacy config request failed");
     expect(state.generation_request.has_config, name, "legacy config was not present");
     expect(!state.generation_request.has_v2_config, name, "legacy config became V2");
-    const AliaGenConfig& config = state.generation_request.config;
+    const AilaGenConfig& config = state.generation_request.config;
     expect(config.max_new_tokens == 17, name, "max_new_tokens changed");
     expect(config.temperature == 0.25f, name, "temperature changed");
     expect(config.top_k == 7, name, "top_k changed");
@@ -632,7 +632,7 @@ void test_generation_forwards_size_gated_v2_config_without_reserved_fields() {
     expect(response.header.kind == "result", name, "V2 config request failed");
     expect(!state.generation_request.has_config, name, "V2 config became legacy");
     expect(state.generation_request.has_v2_config, name, "V2 config was not present");
-    const AliaGenConfigV2& config = state.generation_request.config_v2;
+    const AilaGenConfigV2& config = state.generation_request.config_v2;
     expect(config.struct_size == 64, name, "struct_size changed");
     expect(config.max_new_tokens == 31, name, "max_new_tokens changed");
     expect(config.temperature == 0.5f, name, "temperature changed");
@@ -676,7 +676,7 @@ void test_generation_forwards_size_gated_v2_config_without_reserved_fields() {
         R"({"input":"zero","config":{"struct_size":0}})");
     const Frame zero_response = dispatcher.dispatch(zero_size, should_shutdown);
     expect(zero_response.header.kind == "error", name, "zero-sized V2 config succeeded");
-    expect(payload_integer(zero_response, "code", name) == ALIA_ERR_INVALID_ARGUMENT,
+    expect(payload_integer(zero_response, "code", name) == AILA_ERR_INVALID_ARGUMENT,
            name,
            "zero-sized V2 config returned the wrong code");
     expect(state.generate_calls == calls_before_zero_size,
@@ -703,7 +703,7 @@ void test_generation_rejects_malformed_payload_before_adapter() {
         const Frame command = request(150, "generate", payload);
         const Frame response = dispatcher.dispatch(command, should_shutdown);
         expect(response.header.kind == "error", name, "malformed generation payload succeeded");
-        expect(payload_integer(response, "code", name) == ALIA_ERR_INVALID_ARGUMENT,
+        expect(payload_integer(response, "code", name) == AILA_ERR_INVALID_ARGUMENT,
                name,
                "malformed payload returned the wrong code");
         expect(state.generate_calls == 0, name, "malformed payload reached adapter");
@@ -714,7 +714,7 @@ void test_generation_propagates_adapter_error_and_rejects_embedded_nul_output() 
     constexpr const char* name = "generation propagates adapter errors and rejects NUL output";
     EngineState state;
     state.generate_result = false;
-    state.last_error_code = ALIA_ERR_CONTEXT_OVERFLOW;
+    state.last_error_code = AILA_ERR_CONTEXT_OVERFLOW;
     state.last_error_message = "synthetic context overflow";
     int destructions = 0;
     WorkerDispatcher dispatcher(fake_engine(state, destructions));
@@ -724,7 +724,7 @@ void test_generation_propagates_adapter_error_and_rejects_embedded_nul_output() 
 
     const Frame failed = dispatcher.dispatch(command, should_shutdown);
     expect(failed.header.kind == "error", name, "adapter failure became success");
-    expect(payload_integer(failed, "code", name) == ALIA_ERR_CONTEXT_OVERFLOW,
+    expect(payload_integer(failed, "code", name) == AILA_ERR_CONTEXT_OVERFLOW,
            name,
            "adapter error code changed");
     expect(payload_string(failed, "message", name) == state.last_error_message,
@@ -735,7 +735,7 @@ void test_generation_propagates_adapter_error_and_rejects_embedded_nul_output() 
     state.generated_text = std::string("left\0right", 10);
     const Frame malformed = dispatcher.dispatch(command, should_shutdown);
     expect(malformed.header.kind == "error", name, "embedded NUL output succeeded");
-    expect(payload_integer(malformed, "code", name) == ALIA_ERR_RUNTIME,
+    expect(payload_integer(malformed, "code", name) == AILA_ERR_RUNTIME,
            name,
            "embedded NUL output returned the wrong code");
     expect(malformed.attachment.empty(), name, "embedded NUL output was attached");
@@ -743,7 +743,7 @@ void test_generation_propagates_adapter_error_and_rejects_embedded_nul_output() 
     state.generated_text = std::string("\xc3\x28", 2);
     const Frame invalid_utf8 = dispatcher.dispatch(command, should_shutdown);
     expect(invalid_utf8.header.kind == "error", name, "invalid UTF-8 output succeeded");
-    expect(payload_integer(invalid_utf8, "code", name) == ALIA_ERR_RUNTIME,
+    expect(payload_integer(invalid_utf8, "code", name) == AILA_ERR_RUNTIME,
            name,
            "invalid UTF-8 output returned the wrong code");
     expect(invalid_utf8.attachment.empty(), name, "invalid UTF-8 output was attached");
@@ -797,7 +797,7 @@ void test_stream_dispatcher_emits_correlated_token_and_structured_events() {
     expect(structured.size() == 1, name, "structured event count changed");
     expect(payload_string(structured[0], "event", name) == "structured",
            name, "structured event kind changed");
-    expect(payload_integer(structured[0], "type", name) == ALIA_CHAT_STREAM_TOOL_CALL_DELTA,
+    expect(payload_integer(structured[0], "type", name) == AILA_CHAT_STREAM_TOOL_CALL_DELTA,
            name, "structured type changed");
     simdjson::dom::parser parser;
     const simdjson::dom::element payload = parse_payload(structured[0], parser, name);
@@ -821,13 +821,13 @@ void test_stream_dispatcher_emits_correlated_token_and_structured_events() {
 void test_stream_event_limit_reserves_terminal_slot() {
     constexpr const char* name = "stream event limit reserves terminal slot";
     expect(
-        alia::worker::detail::stream_data_event_can_emit(
-            alia::ipc::kMaxStreamEventCount - 2),
+        aila::worker::detail::stream_data_event_can_emit(
+            aila::ipc::kMaxStreamEventCount - 2),
         name,
         "last legal data event was rejected");
     expect(
-        !alia::worker::detail::stream_data_event_can_emit(
-            alia::ipc::kMaxStreamEventCount - 1),
+        !aila::worker::detail::stream_data_event_can_emit(
+            aila::ipc::kMaxStreamEventCount - 1),
         name,
         "data event consumed the reserved terminal slot");
 }
@@ -950,7 +950,7 @@ void test_audio_wire_methods_validate_and_preserve_binary_arguments() {
     std::memcpy(wav.attachment.data() + sizeof(packed), embedding, sizeof(embedding));
     const Frame wav_response = dispatcher.dispatch(wav, should_shutdown);
     expect(wav_response.header.kind == "result", name, "packed TTS request failed");
-    expect(state.audio_request.method == alia::worker::AudioMethod::SynthesizeWav &&
+    expect(state.audio_request.method == aila::worker::AudioMethod::SynthesizeWav &&
                state.audio_request.text_tokens == std::vector<int32_t>({17, -3}) &&
                state.audio_request.embedding == std::vector<float>({0.125f, -0.75f}),
            name, "packed token/embedding bytes changed");
@@ -974,7 +974,7 @@ void test_audio_wire_methods_validate_and_preserve_binary_arguments() {
     mimi.attachment.resize(128);
     expect(dispatcher.dispatch(mimi, should_shutdown).header.kind == "result",
            name, "valid Mimi request failed");
-    expect(state.audio_request.method == alia::worker::AudioMethod::DecodeMimi &&
+    expect(state.audio_request.method == aila::worker::AudioMethod::DecodeMimi &&
                state.audio_request.frame_count == 2 && state.audio_request.codes.size() == 32,
            name, "Mimi dimensions changed");
 
@@ -982,14 +982,14 @@ void test_audio_wire_methods_validate_and_preserve_binary_arguments() {
         request(303, "tts.extract_embedding", u8R"({"audioPath":"C:\\声音\\参考.wav"})"),
         should_shutdown);
     expect(embedding_response.header.kind == "result" &&
-               state.audio_request.method == alia::worker::AudioMethod::ExtractEmbedding &&
+               state.audio_request.method == aila::worker::AudioMethod::ExtractEmbedding &&
                state.audio_request.audio_path == u8R"(C:\声音\参考.wav)",
            name, "Unicode embedding path changed");
 
     const Frame empty_embedding_path = dispatcher.dispatch(
         request(304, "tts.extract_embedding", R"({"audioPath":""})"), should_shutdown);
     expect(empty_embedding_path.header.kind == "result" &&
-               state.audio_request.method == alia::worker::AudioMethod::ExtractEmbedding &&
+               state.audio_request.method == aila::worker::AudioMethod::ExtractEmbedding &&
                state.audio_request.audio_path.empty(),
            name, "non-NULL empty embedding path was rejected before the adapter");
 
@@ -998,7 +998,7 @@ void test_audio_wire_methods_validate_and_preserve_binary_arguments() {
                 R"({"text":"x","referenceAudioPath":null,"speakerName":null,"instructText":null,"language":null,"config":null,"outputWavPath":""})"),
         should_shutdown);
     expect(empty_output_path.header.kind == "result" &&
-               state.audio_request.method == alia::worker::AudioMethod::SynthesizeFile &&
+               state.audio_request.method == aila::worker::AudioMethod::SynthesizeFile &&
                state.audio_request.output_wav_path.empty(),
            name, "non-NULL empty output path was rejected before the adapter");
 }
@@ -1127,7 +1127,7 @@ void test_alignment_wire_methods_validate_and_preserve_inputs() {
     allocation_failure_threshold.store((std::numeric_limits<size_t>::max)(),
                                        std::memory_order_relaxed);
     expect(huge_response.header.kind == "error" &&
-               payload_integer(huge_response, "code", name) == ALIA_ERR_INVALID_ARGUMENT &&
+               payload_integer(huge_response, "code", name) == AILA_ERR_INVALID_ARGUMENT &&
                state.alignment_calls == calls,
            name, "huge sampleCount was allocated before attachment validation");
 
@@ -1137,7 +1137,7 @@ void test_alignment_wire_methods_validate_and_preserve_inputs() {
     expect(oversized_metadata.header.kind == "error" &&
                oversized_metadata.header.method == "align" &&
                oversized_metadata.attachment.empty() &&
-               payload_integer(oversized_metadata, "code", name) == ALIA_ERR_RUNTIME &&
+               payload_integer(oversized_metadata, "code", name) == AILA_ERR_RUNTIME &&
                state.alignment_calls == calls + 1,
            name, "oversized alignment metadata was not returned as a structured error");
     expect(dispatcher.dispatch(
@@ -1173,7 +1173,7 @@ void test_log_level_command_validates_and_applies_level() {
         const Frame rejected = dispatcher.dispatch(
             request(401, "log.set_level", payload), should_shutdown);
         expect(rejected.header.kind == "error" &&
-                   payload_integer(rejected, "code", name) == ALIA_ERR_INVALID_ARGUMENT,
+                   payload_integer(rejected, "code", name) == AILA_ERR_INVALID_ARGUMENT,
                name, "invalid log level payload was accepted");
     }
 }
@@ -1214,7 +1214,7 @@ void test_detection_wire_methods_use_attachments_and_bounded_json() {
                state.detection_request.method == DetectionMethod::Pixels &&
                state.detection_request.width == 1 && state.detection_request.height == 2 &&
                state.detection_request.row_stride == 4 &&
-               state.detection_request.pixel_format == ALIA_PIXEL_RGBA8,
+               state.detection_request.pixel_format == AILA_PIXEL_RGBA8,
            name, "raw pixel metadata was not preserved");
 
     encoded.header.request_id++;
@@ -1263,7 +1263,7 @@ void test_messages_stream_forwards_seed_and_returns_stats() {
     const Frame bad_resp = dispatcher.dispatch_stream(
         bad_seed, [](const Frame&) { return true; }, cancelled);
     expect(bad_resp.header.kind == "error" &&
-               payload_integer(bad_resp, "code", name) == ALIA_ERR_INVALID_ARGUMENT,
+               payload_integer(bad_resp, "code", name) == AILA_ERR_INVALID_ARGUMENT,
            name, "malformed sampling_seed was not rejected");
 }
 
@@ -1293,7 +1293,7 @@ int main() {
         test_detection_wire_methods_use_attachments_and_bounded_json();
         test_messages_stream_forwards_seed_and_returns_stats();
         test_log_level_command_validates_and_applies_level();
-        std::cout << "AliaWorkerDispatcherTests passed\n";
+        std::cout << "AilaWorkerDispatcherTests passed\n";
         return 0;
     } catch (const std::exception& exception) {
         std::cerr << exception.what() << '\n';

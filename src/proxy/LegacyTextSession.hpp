@@ -1,7 +1,7 @@
 #pragma once
 
-#include "alia_api.h"
-#include "alia_inference.h"
+#include "aila_api.h"
+#include "aila_inference.h"
 #include "chat/ChatFormatter.hpp"
 #include "chat/ChatSessionState.hpp"
 #include "chat/StructuredStreamParser.hpp"
@@ -14,7 +14,7 @@
 #include <stdexcept>
 #include <string_view>
 
-namespace alia::proxy {
+namespace aila::proxy {
 
 class LegacyTextError : public std::runtime_error {
 public:
@@ -29,7 +29,7 @@ private:
 class LegacyTokenStream {
 public:
     virtual ~LegacyTokenStream() = default;
-    virtual AliaInferenceEvent Read() = 0;
+    virtual AilaInferenceEvent Read() = 0;
     virtual void Cancel() = 0;
 };
 class LegacyTokenSession {
@@ -46,8 +46,8 @@ public:
     virtual uint32_t Truncate(uint32_t length) = 0;
     virtual void Prefill(const std::vector<int>& tokens, uint32_t chunk) = 0;
     virtual std::unique_ptr<LegacyTokenStream> Submit(
-        const std::vector<int>& tokens, const AliaInferenceRequestOptions& options,
-        const AliaInferenceRequestPolicy& policy) = 0;
+        const std::vector<int>& tokens, const AilaInferenceRequestOptions& options,
+        const AilaInferenceRequestPolicy& policy) = 0;
 };
 
 std::unique_ptr<LegacyTokenSession> CreateLegacyTokenSession(
@@ -63,7 +63,7 @@ struct LegacyTextResult {
 class LegacyTextSession final {
 public:
     using TokenCallback = std::function<bool(const std::string&)>;
-    using ChatCallback = std::function<bool(const alia::chat::StructuredStreamEvent&)>;
+    using ChatCallback = std::function<bool(const aila::chat::StructuredStreamEvent&)>;
     // Null means this model/mode still belongs to the existing capability
     // driver (media, quantized KV or an unsupported weight backend).
     static std::unique_ptr<LegacyTextSession> TryCreate(
@@ -77,10 +77,10 @@ public:
     void Reset();
     void SetLogLevel(int level) { session->SetLogLevel(level); }
     int ContextLength();
-    static GenerationConfig Config(const AliaGenConfig* config);
-    static GenerationConfig Config(const AliaGenConfigV2* config);
-    static int Deliver(const alia::chat::StructuredStreamEvent& event,
-                       AliaChatStreamCallback callback, void* userData);
+    static GenerationConfig Config(const AilaGenConfig* config);
+    static GenerationConfig Config(const AilaGenConfigV2* config);
+    static int Deliver(const aila::chat::StructuredStreamEvent& event,
+                       AilaChatStreamCallback callback, void* userData);
 
 private:
     struct Generated {
@@ -91,9 +91,9 @@ private:
         bool forcedClose = false;
         bool truncatedClose = false;
     };
-    alia::chat::ChatFormatInput FormatInput(const alia::chat::ChatRequest& request) const;
-    Generated GenerateChat(const alia::chat::ChatRequest& request, const TokenCallback& callback);
-    alia::chat::AssistantChatResult Result(const alia::chat::ChatRequest& request, const Generated& generated) const;
+    aila::chat::ChatFormatInput FormatInput(const aila::chat::ChatRequest& request) const;
+    Generated GenerateChat(const aila::chat::ChatRequest& request, const TokenCallback& callback);
+    aila::chat::AssistantChatResult Result(const aila::chat::ChatRequest& request, const Generated& generated) const;
     void Replay(const std::vector<int>& sequence, size_t first, size_t end);
     void Align(const std::vector<int>& prompt, const std::vector<int>& generated);
 
@@ -102,10 +102,10 @@ private:
     std::unique_ptr<LegacyTokenSession> session;
     uint32_t prefillChunk;
     logging::Source source;
-    alia::chat::ChatFormatter formatter;
-    alia::chat::ChatSessionState history;
+    aila::chat::ChatFormatter formatter;
+    aila::chat::ChatSessionState history;
     std::vector<int> cachedIds;
     std::string systemPrompt;
 };
 
-} // namespace alia::proxy
+} // namespace aila::proxy

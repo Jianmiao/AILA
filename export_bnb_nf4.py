@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """
-Alia BNB NF4 model export script.
+Aila BNB NF4 model export script.
 
 Quantizes a Hugging Face model to bitsandbytes NF4 format and exports the
-quantized weights as a safetensors file that Alia can load directly.
+quantized weights as a safetensors file that Aila can load directly.
 
 Requirements:
     torch, transformers, bitsandbytes (Intel XPU backend)
@@ -49,7 +49,7 @@ except ImportError:
 
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Export a BNB NF4 quantized model for Alia inference."
+        description="Export a BNB NF4 quantized model for Aila inference."
     )
     parser.add_argument(
         "--source",

@@ -5,7 +5,7 @@
 #include <functional>
 #include <utility>
 
-namespace alia::inference {
+namespace aila::inference {
 namespace {
 
 int CheckedContextLength(const SessionBackend& backend, int capacity) {
@@ -83,7 +83,7 @@ void SessionState::Release() noexcept {
 }
 
 void SessionState::Reset() {
-    alia::ScopedLogDeferral deferLogs;
+    aila::ScopedLogDeferral deferLogs;
     Acquire();
     try {
         std::lock_guard<std::mutex> lock(operationMutex);
@@ -99,7 +99,7 @@ void SessionState::Reset() {
 }
 
 int SessionState::Truncate(int length) {
-    alia::ScopedLogDeferral deferLogs;
+    aila::ScopedLogDeferral deferLogs;
     Acquire();
     int restoredLength = 0;
     try {
@@ -124,7 +124,7 @@ int SessionState::Truncate(int length) {
 }
 
 VisionEncodeResult SessionState::EncodeVisionImages(const std::vector<std::string>& imagePaths) {
-    alia::ScopedLogDeferral deferLogs;
+    aila::ScopedLogDeferral deferLogs;
     Acquire();
     try {
         std::lock_guard<std::mutex> lock(operationMutex);
@@ -141,7 +141,7 @@ VisionEncodeResult SessionState::EncodeVisionImages(const std::vector<std::strin
 }
 
 void SessionState::ApplyVisionPrompt(const std::vector<int>& promptIds) {
-    alia::ScopedLogDeferral deferLogs;
+    aila::ScopedLogDeferral deferLogs;
     Acquire();
     try {
         std::lock_guard<std::mutex> lock(operationMutex);
@@ -164,7 +164,7 @@ void SessionState::ApplyVisionPrompt(const std::vector<int>& promptIds) {
 }
 
 std::vector<float> SessionState::ForwardLogits(const std::vector<int>& tokenIds) {
-    alia::ScopedLogDeferral deferLogs;
+    aila::ScopedLogDeferral deferLogs;
     Acquire();
     try {
         auto result = Execute(tokenIds, nullptr, true);
@@ -316,7 +316,7 @@ std::vector<ExecutionResult> SessionState::ExecuteDecodeBatch(
 std::vector<std::vector<float>> SessionState::ForwardDecodeBatchLogits(
     const std::vector<std::shared_ptr<SessionState>>& sessions,
     const std::vector<int>& tokenIds) {
-    alia::ScopedLogDeferral deferLogs;
+    aila::ScopedLogDeferral deferLogs;
     if (sessions.empty() || sessions.size() > MaxDecodeBatchSize || sessions.size() != tokenIds.size()) {
         throw Error(ErrorCode::InvalidArgument, "Decode batch requires one token per session and one to four rows");
     }
@@ -349,4 +349,4 @@ std::vector<std::vector<float>> SessionState::ForwardDecodeBatchLogits(
     }
 }
 
-} // namespace alia::inference
+} // namespace aila::inference

@@ -12,7 +12,7 @@ namespace Json {
 class Value;
 }
 
-namespace alia::server {
+namespace aila::server {
 
 struct ChatSettings;
 struct ServerOptions;
@@ -216,4 +216,4 @@ std::vector<std::string> BuildRestartArguments(const std::filesystem::path& exeP
 std::vector<std::string> CaptureEnvironmentBlock();
 #endif
 
-} // namespace alia::server
+} // namespace aila::server

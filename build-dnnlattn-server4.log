@@ -1,0 +1,8 @@
+Running configure-server; log: E:\ALIA-src\build-merged-server\logs\configure-server.txt
+Running build-server; log: E:\ALIA-src\build-merged-server\logs\build-server.txt
+Running server-compile-targets; log: E:\ALIA-src\build-merged-server\logs\server-compile-targets.txt
+Running server-header-dependencies; log: E:\ALIA-src\build-merged-server\logs\server-header-dependencies.txt
+Verified nonempty Ninja header dependencies for 41 C++ objects
+Server ready: E:\ALIA-src\build-merged-server\AliaServer.exe
+Expected Worker identity: alia-0.4.0-abi1-fa010e31ff7ad36f14c353b842d37dbdb92bceaa
+Run CPU tests separately: ctest --test-dir "E:\ALIA-src\build-merged-server" -C Release --output-on-failure

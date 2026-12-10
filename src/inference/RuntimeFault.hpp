@@ -8,7 +8,7 @@
 #include <string_view>
 #include <utility>
 
-namespace alia::inference::detail {
+namespace aila::inference::detail {
 
 // Protected by the owner's execution/queue mutex. Recording the first failure
 // must not allocate: a later drain failure or host OOM must not erase its cause.
@@ -84,7 +84,7 @@ void RunDeviceLifecycle(RuntimeFaultRecord& fault, Work&& work, Drain&& drain) {
         fault.DrainNoThrow(drain);
         fault.CheckUsable();
         throw;
-    } catch (const alia::memory::AllocationLimitExceeded& error) {
+    } catch (const aila::memory::AllocationLimitExceeded& error) {
         fault.DrainNoThrow(drain);
         fault.CheckUsable();
         throw Error(ErrorCode::ResourceLimit, error.what());
@@ -103,4 +103,4 @@ void RunDeviceLifecycle(RuntimeFaultRecord& fault, Work&& work, Drain&& drain) {
     fault.CheckUsable();
 }
 
-} // namespace alia::inference::detail
+} // namespace aila::inference::detail

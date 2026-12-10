@@ -8,10 +8,10 @@
 #include <utility>
 #include <stdexcept>
 
-namespace alia {
+namespace aila {
 namespace {
 uint64_t work_time_ns() {
-    static const bool enabled = env::read_flag("ALIA_Q4E_WORK_SUMMARY", false);
+    static const bool enabled = env::read_flag("AILA_Q4E_WORK_SUMMARY", false);
     return enabled ? uint64_t(std::chrono::duration_cast<std::chrono::nanoseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count()) : 0;
 }
@@ -131,7 +131,7 @@ bool Qwen4ExpAdaptiveCache::Allocate(
     // Prefill supply depth (E6): number of staging banks. Default 2 keeps the
     // historical ping-pong layout and ordering byte-for-byte identical.
     config_.staging_banks = std::clamp(
-        env::read_int("ALIA_Q4E_PREFILL_STAGING_BANKS", config_.staging_banks),
+        env::read_int("AILA_Q4E_PREFILL_STAGING_BANKS", config_.staging_banks),
         2, AdaptiveCacheConfig::kMaxStagingBanks);
     if (cfg.num_layers<=0 || cfg.num_experts_per_layer<=0 || cfg.hidden_size<=0 ||
         cfg.moe_intermediate_size<=0 || cfg.blocksize!=64 || !cfg.compact_nested ||
@@ -204,7 +204,7 @@ bool Qwen4ExpAdaptiveCache::Allocate(
     config_ = cfg;
     // Prefill supply depth (E6): see the Context overload above.
     config_.staging_banks = std::clamp(
-        env::read_int("ALIA_Q4E_PREFILL_STAGING_BANKS", config_.staging_banks),
+        env::read_int("AILA_Q4E_PREFILL_STAGING_BANKS", config_.staging_banks),
         2, AdaptiveCacheConfig::kMaxStagingBanks);
     if (cfg.num_layers<=0 || cfg.num_experts_per_layer<=0 || cfg.hidden_size<=0 ||
         cfg.moe_intermediate_size<=0 || cfg.blocksize!=64 || !cfg.compact_nested ||
@@ -968,7 +968,7 @@ StagingBatch Qwen4ExpAdaptiveCache::StageColdExpertsAsync(
     // staging_reader_[pp], so host-waiting on staging_copy_[pp] only stalls the
     // submitting thread (~4.7 s per prefill pass).
     static const bool s_direct_skip_host_wait =
-        alia::env::read_flag("ALIA_Q4E_DIRECT_STAGE_NO_HOST_WAIT", true);
+        aila::env::read_flag("AILA_Q4E_DIRECT_STAGE_NO_HOST_WAIT", true);
     if ((!direct_arena || !s_direct_skip_host_wait) && staging_pending_[pp])
         staging_copy_[pp].wait_and_throw();
     const auto fill_begin = work_time_ns();
@@ -985,13 +985,13 @@ StagingBatch Qwen4ExpAdaptiveCache::StageColdExpertsAsync(
     // Adopted default-on 2026-10-16: with the expert-XMX path this cut the
     // steady 4096-row block 17.0s -> 14.6s and the 14K TTFT 64.0s -> 54.1s
     // (fill 7.4s -> 2.3s, bank_wait 9ms -> 2.1s); confirmed by xpb-b1/b2.
-    // ALIA_Q4E_STAGE_COPY_PARALLEL=0 restores the serial host copy.
+    // AILA_Q4E_STAGE_COPY_PARALLEL=0 restores the serial host copy.
     static const bool parallel_host_copy =
-        alia::env::read_flag("ALIA_Q4E_STAGE_COPY_PARALLEL", true);
+        aila::env::read_flag("AILA_Q4E_STAGE_COPY_PARALLEL", true);
     if (!direct_arena) {
         if (parallel_host_copy && count>1 && copy_executor) {
             // The executor's parallel host copy is bounded to 16 slots per call;
-            // deeper staging banks (ALIA_Q4E_LAYER_MAJOR_STAGING_SLOTS) must split
+            // deeper staging banks (AILA_Q4E_LAYER_MAJOR_STAGING_SLOTS) must split
             // into several calls instead of tripping its input validation.
             constexpr int kMaxHostCopySlots = 16;
             for (int offset = 0; offset < count; offset += kMaxHostCopySlots) {
@@ -1059,4 +1059,4 @@ StagingBatch Qwen4ExpAdaptiveCache::StageColdExpertsAsync(
     stats_.cold_experts_staged+=count;
     return batch;
 }
-} // namespace alia
+} // namespace aila

@@ -16,9 +16,9 @@ Set-Location $RepoRoot
 # 1. Standardized SYCL / Level Zero Runtime Environment
 # ---------------------------------------------------------------------------
 # SYCL_CACHE_PERSISTENT=1 still crashes sycl9.dll (0xC0000005) on oneAPI 2026.2
-# even after oneDNN removal; keep forced off and use -DALIA_SYCL_AOT_DG2=ON
+# even after oneDNN removal; keep forced off and use -DAILA_SYCL_AOT_DG2=ON
 # (DG2 AOT compilation) to eliminate cold JIT overhead.
-if ($env:ALIA_KEEP_SYCL_CACHE_PERSISTENT -ne "1") {
+if ($env:AILA_KEEP_SYCL_CACHE_PERSISTENT -ne "1") {
     $env:SYCL_CACHE_PERSISTENT = "0"
 }
 $env:UR_L0_USE_COPY_ENGINE = "1"
@@ -97,25 +97,25 @@ function Invoke-Step {
 }
 
 $fastTargets = @(
-    "AliaBnb4BitLinearKernelTests",
-    "AliaGdnChunkTests",
-    "AliaMoeExpertXmxTests",
-    "AliaQwen4ExpHostArenaTests",
-    "AliaQwen4ExpArenaVerifyTests",
-    "AliaQwen4ExpExpertReaderTests"
+    "AilaBnb4BitLinearKernelTests",
+    "AilaGdnChunkTests",
+    "AilaMoeExpertXmxTests",
+    "AilaQwen4ExpHostArenaTests",
+    "AilaQwen4ExpArenaVerifyTests",
+    "AilaQwen4ExpExpertReaderTests"
 )
 
 $ctestTargets = $fastTargets + @(
-    "Alia",
-    "AliaQwen4ExpKernelTests",
-    "AliaQwen4ExpModuleTests",
-    "AliaQwen4ExpGenerationTests",
-    "AliaQwen4ExpToleranceTests",
-    "AliaQwen4ExpAdaptiveCacheTests",
-    "AliaFakeInferenceWorker",
-    "AliaShared",
-    "AliaInference",
-    "AliaInferencePipeTests"
+    "Aila",
+    "AilaQwen4ExpKernelTests",
+    "AilaQwen4ExpModuleTests",
+    "AilaQwen4ExpGenerationTests",
+    "AilaQwen4ExpToleranceTests",
+    "AilaQwen4ExpAdaptiveCacheTests",
+    "AilaFakeInferenceWorker",
+    "AilaShared",
+    "AilaInference",
+    "AilaInferencePipeTests"
 )
 
 if (-not $SkipBuild) {
@@ -126,7 +126,7 @@ if (-not $SkipBuild) {
     } elseif ($Tier -eq "fast") {
         Invoke-IncrementalBuild -BuildTargets $fastTargets
     } elseif ($Tier -eq "decode") {
-        Invoke-IncrementalBuild -BuildTargets @("Alia")
+        Invoke-IncrementalBuild -BuildTargets @("Aila")
     } else {
         Invoke-IncrementalBuild -BuildTargets $ctestTargets
     }
@@ -140,32 +140,32 @@ $results = @()
 
 if ($Tier -eq "fast") {
     $results += Invoke-Step "Bnb4BitLinear Kernel Tests" {
-        & ".\$BuildDir\AliaBnb4BitLinearKernelTests.exe"
+        & ".\$BuildDir\AilaBnb4BitLinearKernelTests.exe"
     }
     $results += Invoke-Step "GDN Chunk Unit & Scan Parity Tests" {
-        & ".\$BuildDir\AliaGdnChunkTests.exe" --all
+        & ".\$BuildDir\AilaGdnChunkTests.exe" --all
     }
     $results += Invoke-Step "MoE Expert XMX Pipeline Tests" {
-        & ".\$BuildDir\AliaMoeExpertXmxTests.exe"
+        & ".\$BuildDir\AilaMoeExpertXmxTests.exe"
     }
     $results += Invoke-Step "HostArena & ArenaVerify & ExpertReader Tests" {
-        & ".\$BuildDir\AliaQwen4ExpHostArenaTests.exe"
+        & ".\$BuildDir\AilaQwen4ExpHostArenaTests.exe"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        & ".\$BuildDir\AliaQwen4ExpArenaVerifyTests.exe"
+        & ".\$BuildDir\AilaQwen4ExpArenaVerifyTests.exe"
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-        & ".\$BuildDir\AliaQwen4ExpExpertReaderTests.exe"
+        & ".\$BuildDir\AilaQwen4ExpExpertReaderTests.exe"
     }
 }
 
 if ($Tier -in @("ctest", "all")) {
     $results += Invoke-Step "Bnb4BitLinear Kernel Tests" {
-        & ".\$BuildDir\AliaBnb4BitLinearKernelTests.exe"
+        & ".\$BuildDir\AilaBnb4BitLinearKernelTests.exe"
     }
     $results += Invoke-Step "MoE Expert XMX Pipeline Tests" {
-        & ".\$BuildDir\AliaMoeExpertXmxTests.exe"
+        & ".\$BuildDir\AilaMoeExpertXmxTests.exe"
     }
     $results += Invoke-Step "Qwen4Exp Operator Kernel Suite" {
-        & ".\$BuildDir\AliaQwen4ExpKernelTests.exe"
+        & ".\$BuildDir\AilaQwen4ExpKernelTests.exe"
     }
     $results += Invoke-Step "CTest qwen4_exp Suite" {
         ctest --test-dir $BuildDir -L qwen4_exp -j $CpuJobs --output-on-failure
@@ -180,46 +180,46 @@ if ($Tier -in @("real", "all")) {
         throw "Real-model tier requires model directory at '$Model'"
     }
     $results += Invoke-Step "Real-Model Module Checks (--real-model)" {
-        $prevModel = $env:ALIA_QWEN4EXP_MODEL_DIR
+        $prevModel = $env:AILA_QWEN4EXP_MODEL_DIR
         try {
-            $env:ALIA_QWEN4EXP_MODEL_DIR = $Model
-            & ".\$BuildDir\AliaQwen4ExpModuleTests.exe" --real-model
+            $env:AILA_QWEN4EXP_MODEL_DIR = $Model
+            & ".\$BuildDir\AilaQwen4ExpModuleTests.exe" --real-model
         } finally {
             if ($null -eq $prevModel) {
-                Remove-Item Env:\ALIA_QWEN4EXP_MODEL_DIR -ErrorAction SilentlyContinue
+                Remove-Item Env:\AILA_QWEN4EXP_MODEL_DIR -ErrorAction SilentlyContinue
             } else {
-                $env:ALIA_QWEN4EXP_MODEL_DIR = $prevModel
+                $env:AILA_QWEN4EXP_MODEL_DIR = $prevModel
             }
         }
     }
     $results += Invoke-Step "Real-Model Tolerance & E2E Generation (--model)" {
-        $prevWarmup = $env:ALIA_INIT_WARMUP
+        $prevWarmup = $env:AILA_INIT_WARMUP
         try {
-            $env:ALIA_INIT_WARMUP = "0"
-            & ".\$BuildDir\AliaQwen4ExpToleranceTests.exe" --model $Model
+            $env:AILA_INIT_WARMUP = "0"
+            & ".\$BuildDir\AilaQwen4ExpToleranceTests.exe" --model $Model
         } finally {
             if ($null -eq $prevWarmup) {
-                Remove-Item Env:\ALIA_INIT_WARMUP -ErrorAction SilentlyContinue
+                Remove-Item Env:\AILA_INIT_WARMUP -ErrorAction SilentlyContinue
             } else {
-                $env:ALIA_INIT_WARMUP = $prevWarmup
+                $env:AILA_INIT_WARMUP = $prevWarmup
             }
         }
     }
     $results += Invoke-Step "Real-Model Preset & Interior Checkpoint (--preset-model)" {
-        $prevWarmup = $env:ALIA_INIT_WARMUP
+        $prevWarmup = $env:AILA_INIT_WARMUP
         try {
-            $env:ALIA_INIT_WARMUP = "0"
-            & ".\$BuildDir\AliaQwen4ExpToleranceTests.exe" --preset-model $Model
+            $env:AILA_INIT_WARMUP = "0"
+            & ".\$BuildDir\AilaQwen4ExpToleranceTests.exe" --preset-model $Model
         } finally {
             if ($null -eq $prevWarmup) {
-                Remove-Item Env:\ALIA_INIT_WARMUP -ErrorAction SilentlyContinue
+                Remove-Item Env:\AILA_INIT_WARMUP -ErrorAction SilentlyContinue
             } else {
-                $env:ALIA_INIT_WARMUP = $prevWarmup
+                $env:AILA_INIT_WARMUP = $prevWarmup
             }
         }
     }
     $results += Invoke-Step "Real-Model Prefill Benchmark (7764 tokens, chunk 8192)" {
-        pwsh -NoProfile -File "$RepoRoot\tools\prefill-bench.ps1" -Tokens @(7878) -Chunk 8192 -Model $Model -Exe "$BuildDir\Alia.exe"
+        pwsh -NoProfile -File "$RepoRoot\tools\prefill-bench.ps1" -Tokens @(7878) -Chunk 8192 -Model $Model -Exe "$BuildDir\Aila.exe"
     }
 }
 
@@ -228,7 +228,7 @@ if ($Tier -in @("decode", "all")) {
         throw "Decode tier requires model directory at '$Model'"
     }
     $results += Invoke-Step "Real-Model Decode Benchmark (256 / 512 tokens, greedy)" {
-        pwsh -NoProfile -File "$RepoRoot\tools\decode-bench.ps1" -Model $Model -Exe "$BuildDir\Alia.exe" -MaxTokens "256,512"
+        pwsh -NoProfile -File "$RepoRoot\tools\decode-bench.ps1" -Model $Model -Exe "$BuildDir\Aila.exe" -MaxTokens "256,512"
     }
 }
 

@@ -1,9 +1,9 @@
 {
-  "defaultProvider": "alia",
+  "defaultProvider": "aila",
   "defaultModel": "qwen4exp",
   "compaction": {
     "modelOverrides": {
-      "alia/qwen4exp": {"reserveTokens": 4096, "keepRecentTokens": 8192}
+      "aila/qwen4exp": {"reserveTokens": 4096, "keepRecentTokens": 8192}
     }
   }
 }

@@ -5,7 +5,7 @@
 #include <vector>
 #include <memory>
 
-namespace alia {
+namespace aila {
 namespace audio {
 
 // Qwen3-TTS 12Hz Speech Tokenizer v2 Encoder.
@@ -41,4 +41,4 @@ private:
 };
 
 } // namespace audio
-} // namespace alia
+} // namespace aila

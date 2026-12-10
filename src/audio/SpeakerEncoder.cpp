@@ -14,7 +14,7 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-namespace alia {
+namespace aila {
 namespace audio {
 
 // ============================================================
@@ -675,4 +675,4 @@ bool SpeakerEncoder::extractEmbeddingFromFile(const std::string& audioPath,
 }
 
 } // namespace audio
-} // namespace alia
+} // namespace aila

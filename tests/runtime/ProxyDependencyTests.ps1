@@ -46,10 +46,10 @@ else {
     [System.IO.Path]::GetFullPath((Join-Path $repoRoot $BuildDir))
 }
 $releaseRoot = Join-Path $buildDirPath 'Release\bin'
-$runtimeDir = Join-Path $releaseRoot 'alia_runtime'
-$proxyPath = Join-Path $releaseRoot 'AliaShared.dll'
-$workerPath = Join-Path $runtimeDir 'AliaWorker.exe'
-$cliPath = Join-Path $runtimeDir 'Alia.exe'
+$runtimeDir = Join-Path $releaseRoot 'aila_runtime'
+$proxyPath = Join-Path $releaseRoot 'AilaShared.dll'
+$workerPath = Join-Path $runtimeDir 'AilaWorker.exe'
+$cliPath = Join-Path $runtimeDir 'Aila.exe'
 
 foreach ($requiredDirectory in @($releaseRoot, $runtimeDir)) {
     if (-not (Test-Path -LiteralPath $requiredDirectory -PathType Container)) {
@@ -62,27 +62,27 @@ foreach ($requiredFile in @($proxyPath, $workerPath, $cliPath)) {
     }
 }
 
-foreach ($forbiddenRootExecutable in @('AliaWorker.exe', 'Alia.exe')) {
+foreach ($forbiddenRootExecutable in @('AilaWorker.exe', 'Aila.exe')) {
     $candidate = Join-Path $releaseRoot $forbiddenRootExecutable
     if (Test-Path -LiteralPath $candidate) {
-        throw "Runtime executable must be staged below alia_runtime, not beside the proxy: $candidate"
+        throw "Runtime executable must be staged below aila_runtime, not beside the proxy: $candidate"
     }
 }
 
 $allowedRootFiles = [System.Collections.Generic.HashSet[string]]::new(
     [System.StringComparer]::OrdinalIgnoreCase)
-$null = $allowedRootFiles.Add('AliaShared.dll')
+$null = $allowedRootFiles.Add('AilaShared.dll')
 $allowedRootDirectories = [System.Collections.Generic.HashSet[string]]::new(
     [System.StringComparer]::OrdinalIgnoreCase)
-$null = $allowedRootDirectories.Add('alia_runtime')
+$null = $allowedRootDirectories.Add('aila_runtime')
 foreach ($entry in (Get-ChildItem -LiteralPath $releaseRoot -Force)) {
     if ($entry.PSIsContainer) {
         if (-not $allowedRootDirectories.Contains($entry.Name)) {
-            throw "Unexpected release root directory '$($entry.Name)'; only 'alia_runtime' is allowed."
+            throw "Unexpected release root directory '$($entry.Name)'; only 'aila_runtime' is allowed."
         }
     }
     elseif (-not $allowedRootFiles.Contains($entry.Name)) {
-        throw "Unexpected release root file '$($entry.Name)'; only 'AliaShared.dll' is allowed."
+        throw "Unexpected release root file '$($entry.Name)'; only 'AilaShared.dll' is allowed."
     }
 }
 
@@ -132,7 +132,7 @@ $forbiddenImports = @([regex]::Matches(
     ForEach-Object { $_.Groups[1].Value } |
     Sort-Object -Unique)
 if ($forbiddenImports.Count -ne 0) {
-    throw "AliaShared.dll imports forbidden oneAPI runtime DLLs: $($forbiddenImports -join ', ')"
+    throw "AilaShared.dll imports forbidden oneAPI runtime DLLs: $($forbiddenImports -join ', ')"
 }
 
 Write-Host 'ProxyDependencyTests PASS'

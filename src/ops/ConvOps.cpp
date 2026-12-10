@@ -16,7 +16,7 @@ void conv2d_gelu(Context& ctx,
     auto* out = output.data_as<bf16>();
     // bias may be f32 or bf16; read as float for precision
     auto* b = static_cast<const float*>(bias.data());
-    bool bias_is_f32 = (bias.dtype() == alia::DType::f32);
+    bool bias_is_f32 = (bias.dtype() == aila::DType::f32);
 
     // Total output elements
     int total_out = batch * out_ch * out_h * out_w;
@@ -85,7 +85,7 @@ void causal_conv1d(Context& ctx,
     auto* w_ptr = weight.data_as<bf16>();
     auto* out_ptr = output.data_as<bf16>();
     const void* b_ptr = bias.data();
-    bool bias_is_f32 = (bias.dtype() == alia::DType::f32);
+    bool bias_is_f32 = (bias.dtype() == aila::DType::f32);
 
     // Auto-detect weight layout:
     //   [out_ch, in_ch, kernel_size] → ic stride=KS (legacy, scalar weight)
@@ -180,7 +180,7 @@ void causal_conv1d_k1_residual_add(Context& ctx,
     auto* w_ptr = weight.data_as<bf16>();
     auto* out_ptr = residual_output.data_as<bf16>();
     const void* b_ptr = bias.data();
-    bool bias_is_f32 = (bias.dtype() == alia::DType::f32);
+    bool bias_is_f32 = (bias.dtype() == aila::DType::f32);
 
     int total_out = batch * seq_len * out_ch;
     int in_ch8 = in_ch / 8;
@@ -231,7 +231,7 @@ void causal_conv1d_dw(Context& ctx,
     auto* w_ptr = weight.data_as<bf16>();
     auto* out_ptr = output.data_as<bf16>();
     const void* b_ptr = bias.data();
-    bool bias_is_f32 = (bias.dtype() == alia::DType::f32);
+    bool bias_is_f32 = (bias.dtype() == aila::DType::f32);
 
     int total_out = batch * seq_len * channels;
 
@@ -278,7 +278,7 @@ void causal_conv_transpose1d(Context& ctx,
     auto* w_ptr = weight.data_as<bf16>();
     auto* out_ptr = output.data_as<bf16>();
     const void* b_ptr = bias.data();
-    bool bias_is_f32 = (bias.dtype() == alia::DType::f32);
+    bool bias_is_f32 = (bias.dtype() == aila::DType::f32);
 
     // Auto-detect transpose-conv weight layout:
     //   [in_ch, out_ch, kernel_size] -> PyTorch ConvTranspose1d layout
@@ -371,7 +371,7 @@ void reflect_conv1d(Context& ctx,
     auto* w_ptr = weight.data_as<bf16>();
     auto* out_ptr = output.data_as<bf16>();
     const void* b_ptr = bias.data();
-    bool bias_is_f32 = (bias.dtype() == alia::DType::f32);
+    bool bias_is_f32 = (bias.dtype() == aila::DType::f32);
 
     int padded_len = seq_len + 2 * pad;
     int total_out = batch * seq_len * out_ch;

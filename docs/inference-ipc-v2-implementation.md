@@ -4,9 +4,9 @@
 
 ## 接入范围
 
-`--ffi-worker-v2` 启动模式与 `src/runtime/InferenceClient.hpp` 内部 C++ API 使用一个设备域、一个 Scheduler 和最多一个 Qwen3 NF4/BF16、Qwen3.5 Hybrid NF4/BF16 或 Qwen4Exp NF4（`qwen4exp_nf4`）模型，共享模型权重，最多创建四个独立 Session（Qwen3/Qwen3.5 为 BF16 KV，Qwen4Exp 支持 BF16/INT8 KV）。Hybrid 与 Qwen4Exp 各自持有 DeltaNet 递归矩阵、卷积历史及 host mirror；输入输出均为 token ID（Qwen3.5 视觉会话额外通过 `session.vision_encode`/`session.vision_apply` 注入图像 embedding 与 3D MRoPE）。各入口覆盖范围：C++ `InferenceClient`、`AliaServer.exe` 与异步 C ABI（[async-c-api.md](async-c-api.md)）均已接入全部 5 个后端（`qwen3_nf4`、`qwen3_bf16`、`qwen35_nf4`、`qwen35_bf16`、`qwen4exp_nf4`）。
+`--ffi-worker-v2` 启动模式与 `src/runtime/InferenceClient.hpp` 内部 C++ API 使用一个设备域、一个 Scheduler 和最多一个 Qwen3 NF4/BF16、Qwen3.5 Hybrid NF4/BF16 或 Qwen4Exp NF4（`qwen4exp_nf4`）模型，共享模型权重，最多创建四个独立 Session（Qwen3/Qwen3.5 为 BF16 KV，Qwen4Exp 支持 BF16/INT8 KV）。Hybrid 与 Qwen4Exp 各自持有 DeltaNet 递归矩阵、卷积历史及 host mirror；输入输出均为 token ID（Qwen3.5 视觉会话额外通过 `session.vision_encode`/`session.vision_apply` 注入图像 embedding 与 3D MRoPE）。各入口覆盖范围：C++ `InferenceClient`、`AilaServer.exe` 与异步 C ABI（[async-c-api.md](async-c-api.md)）均已接入全部 5 个后端（`qwen3_nf4`、`qwen3_bf16`、`qwen35_nf4`、`qwen35_bf16`、`qwen4exp_nf4`）。
 
-旧 `--ffi-worker`、`WorkerProcess` 和公共 C ABI 默认继续使用 protocol 1；显式启用 `ALIA_LEGACY_TEXT_V2=1` 后，[旧文本适配器](legacy-text-adapter.md) 通过独立异步 C ABI 接入 v2。v2 的 protocol 为 2，ABI 仍为 1。聊天模板、reasoning 和工具解析由宿主处理；IPC 仍仅传 token。请求级 [thinking budget](thinking-budget.md) 通过可选能力传递可信标记元数据；音视频和运行中 adapter 替换尚未迁移。
+旧 `--ffi-worker`、`WorkerProcess` 和公共 C ABI 默认继续使用 protocol 1；显式启用 `AILA_LEGACY_TEXT_V2=1` 后，[旧文本适配器](legacy-text-adapter.md) 通过独立异步 C ABI 接入 v2。v2 的 protocol 为 2，ABI 仍为 1。聊天模板、reasoning 和工具解析由宿主处理；IPC 仍仅传 token。请求级 [thinking budget](thinking-budget.md) 通过可选能力传递可信标记元数据；音视频和运行中 adapter 替换尚未迁移。
 
 ## 代码边界
 
@@ -19,7 +19,7 @@
 | `worker/SharedInferenceEngine.cpp` | 将真实 `DeviceRuntime/LoadedModel/SessionState` 接到 Worker 的模型工厂 |
 | `worker/InferenceWorkerMain.*` | 每条 pipe 的独立 writer、持续 command reader、连接级写超时；同一外壳也用于无 GPU 的真实管道测试 |
 
-`AliaInferenceClient`、`AliaInferenceProtocol` 和 `AliaInferenceWorkerCore` 是普通 C++ 静态目标。真实 Worker 链接 `AliaLib`；宿主 API 不链接它。CPU fake Worker 复用同一控制器、Scheduler 和管道外壳，只替换模型/Session 工厂。
+`AilaInferenceClient`、`AilaInferenceProtocol` 和 `AilaInferenceWorkerCore` 是普通 C++ 静态目标。真实 Worker 链接 `AilaLib`；宿主 API 不链接它。CPU fake Worker 复用同一控制器、Scheduler 和管道外壳，只替换模型/Session 工厂。
 
 ## 宿主 API
 
@@ -27,7 +27,7 @@
 #include "runtime/InferenceClient.hpp"
 
 using namespace std::chrono_literals;
-using namespace alia::runtime;
+using namespace aila::runtime;
 
 auto client = InferenceClient::Start(runtimeDirectory, workerExecutable,
                                      expectedBuildId);
@@ -122,13 +122,13 @@ Client 通过 `ReadLog(timeout)` 提供单独的有界日志消费，按消息�
 
 ## 验证入口
 
-- `AliaInferenceProtocolTests`：v1/v2 独立、prefix/UTF-8/JSON 整数/重复字段/附件/能力/摘要边界。
-- `AliaRuntimeFaultTests`、`AliaSchedulerTests`：设备异常分类、首次原因、生命周期广播及既有调度行为。
-- `AliaInferenceWorkerTests`：CPU Session 工厂下的准入/回滚、Busy、父子生命周期、背压、释放、故障、日志降限与关闭。
-- `AliaInferenceClientTests`：受控双通道传输下的跨管道乱序、消费/释放/关闭状态机。
-- `AliaInferencePipeTests`：实际 Windows 子进程和 pipe 的 CPU 集成，以及普通宿主的运行时隔离。
-- `AliaQwen3IpcSessionTests`：真实 Qwen3 直接调用对照、1/2/4 会话、固定 seed/penalties、续写、取消、长请求停读、重启 epoch。
-- `AliaQwen35IpcSessionTests`：同一可执行文件以 `--backend qwen35_nf4` 验证 Hybrid；使用 `ALIA_QWEN35_TEST_MODEL`，另覆盖不同 prefill 块与四槽释放重建。可重复传 `--case concurrency|cancel-backpressure|session-recreate|parent-shutdown|epoch` 筛选，默认运行全部。
-- `AliaQwen35Bf16IpcSessionTests`：同一 fixture 以 `--backend qwen35_bf16` 验证未量化 Hybrid，使用 `ALIA_QWEN35_BF16_TEST_MODEL` 或 `--model`。直接参考与远端均选择 BF16 权重，模型能力还必须排除 NF4；用例选择、逐 token 相等和资源归零判据保持一致。
+- `AilaInferenceProtocolTests`：v1/v2 独立、prefix/UTF-8/JSON 整数/重复字段/附件/能力/摘要边界。
+- `AilaRuntimeFaultTests`、`AilaSchedulerTests`：设备异常分类、首次原因、生命周期广播及既有调度行为。
+- `AilaInferenceWorkerTests`：CPU Session 工厂下的准入/回滚、Busy、父子生命周期、背压、释放、故障、日志降限与关闭。
+- `AilaInferenceClientTests`：受控双通道传输下的跨管道乱序、消费/释放/关闭状态机。
+- `AilaInferencePipeTests`：实际 Windows 子进程和 pipe 的 CPU 集成，以及普通宿主的运行时隔离。
+- `AilaQwen3IpcSessionTests`：真实 Qwen3 直接调用对照、1/2/4 会话、固定 seed/penalties、续写、取消、长请求停读、重启 epoch。
+- `AilaQwen35IpcSessionTests`：同一可执行文件以 `--backend qwen35_nf4` 验证 Hybrid；使用 `AILA_QWEN35_TEST_MODEL`，另覆盖不同 prefill 块与四槽释放重建。可重复传 `--case concurrency|cancel-backpressure|session-recreate|parent-shutdown|epoch` 筛选，默认运行全部。
+- `AilaQwen35Bf16IpcSessionTests`：同一 fixture 以 `--backend qwen35_bf16` 验证未量化 Hybrid，使用 `AILA_QWEN35_BF16_TEST_MODEL` 或 `--model`。直接参考与远端均选择 BF16 权重，模型能力还必须排除 NF4；用例选择、逐 token 相等和资源归零判据保持一致。
 
 GPU 测试与 benchmark 必须串行执行。既有 IpcProtocol、WorkerDispatcher、RuntimeIsolation、ProxyAbi、ProxyLogging 与 BuildIdentity 保留为 v1 兼容门禁；文本/聊天与 HTTP/SSE 的实现和验收独立记录。

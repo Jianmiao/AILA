@@ -5,7 +5,7 @@
 #include <fstream>
 #include <cmath>
 
-namespace alia {
+namespace aila {
 namespace lora {
 
 struct LoraConfig {
@@ -94,4 +94,4 @@ struct LoraConfig {
 };
 
 } // namespace lora
-} // namespace alia
+} // namespace aila

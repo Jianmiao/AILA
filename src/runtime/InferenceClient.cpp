@@ -10,7 +10,7 @@
 #include <thread>
 #include <utility>
 
-namespace alia::runtime {
+namespace aila::runtime {
 namespace {
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
@@ -1050,11 +1050,11 @@ struct InferenceConnection : std::enable_shared_from_this<InferenceConnection> {
             }
             const uint64_t tokenReservation = command.promptIds.size() + static_cast<uint64_t>(command.generation.maxNewTokens);
             if (command.thinkingBudget) {
-                if (const char* message = alia::generation::ValidateThinkingBudget(*command.thinkingBudget, vocabSize, command.stopTokenIds))
+                if (const char* message = aila::generation::ValidateThinkingBudget(*command.thinkingBudget, vocabSize, command.stopTokenIds))
                     throw InferenceClientError(ClientErrorCode::RemoteError, message, wire::ErrorCode::InvalidArgument);
             }
             if (command.toolCallGuard) {
-                if (const char* message = alia::generation::ValidateToolCallGuard(*command.toolCallGuard, vocabSize, command.stopTokenIds))
+                if (const char* message = aila::generation::ValidateToolCallGuard(*command.toolCallGuard, vocabSize, command.stopTokenIds))
                     throw InferenceClientError(ClientErrorCode::RemoteError, message, wire::ErrorCode::InvalidArgument);
             }
             const uint64_t byteReservation = (static_cast<uint64_t>(limits.tokenWindow) + 1) * limits.maxTokenFrameBytes +
@@ -1484,4 +1484,4 @@ InferenceRequestSnapshot InferenceRequest::Snapshot() const {
     return result;
 }
 
-} // namespace alia::runtime
+} // namespace aila::runtime

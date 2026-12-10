@@ -6,7 +6,7 @@ Set-StrictMode -Version Latest
 $repoRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 if (-not $BuildRoot) { $BuildRoot = Join-Path $repoRoot 'build-refactor-http-probe' }
 $BuildRoot = [IO.Path]::GetFullPath($BuildRoot)
-$executable = Join-Path $BuildRoot 'build-probe/AliaHttpProbe.exe'
+$executable = Join-Path $BuildRoot 'build-probe/AilaHttpProbe.exe'
 if (-not (Test-Path -LiteralPath $executable)) { throw 'Build the probe with tools/http-probe/build.ps1 first' }
 if ($Port -eq 0) {
     $reservation = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)

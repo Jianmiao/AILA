@@ -10,7 +10,7 @@
 #include <map>
 #include <string>
 
-namespace alia::server {
+namespace aila::server {
 
 struct ServerOptions {
     std::filesystem::path workerExecutable;
@@ -31,7 +31,7 @@ struct ServerOptions {
     // Configured backend selection before "auto" resolution ("auto" or a concrete backend).
     std::string configuredBackend = "auto";
     // Active resolved KV type ("bf16" or "int8"); the int8 layout must also be
-    // selected inside the worker (ALIA_KV_QUANT=1 + ALIA_KV_QUANT_FORMAT=int8).
+    // selected inside the worker (AILA_KV_QUANT=1 + AILA_KV_QUANT_FORMAT=int8).
     std::string kvType = "bf16";
     // Configured KV selection before "auto" resolution ("auto", "bf16", or "int8").
     std::string configuredKvType = "auto";
@@ -84,4 +84,4 @@ int RunHttpServer(const ServerOptions& options,
                   std::atomic<bool>& stopRequested,
                   bool* restartRequested = nullptr);
 
-} // namespace alia::server
+} // namespace aila::server

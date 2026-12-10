@@ -125,7 +125,7 @@ std::string InferenceEngine::transcribe_segment_raw(const std::vector<float>& se
             add_text("assistant\n");
 
             if (!forced_language.empty()) {
-                std::string normalized_forced = alia_asr::normalize_language_name(forced_language);
+                std::string normalized_forced = aila_asr::normalize_language_name(forced_language);
                 add_text("language " + normalized_forced);
                 int asr_text_id = tokenizer_.special_token_id("<asr_text>");
                 if (asr_text_id != -1) {
@@ -150,7 +150,7 @@ std::string InferenceEngine::transcribe_segment_raw(const std::vector<float>& se
             cached_ids_.clear();
             backend_->set_embedding_overrides(pad_positions, audio_bf16, model_spec_.audio.output_dim);
 
-            if (!alia::env::read_flag("ALIA_NO_MROPE", false)) {
+            if (!aila::env::read_flag("AILA_NO_MROPE", false)) {
                 int total_len = static_cast<int>(prompt_ids.size());
                 std::vector<int> pos_t(total_len), pos_h(total_len), pos_w(total_len);
                 for (int i = 0; i < total_len; ++i) {
@@ -193,7 +193,7 @@ std::string InferenceEngine::transcribe_segment_raw(const std::vector<float>& se
             ctx_->free_device(one_token_dev);
 
             std::string raw = tokenizer_.decode(generated_ids);
-            alia_asr::parse_asr_output(raw, forced_language, seg_lang, seg_text);
+            aila_asr::parse_asr_output(raw, forced_language, seg_lang, seg_text);
 
             // Collapse detection: if core audio is long (>= 8s) and we generated too few tokens
             bool collapse = false;
@@ -209,7 +209,7 @@ std::string InferenceEngine::transcribe_segment_raw(const std::vector<float>& se
             }
 
             if (collapse) {
-                ALIA_LOG_WARN("[Transcribe] Collapse detected (tokens=%zu). Retrying without past text history.", generated_ids.size());
+                AILA_LOG_WARN("[Transcribe] Collapse detected (tokens=%zu). Retrying without past text history.", generated_ids.size());
                 use_past = false;
                 retry_count++;
                 continue;
@@ -292,7 +292,7 @@ bool InferenceEngine::synthesize_text_to_wav(const std::string& text,
         for (int id : tokens) {
             ids_str += std::to_string(id) + " ";
         }
-        ALIA_LOG_INFO("[TTS] Input: \"%s\", Tokenized into %zu tokens: [ %s]",
+        AILA_LOG_INFO("[TTS] Input: \"%s\", Tokenized into %zu tokens: [ %s]",
                       text.c_str(), tokens.size(), ids_str.c_str());
 
         auto t0 = std::chrono::high_resolution_clock::now();
@@ -303,7 +303,7 @@ bool InferenceEngine::synthesize_text_to_wav(const std::string& text,
             double elapsed_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
             double audio_s = static_cast<double>(out_samples.size()) / 24000.0;
             double rtf = elapsed_ms / 1000.0 / audio_s;
-            ALIA_LOG_INFO("[TTS] Synthesis complete: %.0f ms, %.2f s audio, RTF=%.3f (%srealtime)",
+            AILA_LOG_INFO("[TTS] Synthesis complete: %.0f ms, %.2f s audio, RTF=%.3f (%srealtime)",
                           elapsed_ms, audio_s, rtf, (rtf < 1.0 ? "" : "slower than "));
         }
         return ok;
@@ -371,7 +371,7 @@ bool InferenceEngine::synthesizeSpeech(const std::string& text,
                 if (!lookupRefCodesCache(reference_audio_path, ref_codes)) {
                     if (!mimi_encoder_ || !mimi_encoder_->isLoaded()) {
                         std::string tokenizer_path = model_dir_ + "/speech_tokenizer/model.safetensors";
-                        mimi_encoder_ = std::make_unique<alia::audio::MimiEncoder>();
+                        mimi_encoder_ = std::make_unique<aila::audio::MimiEncoder>();
                         std::string enc_err;
                         if (!mimi_encoder_->loadWeights(tokenizer_path, &enc_err)) {
                             set_error(EngineErrorCode::RuntimeError, "Failed to load Mimi Audio Encoder: " + enc_err);
@@ -392,7 +392,7 @@ bool InferenceEngine::synthesizeSpeech(const std::string& text,
                     clone_prompt.reference_text_tokens = tokenizer_.encode(reference_text);
                 }
                 p_clone_prompt = &clone_prompt;
-                ALIA_LOG_INFO("[TTS] ICL mode active: %d ref codes frames, %zu ref text tokens",
+                AILA_LOG_INFO("[TTS] ICL mode active: %d ref codes frames, %zu ref text tokens",
                               clone_prompt.reference_codes.frames,
                               clone_prompt.reference_text_tokens.size());
             }
@@ -404,7 +404,7 @@ bool InferenceEngine::synthesizeSpeech(const std::string& text,
                     "Unknown speaker: " + speaker_name);
                 return false;
             }
-            ALIA_LOG_INFO("[TTS] CustomVoice speaker: %s (spk_id=%d)",
+            AILA_LOG_INFO("[TTS] CustomVoice speaker: %s (spk_id=%d)",
                 speaker_name.c_str(), spk_id);
         }
         // else: no speaker identity -> default voice or VoiceDesign (instruct-only)
@@ -415,19 +415,19 @@ bool InferenceEngine::synthesizeSpeech(const std::string& text,
         std::vector<int> instruct_tokens;
         if (!instruct_text.empty()) {
             instruct_tokens = tokenizer_.encode(instruct_text);
-            ALIA_LOG_INFO("[TTS] Instruct: \"%s\", %zu tokens",
+            AILA_LOG_INFO("[TTS] Instruct: \"%s\", %zu tokens",
                 instruct_text.c_str(), instruct_tokens.size());
         }
 
         // 3. Get language codec ID
         int lang_id = getLanguageId(language);
         if (!language.empty()) {
-            ALIA_LOG_INFO("[TTS] Language: %s (id=%d)", language.c_str(), lang_id);
+            AILA_LOG_INFO("[TTS] Language: %s (id=%d)", language.c_str(), lang_id);
         }
 
         // 4. Tokenize the main text (pure text tokens without ChatML tags)
         std::vector<int> tokens = tokenize_tts_text(text);
-        ALIA_LOG_INFO("[TTS] Input: \"%s\", %zu tokens", text.c_str(), tokens.size());
+        AILA_LOG_INFO("[TTS] Input: \"%s\", %zu tokens", text.c_str(), tokens.size());
 
         // 5. Synthesize codes
         auto t0 = std::chrono::high_resolution_clock::now();
@@ -468,7 +468,7 @@ bool InferenceEngine::synthesizeSpeech(const std::string& text,
             double elapsed_ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
             double audio_s = static_cast<double>(out_samples.size()) / 24000.0;
             double rtf = elapsed_ms / 1000.0 / audio_s;
-            ALIA_LOG_INFO("[TTS] Synthesis complete: %.0f ms, %.2f s audio, RTF=%.3f",
+            AILA_LOG_INFO("[TTS] Synthesis complete: %.0f ms, %.2f s audio, RTF=%.3f",
                           elapsed_ms, audio_s, rtf);
         }
         return ok;
@@ -532,7 +532,7 @@ std::thread InferenceEngine::synthesizeSpeechStream(
                     if (!lookupRefCodesCache(reference_audio_path, ref_codes)) {
                         if (!mimi_encoder_ || !mimi_encoder_->isLoaded()) {
                             std::string tokenizer_path = model_dir_ + "/speech_tokenizer/model.safetensors";
-                            mimi_encoder_ = std::make_unique<alia::audio::MimiEncoder>();
+                            mimi_encoder_ = std::make_unique<aila::audio::MimiEncoder>();
                             std::string enc_err;
                             mimi_encoder_->loadWeights(tokenizer_path, &enc_err);
                         }
@@ -623,7 +623,7 @@ bool InferenceEngine::extractSpeakerEmbedding(const std::string& audio_path,
         //    (1024 for 0.6B, 2048 for 1.7B) — this is fast (~100ms, weights are mmap'd).
         std::string safetensors_path = model_dir_ + "/model.safetensors";
         std::string error;
-        alia::audio::SpeakerEncoder cpu_enc;
+        aila::audio::SpeakerEncoder cpu_enc;
         if (!cpu_enc.loadWeights(safetensors_path, &error)) {
             set_error(EngineErrorCode::RuntimeError, "Failed to load speaker encoder weights: " + error);
             return false;
@@ -632,7 +632,7 @@ bool InferenceEngine::extractSpeakerEmbedding(const std::string& audio_path,
 
         // 2. Check cache with correct dimension
         if (lookupRefCache(audio_path, spk_dim, embedding)) {
-            ALIA_LOG_INFO("[TTS] Speaker embedding loaded from cache (dim=%d)", spk_dim);
+            AILA_LOG_INFO("[TTS] Speaker embedding loaded from cache (dim=%d)", spk_dim);
             return true;
         }
 
@@ -689,11 +689,11 @@ bool InferenceEngine::extractSpeakerEmbedding(const std::string& audio_path,
 
         // 4. Save to caches
         cacheRefEmbedding(audio_path, embedding);
-        ALIA_LOG_INFO("[TTS] Speaker embedding extracted and cached (dim=%d)", spk_dim);
+        AILA_LOG_INFO("[TTS] Speaker embedding extracted and cached (dim=%d)", spk_dim);
         return true;
     }
 
-std::vector<alia::AlignedWord> InferenceEngine::align(
+std::vector<aila::AlignedWord> InferenceEngine::align(
         const std::vector<float>& audio_samples, int sample_rate,
         const std::string& text, const std::string& language) {
 
@@ -742,7 +742,7 @@ std::vector<alia::AlignedWord> InferenceEngine::align(
         }
         int audio_n_samples = static_cast<int>(mono_16k.size());
         // 2. Encode input text
-        auto [word_list, prompt_text] = alia::ForceAlignerPostProcess::encode_input(text, language);
+        auto [word_list, prompt_text] = aila::ForceAlignerPostProcess::encode_input(text, language);
 
         // 3. Compute Mel spectrogram
         MelSpectrogram mel;
@@ -815,7 +815,7 @@ std::vector<alia::AlignedWord> InferenceEngine::align(
         cached_ids_.clear();
         backend_->set_embedding_overrides(pad_positions, audio_bf16, od);
 
-        if (!alia::env::read_flag("ALIA_NO_MROPE", false)) {
+        if (!aila::env::read_flag("AILA_NO_MROPE", false)) {
             int total_len = static_cast<int>(prompt_ids.size());
             std::vector<int> pos_t(total_len), pos_h(total_len), pos_w(total_len);
             for (int i = 0; i < total_len; ++i) {
@@ -846,21 +846,21 @@ std::vector<alia::AlignedWord> InferenceEngine::align(
         }
 
         // 8. Extract timestamps + fix + build output
-        auto raw_ts = alia::ForceAlignerPostProcess::extract_timestamps(
+        auto raw_ts = aila::ForceAlignerPostProcess::extract_timestamps(
             host_logits.data(), prompt_len, classify_num,
             prompt_ids.data(), prompt_len,
             ts_token_id, model_spec_.timestamp_segment_time);
 
-        ALIA_LOG_INFO("[Align] Raw timestamps: %zu values for %zu words",
+        AILA_LOG_INFO("[Align] Raw timestamps: %zu values for %zu words",
                       raw_ts.size(), word_list.size());
 
-        auto fixed_ts = alia::ForceAlignerPostProcess::fix_timestamp(raw_ts);
-        auto result = alia::ForceAlignerPostProcess::build_output(word_list, fixed_ts);
+        auto fixed_ts = aila::ForceAlignerPostProcess::fix_timestamp(raw_ts);
+        auto result = aila::ForceAlignerPostProcess::build_output(word_list, fixed_ts);
 
         return result;
     }
 
-std::vector<alia::AlignedWord> InferenceEngine::align_words(
+std::vector<aila::AlignedWord> InferenceEngine::align_words(
         const std::vector<float>& audio_samples, int sample_rate,
         const std::vector<std::string>& word_list) {
 
@@ -972,7 +972,7 @@ std::vector<alia::AlignedWord> InferenceEngine::align_words(
         backend_->reset();
         cached_ids_.clear();
         backend_->set_embedding_overrides(pad_positions, audio_bf16, od);
-        if (!alia::env::read_flag("ALIA_NO_MROPE", false)) {
+        if (!aila::env::read_flag("AILA_NO_MROPE", false)) {
             int total_len = static_cast<int>(prompt_ids.size());
             std::vector<int> pos_t(total_len), pos_h(total_len), pos_w(total_len);
             for (int i = 0; i < total_len; ++i) {
@@ -1006,12 +1006,12 @@ std::vector<alia::AlignedWord> InferenceEngine::align_words(
         for (size_t i = 0; i < total_elts; ++i)
             host_logits[i] = static_cast<float>(host_bf16[i]);
 
-        auto raw_ts = alia::ForceAlignerPostProcess::extract_timestamps(
+        auto raw_ts = aila::ForceAlignerPostProcess::extract_timestamps(
             host_logits.data(), prompt_len, classify_num,
             prompt_ids.data(), prompt_len,
             ts_token_id, model_spec_.timestamp_segment_time);
-        auto fixed_ts = alia::ForceAlignerPostProcess::fix_timestamp(raw_ts);
-        return alia::ForceAlignerPostProcess::build_output(word_list, fixed_ts);
+        auto fixed_ts = aila::ForceAlignerPostProcess::fix_timestamp(raw_ts);
+        return aila::ForceAlignerPostProcess::build_output(word_list, fixed_ts);
     }
 
 std::string InferenceEngine::transcribe(const std::string& wav_path,
@@ -1035,7 +1035,7 @@ std::string InferenceEngine::transcribe(const std::string& wav_path,
         }
 
         // 1. Audio preprocessing: load wav, convert to mono and resample to 16kHz
-        ALIA_LOG_INFO("[Transcribe] Loading audio: %s", wav_path.c_str());
+        AILA_LOG_INFO("[Transcribe] Loading audio: %s", wav_path.c_str());
         AudioBuffer audio;
         std::string preprocess_error;
         if (!load_audio(wav_path, audio, &preprocess_error)) {
@@ -1059,7 +1059,7 @@ std::string InferenceEngine::transcribe(const std::string& wav_path,
         std::vector<float> mono_16k;
         resample_to_16k(mono, audio.sample_rate, mono_16k);
         int audio_n_samples = static_cast<int>(mono_16k.size());
-        ALIA_LOG_INFO("[Transcribe] Mono 16kHz audio: %d samples (%.1f seconds)", audio_n_samples, static_cast<float>(audio_n_samples) / 16000.0f);
+        AILA_LOG_INFO("[Transcribe] Mono 16kHz audio: %d samples (%.1f seconds)", audio_n_samples, static_cast<float>(audio_n_samples) / 16000.0f);
 
         // 2. Segment detection
         float search_sec = 3.0f;
@@ -1080,7 +1080,7 @@ std::string InferenceEngine::transcribe(const std::string& wav_path,
             }
             splits.push_back(audio_n_samples);
         }
-        ALIA_LOG_INFO("[Transcribe] Splitting audio into %zu segment(s)", splits.size() - 1);
+        AILA_LOG_INFO("[Transcribe] Splitting audio into %zu segment(s)", splits.size() - 1);
 
         std::string accumulated_result = "";
         std::string first_seg_lang = "";

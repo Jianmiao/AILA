@@ -56,7 +56,7 @@ bool slm_is_group_leader(int value_head, int q_heads, int kv_heads) {
 // (GatedDeltaNetOps.cpp:6-30 and :477-490).
 bool gdn_prefill_slm_allowed(const DeltaNetGeometry& geom) {
     static const bool s_gqa_fastpath_cached =
-        alia::env::read_flag("ALIA_Q35_EXPERIMENTAL_GQA_FASTPATH", false);
+        aila::env::read_flag("AILA_Q35_EXPERIMENTAL_GQA_FASTPATH", false);
     const bool default_grouped = supports_default_grouped_linear_delta_fastpath(
         geom.q_heads, geom.v_heads, geom.head_k_dim, geom.head_v_dim,
         geom.kernel, geom.conv_rows);

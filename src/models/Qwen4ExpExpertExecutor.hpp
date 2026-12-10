@@ -11,7 +11,7 @@
 #include <memory>
 #include <vector>
 
-namespace alia {
+namespace aila {
 class Qwen4ExpHostArena;
 
 struct RouteRankEntry {
@@ -233,4 +233,4 @@ private:
     bool merge_inactive_logged_ = false;
 };
 
-} // namespace alia
+} // namespace aila

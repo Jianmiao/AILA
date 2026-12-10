@@ -16,7 +16,7 @@ SOURCES = [
     ("tmp/q4e-htoff-base-worker.log", 900, 950),
 ]
 TASK = "\nExplain how this inference server handles a long request and reuses state on the next turn. Identify the important validation and ownership constraints using the supplied code."
-MARKER = "ALIA_FIXED_AGENT_READ_20261007"
+MARKER = "AILA_FIXED_AGENT_READ_20261007"
 
 def sha(data):
     return hashlib.sha256(data).hexdigest()

@@ -7,7 +7,7 @@
 #include <string_view>
 #include <utility>
 
-namespace alia::ipc {
+namespace aila::ipc {
 namespace {
 
 constexpr size_t kFramePrefixBytes = 8;
@@ -292,4 +292,4 @@ bool decode_frame(const std::vector<std::byte>& bytes, Frame& frame, std::string
     }
 }
 
-} // namespace alia::ipc
+} // namespace aila::ipc

@@ -6,10 +6,10 @@
 #include <string>
 #include <vector>
 
-namespace alia::env {
+namespace aila::env {
 int g_q35_prefill_step_override = -1;
 bool g_kv_quant_override = false;
-} // namespace alia::env
+} // namespace aila::env
 
 namespace {
 
@@ -32,15 +32,15 @@ struct EnvGuard {
             names.emplace_back(v);
             set_env_var(v, "");
         }
-        alia::env::g_q35_prefill_step_override = -1;
-        alia::env::g_kv_quant_override = false;
+        aila::env::g_q35_prefill_step_override = -1;
+        aila::env::g_kv_quant_override = false;
     }
     ~EnvGuard() {
         for (const auto& v : names) {
             set_env_var(v.c_str(), "");
         }
-        alia::env::g_q35_prefill_step_override = -1;
-        alia::env::g_kv_quant_override = false;
+        aila::env::g_q35_prefill_step_override = -1;
+        aila::env::g_kv_quant_override = false;
     }
 };
 
@@ -50,14 +50,14 @@ void expect(bool cond, const std::string& msg) {
 
 void test_defaults() {
     EnvGuard guard{
-        "ALIA_BF16_GEMV", "ALIA_KV_QUANT", "ALIA_VLM_KV_QUANT", "ALIA_KV_QUANT_FORMAT",
-        "ALIA_BNB4_FUSED_PREFILL", "ALIA_BNB4_GEMM_XMX", "ALIA_BNB4_ONEDNN_MIN_M",
-        "ALIA_PROFILE_Q3_DECODE", "ALIA_PROFILE_Q35_DECODE",
-        "ALIA_Q35_LINEAR_DELTA", "ALIA_Q35_FORCE_HOST_GROUPED_LINEAR",
-        "ALIA_Q35_PREFILL_XMX", "ALIA_Q35_PREFILL_STEP", "ALIA_DEBUG_Q35_LAYER_DETAIL"
+        "AILA_BF16_GEMV", "AILA_KV_QUANT", "AILA_VLM_KV_QUANT", "AILA_KV_QUANT_FORMAT",
+        "AILA_BNB4_FUSED_PREFILL", "AILA_BNB4_GEMM_XMX", "AILA_BNB4_ONEDNN_MIN_M",
+        "AILA_PROFILE_Q3_DECODE", "AILA_PROFILE_Q35_DECODE",
+        "AILA_Q35_LINEAR_DELTA", "AILA_Q35_FORCE_HOST_GROUPED_LINEAR",
+        "AILA_Q35_PREFILL_XMX", "AILA_Q35_PREFILL_STEP", "AILA_DEBUG_Q35_LAYER_DETAIL"
     };
 
-    const auto p = alia::ExecutionPolicy::Resolve({}, "ALIA_VLM_KV_QUANT");
+    const auto p = aila::ExecutionPolicy::Resolve({}, "AILA_VLM_KV_QUANT");
     expect(p.bf16_gemv == true, "default bf16_gemv should be true");
     expect(p.kv_quant == false, "default kv_quant should be false");
     expect(p.kv_quant_int8 == false, "default kv_quant_int8 should be false");
@@ -75,14 +75,14 @@ void test_defaults() {
 
 void test_precedence_env_over_override_over_default() {
     EnvGuard guard{
-        "ALIA_BF16_GEMV", "ALIA_KV_QUANT", "ALIA_VLM_KV_QUANT", "ALIA_KV_QUANT_FORMAT",
-        "ALIA_BNB4_FUSED_PREFILL", "ALIA_BNB4_GEMM_XMX", "ALIA_BNB4_ONEDNN_MIN_M",
-        "ALIA_Q35_FORCE_HOST_GROUPED_LINEAR", "ALIA_Q35_PREFILL_XMX", "ALIA_Q35_PREFILL_STEP",
-        "ALIA_PROFILE_Q35_DECODE_EVERY"
+        "AILA_BF16_GEMV", "AILA_KV_QUANT", "AILA_VLM_KV_QUANT", "AILA_KV_QUANT_FORMAT",
+        "AILA_BNB4_FUSED_PREFILL", "AILA_BNB4_GEMM_XMX", "AILA_BNB4_ONEDNN_MIN_M",
+        "AILA_Q35_FORCE_HOST_GROUPED_LINEAR", "AILA_Q35_PREFILL_XMX", "AILA_Q35_PREFILL_STEP",
+        "AILA_PROFILE_Q35_DECODE_EVERY"
     };
 
     // 1. CLI overrides beat code defaults when env is unset
-    alia::ExecutionPolicyOverrides ov{};
+    aila::ExecutionPolicyOverrides ov{};
     ov.bf16_gemv = false;
     ov.kv_quant = true;
     ov.kv_quant_int8 = true;
@@ -94,7 +94,7 @@ void test_precedence_env_over_override_over_default() {
     ov.q35_prefill_step = 32;
     ov.q35_profile_decode_every = 8;
 
-    const auto p_ov = alia::ExecutionPolicy::Resolve(ov, "ALIA_VLM_KV_QUANT");
+    const auto p_ov = aila::ExecutionPolicy::Resolve(ov, "AILA_VLM_KV_QUANT");
     expect(p_ov.bf16_gemv == false, "override bf16_gemv failed");
     expect(p_ov.kv_quant == true, "override kv_quant failed");
     expect(p_ov.kv_quant_int8 == true, "override kv_quant_int8 failed");
@@ -107,21 +107,21 @@ void test_precedence_env_over_override_over_default() {
     expect(p_ov.q35_profile_decode_every == 8, "override q35_profile_decode_every failed");
 
     // 2. Explicit env beats CLI overrides
-    set_env_var("ALIA_BF16_GEMV", "1");
-    set_env_var("ALIA_KV_QUANT", "0");
-    set_env_var("ALIA_KV_QUANT_FORMAT", "fp8");
-    set_env_var("ALIA_BNB4_FUSED_PREFILL", "0");
-    set_env_var("ALIA_BNB4_GEMM_XMX", "0");
-    set_env_var("ALIA_BNB4_ONEDNN_MIN_M", "64");
-    set_env_var("ALIA_Q35_FORCE_HOST_GROUPED_LINEAR", "0");
-    set_env_var("ALIA_Q35_PREFILL_XMX", "1");
-    set_env_var("ALIA_Q35_PREFILL_STEP", "128");
-    set_env_var("ALIA_PROFILE_Q35_DECODE_EVERY", "0"); // clamped to >= 1
+    set_env_var("AILA_BF16_GEMV", "1");
+    set_env_var("AILA_KV_QUANT", "0");
+    set_env_var("AILA_KV_QUANT_FORMAT", "fp8");
+    set_env_var("AILA_BNB4_FUSED_PREFILL", "0");
+    set_env_var("AILA_BNB4_GEMM_XMX", "0");
+    set_env_var("AILA_BNB4_ONEDNN_MIN_M", "64");
+    set_env_var("AILA_Q35_FORCE_HOST_GROUPED_LINEAR", "0");
+    set_env_var("AILA_Q35_PREFILL_XMX", "1");
+    set_env_var("AILA_Q35_PREFILL_STEP", "128");
+    set_env_var("AILA_PROFILE_Q35_DECODE_EVERY", "0"); // clamped to >= 1
 
-    const auto p_env = alia::ExecutionPolicy::Resolve(ov, "ALIA_VLM_KV_QUANT");
+    const auto p_env = aila::ExecutionPolicy::Resolve(ov, "AILA_VLM_KV_QUANT");
     expect(p_env.bf16_gemv == true, "env must override CLI bf16_gemv");
-    expect(p_env.kv_quant == false, "env ALIA_KV_QUANT=0 must override CLI kv_quant");
-    expect(p_env.kv_quant_int8 == false, "env ALIA_KV_QUANT_FORMAT=fp8 must override CLI kv_quant_int8");
+    expect(p_env.kv_quant == false, "env AILA_KV_QUANT=0 must override CLI kv_quant");
+    expect(p_env.kv_quant_int8 == false, "env AILA_KV_QUANT_FORMAT=fp8 must override CLI kv_quant_int8");
     expect(p_env.bnb4_fused_prefill_mode == 0, "env must override CLI bnb4_fused_prefill_mode");
     expect(p_env.bnb4_gemm_xmx.has_value() && *p_env.bnb4_gemm_xmx == false, "env must override CLI bnb4_gemm_xmx");
     expect(p_env.bnb4_onednn_min_m == 64, "env must override CLI bnb4_onednn_min_m");
@@ -130,27 +130,27 @@ void test_precedence_env_over_override_over_default() {
     expect(p_env.q35_prefill_step == 128, "env must override CLI q35_prefill_step");
     expect(p_env.q35_profile_decode_every == 1, "decode_every must clamp to >= 1");
 
-    // 3. Scoped KV quant env beats global ALIA_KV_QUANT
-    set_env_var("ALIA_VLM_KV_QUANT", "1");
-    const auto p_scoped = alia::ExecutionPolicy::Resolve(ov, "ALIA_VLM_KV_QUANT");
-    expect(p_scoped.kv_quant == true, "scoped ALIA_VLM_KV_QUANT=1 must beat ALIA_KV_QUANT=0");
+    // 3. Scoped KV quant env beats global AILA_KV_QUANT
+    set_env_var("AILA_VLM_KV_QUANT", "1");
+    const auto p_scoped = aila::ExecutionPolicy::Resolve(ov, "AILA_VLM_KV_QUANT");
+    expect(p_scoped.kv_quant == true, "scoped AILA_VLM_KV_QUANT=1 must beat AILA_KV_QUANT=0");
 }
 
 void test_legacy_global_overrides_fallback() {
-    EnvGuard guard{"ALIA_KV_QUANT", "ALIA_VLM_KV_QUANT", "ALIA_Q35_PREFILL_STEP"};
-    alia::env::g_kv_quant_override = true;
-    alia::env::g_q35_prefill_step_override = 48;
+    EnvGuard guard{"AILA_KV_QUANT", "AILA_VLM_KV_QUANT", "AILA_Q35_PREFILL_STEP"};
+    aila::env::g_kv_quant_override = true;
+    aila::env::g_q35_prefill_step_override = 48;
 
-    const auto p = alia::ExecutionPolicy::Resolve({}, "ALIA_VLM_KV_QUANT");
+    const auto p = aila::ExecutionPolicy::Resolve({}, "AILA_VLM_KV_QUANT");
     expect(p.kv_quant == true, "legacy g_kv_quant_override should apply when env is unset");
     expect(p.q35_prefill_step == 48, "legacy g_q35_prefill_step_override should apply when env/CLI unset");
 
     // Explicit env still beats legacy globals in ExecutionPolicy::Resolve
-    set_env_var("ALIA_KV_QUANT", "0");
-    set_env_var("ALIA_Q35_PREFILL_STEP", "96");
-    const auto p2 = alia::ExecutionPolicy::Resolve({}, "ALIA_VLM_KV_QUANT");
-    expect(p2.kv_quant == false, "explicit env ALIA_KV_QUANT=0 must beat legacy g_kv_quant_override");
-    expect(p2.q35_prefill_step == 96, "explicit env ALIA_Q35_PREFILL_STEP must beat legacy override");
+    set_env_var("AILA_KV_QUANT", "0");
+    set_env_var("AILA_Q35_PREFILL_STEP", "96");
+    const auto p2 = aila::ExecutionPolicy::Resolve({}, "AILA_VLM_KV_QUANT");
+    expect(p2.kv_quant == false, "explicit env AILA_KV_QUANT=0 must beat legacy g_kv_quant_override");
+    expect(p2.q35_prefill_step == 96, "explicit env AILA_Q35_PREFILL_STEP must beat legacy override");
 }
 
 } // namespace
@@ -160,7 +160,7 @@ int main() {
         test_defaults();
         test_precedence_env_over_override_over_default();
         test_legacy_global_overrides_fallback();
-        std::cout << "AliaExecutionPolicyTests: passed\n";
+        std::cout << "AilaExecutionPolicyTests: passed\n";
         return 0;
     } catch (const std::exception& ex) {
         std::cerr << ex.what() << "\n";

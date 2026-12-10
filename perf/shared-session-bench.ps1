@@ -12,37 +12,37 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'PerfCommon.ps1')
 
-$repoRoot = Get-AliaRepoRoot
-$buildPath = Resolve-AliaPath -RepoRoot $repoRoot -Path $BuildDir
-$modelPath = Resolve-AliaPath -RepoRoot $repoRoot -Path $ModelDir
-$outputRoot = Resolve-AliaPath -RepoRoot $repoRoot -Path $OutputDir
-$stackConfig = Get-AliaOneApiStackConfig -RepoRoot $repoRoot -Path 'perf/oneapi-stacks.json'
-$stack = Get-AliaOneApiStack -Config $stackConfig -Name $OneApiStack
-Assert-AliaBuildInfoMatchesOneApiStack -BuildDir $buildPath -Stack $stack
-Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildPath -Stack $stack -RequireValues
-Set-AliaProcessEnvironment -Environment (Get-AliaOneApiStackEnvironment -Stack $stack)
+$repoRoot = Get-AilaRepoRoot
+$buildPath = Resolve-AilaPath -RepoRoot $repoRoot -Path $BuildDir
+$modelPath = Resolve-AilaPath -RepoRoot $repoRoot -Path $ModelDir
+$outputRoot = Resolve-AilaPath -RepoRoot $repoRoot -Path $OutputDir
+$stackConfig = Get-AilaOneApiStackConfig -RepoRoot $repoRoot -Path 'perf/oneapi-stacks.json'
+$stack = Get-AilaOneApiStack -Config $stackConfig -Name $OneApiStack
+Assert-AilaBuildInfoMatchesOneApiStack -BuildDir $buildPath -Stack $stack
+Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildPath -Stack $stack -RequireValues
+Set-AilaProcessEnvironment -Environment (Get-AilaOneApiStackEnvironment -Stack $stack)
 
-$executable = Join-Path $buildPath 'AliaQwen3SchedulerTests.exe'
-if (-not (Test-Path -LiteralPath $executable)) { throw "Build AliaQwen3SchedulerTests first: $executable" }
+$executable = Join-Path $buildPath 'AilaQwen3SchedulerTests.exe'
+if (-not (Test-Path -LiteralPath $executable)) { throw "Build AilaQwen3SchedulerTests first: $executable" }
 if (-not (Test-Path -LiteralPath $modelPath -PathType Container)) { throw "Model directory does not exist: $modelPath" }
 $runName = (Get-Date -Format 'yyyyMMdd-HHmmss') + '-' + [Guid]::NewGuid().ToString('N').Substring(0, 8)
 $runPath = Join-Path $outputRoot $runName
-Ensure-AliaDirectory -Path $runPath
+Ensure-AilaDirectory -Path $runPath
 $metricsPath = Join-Path $runPath 'benchmark.json'
 $reportPath = Join-Path $runPath 'run.json'
 $logPath = Join-Path $runPath 'benchmark.log'
 $sourcePatchPath = Join-Path $runPath 'tracked-source.patch'
 
 $runEnvironment = @{
-    ALIA_KV_QUANT = '0'
-    ALIA_LOG_LEVEL = 'error'
-    ALIA_PROFILE_Q3_DECODE = '0'
-    ALIA_PROFILE_Q3_PREFILL = '0'
-    ALIA_PROFILE_Q3_HOST_ONLY = '0'
+    AILA_KV_QUANT = '0'
+    AILA_LOG_LEVEL = 'error'
+    AILA_PROFILE_Q3_DECODE = '0'
+    AILA_PROFILE_Q3_PREFILL = '0'
+    AILA_PROFILE_Q3_HOST_ONLY = '0'
 }
 foreach ($key in $EnvOverrides.Keys) { $runEnvironment[$key] = [string]$EnvOverrides[$key] }
 $effectiveEnvironment = [ordered]@{}
-Get-ChildItem Env: | Where-Object { $_.Name -match '^(ALIA_|SYCL_|ONEAPI_|DNNL_|ONEDNN_|UR_|ZE_)' } |
+Get-ChildItem Env: | Where-Object { $_.Name -match '^(AILA_|SYCL_|ONEAPI_|DNNL_|ONEDNN_|UR_|ZE_)' } |
     Sort-Object Name | ForEach-Object { $effectiveEnvironment[$_.Name] = $_.Value }
 foreach ($key in $runEnvironment.Keys) { $effectiveEnvironment[$key] = $runEnvironment[$key] }
 
@@ -78,11 +78,11 @@ $report = [ordered]@{
     schemaVersion = 1
     startedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
     passed = $false
-    git = Get-AliaGitInfo -RepoRoot $repoRoot
+    git = Get-AilaGitInfo -RepoRoot $repoRoot
     workingTreeStatus = @(& git -C $repoRoot status --short)
     trackedSourcePatch = $sourcePatchPath
     sourceFiles = $sourceFiles
-    buildInfo = Read-AliaJsonFile -Path (Join-Path $buildPath 'build_info.json')
+    buildInfo = Read-AilaJsonFile -Path (Join-Path $buildPath 'build_info.json')
     executable = $executable
     executableSha256 = $binaryHash
     modelDirectory = $modelPath
@@ -97,20 +97,20 @@ $report = [ordered]@{
 
 # Coordinate with the legacy benchmark runner. CTest does not take this
 # mutex: the integration owner must still serialize GPU correctness tests.
-$benchmarkMutex = [Threading.Mutex]::new($false, 'Global\AliaBenchSingleton')
+$benchmarkMutex = [Threading.Mutex]::new($false, 'Global\AilaBenchSingleton')
 $ownsMutex = $false
 try {
     try { $ownsMutex = $benchmarkMutex.WaitOne(0) }
     catch [Threading.AbandonedMutexException] { $ownsMutex = $true }
-    if (-not $ownsMutex) { throw 'Another Alia benchmark is running; retry after it completes.' }
-    $run = Invoke-AliaProcess -Executable $executable -ArgumentList $arguments -WorkingDirectory $buildPath `
+    if (-not $ownsMutex) { throw 'Another Aila benchmark is running; retry after it completes.' }
+    $run = Invoke-AilaProcess -Executable $executable -ArgumentList $arguments -WorkingDirectory $buildPath `
         -EnvOverrides $runEnvironment -LogPath $logPath -TimeoutSeconds $TimeoutSeconds
     $report.execution = [ordered]@{
         exitCode = $run.exitCode; timedOut = $run.timedOut; durationMs = $run.durationMs
     }
     if ($run.timedOut -or $run.exitCode -ne 0) { throw "Scheduler benchmark failed; see $logPath" }
-    $metrics = Read-AliaJsonFile -Path $metricsPath
-    if ($metrics.schema -ne 'alia.qwen3.scheduler.benchmark.v1' -or $metrics.results.Count -ne 3) {
+    $metrics = Read-AilaJsonFile -Path $metricsPath
+    if ($metrics.schema -ne 'aila.qwen3.scheduler.benchmark.v1' -or $metrics.results.Count -ne 3) {
         throw 'Unexpected scheduler benchmark result schema'
     }
     if ((Get-FileHash -LiteralPath $executable -Algorithm SHA256).Hash -ne $binaryHash) {
@@ -120,8 +120,8 @@ try {
 } finally {
     if ($ownsMutex) { $benchmarkMutex.ReleaseMutex() }
     $benchmarkMutex.Dispose()
-    Write-AliaJsonFile -Path $reportPath -Data $report
-    Write-AliaJsonFile -Path (Join-Path $outputRoot 'latest-run.json') -Data ([ordered]@{
+    Write-AilaJsonFile -Path $reportPath -Data $report
+    Write-AilaJsonFile -Path (Join-Path $outputRoot 'latest-run.json') -Data ([ordered]@{
         passed = $report.passed; reportPath = $reportPath; metricsPath = $metricsPath; logPath = $logPath
     })
 }

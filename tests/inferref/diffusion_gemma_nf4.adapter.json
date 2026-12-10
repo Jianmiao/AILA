@@ -1,7 +1,7 @@
 {
   "format": "inferref-engine-adapter",
   "format_version": "0.2",
-  "name": "alia-diffusion-gemma-nf4-gemm",
+  "name": "aila-diffusion-gemma-nf4-gemm",
   "target_device": "xpu",
   "capabilities": {
     "device_types": ["xpu"],

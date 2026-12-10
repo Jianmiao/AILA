@@ -8,7 +8,7 @@
 #include <filesystem>
 #include <vector>
 
-namespace alia::env {
+namespace aila::env {
 int g_q35_prefill_step_override = -1;
 bool g_kv_quant_override = false;
 }
@@ -63,13 +63,13 @@ int run_packed_nf4_gemm_layout_test(int M, int Block) {
     }
 
     Tensor packed_dev = Tensor::allocate(ctx, {static_cast<int64_t>(packed.size())},
-                                         alia::DType::u8);
-    Tensor qmap_dev = Tensor::allocate(ctx, {16}, alia::DType::f32);
+                                         aila::DType::u8);
+    Tensor qmap_dev = Tensor::allocate(ctx, {16}, aila::DType::f32);
     Tensor absmax_dev = Tensor::allocate(
         ctx, {static_cast<int64_t>(absmax.size())},
-        alia::DType::f32);
-    Tensor input_dev = Tensor::allocate(ctx, {M, K}, alia::DType::bf16);
-    Tensor output_dev = Tensor::allocate(ctx, {M, N}, alia::DType::bf16);
+        aila::DType::f32);
+    Tensor input_dev = Tensor::allocate(ctx, {M, K}, aila::DType::bf16);
+    Tensor output_dev = Tensor::allocate(ctx, {M, N}, aila::DType::bf16);
 
     ctx.memcpy_h2d(packed_dev.data(), packed.data(), packed.size());
     ctx.memcpy_h2d(qmap_dev.data(), qmap.data(), qmap.size() * sizeof(float));
@@ -167,12 +167,12 @@ int run_packed_nf4_gemm_large_test() {
     }
 
     Tensor packed_dev = Tensor::allocate(ctx, {static_cast<int64_t>(packed.size())},
-                                         alia::DType::u8);
-    Tensor qmap_dev = Tensor::allocate(ctx, {16}, alia::DType::f32);
+                                         aila::DType::u8);
+    Tensor qmap_dev = Tensor::allocate(ctx, {16}, aila::DType::f32);
     Tensor absmax_dev = Tensor::allocate(ctx, {N * blocks_per_row},
-                                         alia::DType::f32);
-    Tensor input_dev = Tensor::allocate(ctx, {M, K}, alia::DType::bf16);
-    Tensor output_dev = Tensor::allocate(ctx, {M, N}, alia::DType::bf16);
+                                         aila::DType::f32);
+    Tensor input_dev = Tensor::allocate(ctx, {M, K}, aila::DType::bf16);
+    Tensor output_dev = Tensor::allocate(ctx, {M, N}, aila::DType::bf16);
     ctx.memcpy_h2d(packed_dev.data(), packed.data(), packed.size());
     ctx.memcpy_h2d(qmap_dev.data(), qmap.data(), qmap.size() * sizeof(float));
     ctx.memcpy_h2d(absmax_dev.data(), absmax.data(), absmax.size() * sizeof(float));
@@ -220,12 +220,12 @@ int run_packed_nf4_gemm_qproj_test() {
     }
 
     Tensor packed_dev = Tensor::allocate(ctx, {static_cast<int64_t>(packed.size())},
-                                         alia::DType::u8);
-    Tensor qmap_dev = Tensor::allocate(ctx, {16}, alia::DType::f32);
+                                         aila::DType::u8);
+    Tensor qmap_dev = Tensor::allocate(ctx, {16}, aila::DType::f32);
     Tensor absmax_dev = Tensor::allocate(ctx, {N * blocks_per_row},
-                                         alia::DType::f32);
-    Tensor input_dev = Tensor::allocate(ctx, {M, K}, alia::DType::bf16);
-    Tensor output_dev = Tensor::allocate(ctx, {M, N}, alia::DType::bf16);
+                                         aila::DType::f32);
+    Tensor input_dev = Tensor::allocate(ctx, {M, K}, aila::DType::bf16);
+    Tensor output_dev = Tensor::allocate(ctx, {M, N}, aila::DType::bf16);
     ctx.memcpy_h2d(packed_dev.data(), packed.data(), packed.size());
     ctx.memcpy_h2d(qmap_dev.data(), qmap.data(), qmap.size() * sizeof(float));
     ctx.memcpy_h2d(absmax_dev.data(), absmax.data(), absmax.size() * sizeof(float));
@@ -290,12 +290,12 @@ int run_packed_nf4_gemm_shape_test(int M, int N, int K, bool zero_input = false)
     }
 
     Tensor packed_dev = Tensor::allocate(ctx, {static_cast<int64_t>(packed.size())},
-                                         alia::DType::u8);
-    Tensor qmap_dev = Tensor::allocate(ctx, {16}, alia::DType::f32);
+                                         aila::DType::u8);
+    Tensor qmap_dev = Tensor::allocate(ctx, {16}, aila::DType::f32);
     Tensor absmax_dev = Tensor::allocate(ctx, {N * blocks_per_row},
-                                         alia::DType::f32);
-    Tensor input_dev = Tensor::allocate(ctx, {M, K}, alia::DType::bf16);
-    Tensor output_dev = Tensor::allocate(ctx, {M, N}, alia::DType::bf16);
+                                         aila::DType::f32);
+    Tensor input_dev = Tensor::allocate(ctx, {M, K}, aila::DType::bf16);
+    Tensor output_dev = Tensor::allocate(ctx, {M, N}, aila::DType::bf16);
     ctx.memcpy_h2d(packed_dev.data(), packed.data(), packed.size());
     ctx.memcpy_h2d(qmap_dev.data(), qmap.data(), qmap.size() * sizeof(float));
     ctx.memcpy_h2d(absmax_dev.data(), absmax.data(), absmax.size() * sizeof(float));
@@ -357,7 +357,7 @@ int run_packed_nf4_gemm_shape_test(int M, int N, int K, bool zero_input = false)
         }
     }
     if (!zero_input && M == 256 &&
-        alia::env::read_flag("ALIA_BNB4_BENCH", false)) {
+        aila::env::read_flag("AILA_BNB4_BENCH", false)) {
         constexpr int kWarmup = 3;
         constexpr int kSamples = 20;
         for (int i = 0; i < kWarmup; ++i) {
@@ -445,12 +445,12 @@ int run_real_scgate_kernel_test() {
 
     Context ctx;
     Tensor packed_dev = Tensor::allocate(ctx, {static_cast<int64_t>(packed.size())},
-                                         alia::DType::u8);
-    Tensor qmap_dev = Tensor::allocate(ctx, {16}, alia::DType::f32);
+                                         aila::DType::u8);
+    Tensor qmap_dev = Tensor::allocate(ctx, {16}, aila::DType::f32);
     Tensor absmax_dev = Tensor::allocate(ctx, {block_count},
-                                         alia::DType::f32);
-    Tensor input_dev = Tensor::allocate(ctx, {M, K}, alia::DType::bf16);
-    Tensor output_dev = Tensor::allocate(ctx, {M, N}, alia::DType::bf16);
+                                         aila::DType::f32);
+    Tensor input_dev = Tensor::allocate(ctx, {M, K}, aila::DType::bf16);
+    Tensor output_dev = Tensor::allocate(ctx, {M, N}, aila::DType::bf16);
     ctx.memcpy_h2d(packed_dev.data(), packed.data(), packed.size());
     ctx.memcpy_h2d(qmap_dev.data(), qmap.data(), qmap.size() * sizeof(float));
     ctx.memcpy_h2d(absmax_dev.data(), absmax_host.data(),
@@ -535,12 +535,12 @@ int run_real_qproj_kernel_test() {
 
     Context ctx;
     Tensor packed_dev = Tensor::allocate(ctx, {static_cast<int64_t>(packed.size())},
-                                         alia::DType::u8);
-    Tensor qmap_dev = Tensor::allocate(ctx, {16}, alia::DType::f32);
+                                         aila::DType::u8);
+    Tensor qmap_dev = Tensor::allocate(ctx, {16}, aila::DType::f32);
     Tensor absmax_dev = Tensor::allocate(ctx, {block_count},
-                                         alia::DType::f32);
-    Tensor input_dev = Tensor::allocate(ctx, {M, K}, alia::DType::bf16);
-    Tensor output_dev = Tensor::allocate(ctx, {M, N}, alia::DType::bf16);
+                                         aila::DType::f32);
+    Tensor input_dev = Tensor::allocate(ctx, {M, K}, aila::DType::bf16);
+    Tensor output_dev = Tensor::allocate(ctx, {M, N}, aila::DType::bf16);
     ctx.memcpy_h2d(packed_dev.data(), packed.data(), packed.size());
     ctx.memcpy_h2d(qmap_dev.data(), qmap.data(), qmap.size() * sizeof(float));
     ctx.memcpy_h2d(absmax_dev.data(), absmax_host.data(),
@@ -652,9 +652,9 @@ int run_device_bf16_round_probe() {
     };
     Context ctx;
     Tensor in_dev = Tensor::allocate(ctx, {static_cast<int64_t>(inputs.size())},
-                                     alia::DType::f32);
+                                     aila::DType::f32);
     Tensor out_dev = Tensor::allocate(ctx, {static_cast<int64_t>(inputs.size())},
-                                      alia::DType::f32);
+                                      aila::DType::f32);
     ctx.memcpy_h2d(in_dev.data(), inputs.data(), inputs.size() * sizeof(float));
     const float* in_ptr = static_cast<const float*>(in_dev.data());
     float* out_ptr = static_cast<float*>(out_dev.data());
@@ -671,9 +671,9 @@ int run_device_bf16_round_probe() {
     });
     // GPU multiply probe: identical float operands must produce the same
     // product as the host.
-    Tensor prod_in1 = Tensor::allocate(ctx, {2}, alia::DType::f32);
-    Tensor prod_in2 = Tensor::allocate(ctx, {2}, alia::DType::f32);
-    Tensor prod_out = Tensor::allocate(ctx, {2}, alia::DType::f32);
+    Tensor prod_in1 = Tensor::allocate(ctx, {2}, aila::DType::f32);
+    Tensor prod_in2 = Tensor::allocate(ctx, {2}, aila::DType::f32);
+    Tensor prod_out = Tensor::allocate(ctx, {2}, aila::DType::f32);
     const uint32_t a_bits = 0x3DBF0000u;  // 0.09328
     const uint32_t b_bits = 0x3DE88B64u;  // 0.113597
     const uint32_t c_bits = 0x3E180000u;  // 0.1484375
@@ -709,10 +709,10 @@ int run_device_bf16_round_probe() {
     // Minimal accumulate-kernel repro: acc=0, src=bf16(0x3DBF),
     // weight=0x3DE88B64.  Host RNE gives 0x3C2E contribution -> 0x3C2E.
     {
-        Tensor acc_dev = Tensor::allocate(ctx, {1}, alia::DType::bf16);
-        Tensor src_dev = Tensor::allocate(ctx, {1}, alia::DType::bf16);
-        Tensor tok_dev = Tensor::allocate(ctx, {1}, alia::DType::s32);
-        Tensor wgt_dev = Tensor::allocate(ctx, {1}, alia::DType::f32);
+        Tensor acc_dev = Tensor::allocate(ctx, {1}, aila::DType::bf16);
+        Tensor src_dev = Tensor::allocate(ctx, {1}, aila::DType::bf16);
+        Tensor tok_dev = Tensor::allocate(ctx, {1}, aila::DType::s32);
+        Tensor wgt_dev = Tensor::allocate(ctx, {1}, aila::DType::f32);
         const uint16_t src16 = 0x3DBF;
         const int32_t tok = 0;
         const float weight = 0.113547117f;
@@ -743,8 +743,8 @@ int run_device_bf16_round_probe() {
     }
     // Direct probe of bf16_round_f32 on a computed product vs a constant.
     {
-        Tensor in_dev = Tensor::allocate(ctx, {3}, alia::DType::f32);
-        Tensor out_dev = Tensor::allocate(ctx, {3}, alia::DType::f32);
+        Tensor in_dev = Tensor::allocate(ctx, {3}, aila::DType::f32);
+        Tensor out_dev = Tensor::allocate(ctx, {3}, aila::DType::f32);
         const float c0 = 0.0932769775f;  // float(bf16 0x3DBF)
         const float c1 = 0.113547117f;
         const uint32_t tie_bits = 0x3C2D8000u;
@@ -793,9 +793,9 @@ int run_device_bf16_round_probe() {
     // bf16-load multiply probe: float(bf16 load) * float must round like the
     // host multiply (RNE).  A fused bf16 convert+multiply would be 1 ulp low.
     {
-        Tensor s16 = Tensor::allocate(ctx, {1}, alia::DType::bf16);
-        Tensor w32 = Tensor::allocate(ctx, {1}, alia::DType::f32);
-        Tensor o32 = Tensor::allocate(ctx, {1}, alia::DType::f32);
+        Tensor s16 = Tensor::allocate(ctx, {1}, aila::DType::bf16);
+        Tensor w32 = Tensor::allocate(ctx, {1}, aila::DType::f32);
+        Tensor o32 = Tensor::allocate(ctx, {1}, aila::DType::f32);
         const uint16_t sval = 0x3DBF;
         const float wval = 0.113547117f;
         ctx.memcpy_h2d(s16.data(), &sval, 2);
@@ -850,7 +850,7 @@ int bench_q4e_prefill_shapes() {
     constexpr int Block = 64;
     std::vector<float> qmap(16);
     for (int i = 0; i < 16; ++i) qmap[size_t(i)] = (float(i) - 7.5f) * 0.125f;
-    Tensor qmap_dev = Tensor::allocate(ctx, {16}, alia::DType::f32);
+    Tensor qmap_dev = Tensor::allocate(ctx, {16}, aila::DType::f32);
     ctx.memcpy_h2d(qmap_dev.data(), qmap.data(), 16 * sizeof(float));
 
     struct Shape { const char* tag; int M, N, K, count_in_pass; };
@@ -864,11 +864,11 @@ int bench_q4e_prefill_shapes() {
     for (const auto& s : shapes) {
         const size_t packed_bytes = size_t(s.N) * s.K / 2;
         const size_t blocks = size_t(s.N) * (s.K / Block);
-        Tensor packed_dev = Tensor::allocate(ctx, {int64_t(packed_bytes)}, alia::DType::u8);
-        Tensor absmax_dev = Tensor::allocate(ctx, {int64_t(blocks)}, alia::DType::f32);
-        Tensor input_dev = Tensor::allocate(ctx, {s.M, s.K}, alia::DType::bf16);
-        Tensor output_dev = Tensor::allocate(ctx, {s.M, s.N}, alia::DType::bf16);
-        Tensor weight_bf16 = Tensor::allocate(ctx, {s.K, s.N}, alia::DType::bf16);
+        Tensor packed_dev = Tensor::allocate(ctx, {int64_t(packed_bytes)}, aila::DType::u8);
+        Tensor absmax_dev = Tensor::allocate(ctx, {int64_t(blocks)}, aila::DType::f32);
+        Tensor input_dev = Tensor::allocate(ctx, {s.M, s.K}, aila::DType::bf16);
+        Tensor output_dev = Tensor::allocate(ctx, {s.M, s.N}, aila::DType::bf16);
+        Tensor weight_bf16 = Tensor::allocate(ctx, {s.K, s.N}, aila::DType::bf16);
         ctx.queue().memset(packed_dev.data(), 0x53, packed_bytes);
         ctx.queue().fill(absmax_dev.data_as<float>(), 0.125f, blocks);
         ctx.queue().fill(input_dev.data_as<bf16>(), bf16(0.0625f), size_t(s.M) * s.K);
@@ -915,7 +915,7 @@ int bench_q4e_prefill_shapes() {
         const size_t wg = 256;
         const size_t global = ((words + wg - 1) / wg) * wg;
         // Verify bitwise identity of word-wise dequant vs byte-wise dequant
-        Tensor w_ref = Tensor::allocate(ctx, {s.K, s.N}, alia::DType::bf16);
+        Tensor w_ref = Tensor::allocate(ctx, {s.K, s.N}, aila::DType::bf16);
         auto* w_ref_ptr = w_ref.data_as<bf16>();
         ctx.queue().parallel_for(sycl::range<1>(packed_bytes), [=](sycl::id<1> idx) {
             const int64_t byte_index = static_cast<int64_t>(idx[0]);
@@ -1049,11 +1049,11 @@ int run_q8_lm_head_aurex_w8a16_test() {
         }
     }
 
-    Tensor raw_w = Tensor::allocate(ctx, {N, K}, alia::DType::bf16);
-    Tensor q8_w = Tensor::allocate(ctx, {N, K}, alia::DType::s8);
-    Tensor q8_s = Tensor::allocate(ctx, {N, num_groups}, alia::DType::f32);
-    Tensor x_dev = Tensor::allocate(ctx, {8, K}, alia::DType::bf16);
-    Tensor y_dev = Tensor::allocate(ctx, {8, N}, alia::DType::bf16);
+    Tensor raw_w = Tensor::allocate(ctx, {N, K}, aila::DType::bf16);
+    Tensor q8_w = Tensor::allocate(ctx, {N, K}, aila::DType::s8);
+    Tensor q8_s = Tensor::allocate(ctx, {N, num_groups}, aila::DType::f32);
+    Tensor x_dev = Tensor::allocate(ctx, {8, K}, aila::DType::bf16);
+    Tensor y_dev = Tensor::allocate(ctx, {8, N}, aila::DType::bf16);
 
     ctx.memcpy_h2d(raw_w.data(), h_w.data(), h_w.size() * sizeof(bf16));
     ctx.memcpy_h2d(x_dev.data(), h_x.data(), h_x.size() * sizeof(bf16));
@@ -1149,9 +1149,9 @@ int run_esimd_nf4_compact_bf16_test() {
             h_packed[i] = static_cast<uint8_t>(next_u32() >> 24);
         }
 
-        Tensor packed_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_packed.size())}, alia::DType::u8);
-        Tensor absmax_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_absmax.size())}, alia::DType::f32);
-        Tensor qmap_dev = Tensor::allocate(ctx, {16}, alia::DType::f32);
+        Tensor packed_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_packed.size())}, aila::DType::u8);
+        Tensor absmax_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_absmax.size())}, aila::DType::f32);
+        Tensor qmap_dev = Tensor::allocate(ctx, {16}, aila::DType::f32);
         ctx.memcpy_h2d(packed_dev.data(), h_packed.data(), h_packed.size());
         ctx.memcpy_h2d(absmax_dev.data(), h_absmax.data(), h_absmax.size() * sizeof(float));
         ctx.memcpy_h2d(qmap_dev.data(), h_qmap.data(), h_qmap.size() * sizeof(float));
@@ -1184,9 +1184,9 @@ int run_esimd_nf4_compact_bf16_test() {
                 h_x[static_cast<size_t>(r) * c.K + k] = bf16(v);
             }
         }
-        Tensor x_dev = Tensor::allocate(ctx, {kMaxRows, c.K}, alia::DType::bf16);
-        Tensor y_dev = Tensor::allocate(ctx, {kMaxRows, c.N}, alia::DType::bf16);
-        Tensor gu_dev = Tensor::allocate(ctx, {4, c.N / 2}, alia::DType::bf16);
+        Tensor x_dev = Tensor::allocate(ctx, {kMaxRows, c.K}, aila::DType::bf16);
+        Tensor y_dev = Tensor::allocate(ctx, {kMaxRows, c.N}, aila::DType::bf16);
+        Tensor gu_dev = Tensor::allocate(ctx, {4, c.N / 2}, aila::DType::bf16);
         ctx.memcpy_h2d(x_dev.data(), h_x.data(), h_x.size() * sizeof(bf16));
 
         Bnb4BitLinearScratch scratch;
@@ -1208,8 +1208,8 @@ int run_esimd_nf4_compact_bf16_test() {
 
             // 1. Decode rows=1 (forward) and rows=2,3,4 (ForwardDecodeRows)
             for (int rows : {1, 2, 3, 4}) {
-                Tensor x_view = Tensor::view(ctx, x_dev.data(), {rows, c.K}, alia::DType::bf16);
-                Tensor y_view = Tensor::view(ctx, y_dev.data(), {rows, c.N}, alia::DType::bf16);
+                Tensor x_view = Tensor::view(ctx, x_dev.data(), {rows, c.K}, aila::DType::bf16);
+                Tensor y_view = Tensor::view(ctx, y_dev.data(), {rows, c.N}, aila::DType::bf16);
                 if (rows == 1) {
                     lin.forward(ctx, scratch, x_view, y_view, 1);
                 } else {
@@ -1241,8 +1241,8 @@ int run_esimd_nf4_compact_bf16_test() {
             // 2. Fused GateUp+SwiGLU for rows=1 and rows=4
             const int ff_dim = c.N / 2;
             for (int rows : {1, 4}) {
-                Tensor x_view = Tensor::view(ctx, x_dev.data(), {rows, c.K}, alia::DType::bf16);
-                Tensor gu_view = Tensor::view(ctx, gu_dev.data(), {rows, ff_dim}, alia::DType::bf16);
+                Tensor x_view = Tensor::view(ctx, x_dev.data(), {rows, c.K}, aila::DType::bf16);
+                Tensor gu_view = Tensor::view(ctx, gu_dev.data(), {rows, ff_dim}, aila::DType::bf16);
                 if (!Bnb4BitLinear::try_forward_decode_gate_up_swiglu(ctx, lin, x_view, gu_view, ff_dim, rows)) {
                     std::cerr << "FAIL esimd_nf4_gate_up returned false for " << c.tag << "\n";
                     return 1;
@@ -1323,10 +1323,10 @@ int run_standard_nf4_qmap_recognition_test() {
     custom_qmap[12] += 1e-3f;
 
     constexpr int N = 64, K = 256, Block = 64;
-    Tensor wp = Tensor::allocate(ctx, {N * K / 2}, alia::DType::u8);
-    Tensor abs = Tensor::allocate(ctx, {N * (K / Block)}, alia::DType::f32);
-    Tensor qm_std = Tensor::allocate(ctx, {16}, alia::DType::f32);
-    Tensor qm_custom = Tensor::allocate(ctx, {16}, alia::DType::f32);
+    Tensor wp = Tensor::allocate(ctx, {N * K / 2}, aila::DType::u8);
+    Tensor abs = Tensor::allocate(ctx, {N * (K / Block)}, aila::DType::f32);
+    Tensor qm_std = Tensor::allocate(ctx, {16}, aila::DType::f32);
+    Tensor qm_custom = Tensor::allocate(ctx, {16}, aila::DType::f32);
     ctx.queue().memset(wp.data(), 0x77, wp.size_bytes());
     ctx.queue().fill(abs.data_as<float>(), 1.0f, N * (K / Block));
     ctx.memcpy_h2d(qm_std.data(), bnb_qmap, sizeof(bnb_qmap));
@@ -1402,11 +1402,11 @@ int run_esimd_nf4_prefill_gemm_test() {
             }
         }
 
-        Tensor wp_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_packed.size())}, alia::DType::u8);
-        Tensor abs_f32_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_abs_f32.size())}, alia::DType::f32);
-        Tensor abs_bf16_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_abs_bf16.size())}, alia::DType::bf16);
-        Tensor x_dev = Tensor::allocate(ctx, {c.M, c.K}, alia::DType::bf16);
-        Tensor y_dev = Tensor::allocate(ctx, {c.M, c.N}, alia::DType::bf16);
+        Tensor wp_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_packed.size())}, aila::DType::u8);
+        Tensor abs_f32_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_abs_f32.size())}, aila::DType::f32);
+        Tensor abs_bf16_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_abs_bf16.size())}, aila::DType::bf16);
+        Tensor x_dev = Tensor::allocate(ctx, {c.M, c.K}, aila::DType::bf16);
+        Tensor y_dev = Tensor::allocate(ctx, {c.M, c.N}, aila::DType::bf16);
         ctx.memcpy_h2d(wp_dev.data(), h_packed.data(), h_packed.size());
         ctx.memcpy_h2d(abs_f32_dev.data(), h_abs_f32.data(), h_abs_f32.size() * sizeof(float));
         ctx.memcpy_h2d(abs_bf16_dev.data(), h_abs_bf16.data(), h_abs_bf16.size() * sizeof(bf16));
@@ -1499,11 +1499,11 @@ int run_esimd_nf4_prefill_swiglu_test() {
             }
         }
 
-        Tensor wp_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_packed.size())}, alia::DType::u8);
-        Tensor abs_f32_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_abs_f32.size())}, alia::DType::f32);
-        Tensor abs_bf16_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_abs_bf16.size())}, alia::DType::bf16);
-        Tensor x_dev = Tensor::allocate(ctx, {c.M, c.K}, alia::DType::bf16);
-        Tensor y_dev = Tensor::allocate(ctx, {c.M, c.ff_dim}, alia::DType::bf16);
+        Tensor wp_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_packed.size())}, aila::DType::u8);
+        Tensor abs_f32_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_abs_f32.size())}, aila::DType::f32);
+        Tensor abs_bf16_dev = Tensor::allocate(ctx, {static_cast<int64_t>(h_abs_bf16.size())}, aila::DType::bf16);
+        Tensor x_dev = Tensor::allocate(ctx, {c.M, c.K}, aila::DType::bf16);
+        Tensor y_dev = Tensor::allocate(ctx, {c.M, c.ff_dim}, aila::DType::bf16);
         ctx.memcpy_h2d(wp_dev.data(), h_packed.data(), h_packed.size());
         ctx.memcpy_h2d(abs_f32_dev.data(), h_abs_f32.data(), h_abs_f32.size() * sizeof(float));
         ctx.memcpy_h2d(abs_bf16_dev.data(), h_abs_bf16.data(), h_abs_bf16.size() * sizeof(bf16));
@@ -1560,11 +1560,11 @@ int run_esimd_nf4_prefill_swiglu_test() {
     }
     // Verify non-128-aligned ff_dim cleanly declines in Bnb4BitLinear::try_forward_prefill_gate_up_swiglu.
     {
-        Tensor dummy_w = Tensor::allocate(ctx, {2 * 260 * 256}, alia::DType::u8);
-        Tensor dummy_s = Tensor::allocate(ctx, {2 * 260 * 8}, alia::DType::f32);
-        Tensor dummy_qm = Tensor::allocate(ctx, {16}, alia::DType::f32);
-        Tensor dummy_x = Tensor::allocate(ctx, {96, 512}, alia::DType::bf16);
-        Tensor dummy_y = Tensor::allocate(ctx, {96, 260}, alia::DType::bf16);
+        Tensor dummy_w = Tensor::allocate(ctx, {2 * 260 * 256}, aila::DType::u8);
+        Tensor dummy_s = Tensor::allocate(ctx, {2 * 260 * 8}, aila::DType::f32);
+        Tensor dummy_qm = Tensor::allocate(ctx, {16}, aila::DType::f32);
+        Tensor dummy_x = Tensor::allocate(ctx, {96, 512}, aila::DType::bf16);
+        Tensor dummy_y = Tensor::allocate(ctx, {96, 260}, aila::DType::bf16);
         ctx.memcpy_h2d(dummy_qm.data(), std_qmap, sizeof(std_qmap));
         Bnb4BitWeightRef wref{};
         wref.name = "unaligned_ff";
@@ -1589,7 +1589,7 @@ int run_esimd_nf4_prefill_swiglu_test() {
 }
 
 int run_esimd_argmax_l0_test() {
-#if defined(ALIA_HAS_LEVEL_ZERO)
+#if defined(AILA_HAS_LEVEL_ZERO)
     Context ctx;
     auto aurex_ctx = ctx.aurex_shared();
     int32_t* host_out = static_cast<int32_t*>(ctx.alloc_host(sizeof(int32_t)));
@@ -1601,7 +1601,7 @@ int run_esimd_argmax_l0_test() {
 
     auto run_case = [&](const char* tag, const std::vector<bf16>& logits, int expected) -> int {
         const int V = static_cast<int>(logits.size());
-        Tensor logits_dev = Tensor::allocate(ctx, {1, static_cast<int64_t>(V)}, alia::DType::bf16);
+        Tensor logits_dev = Tensor::allocate(ctx, {1, static_cast<int64_t>(V)}, aila::DType::bf16);
         ctx.memcpy_h2d(logits_dev.data(), logits.data(), logits.size() * sizeof(bf16));
 
         aurex::DeviceArena arena(*aurex_ctx, 64 * 1024);
@@ -1728,10 +1728,10 @@ int run_scratch_need_input_capacity_regression_test() {
 }  // namespace
 
 int main() {
-    if (alia::env::read_flag("ALIA_BNB4_Q4E_BENCH", false)) {
+    if (aila::env::read_flag("AILA_BNB4_Q4E_BENCH", false)) {
         return bench_q4e_prefill_shapes();
     }
-    if (alia::env::read_flag("ALIA_BNB4_ROUND_PROBE", false)) {
+    if (aila::env::read_flag("AILA_BNB4_ROUND_PROBE", false)) {
         return run_device_bf16_round_probe();
     }
     const int failed = run_packed_nf4_gemm_layout_test(3, 128) |
@@ -1756,9 +1756,9 @@ int main() {
                        run_esimd_argmax_l0_test() |
                        run_scratch_need_input_capacity_regression_test();
     if (failed != 0) {
-        std::cout << "AliaBnb4BitLinearKernelTests: failed\n";
+        std::cout << "AilaBnb4BitLinearKernelTests: failed\n";
         return failed;
     }
-    std::cout << "AliaBnb4BitLinearKernelTests: passed\n";
+    std::cout << "AilaBnb4BitLinearKernelTests: passed\n";
     return 0;
 }

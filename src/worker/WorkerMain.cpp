@@ -2,7 +2,7 @@
 #include <windows.h>
 #endif
 
-#include "alia_api.h"
+#include "aila_api.h"
 #include "ipc/IpcProtocol.hpp"
 #include "ipc/Win32Pipe.hpp"
 #include "utils/EnvUtils.hpp"
@@ -27,8 +27,8 @@
 #include <thread>
 #include <mutex>
 
-#ifndef ALIA_BUILD_ID
-#error "AliaWorker requires the deterministic ALIA_BUILD_ID compile definition"
+#ifndef AILA_BUILD_ID
+#error "AilaWorker requires the deterministic AILA_BUILD_ID compile definition"
 #endif
 
 #ifdef _WIN32
@@ -274,7 +274,7 @@ std::string handshake_payload() {
     const fs::path runtime = executable.parent_path().lexically_normal();
     const fs::path cwd = fs::absolute(current_directory()).lexically_normal();
     return std::string("{") +
-        "\"buildId\":" + json_string(ALIA_BUILD_ID) + "," +
+        "\"buildId\":" + json_string(AILA_BUILD_ID) + "," +
         "\"executable\":" + json_string(utf8(executable.wstring())) + "," +
         "\"runtimeDirectory\":" + json_string(utf8(runtime.wstring())) + "," +
         "\"currentDirectory\":" + json_string(utf8(cwd.wstring())) + "," +
@@ -282,9 +282,9 @@ std::string handshake_payload() {
         "}";
 }
 
-void send_frame(HANDLE handle, const alia::ipc::Frame& frame) {
+void send_frame(HANDLE handle, const aila::ipc::Frame& frame) {
     std::string error;
-    if (!alia::ipc::write_frame(handle, frame, error)) {
+    if (!aila::ipc::write_frame(handle, frame, error)) {
         throw std::runtime_error(error);
     }
 }
@@ -293,7 +293,7 @@ class EventWriter {
 public:
     explicit EventWriter(HANDLE handle) : handle_(handle) {}
 
-    void send(const alia::ipc::Frame& frame) {
+    void send(const aila::ipc::Frame& frame) {
         std::lock_guard<std::mutex> lock(mutex_);
         send_frame(handle_, frame);
     }
@@ -303,7 +303,7 @@ public:
         try {
             const std::string_view view(message);
             if (!simdjson::validate_utf8(view)) return;
-            alia::ipc::Frame event;
+            aila::ipc::Frame event;
             event.header.kind = "event";
             event.header.method = "log";
             event.header.payload_json =
@@ -311,7 +311,7 @@ public:
                 ",\"message\":" + json_string(view) + "}";
             std::lock_guard<std::mutex> lock(mutex_);
             std::string error;
-            (void)alia::ipc::write_frame(handle_, event, error);
+            (void)aila::ipc::write_frame(handle_, event, error);
         } catch (...) {}
     }
 
@@ -327,9 +327,9 @@ void worker_log_callback(int level, const char* message, void* user_data) noexce
 class WorkerLogRegistration {
 public:
     explicit WorkerLogRegistration(EventWriter& writer) {
-        alia_set_log_callback(worker_log_callback, &writer);
+        aila_set_log_callback(worker_log_callback, &writer);
     }
-    ~WorkerLogRegistration() { alia_set_log_callback(nullptr, nullptr); }
+    ~WorkerLogRegistration() { aila_set_log_callback(nullptr, nullptr); }
 };
 
 bool clean_command_eof(DWORD available_before_read) {
@@ -343,18 +343,18 @@ bool clean_command_eof(DWORD available_before_read) {
 int run(const Handles& handles) {
     EventWriter event_writer(handles.event_write.get());
     WorkerLogRegistration log_registration(event_writer);
-    alia::worker::WorkerDispatcher dispatcher(
-        std::make_unique<alia::worker::CApiWorkerEngine>());
+    aila::worker::WorkerDispatcher dispatcher(
+        std::make_unique<aila::worker::CApiWorkerEngine>());
 
-    alia::ipc::Frame handshake;
+    aila::ipc::Frame handshake;
     handshake.header.kind = "handshake";
     handshake.header.payload_json = handshake_payload();
     send_frame(handles.response_write.get(), handshake);
 
-    alia::ipc::Frame event;
+    aila::ipc::Frame event;
     event.header.kind = "event";
     event.header.method = "log";
-    event.header.payload_json = "{\"level\":1,\"message\":\"Alia worker ready\"}";
+    event.header.payload_json = "{\"level\":1,\"message\":\"Aila worker ready\"}";
     event_writer.send(event);
 
     for (;;) {
@@ -369,9 +369,9 @@ int run(const Handles& handles) {
             return clean_command_eof(available) ? 0 : 3;
         }
 
-        alia::ipc::Frame command;
+        aila::ipc::Frame command;
         std::string error;
-        if (!alia::ipc::read_frame(handles.command_read.get(), command, error)) {
+        if (!aila::ipc::read_frame(handles.command_read.get(), command, error)) {
             if (available == 0 && error.find("end of pipe") != std::string::npos) {
                 return 0;
             }
@@ -384,15 +384,15 @@ int run(const Handles& handles) {
             continue;
         }
 
-        if (alia::worker::WorkerDispatcher::is_stream_method(command.header.method)) {
+        if (aila::worker::WorkerDispatcher::is_stream_method(command.header.method)) {
             std::atomic_bool cancelled = false;
             std::atomic_bool finished = false;
             uint64_t emitted_event_count = 0;
-            alia::ipc::Frame stream_response;
+            aila::ipc::Frame stream_response;
             std::thread inference([&] {
                 stream_response = dispatcher.dispatch_stream(
                     command,
-                    [&](const alia::ipc::Frame& stream_event) {
+                    [&](const aila::ipc::Frame& stream_event) {
                         event_writer.send(stream_event);
                         ++emitted_event_count;
                         // A successfully written event must be counted even if a cancel
@@ -414,8 +414,8 @@ int run(const Handles& handles) {
                     Sleep(1);
                     continue;
                 }
-                alia::ipc::Frame control;
-                if (!alia::ipc::read_frame(handles.command_read.get(), control, error)) {
+                aila::ipc::Frame control;
+                if (!aila::ipc::read_frame(handles.command_read.get(), control, error)) {
                     cancelled.store(true, std::memory_order_release);
                     break;
                 }
@@ -434,7 +434,7 @@ int run(const Handles& handles) {
             }
             inference.join();
             const uint64_t terminal_count = emitted_event_count + 1;
-            if (terminal_count == 0 || terminal_count > alia::ipc::kMaxStreamEventCount) {
+            if (terminal_count == 0 || terminal_count > aila::ipc::kMaxStreamEventCount) {
                 throw std::runtime_error("stream emitted too many events");
             }
             if (stream_response.header.kind == "result") {
@@ -467,22 +467,22 @@ int run(const Handles& handles) {
             } else {
                 throw std::runtime_error("stream dispatcher returned an invalid response kind");
             }
-            alia::ipc::Frame end = command;
+            aila::ipc::Frame end = command;
             end.header.kind = "event";
             end.header.payload_json =
                 std::string("{\"event\":\"end\",\"eventCount\":") +
                 std::to_string(terminal_count) + "}";
             end.attachment.clear();
             event_writer.send(end);
-            if (!alia::ipc::write_frame(handles.response_write.get(), stream_response, error)) {
+            if (!aila::ipc::write_frame(handles.response_write.get(), stream_response, error)) {
                 return 4;
             }
             continue;
         }
 
         bool should_shutdown = false;
-        const alia::ipc::Frame response = dispatcher.dispatch(command, should_shutdown);
-        if (!alia::ipc::write_frame(handles.response_write.get(), response, error)) {
+        const aila::ipc::Frame response = dispatcher.dispatch(command, should_shutdown);
+        if (!aila::ipc::write_frame(handles.response_write.get(), response, error)) {
             return 4;
         }
         if (should_shutdown) {
@@ -494,26 +494,26 @@ int run(const Handles& handles) {
 } // namespace
 
 int wmain(int argc, wchar_t** argv) {
-    alia::env::configure_sycl_runtime_defaults();
-    if (alia::env::disable_persistent_sycl_cache()) {
+    aila::env::configure_sycl_runtime_defaults();
+    if (aila::env::disable_persistent_sycl_cache()) {
         std::fprintf(
             stderr,
-            "[Alia] SYCL_CACHE_PERSISTENT was inherited enabled; forcing 0 "
-            "(known runtime crash; set ALIA_KEEP_SYCL_CACHE_PERSISTENT=1 to keep)\n");
+            "[Aila] SYCL_CACHE_PERSISTENT was inherited enabled; forcing 0 "
+            "(known runtime crash; set AILA_KEEP_SYCL_CACHE_PERSISTENT=1 to keep)\n");
     }
     try {
         const Handles handles = parse_arguments(argc, argv);
         if (handles.inference_v2) {
             const fs::path executable = fs::absolute(module_path()).lexically_normal();
-            alia::ipc::v2::Hello hello;
-            hello.buildId = ALIA_BUILD_ID;
+            aila::ipc::v2::Hello hello;
+            hello.buildId = AILA_BUILD_ID;
             hello.executable = utf8(executable.wstring());
             hello.runtimeDirectory = utf8(executable.parent_path().wstring());
             hello.currentDirectory = utf8(fs::absolute(current_directory()).lexically_normal().wstring());
             hello.path = utf8(environment_value(L"PATH"));
-            return alia::worker::RunInferenceWorker(handles.command_read.get(), handles.response_write.get(),
+            return aila::worker::RunInferenceWorker(handles.command_read.get(), handles.response_write.get(),
                                                      handles.event_write.get(), std::move(hello),
-                                                     alia::worker::MakeSharedInferenceModelFactory());
+                                                     aila::worker::MakeSharedInferenceModelFactory());
         }
         return run(handles);
     } catch (...) {
@@ -592,28 +592,28 @@ Descriptors parse_arguments(int argc, char** argv) {
 
 int main(int argc, char** argv) {
     std::signal(SIGPIPE, SIG_IGN);
-    alia::env::configure_sycl_runtime_defaults();
-    if (alia::env::disable_persistent_sycl_cache()) {
+    aila::env::configure_sycl_runtime_defaults();
+    if (aila::env::disable_persistent_sycl_cache()) {
         std::fprintf(
             stderr,
-            "[Alia] SYCL_CACHE_PERSISTENT was inherited enabled; forcing 0 "
-            "(known runtime crash; set ALIA_KEEP_SYCL_CACHE_PERSISTENT=1 to keep)\n");
+            "[Aila] SYCL_CACHE_PERSISTENT was inherited enabled; forcing 0 "
+            "(known runtime crash; set AILA_KEEP_SYCL_CACHE_PERSISTENT=1 to keep)\n");
     }
     try {
         const Descriptors fds = parse_arguments(argc, argv);
         const fs::path executable = fs::read_symlink("/proc/self/exe").lexically_normal();
-        alia::ipc::v2::Hello hello;
-        hello.buildId = ALIA_BUILD_ID;
+        aila::ipc::v2::Hello hello;
+        hello.buildId = AILA_BUILD_ID;
         hello.executable = executable.string();
         hello.runtimeDirectory = executable.parent_path().string();
         hello.currentDirectory = fs::current_path().lexically_normal().string();
         const char* path = std::getenv("PATH");
         hello.path = path ? path : "";
-        return alia::worker::RunInferenceWorker(fds.command_read, fds.response_write, fds.event_write,
+        return aila::worker::RunInferenceWorker(fds.command_read, fds.response_write, fds.event_write,
                                                  std::move(hello),
-                                                 alia::worker::MakeSharedInferenceModelFactory());
+                                                 aila::worker::MakeSharedInferenceModelFactory());
     } catch (const std::exception& error) {
-        std::fprintf(stderr, "[AliaWorker] %s\n", error.what());
+        std::fprintf(stderr, "[AilaWorker] %s\n", error.what());
         return 2;
     } catch (...) {
         return 2;

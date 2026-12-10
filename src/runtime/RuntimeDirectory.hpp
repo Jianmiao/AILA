@@ -8,7 +8,7 @@
 #include <optional>
 #include <string>
 
-namespace alia::runtime {
+namespace aila::runtime {
 
 #ifdef _WIN32
 std::filesystem::path proxy_module_path(HMODULE module);
@@ -23,4 +23,4 @@ std::filesystem::path resolve_runtime_directory(
 std::filesystem::path require_worker_executable(
     const std::filesystem::path& runtime_directory);
 
-} // namespace alia::runtime
+} // namespace aila::runtime

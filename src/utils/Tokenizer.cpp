@@ -202,7 +202,7 @@ bool Tokenizer::load(const std::string& model_dir) {
         const std::string compat_dir = model_dir + "/tokenizer-compat";
         if (file_exists(compat_dir + "/tokenizer.json") || file_exists(compat_dir + "/vocab.json")) {
             effective_dir = compat_dir;
-            ALIA_LOG_INFO("[Tokenizer] Using tokenizer-compat directory: %s", effective_dir.c_str());
+            AILA_LOG_INFO("[Tokenizer] Using tokenizer-compat directory: %s", effective_dir.c_str());
         }
     }
     const std::string vocab_path = effective_dir + "/vocab.json";
@@ -300,10 +300,10 @@ bool Tokenizer::load(const std::string& model_dir) {
                 }
             }
 
-            ALIA_LOG_INFO("[Tokenizer] Loaded %zu added tokens from tokenizer.json (%zu special)",
+            AILA_LOG_INFO("[Tokenizer] Loaded %zu added tokens from tokenizer.json (%zu special)",
                           added_token_ids_.size(), true_special_token_ids_.size());
         } catch (const std::exception& e) {
-            ALIA_LOG_WARN("[Tokenizer] Could not load tokenizer.json special tokens: %s", e.what());
+            AILA_LOG_WARN("[Tokenizer] Could not load tokenizer.json special tokens: %s", e.what());
         }
     };
 
@@ -354,7 +354,7 @@ bool Tokenizer::load(const std::string& model_dir) {
                 std::string_view chat_template_sv;
                 if (chat_template_val.get_string().get(chat_template_sv) == simdjson::SUCCESS) {
                     chat_template_ = std::string(chat_template_sv);
-                    ALIA_LOG_INFO("[Tokenizer] Loaded chat_template from tokenizer_config.json (length: %zu)",
+                    AILA_LOG_INFO("[Tokenizer] Loaded chat_template from tokenizer_config.json (length: %zu)",
                                   chat_template_.size());
                 }
             }
@@ -366,7 +366,7 @@ bool Tokenizer::load(const std::string& model_dir) {
                         chat_template_.assign((std::istreambuf_iterator<char>(jf)),
                                               std::istreambuf_iterator<char>());
                         if (!chat_template_.empty()) {
-                            ALIA_LOG_INFO("[Tokenizer] Loaded chat_template from %s (length: %zu)",
+                            AILA_LOG_INFO("[Tokenizer] Loaded chat_template from %s (length: %zu)",
                                           jinja_path.c_str(), chat_template_.size());
                             break;
                         }
@@ -467,10 +467,10 @@ bool Tokenizer::load(const std::string& model_dir) {
                 }
                 loaded_count++;
             }
-            ALIA_LOG_INFO("[Tokenizer] Loaded %zu added tokens from tokenizer_config.json (total special tokens: %zu)",
+            AILA_LOG_INFO("[Tokenizer] Loaded %zu added tokens from tokenizer_config.json (total special tokens: %zu)",
                           loaded_count, special_tokens_.size());
         } catch (const std::exception& e) {
-            ALIA_LOG_WARN("[Tokenizer] Could not load tokenizer_config.json added tokens: %s", e.what());
+            AILA_LOG_WARN("[Tokenizer] Could not load tokenizer_config.json added tokens: %s", e.what());
         }
     };
 
@@ -509,7 +509,7 @@ bool Tokenizer::load(const std::string& model_dir) {
                     id_to_token_[static_cast<int>(id)] = token_str;
                 }
             }
-            ALIA_LOG_INFO("[Tokenizer] Loaded vocab: %zu tokens (max_id=%d)",
+            AILA_LOG_INFO("[Tokenizer] Loaded vocab: %zu tokens (max_id=%d)",
                           token_to_id_.size(), max_id);
 
             std::string line;
@@ -534,11 +534,11 @@ bool Tokenizer::load(const std::string& model_dir) {
             }
             mf.close();
 
-            ALIA_LOG_INFO("[Tokenizer] Loaded %zu merge rules", merges_.size());
+            AILA_LOG_INFO("[Tokenizer] Loaded %zu merge rules", merges_.size());
             loaded_base_tokenizer = true;
         }
     } catch (const std::exception& e) {
-        ALIA_LOG_ERROR("[Tokenizer] Failed to load legacy vocab/merges: %s", e.what());
+        AILA_LOG_ERROR("[Tokenizer] Failed to load legacy vocab/merges: %s", e.what());
         return false;
     }
 
@@ -546,7 +546,7 @@ bool Tokenizer::load(const std::string& model_dir) {
         try {
             std::ifstream tf(tokenizer_json_path, std::ios::binary);
             if (!tf.is_open()) {
-                ALIA_LOG_ERROR("[Tokenizer] Cannot open %s (legacy vocab.json/merges.txt also missing)",
+                AILA_LOG_ERROR("[Tokenizer] Cannot open %s (legacy vocab.json/merges.txt also missing)",
                                tokenizer_json_path.c_str());
                 return false;
             }
@@ -606,11 +606,11 @@ bool Tokenizer::load(const std::string& model_dir) {
                 rank++;
             }
 
-            ALIA_LOG_INFO("[Tokenizer] Loaded vocab from tokenizer.json: %zu tokens (max_id=%d)",
+            AILA_LOG_INFO("[Tokenizer] Loaded vocab from tokenizer.json: %zu tokens (max_id=%d)",
                           token_to_id_.size(), max_id);
-            ALIA_LOG_INFO("[Tokenizer] Loaded %zu merge rules from tokenizer.json", merges_.size());
+            AILA_LOG_INFO("[Tokenizer] Loaded %zu merge rules from tokenizer.json", merges_.size());
         } catch (const std::exception& e) {
-            ALIA_LOG_ERROR("[Tokenizer] Failed to load tokenizer.json model: %s", e.what());
+            AILA_LOG_ERROR("[Tokenizer] Failed to load tokenizer.json model: %s", e.what());
             return false;
         }
     }
@@ -642,7 +642,7 @@ bool Tokenizer::load(const std::string& model_dir) {
         eos_token_ = raw_token(eos_id_);
     }
 
-    ALIA_LOG_INFO("[Tokenizer] Special tokens: im_start=%d im_end=%d eot=%d total_special=%zu",
+    AILA_LOG_INFO("[Tokenizer] Special tokens: im_start=%d im_end=%d eot=%d total_special=%zu",
                   im_start_id_, im_end_id_, eot_id_, special_tokens_.size());
 
     return true;

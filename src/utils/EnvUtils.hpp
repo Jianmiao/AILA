@@ -10,14 +10,14 @@
 // Consolidates duplicated read_env_* functions from multiple files.
 // ============================================================
 
-namespace alia {
+namespace aila {
 namespace env {
 
 extern int g_q35_prefill_step_override;
 extern bool g_kv_quant_override;
 
 inline bool read_flag(const char* name, bool default_value) {
-    if (std::strcmp(name, "ALIA_KV_QUANT") == 0 && g_kv_quant_override) {
+    if (std::strcmp(name, "AILA_KV_QUANT") == 0 && g_kv_quant_override) {
         return true;
     }
 #ifdef _WIN32
@@ -67,7 +67,7 @@ inline bool read_scoped_kv_quant(const char* scoped_name) {
         read_flag_if_present(scoped_name, &scoped_value)) {
         return scoped_value;
     }
-    return read_flag("ALIA_KV_QUANT", false);
+    return read_flag("AILA_KV_QUANT", false);
 }
 
 inline int read_int(const char* name, int default_value) {
@@ -106,12 +106,12 @@ inline std::string read_string(const char* name, const std::string& default_valu
 #endif
 }
 
-// ALIA_KV_QUANT_FORMAT selects the 1-byte KV storage when ALIA_KV_QUANT is on:
+// AILA_KV_QUANT_FORMAT selects the 1-byte KV storage when AILA_KV_QUANT is on:
 // "int8" opts into the symmetric INT8 prototype, anything else (including
 // unset) keeps the legacy fp8 E4M3 cache. This deliberately does not widen
-// ALIA_KV_QUANT itself into an enum: its `atoi != 0` reading must stay intact.
+// AILA_KV_QUANT itself into an enum: its `atoi != 0` reading must stay intact.
 inline bool kv_quant_format_is_int8() {
-    const std::string value = read_string("ALIA_KV_QUANT_FORMAT");
+    const std::string value = read_string("AILA_KV_QUANT_FORMAT");
     return value == "int8" || value == "INT8" || value == "Int8";
 }
 
@@ -153,14 +153,14 @@ inline int read_int_raw(const char* name, int default_value) {
 // SYCL_CACHE_PERSISTENT=1 (recommended by llama.cpp-SYCL / torch XPU guides and
 // set by some launchers) crashes the bundled DPC++ runtime (sycl9.dll in oneAPI
 // 2026.2 raises 0xC0000005 ACCESS_VIOLATION even after removing oneDNN, issue #4).
-// Alia-owned processes force it off before the first SYCL call; use DG2 AOT
-// compilation (-DALIA_SYCL_AOT_DG2=ON) to eliminate cold JIT latency instead.
-// ALIA_KEEP_SYCL_CACHE_PERSISTENT=1 keeps the inherited value (for testing
+// Aila-owned processes force it off before the first SYCL call; use DG2 AOT
+// compilation (-DAILA_SYCL_AOT_DG2=ON) to eliminate cold JIT latency instead.
+// AILA_KEEP_SYCL_CACHE_PERSISTENT=1 keeps the inherited value (for testing
 // future runtimes that fix the bug). Returns true when the value was
 // overridden. On Windows _putenv_s also updates the Win32 block via the shared
 // UCRT, which is where sycl9.dll reads the variable.
 inline bool disable_persistent_sycl_cache() {
-    if (read_flag("ALIA_KEEP_SYCL_CACHE_PERSISTENT", false)) {
+    if (read_flag("AILA_KEEP_SYCL_CACHE_PERSISTENT", false)) {
         return false;
     }
     const std::string value = read_string("SYCL_CACHE_PERSISTENT");
@@ -217,4 +217,4 @@ inline void ensure_sycl_runtime_initialized() {
 }
 
 } // namespace env
-} // namespace alia
+} // namespace aila

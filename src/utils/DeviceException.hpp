@@ -3,7 +3,7 @@
 #include <exception>
 #include <utility>
 
-namespace alia::device_failure {
+namespace aila::device_failure {
 namespace detail {
 
 template <typename Exception>
@@ -33,4 +33,4 @@ void RecoverNonDeviceExceptions(Work&& work, Recover&& recover) {
     }
 }
 
-} // namespace alia::device_failure
+} // namespace aila::device_failure

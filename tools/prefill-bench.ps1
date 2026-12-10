@@ -6,7 +6,7 @@ Measures prefill throughput (prompt tokens per second) with the plain CLI.
 The A/B runner used for decode work is not a trustworthy instrument for prefill:
 it forces its own hotset profile, enables several trace flags, and its
 GenerateMessages wall time picks up one-time costs that are not prefill. This
-script drives Alia.exe directly, parses the two lines the engine prints
+script drives Aila.exe directly, parses the two lines the engine prints
 
     [GenerateMessages] Full prefill: N tokens
     [GenerateMessages] Prompt=N Generated=1 in T ms
@@ -18,7 +18,7 @@ Approximate prompt size. The prompt is built from repeated sentences, so the
 engine reports the exact token count and that is what the throughput uses.
 
 .PARAMETER Chunk
-Value for ALIA_Q35_PREFILL_CHUNK (default Qwen4Exp prefill chunk is 8192).
+Value for AILA_Q35_PREFILL_CHUNK (default Qwen4Exp prefill chunk is 8192).
 #>
 param(
     [object[]]$Tokens = @(1024, 2048, 4096),
@@ -29,7 +29,7 @@ param(
     # measurement identity and must stay fixed across arms.
     [int]$MaxSeq = 12288,
     [string]$Model = 'D:/QwenModels/Qwen3.8-Flash-Next-BNB-NF4-v2',
-    [string]$Exe = 'build-refactor/Alia.exe'
+    [string]$Exe = 'build-refactor/Aila.exe'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,7 +38,7 @@ $work = Join-Path $repo 'tmp/prefill-bench'
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 
 # UR/Level Zero defaults are configured directly by the binary before SYCL init.
-$env:ALIA_Q35_PREFILL_CHUNK = [string]$Chunk
+$env:AILA_Q35_PREFILL_CHUNK = [string]$Chunk
 
 $sentence = 'The quick brown fox jumps over the lazy dog and then writes a long report about inference engines. '
 $Tokens = @($Tokens | ForEach-Object { "$_" -split ',' } | Where-Object { $_ } | ForEach-Object { [int]$_ })

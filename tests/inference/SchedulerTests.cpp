@@ -21,7 +21,7 @@
 
 namespace {
 
-using namespace alia::inference;
+using namespace aila::inference;
 using namespace std::chrono_literals;
 
 void Expect(bool condition, const std::string& message) {
@@ -429,7 +429,7 @@ void TestThinkingBudgetEarlyLengthAndPeer() {
     a.state->samples = {20, 21, 22};
     b.state->samples = {30, 31, 32};
     auto options = Options(3);
-    options.thinkingBudget = alia::generation::ThinkingBudgetOptions{2, 10, 11, true, {11, 3}};
+    options.thinkingBudget = aila::generation::ThinkingBudgetOptions{2, 10, 11, true, {11, 3}};
     auto limited = scheduler.Submit(a.session, {1}, options);
     auto peer = scheduler.Submit(b.session, {2}, Options(3));
     const auto result = Drain(limited);
@@ -1107,14 +1107,14 @@ void TestReentrantLifecycleFaultBeforeTerminalPublication() {
         std::atomic<bool> reportReturned{false};
     } probe{&scheduler, &running, active.session.get()};
     struct RestoreLogging {
-        alia::LogLevel level = alia::get_log_level();
+        aila::LogLevel level = aila::get_log_level();
         ~RestoreLogging() {
-            alia::set_log_callback(nullptr);
-            alia::set_log_level(level);
+            aila::set_log_callback(nullptr);
+            aila::set_log_level(level);
         }
     } restore;
-    alia::set_log_level(alia::LogLevel::Info);
-    alia::set_log_callback([](int, const char* text, void* userData) {
+    aila::set_log_level(aila::LogLevel::Info);
+    aila::set_log_callback([](int, const char* text, void* userData) {
         if (std::strcmp(text, "SchedulerTests lifecycle fault before terminal") != 0) return;
         auto& probe = *static_cast<Probe*>(userData);
         ++probe.calls;
@@ -1128,7 +1128,7 @@ void TestReentrantLifecycleFaultBeforeTerminalPublication() {
     active.state->duringForward = [hold = finalizing.Action()](size_t call, bool) {
         if (call == 2) {
             hold();
-            ALIA_LOG_INFO("SchedulerTests lifecycle fault before terminal");
+            AILA_LOG_INFO("SchedulerTests lifecycle fault before terminal");
         }
     };
     running = scheduler.Submit(active.session, {1}, Options(1));
@@ -1197,14 +1197,14 @@ void TestReentrantAndConcurrentShutdownWakesReaders() {
         std::atomic<bool> shutdownReturned{false};
     } probe{&scheduler, insideCallback.Action()};
     struct RestoreLogging {
-        alia::LogLevel level = alia::get_log_level();
+        aila::LogLevel level = aila::get_log_level();
         ~RestoreLogging() {
-            alia::set_log_callback(nullptr);
-            alia::set_log_level(level);
+            aila::set_log_callback(nullptr);
+            aila::set_log_level(level);
         }
     } restore;
-    alia::set_log_level(alia::LogLevel::Info);
-    alia::set_log_callback([](int, const char* text, void* userData) {
+    aila::set_log_level(aila::LogLevel::Info);
+    aila::set_log_callback([](int, const char* text, void* userData) {
         if (std::strcmp(text, "SchedulerTests reentrant shutdown") != 0) return;
         auto& probe = *static_cast<Probe*>(userData);
         ++probe.calls;
@@ -1215,7 +1215,7 @@ void TestReentrantAndConcurrentShutdownWakesReaders() {
     a.state->duringForward = [hold = beforeLog.Action()](size_t call, bool) {
         if (call == 1) {
             hold();
-            ALIA_LOG_INFO("SchedulerTests reentrant shutdown");
+            AILA_LOG_INFO("SchedulerTests reentrant shutdown");
         }
     };
     auto active = scheduler.Submit(a.session, {1, 2}, Options(6));
@@ -1273,14 +1273,14 @@ void TestDeferredCallbackFaultSuppressesPreparedToken() {
         std::atomic<bool> unexpectedException{false};
     } probe{&scheduler, faulty.session, active.state.get(), &running};
     struct RestoreLogging {
-        alia::LogLevel level = alia::get_log_level();
+        aila::LogLevel level = aila::get_log_level();
         ~RestoreLogging() {
-            alia::set_log_callback(nullptr);
-            alia::set_log_level(level);
+            aila::set_log_callback(nullptr);
+            aila::set_log_level(level);
         }
     } restore;
-    alia::set_log_level(alia::LogLevel::Info);
-    alia::set_log_callback([](int, const char* message, void* userData) {
+    aila::set_log_level(aila::LogLevel::Info);
+    aila::set_log_callback([](int, const char* message, void* userData) {
         if (std::strcmp(message, "SchedulerTests fault after prepared Step") != 0) return;
         auto& probe = *static_cast<Probe*>(userData);
         ++probe.calls;
@@ -1301,7 +1301,7 @@ void TestDeferredCallbackFaultSuppressesPreparedToken() {
     active.state->duringForward = [hold = beforeLog.Action()](size_t call, bool) {
         if (call == 1) {
             hold();
-            ALIA_LOG_INFO("SchedulerTests fault after prepared Step");
+            AILA_LOG_INFO("SchedulerTests fault after prepared Step");
         }
     };
     running = scheduler.Submit(active.session, {1, 2}, Options(4));
@@ -1351,14 +1351,14 @@ void TestLogCallbackDestroysSchedulerOwner() {
     std::weak_ptr<SessionState> weakActive = active.session;
     std::weak_ptr<SessionState> weakPending = pending.session;
     struct RestoreLogging {
-        alia::LogLevel level = alia::get_log_level();
+        aila::LogLevel level = aila::get_log_level();
         ~RestoreLogging() {
-            alia::set_log_callback(nullptr);
-            alia::set_log_level(level);
+            aila::set_log_callback(nullptr);
+            aila::set_log_level(level);
         }
     } restore;
-    alia::set_log_level(alia::LogLevel::Info);
-    alia::set_log_callback([](int, const char* message, void* userData) {
+    aila::set_log_level(aila::LogLevel::Info);
+    aila::set_log_callback([](int, const char* message, void* userData) {
         auto& probe = *static_cast<Probe*>(userData);
         if (std::strcmp(message, probe.marker) != 0) return;
         // Main has finished all accesses to owner before releasing beforeLog.
@@ -1377,7 +1377,7 @@ void TestLogCallbackDestroysSchedulerOwner() {
     active.state->duringForward = [hold = beforeLog.Action(), lifetime = probe](size_t call, bool) {
         if (call == 1) {
             hold();
-            ALIA_LOG_INFO("%s", lifetime->marker);
+            AILA_LOG_INFO("%s", lifetime->marker);
         }
     };
     auto running = probe->owner->Submit(active.session, {1, 2}, Options(4));
@@ -1709,21 +1709,21 @@ void TestDecodeBatchDeferredFaultSuppressesAllPreparedRows() {
             bool returned = false;
         } probe{&scheduler};
         struct RestoreLogging {
-            alia::LogLevel level = alia::get_log_level();
+            aila::LogLevel level = aila::get_log_level();
             ~RestoreLogging() {
-                alia::set_log_callback(nullptr);
-                alia::set_log_level(level);
+                aila::set_log_callback(nullptr);
+                aila::set_log_level(level);
             }
         } restore;
-        alia::set_log_level(alia::LogLevel::Info);
-        alia::set_log_callback([](int, const char* message, void* userData) {
+        aila::set_log_level(aila::LogLevel::Info);
+        aila::set_log_callback([](int, const char* message, void* userData) {
             if (std::strcmp(message, "SchedulerTests deferred batch fault") != 0) return;
             auto& probe = *static_cast<Probe*>(userData);
             ++probe.calls;
             probe.scheduler->ReportRuntimeFault("fake batch lifecycle fault");
             probe.returned = true;
         }, &probe);
-        model->afterBatch = [](size_t call) { if (call == 1) ALIA_LOG_INFO("SchedulerTests deferred batch fault"); };
+        model->afterBatch = [](size_t call) { if (call == 1) AILA_LOG_INFO("SchedulerTests deferred batch fault"); };
         auto streamA = scheduler.Submit(a.session, {1}, Options(newTokens));
         initial.AwaitEntry();
         auto streamB = scheduler.Submit(b.session, {2}, Options(newTokens));
@@ -1867,6 +1867,6 @@ int main() {
             std::cerr << "FAIL: " << test.first << ": " << error.what() << std::endl;
         }
     }
-    std::cout << "AliaSchedulerTests: " << tests.size() - failures << " passed, " << failures << " failed\n";
+    std::cout << "AilaSchedulerTests: " << tests.size() - failures << " passed, " << failures << " failed\n";
     return failures == 0 ? 0 : 1;
 }

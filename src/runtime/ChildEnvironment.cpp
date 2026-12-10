@@ -16,14 +16,14 @@ extern char** environ;
 #include <string_view>
 #include <system_error>
 
-namespace alia::runtime {
+namespace aila::runtime {
 namespace {
 
 namespace fs = std::filesystem;
 
 constexpr size_t kMaximumEnvironmentBlockCharacters = 32767;
 
-constexpr wchar_t kPassthroughVariable[] = L"ALIA_WORKER_ENV_PASSTHROUGH";
+constexpr wchar_t kPassthroughVariable[] = L"AILA_WORKER_ENV_PASSTHROUGH";
 
 // GPU hosts (torch.xpu, IPEX, profilers) install these instrumentation and
 // loader-override variables for their own runtime. Inherited by the worker,
@@ -342,4 +342,4 @@ std::vector<wchar_t> build_isolated_environment(
     return block;
 }
 
-} // namespace alia::runtime
+} // namespace aila::runtime

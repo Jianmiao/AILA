@@ -12,7 +12,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace alia::ipc::v2 {
+namespace aila::ipc::v2 {
 namespace {
 
 using Object = simdjson::dom::object;
@@ -295,7 +295,7 @@ private:
     bool good = true;
 };
 
-#define ALIA_V2_LIMIT_FIELDS(X) \
+#define AILA_V2_LIMIT_FIELDS(X) \
     X(maxActiveRequests) X(maxOutstandingRequests) X(maxPromptTokens) X(maxGeneratedTokens) \
     X(maxStopTokenIds) X(maxOutstandingTokens) X(maxPrefillChunkSize) X(maxBufferedTokensPerRequest) \
     X(maxLoadedModels) X(maxSessions) X(maxSessionCacheBytes) X(maxRetainedRequestHandles) X(tokenWindow) \
@@ -305,18 +305,18 @@ private:
 
 bool LimitsJson(const Limits& limits, std::string& output, ValidationError& error) {
     Json json;
-#define ALIA_WRITE_LIMIT(field) json.U64(#field, limits.field);
-    ALIA_V2_LIMIT_FIELDS(ALIA_WRITE_LIMIT)
-#undef ALIA_WRITE_LIMIT
+#define AILA_WRITE_LIMIT(field) json.U64(#field, limits.field);
+    AILA_V2_LIMIT_FIELDS(AILA_WRITE_LIMIT)
+#undef AILA_WRITE_LIMIT
     return json.Finish(output, error);
 }
 bool ReadLimits(Object object, Limits& limits, ValidationError& error, ErrorCode code) {
-#define ALIA_LIMIT_NAME(field) #field,
-    if (!Fields(object, {ALIA_V2_LIMIT_FIELDS(ALIA_LIMIT_NAME)}, {}, error, code)) return false;
-#undef ALIA_LIMIT_NAME
-#define ALIA_READ_LIMIT(field) if (!Unsigned(object, #field, limits.field, error, code)) return false;
-    ALIA_V2_LIMIT_FIELDS(ALIA_READ_LIMIT)
-#undef ALIA_READ_LIMIT
+#define AILA_LIMIT_NAME(field) #field,
+    if (!Fields(object, {AILA_V2_LIMIT_FIELDS(AILA_LIMIT_NAME)}, {}, error, code)) return false;
+#undef AILA_LIMIT_NAME
+#define AILA_READ_LIMIT(field) if (!Unsigned(object, #field, limits.field, error, code)) return false;
+    AILA_V2_LIMIT_FIELDS(AILA_READ_LIMIT)
+#undef AILA_READ_LIMIT
     return true;
 }
 
@@ -373,7 +373,7 @@ bool ReadOptionalModelMemory(Object object, std::optional<ModelMemoryInfo>& memo
     return true;
 }
 
-#define ALIA_V2_MEMORY_FIELDS(X) \
+#define AILA_V2_MEMORY_FIELDS(X) \
     X(deviceBytes) X(peakDeviceBytes) X(pinnedHostBytes) X(peakPinnedHostBytes) \
     X(deviceAllocations) X(pinnedHostAllocations) X(deviceLimitBytes) X(pinnedHostLimitBytes)
 
@@ -398,9 +398,9 @@ bool WriteRuntimeMemory(Json& json, const RuntimeMemoryInfo& memory, ValidationE
     if (!memory.usage) { json.Null("memory"); return true; }
     if (!ValidMemoryUsage(*memory.usage, error, ErrorCode::InvalidArgument)) return false;
     Json data;
-#define ALIA_WRITE_MEMORY(field) data.U64(#field, memory.usage->field);
-    ALIA_V2_MEMORY_FIELDS(ALIA_WRITE_MEMORY)
-#undef ALIA_WRITE_MEMORY
+#define AILA_WRITE_MEMORY(field) data.U64(#field, memory.usage->field);
+    AILA_V2_MEMORY_FIELDS(AILA_WRITE_MEMORY)
+#undef AILA_WRITE_MEMORY
     std::string encoded;
     if (!data.Finish(encoded, error)) return false;
     json.ObjectValue("memory", encoded);
@@ -418,18 +418,18 @@ bool ReadRuntimeMemory(Object object, RuntimeMemoryInfo& memory, ValidationError
     }
     Object data;
     RuntimeMemoryUsage usage;
-#define ALIA_MEMORY_NAME(field) #field,
+#define AILA_MEMORY_NAME(field) #field,
     if (!ChildObject(object, "memory", data, error, code) ||
-        !Fields(data, {ALIA_V2_MEMORY_FIELDS(ALIA_MEMORY_NAME)}, {}, error, code)) return false;
-#undef ALIA_MEMORY_NAME
-#define ALIA_READ_MEMORY(field) if (!Unsigned(data, #field, usage.field, error, code)) return false;
-    ALIA_V2_MEMORY_FIELDS(ALIA_READ_MEMORY)
-#undef ALIA_READ_MEMORY
+        !Fields(data, {AILA_V2_MEMORY_FIELDS(AILA_MEMORY_NAME)}, {}, error, code)) return false;
+#undef AILA_MEMORY_NAME
+#define AILA_READ_MEMORY(field) if (!Unsigned(data, #field, usage.field, error, code)) return false;
+    AILA_V2_MEMORY_FIELDS(AILA_READ_MEMORY)
+#undef AILA_READ_MEMORY
     if (!ValidMemoryUsage(usage, error, code)) return false;
     memory.usage = usage;
     return true;
 }
-#undef ALIA_V2_MEMORY_FIELDS
+#undef AILA_V2_MEMORY_FIELDS
 
 bool CapabilityName(std::string_view name) noexcept {
     if (name.empty() || name.size() > MaxCapabilityBytes) return false;
@@ -587,9 +587,9 @@ Limits absolute_limits() noexcept {
     const auto generation = extended_generation_v2_limits();
     const auto context = extended_context_limits();
     auto limits = hard_limits();
-#define ALIA_ABSOLUTE_LIMIT(field) limits.field = (std::max)(generation.field, context.field);
-    ALIA_V2_LIMIT_FIELDS(ALIA_ABSOLUTE_LIMIT)
-#undef ALIA_ABSOLUTE_LIMIT
+#define AILA_ABSOLUTE_LIMIT(field) limits.field = (std::max)(generation.field, context.field);
+    AILA_V2_LIMIT_FIELDS(AILA_ABSOLUTE_LIMIT)
+#undef AILA_ABSOLUTE_LIMIT
     return limits;
 }
 Limits configure_limits_ceiling(const Limits& offered,
@@ -668,13 +668,13 @@ bool validate_decode_batch_size(uint32_t size, const Limits& limits, ValidationE
 bool validate_limits(const Limits& requested, ValidationError& error, const Limits& ceiling) {
     return Guard(error, [&] {
         const Limits absolute = absolute_limits();
-#define ALIA_CHECK_LIMIT(field) \
+#define AILA_CHECK_LIMIT(field) \
         if constexpr (std::string_view(#field) != std::string_view("maxSessionCacheBytes")) { \
             if (requested.field == 0 || requested.field > ceiling.field || ceiling.field > absolute.field) \
                 return Fail(error, ErrorCode::InvalidArgument, #field " must be positive and within its hard limit"); \
         }
-        ALIA_V2_LIMIT_FIELDS(ALIA_CHECK_LIMIT)
-#undef ALIA_CHECK_LIMIT
+        AILA_V2_LIMIT_FIELDS(AILA_CHECK_LIMIT)
+#undef AILA_CHECK_LIMIT
         if (ceiling.maxSessionCacheBytes != 0 &&
             (requested.maxSessionCacheBytes == 0 || requested.maxSessionCacheBytes > ceiling.maxSessionCacheBytes)) {
             return Fail(error, ErrorCode::InvalidArgument, "Requested cache budget exceeds its offered ceiling");
@@ -873,7 +873,7 @@ bool ReadGeneration(Object object, GenerationOptions& generation, ValidationErro
 }
 bool ThinkingBudgetJson(const ThinkingBudgetOptions& budget, const std::vector<int32_t>& stops,
                         std::string& output, ValidationError& error) {
-    if (const char* message = alia::generation::ValidateThinkingBudget(budget, uint32_t{1} << 31, stops))
+    if (const char* message = aila::generation::ValidateThinkingBudget(budget, uint32_t{1} << 31, stops))
         return Fail(error, ErrorCode::InvalidArgument, message);
     Json json;
     json.U64("maxTokens", budget.maxTokens);
@@ -907,7 +907,7 @@ bool ReadOptionalThinkingBudget(Object object, std::optional<ThinkingBudgetOptio
     value.closeTokenId = static_cast<int32_t>(close);
     simdjson::dom::array array;
     if (child.at_key("closeTokenIds").get_array().get(array) != simdjson::SUCCESS ||
-        array.size() > alia::generation::kMaxThinkingCloseTokens)
+        array.size() > aila::generation::kMaxThinkingCloseTokens)
         return Fail(error, code, "closeTokenIds must be an array of at most 16 token IDs");
     for (const auto element : array) {
         uint64_t token = 0;
@@ -915,7 +915,7 @@ bool ReadOptionalThinkingBudget(Object object, std::optional<ThinkingBudgetOptio
             return Fail(error, code, "closeTokenIds must contain nonnegative int32 token IDs");
         value.closeTokenIds.push_back(static_cast<int32_t>(token));
     }
-    if (const char* message = alia::generation::ValidateThinkingBudget(value, uint32_t{1} << 31, stops))
+    if (const char* message = aila::generation::ValidateThinkingBudget(value, uint32_t{1} << 31, stops))
         return Fail(error, code, message);
     budget = std::move(value);
     return true;
@@ -923,7 +923,7 @@ bool ReadOptionalThinkingBudget(Object object, std::optional<ThinkingBudgetOptio
 
 bool ToolCallGuardJson(const ToolCallGuardOptions& guard, const std::vector<int32_t>& stops,
                        std::string& output, ValidationError& error) {
-    if (const char* message = alia::generation::ValidateToolCallGuard(guard, uint32_t{1} << 31, stops))
+    if (const char* message = aila::generation::ValidateToolCallGuard(guard, uint32_t{1} << 31, stops))
         return Fail(error, ErrorCode::InvalidArgument, message);
     Json json;
     json.U64("openTokenId", static_cast<uint32_t>(guard.openTokenId));
@@ -967,7 +967,7 @@ bool ReadOptionalToolCallGuard(Object object, std::optional<ToolCallGuardOptions
     if (child.at_key("promptOpensThink").error() != simdjson::NO_SUCH_FIELD &&
         (!Boolean(child, "promptOpensThink", value.promptOpensThink, error, code) || !value.promptOpensThink))
         return Fail(error, code, "promptOpensThink must be true when present");
-    if (const char* message = alia::generation::ValidateToolCallGuard(value, uint32_t{1} << 31, stops))
+    if (const char* message = aila::generation::ValidateToolCallGuard(value, uint32_t{1} << 31, stops))
         return Fail(error, code, message);
     guard = std::move(value);
     return true;
@@ -1362,7 +1362,7 @@ bool ReadSummary(Object object, Summary& summary, ValidationError& error, const 
 }
 bool SpecificFrameSize(const Frame& frame, uint64_t maximum, ValidationError& error) {
     size_t headerBytes = 0;
-    if (!alia::ipc::encoded_header_size(frame.header, headerBytes) ||
+    if (!aila::ipc::encoded_header_size(frame.header, headerBytes) ||
         kFramePrefixBytes + static_cast<uint64_t>(headerBytes) + frame.attachment.size() > maximum) {
         return Fail(error, ErrorCode::ProtocolError, "Frame exceeds its event/result byte limit after JSON escaping");
     }
@@ -1523,7 +1523,7 @@ bool parse_event(const Frame& frame, Event& event, ValidationError& error, const
 
 namespace {
 
-#define ALIA_V2_WORKER_COUNTS(X) \
+#define AILA_V2_WORKER_COUNTS(X) \
     X(outstandingRequests) X(queuedRequests) X(activeRequests) X(reservedTokens) X(reservedSessionCacheBytes) \
     X(ipcOutstandingRequests) X(retainedRequestHandles) X(pendingCommands) X(ingressBytes) X(transportBytes) X(droppedLogs)
 
@@ -1532,22 +1532,22 @@ void WriteWorker(Json& json, const WorkerInfo& worker) {
     json.Bool("accepting", worker.accepting);
     json.Bool("stopping", worker.stopping);
     json.Bool("faulted", worker.faulted);
-#define ALIA_WRITE_WORKER_COUNT(field) json.U64(#field, worker.field);
-    ALIA_V2_WORKER_COUNTS(ALIA_WRITE_WORKER_COUNT)
-#undef ALIA_WRITE_WORKER_COUNT
+#define AILA_WRITE_WORKER_COUNT(field) json.U64(#field, worker.field);
+    AILA_V2_WORKER_COUNTS(AILA_WRITE_WORKER_COUNT)
+#undef AILA_WRITE_WORKER_COUNT
 }
 bool ReadWorker(Object object, WorkerInfo& worker, ValidationError& error, const Limits& limits) {
     constexpr auto code = ErrorCode::ProtocolError;
-#define ALIA_WORKER_COUNT_NAME(field) #field,
-    if (!Fields(object, {"epoch", "domainStatus", "accepting", "stopping", "faulted", ALIA_V2_WORKER_COUNTS(ALIA_WORKER_COUNT_NAME)}, {}, error, code)) return false;
-#undef ALIA_WORKER_COUNT_NAME
+#define AILA_WORKER_COUNT_NAME(field) #field,
+    if (!Fields(object, {"epoch", "domainStatus", "accepting", "stopping", "faulted", AILA_V2_WORKER_COUNTS(AILA_WORKER_COUNT_NAME)}, {}, error, code)) return false;
+#undef AILA_WORKER_COUNT_NAME
     if (!Enum(object, "domainStatus", worker.domainStatus, parse_domain_status, error, code) ||
         !Boolean(object, "accepting", worker.accepting, error, code) ||
         !Boolean(object, "stopping", worker.stopping, error, code) ||
         !Boolean(object, "faulted", worker.faulted, error, code)) return false;
-#define ALIA_READ_WORKER_COUNT(field) if (!Unsigned(object, #field, worker.field, error, code)) return false;
-    ALIA_V2_WORKER_COUNTS(ALIA_READ_WORKER_COUNT)
-#undef ALIA_READ_WORKER_COUNT
+#define AILA_READ_WORKER_COUNT(field) if (!Unsigned(object, #field, worker.field, error, code)) return false;
+    AILA_V2_WORKER_COUNTS(AILA_READ_WORKER_COUNT)
+#undef AILA_READ_WORKER_COUNT
     if (worker.outstandingRequests > limits.maxOutstandingRequests || worker.activeRequests > limits.maxActiveRequests ||
         worker.queuedRequests > worker.outstandingRequests || worker.activeRequests > worker.outstandingRequests - worker.queuedRequests ||
         worker.reservedTokens > limits.maxOutstandingTokens || worker.ipcOutstandingRequests > limits.maxOutstandingRequests ||
@@ -2028,7 +2028,7 @@ bool parse_hello(const Frame& frame, Hello& hello, ValidationError& error) {
     });
 }
 
-#undef ALIA_V2_WORKER_COUNTS
-#undef ALIA_V2_LIMIT_FIELDS
+#undef AILA_V2_WORKER_COUNTS
+#undef AILA_V2_LIMIT_FIELDS
 
-} // namespace alia::ipc::v2
+} // namespace aila::ipc::v2

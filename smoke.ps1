@@ -17,7 +17,7 @@ $ErrorActionPreference = 'Stop'
 
 . (Join-Path $PSScriptRoot 'perf\PerfCommon.ps1')
 
-function Get-AliaObjectPropertyValue {
+function Get-AilaObjectPropertyValue {
     param(
         [Parameter(Mandatory = $true)]
         $Object,
@@ -40,7 +40,7 @@ function Get-AliaObjectPropertyValue {
     return $prop.Value
 }
 
-function Test-AliaSmokeExpectation {
+function Test-AilaSmokeExpectation {
     param(
         [Parameter(Mandatory = $true)]
         [AllowEmptyString()]
@@ -54,7 +54,7 @@ function Test-AliaSmokeExpectation {
     $details = New-Object System.Collections.Generic.List[object]
     $matchedValue = $null
 
-    $expectNonEmpty = [bool](Get-AliaObjectPropertyValue -Object $Case -Name 'expectNonEmpty' -Default $false)
+    $expectNonEmpty = [bool](Get-AilaObjectPropertyValue -Object $Case -Name 'expectNonEmpty' -Default $false)
     if ($expectNonEmpty) {
         $ok = -not [string]::IsNullOrWhiteSpace($ResponseText)
         $details.Add([pscustomobject]@{
@@ -66,7 +66,7 @@ function Test-AliaSmokeExpectation {
         }
     }
 
-    $expectContainsAny = @(Get-AliaObjectPropertyValue -Object $Case -Name 'expectContainsAny' -Default @())
+    $expectContainsAny = @(Get-AilaObjectPropertyValue -Object $Case -Name 'expectContainsAny' -Default @())
     if ($expectContainsAny.Count -gt 0) {
         foreach ($candidate in $expectContainsAny) {
             if ($ResponseText.IndexOf([string]$candidate, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
@@ -86,7 +86,7 @@ function Test-AliaSmokeExpectation {
         }
     }
 
-    $expectRegex = [string](Get-AliaObjectPropertyValue -Object $Case -Name 'expectRegex' -Default '')
+    $expectRegex = [string](Get-AilaObjectPropertyValue -Object $Case -Name 'expectRegex' -Default '')
     if (-not [string]::IsNullOrWhiteSpace($expectRegex)) {
         $ok = $ResponseText -match $expectRegex
         $details.Add([pscustomobject]@{
@@ -106,7 +106,7 @@ function Test-AliaSmokeExpectation {
     }
 }
 
-function Invoke-AliaSmokeCase {
+function Invoke-AilaSmokeCase {
     param(
         [Parameter(Mandatory = $true)]
         $Case,
@@ -131,15 +131,15 @@ function Invoke-AliaSmokeCase {
         [hashtable]$EnvOverrides = @{}
     )
 
-    $messagesJsonPath = Resolve-AliaPath -RepoRoot $RepoRoot -Path ([string]$Case.messagesJson)
+    $messagesJsonPath = Resolve-AilaPath -RepoRoot $RepoRoot -Path ([string]$Case.messagesJson)
     $logPath = Join-Path (Join-Path $OutputDir 'smoke_logs') ("{0}.log" -f [string]$Case.name)
 
-    $mode = [string](Get-AliaObjectPropertyValue -Object $Case -Name 'mode' -Default 'greedy')
-    $temperature = [double](Get-AliaObjectPropertyValue -Object $Case -Name 'temperature' -Default 0.7)
-    $topK = [int](Get-AliaObjectPropertyValue -Object $Case -Name 'topK' -Default 15)
-    $topP = [double](Get-AliaObjectPropertyValue -Object $Case -Name 'topP' -Default 0.95)
-    $seed = Get-AliaObjectPropertyValue -Object $Case -Name 'seed' -Default $null
-    $maxTokens = [int](Get-AliaObjectPropertyValue -Object $Case -Name 'maxTokens' -Default 128)
+    $mode = [string](Get-AilaObjectPropertyValue -Object $Case -Name 'mode' -Default 'greedy')
+    $temperature = [double](Get-AilaObjectPropertyValue -Object $Case -Name 'temperature' -Default 0.7)
+    $topK = [int](Get-AilaObjectPropertyValue -Object $Case -Name 'topK' -Default 15)
+    $topP = [double](Get-AilaObjectPropertyValue -Object $Case -Name 'topP' -Default 0.95)
+    $seed = Get-AilaObjectPropertyValue -Object $Case -Name 'seed' -Default $null
+    $maxTokens = [int](Get-AilaObjectPropertyValue -Object $Case -Name 'maxTokens' -Default 128)
 
     $args = @(
         '-m', $ResolvedModelPath,
@@ -164,9 +164,9 @@ function Invoke-AliaSmokeCase {
         $args += ([string][UInt64]$seed)
     }
 
-    $run = Invoke-AliaProcess -Executable '.\Alia.exe' -ArgumentList $args -WorkingDirectory $BuildDirPath -LogPath $logPath -EnvOverrides $EnvOverrides
-    $responseText = [string](Get-AliaResponseText -OutputLines $run.outputLines)
-    $expectation = Test-AliaSmokeExpectation -ResponseText $responseText -Case $Case
+    $run = Invoke-AilaProcess -Executable '.\Aila.exe' -ArgumentList $args -WorkingDirectory $BuildDirPath -LogPath $logPath -EnvOverrides $EnvOverrides
+    $responseText = [string](Get-AilaResponseText -OutputLines $run.outputLines)
+    $expectation = Test-AilaSmokeExpectation -ResponseText $responseText -Case $Case
     $success = ($run.exitCode -eq 0) -and $expectation.passed
 
     return [ordered]@{
@@ -189,11 +189,11 @@ function Invoke-AliaSmokeCase {
     }
 }
 
-$repoRoot = Get-AliaRepoRoot
-$gitInfo = Get-AliaGitInfo -RepoRoot $repoRoot
-$buildDirPath = Resolve-AliaPath -RepoRoot $repoRoot -Path $BuildDir
+$repoRoot = Get-AilaRepoRoot
+$gitInfo = Get-AilaGitInfo -RepoRoot $repoRoot
+$buildDirPath = Resolve-AilaPath -RepoRoot $repoRoot -Path $BuildDir
 $buildInfoPath = Join-Path $buildDirPath 'build_info.json'
-$buildInfo = if (Test-Path -LiteralPath $buildInfoPath) { Read-AliaJsonFile -Path $buildInfoPath } else { $null }
+$buildInfo = if (Test-Path -LiteralPath $buildInfoPath) { Read-AilaJsonFile -Path $buildInfoPath } else { $null }
 
 if (-not [string]::IsNullOrWhiteSpace($OneApiStack)) {
     $schemaProperty = if ($null -eq $buildInfo) { $null } else { $buildInfo.PSObject.Properties['schemaVersion'] }
@@ -204,8 +204,8 @@ if (-not [string]::IsNullOrWhiteSpace($OneApiStack)) {
         throw "Unsupported build info schema in '$buildInfoPath': $($schemaProperty.Value)"
     }
 
-    $config = Get-AliaOneApiStackConfig -RepoRoot $repoRoot -Path $OneApiStacksFile
-    $stack = Get-AliaOneApiStack -Config $config -Name $OneApiStack
+    $config = Get-AilaOneApiStackConfig -RepoRoot $repoRoot -Path $OneApiStacksFile
+    $stack = Get-AilaOneApiStack -Config $config -Name $OneApiStack
     $oneApiProperty = $buildInfo.PSObject.Properties['oneApi']
     if ($null -eq $oneApiProperty -or $null -eq $oneApiProperty.Value) {
         throw "Build info '$buildInfoPath' is missing oneApi metadata."
@@ -218,12 +218,12 @@ if (-not [string]::IsNullOrWhiteSpace($OneApiStack)) {
         throw "Build '$BuildDir' belongs to '$($nameProperty.Value)', not '$OneApiStack'."
     }
 
-    Assert-AliaBuildInfoMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack
-    Assert-AliaCMakeCacheMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack -RequireValues
-    Set-AliaProcessEnvironment -Environment (Get-AliaOneApiStackEnvironment -Stack $stack)
+    Assert-AilaBuildInfoMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack
+    Assert-AilaCMakeCacheMatchesOneApiStack -BuildDir $buildDirPath -Stack $stack -RequireValues
+    Set-AilaProcessEnvironment -Environment (Get-AilaOneApiStackEnvironment -Stack $stack)
 }
 else {
-    Initialize-AliaOneApiEnvironment
+    Initialize-AilaOneApiEnvironment
 }
 
 if ($null -eq $buildInfo) {
@@ -241,8 +241,8 @@ else {
     }
 }
 
-$config = Get-AliaPerfConfig -RepoRoot $repoRoot -PresetsFile $PresetsFile
-$presetConfig = Get-AliaPreset -Config $config -PresetName $Preset
+$config = Get-AilaPerfConfig -RepoRoot $repoRoot -PresetsFile $PresetsFile
+$presetConfig = Get-AilaPreset -Config $config -PresetName $Preset
 $smokeCases = @($presetConfig.smokes)
 
 if ($CaseNames.Count -gt 0) {
@@ -256,35 +256,35 @@ if ($smokeCases.Count -eq 0) {
 $resolvedModelPath = ''
 $resolvedModelLabel = ''
 if (-not [string]::IsNullOrWhiteSpace($ModelDir)) {
-    $resolvedModelPath = Resolve-AliaPath -RepoRoot $repoRoot -Path $ModelDir
+    $resolvedModelPath = Resolve-AilaPath -RepoRoot $repoRoot -Path $ModelDir
     $resolvedModelLabel = if ([string]::IsNullOrWhiteSpace($ModelLabel)) { [System.IO.Path]::GetFileName($resolvedModelPath.TrimEnd('\')) } else { $ModelLabel }
 }
 
 if ([string]::IsNullOrWhiteSpace($OutputDir)) {
-    $OutputDir = New-AliaOutputDir -RepoRoot $repoRoot -OutputRoot 'tmp\perf' -Phase $Phase -ShortCommit $gitInfo.shortCommit
+    $OutputDir = New-AilaOutputDir -RepoRoot $repoRoot -OutputRoot 'tmp\perf' -Phase $Phase -ShortCommit $gitInfo.shortCommit
 }
 else {
-    $OutputDir = Resolve-AliaPath -RepoRoot $repoRoot -Path $OutputDir
+    $OutputDir = Resolve-AilaPath -RepoRoot $repoRoot -Path $OutputDir
 }
 
-Ensure-AliaDirectory -Path $OutputDir
-Ensure-AliaDirectory -Path (Join-Path $OutputDir 'smoke_logs')
+Ensure-AilaDirectory -Path $OutputDir
+Ensure-AilaDirectory -Path (Join-Path $OutputDir 'smoke_logs')
 
 $results = @()
 foreach ($smokeCase in $smokeCases) {
     $caseModelPath = $resolvedModelPath
     $caseModelLabel = $resolvedModelLabel
     if ([string]::IsNullOrWhiteSpace($caseModelPath)) {
-        $modelAlias = [string](Get-AliaObjectPropertyValue -Object $smokeCase -Name 'modelAlias' -Default '')
-        if ([string]::IsNullOrWhiteSpace($modelAlias)) {
-            throw "Smoke case '$($smokeCase.name)' is missing modelAlias and no -ModelDir override was provided."
+        $modelAilas = [string](Get-AilaObjectPropertyValue -Object $smokeCase -Name 'modelAilas' -Default '')
+        if ([string]::IsNullOrWhiteSpace($modelAilas)) {
+            throw "Smoke case '$($smokeCase.name)' is missing modelAilas and no -ModelDir override was provided."
         }
-        $modelInfo = Get-AliaModelInfo -Config $config -Alias $modelAlias -RepoRoot $repoRoot
+        $modelInfo = Get-AilaModelInfo -Config $config -Ailas $modelAilas -RepoRoot $repoRoot
         $caseModelPath = $modelInfo.path
         $caseModelLabel = $modelInfo.alias
     }
 
-    $result = Invoke-AliaSmokeCase -Case $smokeCase -RepoRoot $repoRoot -BuildDirPath $buildDirPath `
+    $result = Invoke-AilaSmokeCase -Case $smokeCase -RepoRoot $repoRoot -BuildDirPath $buildDirPath `
         -OutputDir $OutputDir -ResolvedModelPath $caseModelPath -ResolvedModelLabel $caseModelLabel `
         -MaxSeqLen $MaxSeqLen -EnvOverrides $EnvOverrides
     $results += $result
@@ -300,7 +300,7 @@ foreach ($smokeCase in $smokeCases) {
 $smokesPath = Join-Path $OutputDir 'smokes.json'
 $failed = @($results | Where-Object { -not $_.success })
 
-Write-AliaJsonFile -Path $smokesPath -Data ([ordered]@{
+Write-AilaJsonFile -Path $smokesPath -Data ([ordered]@{
     schemaVersion = 1
     generatedAtUtc = (Get-Date).ToUniversalTime().ToString('o')
     phase         = $Phase

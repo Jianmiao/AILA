@@ -46,10 +46,10 @@ void expect_eq_size(
               << " == " << expected << ", got " << actual << '\n';
 }
 
-#define ALIA_EXPECT_TRUE(results, expression) \
+#define AILA_EXPECT_TRUE(results, expression) \
     expect_true((results), (expression), #expression, __FILE__, __LINE__)
 
-#define ALIA_EXPECT_EQ_SIZE(results, expression, expected) \
+#define AILA_EXPECT_EQ_SIZE(results, expression, expected) \
     expect_eq_size((results), static_cast<size_t>(expression), \
                    static_cast<size_t>(expected), #expression, __FILE__, __LINE__)
 
@@ -61,12 +61,12 @@ void erase_with_prefix_removes_only_matching_weights(TestResults& results) {
 
     const ModelWeightsEraseStats stats = weights.erase_with_prefix("unused.encoder.");
 
-    ALIA_EXPECT_EQ_SIZE(results, stats.count, 2);
-    ALIA_EXPECT_EQ_SIZE(results, stats.bytes, 0);
-    ALIA_EXPECT_EQ_SIZE(results, weights.size(), 1);
-    ALIA_EXPECT_TRUE(results, !weights.has("unused.encoder.blocks.0.conv.weight"));
-    ALIA_EXPECT_TRUE(results, !weights.has("unused.encoder.fc.bias"));
-    ALIA_EXPECT_TRUE(results, weights.has("talker.model.norm.weight"));
+    AILA_EXPECT_EQ_SIZE(results, stats.count, 2);
+    AILA_EXPECT_EQ_SIZE(results, stats.bytes, 0);
+    AILA_EXPECT_EQ_SIZE(results, weights.size(), 1);
+    AILA_EXPECT_TRUE(results, !weights.has("unused.encoder.blocks.0.conv.weight"));
+    AILA_EXPECT_TRUE(results, !weights.has("unused.encoder.fc.bias"));
+    AILA_EXPECT_TRUE(results, weights.has("talker.model.norm.weight"));
 }
 
 void erase_with_prefix_ignores_empty_prefix(TestResults& results) {
@@ -76,15 +76,15 @@ void erase_with_prefix_ignores_empty_prefix(TestResults& results) {
 
     const ModelWeightsEraseStats stats = weights.erase_with_prefix("");
 
-    ALIA_EXPECT_EQ_SIZE(results, stats.count, 0);
-    ALIA_EXPECT_EQ_SIZE(results, stats.bytes, 0);
-    ALIA_EXPECT_EQ_SIZE(results, weights.size(), 2);
-    ALIA_EXPECT_TRUE(results, weights.has("unused.encoder.fc.bias"));
-    ALIA_EXPECT_TRUE(results, weights.has("talker.model.norm.weight"));
+    AILA_EXPECT_EQ_SIZE(results, stats.count, 0);
+    AILA_EXPECT_EQ_SIZE(results, stats.bytes, 0);
+    AILA_EXPECT_EQ_SIZE(results, weights.size(), 2);
+    AILA_EXPECT_TRUE(results, weights.has("unused.encoder.fc.bias"));
+    AILA_EXPECT_TRUE(results, weights.has("talker.model.norm.weight"));
 }
 
 void test_lazy_loading_synthetic(TestResults& results) {
-    fs::path temp_dir = fs::temp_directory_path() / "alia_safetensors_lazy_test";
+    fs::path temp_dir = fs::temp_directory_path() / "aila_safetensors_lazy_test";
     fs::remove_all(temp_dir);
     fs::create_directories(temp_dir);
 
@@ -131,42 +131,42 @@ void test_lazy_loading_synthetic(TestResults& results) {
         Context ctx;
         {
             ModelWeights weights = LoadModelWeightsLazy(temp_dir.string(), &ctx);
-            ALIA_EXPECT_EQ_SIZE(results, weights.size(), 0);
-            ALIA_EXPECT_EQ_SIZE(results, weights.host_size(), 5);
-            ALIA_EXPECT_TRUE(results, weights.has_host("sample_weight"));
-            ALIA_EXPECT_TRUE(results, !weights.has("sample_weight"));
+            AILA_EXPECT_EQ_SIZE(results, weights.size(), 0);
+            AILA_EXPECT_EQ_SIZE(results, weights.host_size(), 5);
+            AILA_EXPECT_TRUE(results, weights.has_host("sample_weight"));
+            AILA_EXPECT_TRUE(results, !weights.has("sample_weight"));
 
             HostTensorView v = weights.host_view("sample_weight");
-            ALIA_EXPECT_TRUE(results, v.valid());
-            ALIA_EXPECT_EQ_SIZE(results, v.shape.size(), 2);
-            ALIA_EXPECT_EQ_SIZE(results, v.shape[0], 2);
-            ALIA_EXPECT_EQ_SIZE(results, v.shape[1], 4);
-            ALIA_EXPECT_EQ_SIZE(results, v.bytes, 32);
+            AILA_EXPECT_TRUE(results, v.valid());
+            AILA_EXPECT_EQ_SIZE(results, v.shape.size(), 2);
+            AILA_EXPECT_EQ_SIZE(results, v.shape[0], 2);
+            AILA_EXPECT_EQ_SIZE(results, v.shape[1], 4);
+            AILA_EXPECT_EQ_SIZE(results, v.bytes, 32);
             const float* v_floats = reinterpret_cast<const float*>(v.data());
-            ALIA_EXPECT_TRUE(results, v_floats != nullptr);
+            AILA_EXPECT_TRUE(results, v_floats != nullptr);
             if (v_floats) {
-                ALIA_EXPECT_TRUE(results, v_floats[0] == 1.0f);
-                ALIA_EXPECT_TRUE(results, v_floats[7] == 8.0f);
+                AILA_EXPECT_TRUE(results, v_floats[0] == 1.0f);
+                AILA_EXPECT_TRUE(results, v_floats[7] == 8.0f);
             }
 
             Bnb4BitHostWeightRef bnb_ref;
             std::string bnb_err;
             bool bnb_ok = LoadBnb4BitHostRef(weights, "linear.weight", bnb_ref, &bnb_err);
-            ALIA_EXPECT_TRUE(results, bnb_ok);
-            ALIA_EXPECT_TRUE(results, bnb_ref.valid());
-            ALIA_EXPECT_TRUE(results, bnb_ref.quant_state.quant_type == "nf4");
-            ALIA_EXPECT_EQ_SIZE(results, bnb_ref.quant_state.blocksize, 64);
-            ALIA_EXPECT_EQ_SIZE(results, bnb_ref.quant_state.shape.size(), 2);
-            ALIA_EXPECT_EQ_SIZE(results, bnb_ref.quant_state.shape[0], 8);
-            ALIA_EXPECT_EQ_SIZE(results, bnb_ref.quant_state.shape[1], 8);
+            AILA_EXPECT_TRUE(results, bnb_ok);
+            AILA_EXPECT_TRUE(results, bnb_ref.valid());
+            AILA_EXPECT_TRUE(results, bnb_ref.quant_state.quant_type == "nf4");
+            AILA_EXPECT_EQ_SIZE(results, bnb_ref.quant_state.blocksize, 64);
+            AILA_EXPECT_EQ_SIZE(results, bnb_ref.quant_state.shape.size(), 2);
+            AILA_EXPECT_EQ_SIZE(results, bnb_ref.quant_state.shape[0], 8);
+            AILA_EXPECT_EQ_SIZE(results, bnb_ref.quant_state.shape[1], 8);
 
             Tensor& uploaded = weights.upload("sample_weight");
-            ALIA_EXPECT_EQ_SIZE(results, weights.size(), 1);
-            ALIA_EXPECT_TRUE(results, weights.has("sample_weight"));
-            ALIA_EXPECT_TRUE(results, &uploaded == &weights.get("sample_weight"));
-            ALIA_EXPECT_EQ_SIZE(results, uploaded.shape().size(), 2);
-            ALIA_EXPECT_EQ_SIZE(results, uploaded.shape()[0], 2);
-            ALIA_EXPECT_EQ_SIZE(results, uploaded.shape()[1], 4);
+            AILA_EXPECT_EQ_SIZE(results, weights.size(), 1);
+            AILA_EXPECT_TRUE(results, weights.has("sample_weight"));
+            AILA_EXPECT_TRUE(results, &uploaded == &weights.get("sample_weight"));
+            AILA_EXPECT_EQ_SIZE(results, uploaded.shape().size(), 2);
+            AILA_EXPECT_EQ_SIZE(results, uploaded.shape()[0], 2);
+            AILA_EXPECT_EQ_SIZE(results, uploaded.shape()[1], 4);
         }
     } catch (const std::exception& e) {
         std::cout << "[SafeTensorsTests] Note: GPU context / upload test skipped: " << e.what() << "\n";
@@ -176,7 +176,7 @@ void test_lazy_loading_synthetic(TestResults& results) {
 }
 
 static std::string resolve_qwen4exp_model_dir() {
-    const char* env_dir = std::getenv("ALIA_QWEN4EXP_MODEL_DIR");
+    const char* env_dir = std::getenv("AILA_QWEN4EXP_MODEL_DIR");
     if (env_dir && fs::exists(env_dir)) return env_dir;
     const std::string candidate_d = "D:/QwenModels/Qwen3.8-Flash-Next-BNB-NF4-v2";
     if (std::filesystem::exists(candidate_d)) return candidate_d;
@@ -195,24 +195,24 @@ void test_lazy_loading_real_qwen4exp_if_present(TestResults& results) {
     }
 
     ModelWeights weights = LoadModelWeightsLazy(model_dir);
-    ALIA_EXPECT_EQ_SIZE(results, weights.size(), 0);
-    ALIA_EXPECT_TRUE(results, weights.host_size() == 4997);
-    ALIA_EXPECT_TRUE(results, weights.mmaps().size() == 131);
+    AILA_EXPECT_EQ_SIZE(results, weights.size(), 0);
+    AILA_EXPECT_TRUE(results, weights.host_size() == 4997);
+    AILA_EXPECT_TRUE(results, weights.mmaps().size() == 131);
 
     const std::string test_tensor = "model.language_model.layers.0.linear_attn.in_proj_a.weight";
-    ALIA_EXPECT_TRUE(results, weights.has_host(test_tensor));
-    ALIA_EXPECT_TRUE(results, !weights.has(test_tensor));
+    AILA_EXPECT_TRUE(results, weights.has_host(test_tensor));
+    AILA_EXPECT_TRUE(results, !weights.has(test_tensor));
 
     Bnb4BitHostWeightRef ref;
     std::string err;
     bool ok = LoadBnb4BitHostRef(weights, test_tensor, ref, &err);
-    ALIA_EXPECT_TRUE(results, ok);
-    ALIA_EXPECT_TRUE(results, ref.valid());
-    ALIA_EXPECT_TRUE(results, ref.quant_state.quant_type == "nf4");
-    ALIA_EXPECT_TRUE(results, ref.quant_state.nested);
-    ALIA_EXPECT_EQ_SIZE(results, ref.quant_state.blocksize, 64);
-    ALIA_EXPECT_TRUE(results, ref.absmax_codes_ptr() != nullptr);
-    ALIA_EXPECT_TRUE(results, ref.quant_map_ptr() != nullptr);
+    AILA_EXPECT_TRUE(results, ok);
+    AILA_EXPECT_TRUE(results, ref.valid());
+    AILA_EXPECT_TRUE(results, ref.quant_state.quant_type == "nf4");
+    AILA_EXPECT_TRUE(results, ref.quant_state.nested);
+    AILA_EXPECT_EQ_SIZE(results, ref.quant_state.blocksize, 64);
+    AILA_EXPECT_TRUE(results, ref.absmax_codes_ptr() != nullptr);
+    AILA_EXPECT_TRUE(results, ref.quant_map_ptr() != nullptr);
 
     std::cout << "[SafeTensorsTests] Real Qwen4Exp lazy loading verified: 131 shards, "
               << weights.host_size() << " tensors indexed without uploading to GPU.\n";
@@ -227,7 +227,7 @@ int main() {
     test_lazy_loading_synthetic(results);
     test_lazy_loading_real_qwen4exp_if_present(results);
 
-    std::cout << "AliaSafeTensorsTests: " << results.passed
+    std::cout << "AilaSafeTensorsTests: " << results.passed
               << " passed, " << results.failed << " failed\n";
     return results.failed == 0 ? 0 : 1;
 }

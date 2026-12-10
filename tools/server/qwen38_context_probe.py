@@ -43,13 +43,13 @@ def main():
     if cli.production_timing:
         for key in list(os.environ):
             # HOTSET_PROFILE is a placement input, not diagnostic profiling.
-            if key.startswith(("ALIA_DEBUG_", "ALIA_PROFILE_")) or (key.startswith("ALIA_Q4E_") and
+            if key.startswith(("AILA_DEBUG_", "AILA_PROFILE_")) or (key.startswith("AILA_Q4E_") and
                     any(part in key for part in ("DIAGNOSTIC", "TRACE", "WORK_SUMMARY", "PROFILE_COMPONENTS", "HISTOGRAM"))) or key in (
-                    "ALIA_SERVER_WORKER_LOG", "DNNL_VERBOSE", "ONEDNN_VERBOSE", "SYCL_PI_TRACE", "UR_LOG_LEVEL"):
+                    "AILA_SERVER_WORKER_LOG", "DNNL_VERBOSE", "ONEDNN_VERBOSE", "SYCL_PI_TRACE", "UR_LOG_LEVEL"):
                 cleared.append(key)
                 os.environ.pop(key)
-    args = SimpleNamespace(server=ROOT / "build-refactor-server/AliaServer.exe",
-        worker=ROOT / "build-refactor/AliaWorker.exe", backend="qwen4exp_nf4", model_id="qwen4exp",
+    args = SimpleNamespace(server=ROOT / "build-refactor-server/AilaServer.exe",
+        worker=ROOT / "build-refactor/AilaWorker.exe", backend="qwen4exp_nf4", model_id="qwen4exp",
         model=cli.model, mode="gpu", context=cli.context, sessions=1,
         max_body_bytes=4 * 1024 * 1024, request_timeout_ms=600000,
         prefill_chunk_size=cli.chunk, reuse_sessions=cli.reuse,
@@ -59,7 +59,7 @@ def main():
     process = st.ServerProcess(args, out, args.model)
     result = {"passed": False, "context": cli.context, "chunk": cli.chunk, "reuse": cli.reuse, "requests": []}
     result.update(fixture=fixture, production_timing=cli.production_timing, cleared_diagnostics=cleared,
-                  worker_environment={k:v for k,v in os.environ.items() if k.startswith(("ALIA_", "SYCL_", "UR_L0_"))})
+                  worker_environment={k:v for k,v in os.environ.items() if k.startswith(("AILA_", "SYCL_", "UR_L0_"))})
     runner = st.Runner(args, process, out, result)
 
     def request(label, messages, maximum):
@@ -103,7 +103,7 @@ def main():
             (out / "pi-stdout.log").write_text(pi.stdout, encoding="utf-8")
             (out / "pi-stderr.log").write_text(pi.stderr, encoding="utf-8")
             result["pi"] = {"exit_code": pi.returncode, "command": command}
-            summaries = list((out / "pi").glob("alia-pi-smoke-*/result.json"))
+            summaries = list((out / "pi").glob("aila-pi-smoke-*/result.json"))
             st.check(len(summaries) <= 1, "Output directory contains multiple PI runs; choose a fresh directory")
             if summaries:
                 result["pi"]["summary"] = json.loads(summaries[0].read_text(encoding="utf-8"))

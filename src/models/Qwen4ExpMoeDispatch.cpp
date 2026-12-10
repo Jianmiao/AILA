@@ -32,11 +32,11 @@
 
 namespace fs = std::filesystem;
 using bf16 = sycl::ext::oneapi::bfloat16;
-using alia::StagingBatch;
-using alia::Qwen4ExpAdaptiveCache;
-using alia::Qwen4ExpHostArena;
+using aila::StagingBatch;
+using aila::Qwen4ExpAdaptiveCache;
+using aila::Qwen4ExpHostArena;
 
-using namespace alia::q4e_detail;
+using namespace aila::q4e_detail;
 
 sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool fuse_shared, int count,
                                                    bool verify_rows) {
@@ -58,7 +58,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
 
         sycl::event last{};
         struct ResidentColdWork {
-            alia::Qwen4ExpExpertExecutor& executor;
+            aila::Qwen4ExpExpertExecutor& executor;
             bool active = false;
             ~ResidentColdWork() noexcept {
                 if (active) executor.AbortResidentCold();
@@ -70,12 +70,12 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
         // queued resident/cold kernels execute during the condvar wait
         // (synthetic probe: 29.2 -> 25.4 ms/token; e2e gate pending).
         static const bool s_join_release =
-            alia::env::read_int_raw("ALIA_Q4E_JOIN_RELEASE", 1) != 0;
+            aila::env::read_int_raw("AILA_Q4E_JOIN_RELEASE", 1) != 0;
 
         // Opt-in multi-row CPU verification. The native host arena is the RAM
         // complement of the GPU hotset, so every routed miss can be served by
         // the bounded CPU worker in one rows-token batch while the resident
-        // hotset runs on the GPU. Enabled only through ALIA_Q4E_ARENA_VERIFY_ROWS
+        // hotset runs on the GPU. Enabled only through AILA_Q4E_ARENA_VERIFY_ROWS
         // with the PrepareDecodeVerification scratch present (MTP path) and a
         // complete arena/GPU cover for every routed rank; otherwise the
         // per-token loop below is byte-for-byte unchanged.
@@ -130,21 +130,21 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
         }
 
 
-        // G1 (opt-in, ALIA_Q4E_VERIFY_CPU_COLD): a 2..4 row verify window
+        // G1 (opt-in, AILA_Q4E_VERIFY_CPU_COLD): a 2..4 row verify window
         // serves its cold experts through the same single-row arena CPU batch
         // as the count==1 T1 body, one row at a time and capped per row by
-        // max_cpu_credits_ (ALIA_Q4E_CPU_MAX_EXPERTS) exactly like T1. The
+        // max_cpu_credits_ (AILA_Q4E_CPU_MAX_EXPERTS) exactly like T1. The
         // GPU resident hotset and the GPU-staged overflow stay byte-for-byte
         // the T1 path, so each verify row resolves every rank on the same
         // device (and same slot bytes) that a sequential T1 decode of that
         // row would. Stage all rows once so every per-row job indexes the
         // same pinned host image.
-        static const bool s_verify_cpu_cold = alia::env::read_flag("ALIA_Q4E_VERIFY_CPU_COLD", true);
+        static const bool s_verify_cpu_cold = aila::env::read_flag("AILA_Q4E_VERIFY_CPU_COLD", true);
         const bool verify_cpu_cold = s_verify_cpu_cold && verify_rows && count >= 2 && count <= 4 &&
             count <= expert_executor_.max_cpu_tokens() && expert_executor_.cpu_overlap_enabled();
         if (verify_cpu_cold && !verify_x_already_staged_) expert_executor_.StageResidentInput(x_base, count);
 
-        // G1b (opt-in, ALIA_Q4E_VERIFY_CPU_BATCH): same cold prefixes as G1,
+        // G1b (opt-in, AILA_Q4E_VERIFY_CPU_BATCH): same cold prefixes as G1,
         // but the whole window runs as ONE CPU job so the coordinator pays one
         // join instead of one per row. Every row is classified before any GPU
         // work (GetSlot is a pure lookup and ObserveRouting only updates
@@ -152,7 +152,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
         // overflow are unchanged, and the loop below re-checks each row's
         // prefix and fails closed on any drift. Any unmet condition drops back
         // to the untouched per-row G1 path.
-        static const bool s_verify_cpu_batch = alia::env::read_flag("ALIA_Q4E_VERIFY_CPU_BATCH", true);
+        static const bool s_verify_cpu_batch = aila::env::read_flag("AILA_Q4E_VERIFY_CPU_BATCH", true);
         bool verify_cpu_batch = s_verify_cpu_batch && verify_cpu_cold && !d1_stash_valid &&
             expert_executor_.CanExecuteArenaColdRows(count);
         bool batch_all_hits = false;
@@ -322,7 +322,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                     static bool split_logged = false;
                     if (!split_logged) {
                         split_logged = true;
-                        ALIA_LOG_DEBUG("[Q4E DirectColdSplit] enabled=1 share=%d/256 "
+                        AILA_LOG_DEBUG("[Q4E DirectColdSplit] enabled=1 share=%d/256 "
                                       "scope=token cpu_max=%d direct_dma=1",
                             cold_split_num_, expert_executor_.max_cpu_credits());
                     }
@@ -476,10 +476,10 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
             const sycl::event device_last = last;
             static const bool s_defer_cpu_join = [] {
                 const int l0_batch = std::max(
-                    alia::env::read_int_raw("UR_L0_BATCH_SIZE", 0),
-                    alia::env::read_int_raw("SYCL_PI_LEVEL_ZERO_BATCH_SIZE", 0));
+                    aila::env::read_int_raw("UR_L0_BATCH_SIZE", 0),
+                    aila::env::read_int_raw("SYCL_PI_LEVEL_ZERO_BATCH_SIZE", 0));
                 return l0_batch >= 32 &&
-                    alia::env::read_flag("ALIA_Q4E_DECODE_DEFER_CPU_JOIN", true);
+                    aila::env::read_flag("AILA_Q4E_DECODE_DEFER_CPU_JOIN", true);
             }();
             ops::MoeCpuHostDownRows deferred_rows{};
             if (s_defer_cpu_join && s_join_release && count == 1 && !verify_rows &&
@@ -499,7 +499,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
             }
 
             const sycl::event* copy_order =
-                (alia::q4e::moe_copy_via_copyq() && device_event_live) ? &device_last : nullptr;
+                (aila::q4e::moe_copy_via_copyq() && device_event_live) ? &device_last : nullptr;
             const auto cpu_ready=verify_cpu_batch
                 ? expert_executor_.JoinArenaColdRowsRow(down, t, copy_order)
                 : expert_executor_.JoinResidentCold(down, copy_order);
@@ -516,9 +516,9 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                     y_t,1,top_k,hidden_size_,rows_with_weights,sh_out_t,sh_gate_t,
                     device_event_live ? &device_last : nullptr);
             } else {
-                if (alia::q4e::moe_copy_via_copyq() && copy_q_) {
+                if (aila::q4e::moe_copy_via_copyq() && copy_q_) {
                     const sycl::event* weights_order = copy_order;
-                    last = alia::q4e::submit_host_copy(ctx, copy_q_.get(), resident_weights_.data(),
+                    last = aila::q4e::submit_host_copy(ctx, copy_q_.get(), resident_weights_.data(),
                         t_weights, top_k * sizeof(float), weights_order);
                 } else {
                     ctx.queue().memcpy(resident_weights_.data(), t_weights, top_k * sizeof(float));
@@ -597,10 +597,10 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
             }
             static const bool s_defer_cpu_join_batch = [] {
                 const int l0_batch = std::max(
-                    alia::env::read_int_raw("UR_L0_BATCH_SIZE", 0),
-                    alia::env::read_int_raw("SYCL_PI_LEVEL_ZERO_BATCH_SIZE", 0));
+                    aila::env::read_int_raw("UR_L0_BATCH_SIZE", 0),
+                    aila::env::read_int_raw("SYCL_PI_LEVEL_ZERO_BATCH_SIZE", 0));
                 return l0_batch >= 32 &&
-                    alia::env::read_flag("ALIA_Q4E_DECODE_DEFER_CPU_JOIN", true);
+                    aila::env::read_flag("AILA_Q4E_DECODE_DEFER_CPU_JOIN", true);
             }();
             const bool defer_cpu_join_batch_now = s_defer_cpu_join_batch && s_join_release &&
                 !batch_any_staging && !resident_probe_ &&
@@ -646,7 +646,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                 const bool device_event_live = batch_device_live[t];
                 const sycl::event device_last = batch_device_last[t];
                 const sycl::event* copy_order =
-                    (alia::q4e::moe_copy_via_copyq() && device_event_live) ? &device_last : nullptr;
+                    (aila::q4e::moe_copy_via_copyq() && device_event_live) ? &device_last : nullptr;
                 const auto cpu_ready = expert_executor_.JoinArenaColdRowsRow(row_down, t, copy_order);
                 if (batch_row_cpu_count[t]) last = cpu_ready;
                 cpu_work.active = (t + 1 < count);
@@ -663,8 +663,8 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                     float* row_weights_dev = verify_weights_.valid()
                         ? (verify_weights_.data_as<float>() + static_cast<size_t>(t) * top_k)
                         : resident_weights_.data_as<float>();
-                    if (alia::q4e::moe_copy_via_copyq() && copy_q_) {
-                        last = alia::q4e::submit_host_copy(ctx, copy_q_.get(), row_weights_dev,
+                    if (aila::q4e::moe_copy_via_copyq() && copy_q_) {
+                        last = aila::q4e::submit_host_copy(ctx, copy_q_.get(), row_weights_dev,
                             t_weights, top_k * sizeof(float), copy_order);
                     } else {
                         ctx.queue().memcpy(row_weights_dev, t_weights, top_k * sizeof(float));
@@ -700,9 +700,9 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
     }
     xmx_plan_cursor_ = 0;
     xmx_route_bucketed_ = false;
-    static const bool s_bucket_route = alia::env::read_flag("ALIA_Q4E_XMX_BUCKET_ROUTE", true);
+    static const bool s_bucket_route = aila::env::read_flag("AILA_Q4E_XMX_BUCKET_ROUTE", true);
     static const int s_prefill_xmx_gate_rows_top =
-        std::max(0, alia::env::read_int("ALIA_Q4E_PREFILL_EXPERT_XMX_GATE_ROWS", 1024));
+        std::max(0, aila::env::read_int("AILA_Q4E_PREFILL_EXPERT_XMX_GATE_ROWS", 1024));
     if (s_bucket_route && prefill_expert_xmx_ && count >= s_prefill_xmx_gate_rows_top &&
         expert_offsets_host_ && expert_curr_pos_host_ &&
         expert_map_token_host_ && expert_map_rank_host_) {
@@ -747,14 +747,14 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
     const int lookahead=std::max(1,staging_banks-1);
     const int slots_per_chunk=adaptive_cache_.StagingSlotsPerBuffer();
     static const bool staging_pump_logged=[&](){
-        ALIA_LOG_DEBUG("[Q4E PrefillStage] banks=%d lookahead=%d slots_per_bank=%d",staging_banks,lookahead,slots_per_chunk);
+        AILA_LOG_DEBUG("[Q4E PrefillStage] banks=%d lookahead=%d slots_per_bank=%d",staging_banks,lookahead,slots_per_chunk);
         return true;
     }();
     (void)staging_pump_logged;
     const int total_unique=int(prefill_unique_.size());
     const int bank_first=hits;
     const int num_chunks=total_unique>bank_first ? (total_unique-bank_first+slots_per_chunk-1)/slots_per_chunk : 0;
-    std::array<StagingBatch,alia::AdaptiveCacheConfig::kMaxStagingBanks> staged_window{};
+    std::array<StagingBatch,aila::AdaptiveCacheConfig::kMaxStagingBanks> staged_window{};
     auto chunk_begin=[&](int c){ return bank_first+c*slots_per_chunk; };
     auto chunk_count=[&](int c){ return std::min(slots_per_chunk,total_unique-chunk_begin(c)); };
     auto stage_chunk=[&](int c){
@@ -764,21 +764,21 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
         ping_pong_index_=(ping_pong_index_+1)%staging_banks;
         for (int j=0;j<n;++j)
             adaptive_prefill_slots_[prefill_unique_[s+j]]=adaptive_cache_.GetStagingSlotDev(batch.ping_pong_index,j,&metadata);
-        staged_window[c%alia::AdaptiveCacheConfig::kMaxStagingBanks]=batch;
+        staged_window[c%aila::AdaptiveCacheConfig::kMaxStagingBanks]=batch;
     };
-    // Round 3 instrumentation (ALIA_Q4E_PREFILL_EXPERT_TIMING=1): the expert phase is already
+    // Round 3 instrumentation (AILA_Q4E_PREFILL_EXPERT_TIMING=1): the expert phase is already
     // pipelined - it stages `lookahead` chunks ahead and hands each chunk's ready_event to
     // RunGroupedExperts as a dependency instead of waiting on the host - so the open question is
     // whether the host still blocks inside the staging call itself. These timers print the host wall
     // time of stage_chunk against RunGroupedExperts per chunk, which separates "the host is blocking"
     // from "the device is genuinely serialised by dependencies".
     static const bool s_prefill_expert_timing =
-        alia::env::read_flag("ALIA_Q4E_PREFILL_EXPERT_TIMING", false);
+        aila::env::read_flag("AILA_Q4E_PREFILL_EXPERT_TIMING", false);
     static const bool s_stage_dequant_fence =
-        alia::env::read_flag("ALIA_Q4E_STAGE_DEQUANT_FENCE", true);
+        aila::env::read_flag("AILA_Q4E_STAGE_DEQUANT_FENCE", true);
     for (int c=0;c<lookahead&&c<num_chunks;++c) stage_chunk(c);
     for (int c=0;c<num_chunks;++c) {
-        const auto& batch=staged_window[c%alia::AdaptiveCacheConfig::kMaxStagingBanks];
+        const auto& batch=staged_window[c%aila::AdaptiveCacheConfig::kMaxStagingBanks];
         const auto t_gemm0 = std::chrono::steady_clock::now();
         sycl::event staging_consumer{};
         last=RunGroupedExperts(ctx,layer,count,chunk_begin(c),chunk_count(c),act_start,tile_start,min_rows,batch.ready_event,
@@ -797,7 +797,7 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
                 std::chrono::steady_clock::now() - t_stage0).count();
         }
         if (s_prefill_expert_timing) {
-            ALIA_LOG_INFO("[Q4E PrefillExpertTiming] layer=%d chunk=%d/%d gemm_host_ms=%.3f stage_host_ms=%.3f",
+            AILA_LOG_INFO("[Q4E PrefillExpertTiming] layer=%d chunk=%d/%d gemm_host_ms=%.3f stage_host_ms=%.3f",
                           layer, c + 1, num_chunks, gemm_ms, stage_ms);
         }
     }
@@ -828,20 +828,20 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
     //   M=2026 13,396 vs 11,838 ms (loses 13%)   M=2995 15,641 vs 15,412 (loses 1%)
     //   M=4952 19,971 vs 22,483 ms (wins 13%)    M=7878 26,159 vs 33,042 (wins 26%)
     // so the crossover is between 2995 and 4952 and 4096 is the gate. Note that
-    // ALIA_Q4E_PREFILL_EXPERT_XMX_MIN_M is NOT this knob - it is a padded-band
+    // AILA_Q4E_PREFILL_EXPERT_XMX_MIN_M is NOT this knob - it is a padded-band
     // parameter, and raising it to 4096 forced every band to pad that far and
     // measured 39,636 ms at M=7878 against 26,159 ms.
     static const int s_prefill_xmx_gate_rows =
-        std::max(0, alia::env::read_int("ALIA_Q4E_PREFILL_EXPERT_XMX_GATE_ROWS", 1024));
+        std::max(0, aila::env::read_int("AILA_Q4E_PREFILL_EXPERT_XMX_GATE_ROWS", 1024));
     if (prefill_expert_xmx_ && count >= s_prefill_xmx_gate_rows &&
         use_counts == nullptr && x_base == nullptr && moe_h_base == nullptr &&
         down_acc_base == nullptr && route_base == 0 && token_base == 0) {
         return RunGroupedExpertsXmx(ctx, layer, count, firstUnique, numUnique, actStart, ready,
                                     staging_consumer_out);
     }
-    static const bool reuse = alia::env::read_flag("ALIA_Q4E_WEIGHT_REUSE", true);
-    static const bool quads = alia::env::read_flag("ALIA_Q4E_4TOKEN_REUSE", true);
-    static const bool eights = alia::env::read_flag("ALIA_Q4E_8TOKEN_REUSE", false);
+    static const bool reuse = aila::env::read_flag("AILA_Q4E_WEIGHT_REUSE", true);
+    static const bool quads = aila::env::read_flag("AILA_Q4E_4TOKEN_REUSE", true);
+    static const bool eights = aila::env::read_flag("AILA_Q4E_8TOKEN_REUSE", false);
     int ne = 0, nq = 0, np = 0, ns = 0, nx = 0;
     for (int u = firstUnique; u < firstUnique + numUnique; ++u) {
         const int n = uses[prefill_unique_[u]];
@@ -912,13 +912,13 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
     const bool nested = true;
     const bool nested_fixed256 = true;
     if (alu) {
-        // P9: one-shot evidence that an ALIA_Q4E_PREFILL_ACT_SLM arm really took
+        // P9: one-shot evidence that an AILA_Q4E_PREFILL_ACT_SLM arm really took
         // the SLM-staged expert kernels. The ops layer owns the routing rule; this
         // records the flag and the shapes so a run can prove which path it took
         // (see docs/plans/qwen38-r1-moe-kernel-slmbound-2026-10-16.md).
         static const bool act_slm_reported = [&] {
-            static const bool act_slm = alia::env::read_flag("ALIA_Q4E_PREFILL_ACT_SLM", false);
-            ALIA_LOG_DEBUG(
+            static const bool act_slm = aila::env::read_flag("AILA_Q4E_PREFILL_ACT_SLM", false);
+            AILA_LOG_DEBUG(
                 "[Q4E PrefillActSlm] enabled=%d in_features=%d intermediate_size=%d "
                 "gate_up_quad_tile_bytes=%d",
                 act_slm ? 1 : 0, hidden_size_, cfg_.moe_intermediate_size,
@@ -956,19 +956,19 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExpertsXmx(Context& ctx, int layer, i
     const bf16* x_dev = buf_.x.data_as<bf16>();
     float* down_dev = buf_.moe_down_acc.data_as<float>();
     static const int rows_budget =
-        std::max(16, alia::env::read_int("ALIA_Q4E_PREFILL_EXPERT_XMX_ROWS", 4096));
+        std::max(16, aila::env::read_int("AILA_Q4E_PREFILL_EXPERT_XMX_ROWS", 4096));
     static const bool s_single_plan_copy =
-        alia::env::read_flag("ALIA_Q4E_XMX_SINGLE_PLAN_COPY", true);
+        aila::env::read_flag("AILA_Q4E_XMX_SINGLE_PLAN_COPY", true);
     static const bool s_compact_xmx =
-        alia::env::read_flag("ALIA_Q4E_PREFILL_EXPERT_XMX_COMPACT", true);
+        aila::env::read_flag("AILA_Q4E_PREFILL_EXPERT_XMX_COMPACT", true);
     const bool use_compact = s_compact_xmx && !xmx_scratch_.w_f16;
     static const int min_band_env =
-        std::max(0, alia::env::read_int("ALIA_Q4E_PREFILL_EXPERT_XMX_MIN_M", 192));
+        std::max(0, aila::env::read_int("AILA_Q4E_PREFILL_EXPERT_XMX_MIN_M", 192));
     const int effective_min_band = (count < 4096) ? std::min(min_band_env, 64) : min_band_env;
     const int min_band = effective_min_band > 0 ? ((effective_min_band + 15) & ~15) : 0;
     const int max_band_rows = xmx_scratch_.max_chunk_rows;
     static const int s_split_band_max =
-        std::max(64, alia::env::read_int("ALIA_Q4E_PREFILL_EXPERT_XMX_MAX_M", 256));
+        std::max(64, aila::env::read_int("AILA_Q4E_PREFILL_EXPERT_XMX_MAX_M", 256));
     const int split_band_rows = use_compact
         ? std::min(max_band_rows, rows_budget)
         : ((count >= 1024 && xmx_route_bucketed_)
@@ -1140,7 +1140,7 @@ void Qwen4ExpBnb4Backend::RunPendingAdaptiveSwap(Context& ctx) {
     pending_adaptive_swap_ = false;
     const int max_swaps = pending_adaptive_max_swaps_;
     pending_adaptive_max_swaps_ = 0;
-    static const int s_max_per_layer = std::max(1, alia::env::read_int_raw("ALIA_Q4E_MAX_SWAPS_PER_LAYER", 2));
+    static const int s_max_per_layer = std::max(1, aila::env::read_int_raw("AILA_Q4E_MAX_SWAPS_PER_LAYER", 2));
     auto swap_plans = adaptive_cache_.PlanSwaps(s_max_per_layer, max_swaps);
     if (!swap_plans.empty()) {
         sycl::queue& dma_q = copy_q_ ? *copy_q_ : ctx.queue();
@@ -1151,8 +1151,8 @@ void Qwen4ExpBnb4Backend::RunPendingAdaptiveSwap(Context& ctx) {
         }
     }
     static const bool s_adaptive_swap_decay =
-        alia::env::read_flag("ALIA_Q4E_ADAPTIVE_SWAP_DECAY", true);
-    static const int s_adaptive_swap_freq = alia::env::read_int_raw("ALIA_Q4E_ADAPTIVE_SWAP_FREQ", 8);
+        aila::env::read_flag("AILA_Q4E_ADAPTIVE_SWAP_DECAY", true);
+    static const int s_adaptive_swap_freq = aila::env::read_int_raw("AILA_Q4E_ADAPTIVE_SWAP_FREQ", 8);
     if (s_adaptive_swap_decay) {
         adaptive_cache_.Decay(s_adaptive_swap_freq <= 8 ? 0.92f : 0.85f);
     }

@@ -2,8 +2,8 @@
 // Small synthetic shapes (H=256, I=64, bs=64) keep the run trivial; the checks
 // cover the two-bank dequant, the padded-band gather/scatter contract, the
 // nullable H2D ready gate, nested and flat NF4 scales, B=1 / B=2 batches, and
-// the ALIA_Q4E_PREFILL_EXPERT_XMX_C1_F32 gate_up-destination and
-// ALIA_Q4E_PREFILL_EXPERT_XMX_W_F16 fp16-storage modes.
+// the AILA_Q4E_PREFILL_EXPERT_XMX_C1_F32 gate_up-destination and
+// AILA_Q4E_PREFILL_EXPERT_XMX_W_F16 fp16-storage modes.
 
 #include "core/Context.hpp"
 #include "core/Tensor.hpp"
@@ -45,7 +45,7 @@ void expect(bool ok, const std::string& message) {
     if (!ok) throw std::runtime_error("MoeExpertXmxTests: " + message);
 }
 
-// The op latches the ALIA_Q4E_PREFILL_EXPERT_XMX_* numeric-mode variables at
+// The op latches the AILA_Q4E_PREFILL_EXPERT_XMX_* numeric-mode variables at
 // scratch_create, so the test can flip a mode by setting the variable and
 // creating a new scratch.
 void set_env(const char* name, const char* value) {
@@ -61,11 +61,11 @@ void set_env(const char* name, const char* value) {
 }
 
 void set_c1_f32_env(const char* value) {
-    set_env("ALIA_Q4E_PREFILL_EXPERT_XMX_C1_F32", value);
+    set_env("AILA_Q4E_PREFILL_EXPERT_XMX_C1_F32", value);
 }
 
 void set_w_f16_env(const char* value) {
-    set_env("ALIA_Q4E_PREFILL_EXPERT_XMX_W_F16", value);
+    set_env("AILA_Q4E_PREFILL_EXPERT_XMX_W_F16", value);
 }
 
 struct HostProjection {
@@ -135,7 +135,7 @@ struct ExpertFixture {
 template <typename T>
 Tensor upload(Context& ctx, const T* values, size_t count) {
     Tensor tensor = Tensor::allocate(ctx, {static_cast<int64_t>(count * sizeof(T))},
-                                     alia::DType::u8);
+                                     aila::DType::u8);
     ctx.memcpy_h2d(tensor.data(), values, count * sizeof(T));
     return tensor;
 }
@@ -350,15 +350,15 @@ void run_pipeline_test() {
     const size_t acc_elements = static_cast<size_t>(Tokens) * TopK * H;
     std::vector<float> acc_host(acc_elements, kSentinel);
     Tensor acc_a_dev =
-        Tensor::allocate(ctx, {static_cast<int64_t>(acc_elements)}, alia::DType::f32);
+        Tensor::allocate(ctx, {static_cast<int64_t>(acc_elements)}, aila::DType::f32);
     Tensor acc_b_dev =
-        Tensor::allocate(ctx, {static_cast<int64_t>(acc_elements)}, alia::DType::f32);
+        Tensor::allocate(ctx, {static_cast<int64_t>(acc_elements)}, aila::DType::f32);
     Tensor acc_c_dev =
-        Tensor::allocate(ctx, {static_cast<int64_t>(acc_elements)}, alia::DType::f32);
+        Tensor::allocate(ctx, {static_cast<int64_t>(acc_elements)}, aila::DType::f32);
     Tensor acc_d_dev =
-        Tensor::allocate(ctx, {static_cast<int64_t>(acc_elements)}, alia::DType::f32);
+        Tensor::allocate(ctx, {static_cast<int64_t>(acc_elements)}, aila::DType::f32);
     Tensor acc_e_dev =
-        Tensor::allocate(ctx, {static_cast<int64_t>(acc_elements)}, alia::DType::f32);
+        Tensor::allocate(ctx, {static_cast<int64_t>(acc_elements)}, aila::DType::f32);
     ctx.memcpy_h2d(acc_a_dev.data(), acc_host.data(), acc_elements * sizeof(float));
     ctx.memcpy_h2d(acc_b_dev.data(), acc_host.data(), acc_elements * sizeof(float));
     ctx.memcpy_h2d(acc_c_dev.data(), acc_host.data(), acc_elements * sizeof(float));
@@ -431,7 +431,7 @@ void run_pipeline_test() {
     expect(scratch.max_chunk_rows == 0 && scratch.a1 == nullptr && scratch.impl == nullptr,
            "scratch_destroy left state behind");
 
-    // Case D: the c1_f32 path (ALIA_Q4E_PREFILL_EXPERT_XMX_C1_F32=1). With
+    // Case D: the c1_f32 path (AILA_Q4E_PREFILL_EXPERT_XMX_C1_F32=1). With
     // aurex::grouped_swiglu_gemm_bf16 fused in FP32 GRF accumulators on Case A,
     // both Case A (fused) and Case D (explicit f32 c1 + submit_swiglu_f32)
     // evaluate SiLU(Gate)*Up in FP32 and should match closely within the 0.03
@@ -461,7 +461,7 @@ void run_pipeline_test() {
     set_c1_f32_env("");
 
     // Case E: the storage-precision tightening
-    // (ALIA_Q4E_PREFILL_EXPERT_XMX_W_F16=1).  The scratch must latch fp16
+    // (AILA_Q4E_PREFILL_EXPERT_XMX_W_F16=1).  The scratch must latch fp16
     // weight banks / a1 / a2 plus the implied f32 c1 (both oneDNN GEMMs run
     // f16 x f16 -> f32), and the same chunk_a plan must land tighter to the
     // fp64 reference than the bf16-storage arm (case A).  The reference rounds
@@ -508,12 +508,12 @@ void run_production_bench() {
     const size_t gu_blocks = size_t(2) * kI * kH / 64;
     const size_t dn_blocks = size_t(kH) * kI / 64;
 
-    Tensor gu_pack = Tensor::allocate(ctx, {int64_t(kB * gu_packed_bytes)}, alia::DType::u8);
-    Tensor dn_pack = Tensor::allocate(ctx, {int64_t(kB * dn_packed_bytes)}, alia::DType::u8);
-    Tensor gu_codes = Tensor::allocate(ctx, {int64_t(kB * gu_blocks)}, alia::DType::u8);
-    Tensor dn_codes = Tensor::allocate(ctx, {int64_t(kB * dn_blocks)}, alia::DType::u8);
-    Tensor gu_nabs = Tensor::allocate(ctx, {int64_t(kB * (gu_blocks / 256))}, alia::DType::f32);
-    Tensor dn_nabs = Tensor::allocate(ctx, {int64_t(kB * (dn_blocks / 256))}, alia::DType::f32);
+    Tensor gu_pack = Tensor::allocate(ctx, {int64_t(kB * gu_packed_bytes)}, aila::DType::u8);
+    Tensor dn_pack = Tensor::allocate(ctx, {int64_t(kB * dn_packed_bytes)}, aila::DType::u8);
+    Tensor gu_codes = Tensor::allocate(ctx, {int64_t(kB * gu_blocks)}, aila::DType::u8);
+    Tensor dn_codes = Tensor::allocate(ctx, {int64_t(kB * dn_blocks)}, aila::DType::u8);
+    Tensor gu_nabs = Tensor::allocate(ctx, {int64_t(kB * (gu_blocks / 256))}, aila::DType::f32);
+    Tensor dn_nabs = Tensor::allocate(ctx, {int64_t(kB * (dn_blocks / 256))}, aila::DType::f32);
     std::vector<float> qmap(256, 0.01f);
     Tensor qmap_dev = upload(ctx, qmap);
     ctx.queue().fill<uint8_t>(gu_pack.data_as<uint8_t>(), 0x53u, kB * gu_packed_bytes);
@@ -546,8 +546,8 @@ void run_production_bench() {
     Tensor bases_d = upload(ctx, bases);
     Tensor tok_d = upload(ctx, tok_ids);
     Tensor rank_d = upload(ctx, ranks);
-    Tensor x_d = Tensor::allocate(ctx, {int64_t(kTokens) * kH}, alia::DType::bf16);
-    Tensor acc_d = Tensor::allocate(ctx, {int64_t(kTokens) * kTopK * kH}, alia::DType::f32);
+    Tensor x_d = Tensor::allocate(ctx, {int64_t(kTokens) * kH}, aila::DType::bf16);
+    Tensor acc_d = Tensor::allocate(ctx, {int64_t(kTokens) * kTopK * kH}, aila::DType::f32);
     ctx.queue().fill<bf16>(x_d.data_as<bf16>(), bf16(0.05f), size_t(kTokens) * kH);
     ctx.queue().fill<float>(acc_d.data_as<float>(), 0.0f, size_t(kTokens) * kTopK * kH);
 
@@ -594,9 +594,9 @@ int main(int argc, char** argv) {
         }
         run_pipeline_test();
     } catch (const std::exception& error) {
-        std::cerr << "AliaMoeExpertXmxTests: failed: " << error.what() << "\n";
+        std::cerr << "AilaMoeExpertXmxTests: failed: " << error.what() << "\n";
         return 1;
     }
-    std::cout << "AliaMoeExpertXmxTests: passed\n";
+    std::cout << "AilaMoeExpertXmxTests: passed\n";
     return 0;
 }

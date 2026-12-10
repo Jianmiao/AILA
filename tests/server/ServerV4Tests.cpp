@@ -74,9 +74,9 @@ void ExpectThrows(Fn&& fn, const std::string& message) {
 }
 
 void TestServerLog() {
-    using namespace alia::server;
+    using namespace aila::server;
     ServerLog log(3, false);
-    log.SetLevel(alia::LogLevel::Debug);
+    log.SetLevel(aila::LogLevel::Debug);
 
     log.Verbose("server", "should be filtered");
     log.Debug("server", "dbg 1");
@@ -93,11 +93,11 @@ void TestServerLog() {
     Expect(all[2].seq == 4 && all[2].level == "error" && all[2].source == "config",
            "Last retained entry mismatch");
 
-    const auto sinceTwo = log.Query(2, 10, alia::LogLevel::Warning);
+    const auto sinceTwo = log.Query(2, 10, aila::LogLevel::Warning);
     Expect(sinceTwo.size() == 2, "since=2 & level>=warning should return 2 entries");
     Expect(sinceTwo[0].seq == 3 && sinceTwo[1].seq == 4, "Filtered seq mismatch");
 
-    const auto tmpFile = std::filesystem::temp_directory_path() / "alia_server_log_test.log";
+    const auto tmpFile = std::filesystem::temp_directory_path() / "aila_server_log_test.log";
     std::error_code ec;
     std::filesystem::remove(tmpFile, ec);
     std::string err;
@@ -114,15 +114,15 @@ void TestServerLog() {
     Expect(content.find("] [INFO] [server] disk line hello\n") != std::string::npos,
            "Log file line format mismatch: " + content);
 
-    Expect(TryParseLogLevel("VERBOSE") == alia::LogLevel::Verbose, "TryParseLogLevel verbose");
-    Expect(TryParseLogLevel("warn") == alia::LogLevel::Warning, "TryParseLogLevel warn");
+    Expect(TryParseLogLevel("VERBOSE") == aila::LogLevel::Verbose, "TryParseLogLevel verbose");
+    Expect(TryParseLogLevel("warn") == aila::LogLevel::Warning, "TryParseLogLevel warn");
     Expect(!TryParseLogLevel("bogus").has_value(), "TryParseLogLevel invalid");
-    Expect(ClampWorkerLogLevel(-5) == alia::LogLevel::Verbose, "ClampWorkerLogLevel low");
-    Expect(ClampWorkerLogLevel(99) == alia::LogLevel::Error, "ClampWorkerLogLevel high");
+    Expect(ClampWorkerLogLevel(-5) == aila::LogLevel::Verbose, "ClampWorkerLogLevel low");
+    Expect(ClampWorkerLogLevel(99) == aila::LogLevel::Error, "ClampWorkerLogLevel high");
 }
 
 void TestServerConfigAndEnv() {
-    using namespace alia::server;
+    using namespace aila::server;
     PersistentServerConfig cfg;
     const std::string patch = R"({
         "immediate": {
@@ -135,7 +135,7 @@ void TestServerConfigAndEnv() {
             "asr_max_seq": 2048,
             "tts_max_seq": 1024,
             "env": {
-                "ALIA_Q4E_MTP_WIDTH": "3",
+                "AILA_Q4E_MTP_WIDTH": "3",
                 "UR_L0_BATCH_SIZE": "64"
             }
         }
@@ -180,48 +180,48 @@ void TestServerConfigAndEnv() {
             Expect(item["scrubbed"].asBool(), "SYCL_CACHE_PERSISTENT must be marked scrubbed");
             foundSycl = true;
         }
-        if (key == "ALIA_Q3_DECODE_GRAPH") foundQ3Graph = true;
-        if (key == "ALIA_Q35_DECODE_GRAPH") foundQ35Graph = true;
-        if (key == "ALIA_Q35_KV_OFFLOAD") foundQ35Offload = true;
-        if (key == "ALIA_DIFFUSION_STEPS") foundDgSteps = true;
-        if (key == "ALIA_LORA_DIR" || key == "ALIA_TTS_STREAM_BATCH" ||
-            key == "ALIA_DECODE_CHUNK_SIZE" || key == "ALIA_CHAT_TEMPLATE" ||
-            key == "ALIA_DEBUG_PROMPT_TEXT") {
+        if (key == "AILA_Q3_DECODE_GRAPH") foundQ3Graph = true;
+        if (key == "AILA_Q35_DECODE_GRAPH") foundQ35Graph = true;
+        if (key == "AILA_Q35_KV_OFFLOAD") foundQ35Offload = true;
+        if (key == "AILA_DIFFUSION_STEPS") foundDgSteps = true;
+        if (key == "AILA_LORA_DIR" || key == "AILA_TTS_STREAM_BATCH" ||
+            key == "AILA_DECODE_CHUNK_SIZE" || key == "AILA_CHAT_TEMPLATE" ||
+            key == "AILA_DEBUG_PROMPT_TEXT") {
             foundDead = true;
         }
     }
     Expect(foundSycl, "SYCL_CACHE_PERSISTENT missing from EnvCatalog");
     Expect(foundQ3Graph && foundQ35Graph && foundQ35Offload, "Qwen3/3.5 toggles missing from EnvCatalog");
-    Expect(foundDgSteps, "ALIA_DIFFUSION_STEPS missing from EnvCatalog");
+    Expect(foundDgSteps, "AILA_DIFFUSION_STEPS missing from EnvCatalog");
     Expect(!foundDead, "Dead/CLI-only keys must not remain in EnvCatalog");
 
     // Precedence & passthrough test using unique test variable names.
-    _wputenv_s(L"ALIA_TEST_V4_OS", L"from_os");
-    _wputenv_s(L"ALIA_TEST_V4_CFG", L"");
+    _wputenv_s(L"AILA_TEST_V4_OS", L"from_os");
+    _wputenv_s(L"AILA_TEST_V4_CFG", L"");
     _wputenv_s(L"UR_TEST_V4_SCRUB", L"");
-    _wputenv_s(L"ALIA_WORKER_ENV_PASSTHROUGH", L"");
+    _wputenv_s(L"AILA_WORKER_ENV_PASSTHROUGH", L"");
     const std::map<std::string, std::string> cfgEnv = {
-        {"ALIA_TEST_V4_OS", "from_cfg"},
-        {"ALIA_TEST_V4_CFG", "from_cfg"},
+        {"AILA_TEST_V4_OS", "from_cfg"},
+        {"AILA_TEST_V4_CFG", "from_cfg"},
         {"UR_TEST_V4_SCRUB", "1"},
     };
     const std::map<std::string, std::string> cliEnv = {
-        {"ALIA_TEST_V4_OS", "from_cli"},
+        {"AILA_TEST_V4_OS", "from_cli"},
     };
     ApplyStartupEnvOverrides(cfgEnv, cliEnv);
-    Expect(ReadProcessEnvUtf8("ALIA_TEST_V4_OS") == "from_cli", "--env must override OS and config");
-    Expect(ReadProcessEnvUtf8("ALIA_TEST_V4_CFG") == "from_cfg", "config env must apply when unset in OS");
-    const auto pt = ReadProcessEnvUtf8("ALIA_WORKER_ENV_PASSTHROUGH");
+    Expect(ReadProcessEnvUtf8("AILA_TEST_V4_OS") == "from_cli", "--env must override OS and config");
+    Expect(ReadProcessEnvUtf8("AILA_TEST_V4_CFG") == "from_cfg", "config env must apply when unset in OS");
+    const auto pt = ReadProcessEnvUtf8("AILA_WORKER_ENV_PASSTHROUGH");
     Expect(pt.has_value() && pt->find("UR_TEST_V4_SCRUB") != std::string::npos,
-           "Scrubbed key must auto-append to ALIA_WORKER_ENV_PASSTHROUGH");
-    _wputenv_s(L"ALIA_TEST_V4_OS", L"");
-    _wputenv_s(L"ALIA_TEST_V4_CFG", L"");
+           "Scrubbed key must auto-append to AILA_WORKER_ENV_PASSTHROUGH");
+    _wputenv_s(L"AILA_TEST_V4_OS", L"");
+    _wputenv_s(L"AILA_TEST_V4_CFG", L"");
     _wputenv_s(L"UR_TEST_V4_SCRUB", L"");
-    _wputenv_s(L"ALIA_WORKER_ENV_PASSTHROUGH", L"");
+    _wputenv_s(L"AILA_WORKER_ENV_PASSTHROUGH", L"");
 }
 
 void TestMediaHelpers() {
-    using namespace alia::server;
+    using namespace aila::server;
 
     const float samples[4] = {0.0f, 1.0f, -1.0f, 0.5f};
     const std::string wav = EncodePcm16WavFromFloat(samples, 4, 24000, 1);
@@ -257,7 +257,7 @@ void TestMediaHelpers() {
 }
 
 void TestCliOpenAndRestartHelpers() {
-    using namespace alia::server;
+    using namespace aila::server;
 
     ServerOptions opts;
     ConfigPresence presence;
@@ -275,15 +275,15 @@ void TestCliOpenAndRestartHelpers() {
 
 #ifdef _WIN32
     const std::wstring cmd = BuildRestartCommandLine(
-        LR"(C:\Program Files\Alia\AliaServer.exe)",
-        LR"(C:\Program Files\Alia\alia_runtime\AliaWorker.exe)",
-        LR"(C:\Alia\alia-server.json)",
-        LR"(C:\Alia\shutdown.flag)",
-        LR"(C:\Alia\report.json)");
-    Expect(cmd.find(LR"("C:\Program Files\Alia\AliaServer.exe")") == 0, "Exe path should be quoted");
-    Expect(cmd.find(LR"(--worker "C:\Program Files\Alia\alia_runtime\AliaWorker.exe")") != std::wstring::npos,
+        LR"(C:\Program Files\Aila\AilaServer.exe)",
+        LR"(C:\Program Files\Aila\aila_runtime\AilaWorker.exe)",
+        LR"(C:\Aila\aila-server.json)",
+        LR"(C:\Aila\shutdown.flag)",
+        LR"(C:\Aila\report.json)");
+    Expect(cmd.find(LR"("C:\Program Files\Aila\AilaServer.exe")") == 0, "Exe path should be quoted");
+    Expect(cmd.find(LR"(--worker "C:\Program Files\Aila\aila_runtime\AilaWorker.exe")") != std::wstring::npos,
            "Restart command line must include quoted --worker");
-    Expect(cmd.find(LR"(--config C:\Alia\alia-server.json)") != std::wstring::npos,
+    Expect(cmd.find(LR"(--config C:\Aila\aila-server.json)") != std::wstring::npos,
            "Restart command line must include --config");
     Expect(cmd.find(L"--shutdown-file") != std::wstring::npos && cmd.find(L"--report") != std::wstring::npos,
            "Restart command line must preserve --shutdown-file and --report");
@@ -291,10 +291,10 @@ void TestCliOpenAndRestartHelpers() {
            cmd.find(L"--model") == std::wstring::npos && cmd.find(L"--open") == std::wstring::npos,
            "Restart command line must omit --port/--host/--model/--open so saved config is authoritative");
 
-    _wputenv_s(L"ALIA_TEST_PRISTINE_BEFORE", L"keep_me");
-    _wputenv_s(L"ALIA_TEST_PRISTINE_AFTER", L"");
+    _wputenv_s(L"AILA_TEST_PRISTINE_BEFORE", L"keep_me");
+    _wputenv_s(L"AILA_TEST_PRISTINE_AFTER", L"");
     const auto block = CaptureEnvironmentBlock();
-    _wputenv_s(L"ALIA_TEST_PRISTINE_AFTER", L"mutated_later");
+    _wputenv_s(L"AILA_TEST_PRISTINE_AFTER", L"mutated_later");
     Expect(block.size() >= 2 && block[block.size() - 1] == L'\0' && block[block.size() - 2] == L'\0',
            "Captured environment block must be double-NUL terminated");
     std::wstring joined;
@@ -302,49 +302,49 @@ void TestCliOpenAndRestartHelpers() {
         joined.append(p);
         joined.push_back(L'\n');
     }
-    Expect(joined.find(L"ALIA_TEST_PRISTINE_BEFORE=keep_me\n") != std::wstring::npos,
+    Expect(joined.find(L"AILA_TEST_PRISTINE_BEFORE=keep_me\n") != std::wstring::npos,
            "Captured environment block missing pre-existing variable");
-    Expect(joined.find(L"ALIA_TEST_PRISTINE_AFTER=") == std::wstring::npos,
+    Expect(joined.find(L"AILA_TEST_PRISTINE_AFTER=") == std::wstring::npos,
            "Captured environment block must not reflect later _wputenv_s mutations");
 #else
     const auto args = BuildRestartArguments(
-        "/opt/Alia Server/AliaServer",
-        "/opt/Alia Server/alia_runtime/AliaWorker",
-        "/srv/alia/alia-server.json",
-        "/srv/alia/shutdown.flag",
-        "/srv/alia/report.json");
-    Expect(!args.empty() && args[0] == "/opt/Alia Server/AliaServer", "argv[0] must be the server path");
+        "/opt/Aila Server/AilaServer",
+        "/opt/Aila Server/aila_runtime/AilaWorker",
+        "/srv/aila/aila-server.json",
+        "/srv/aila/shutdown.flag",
+        "/srv/aila/report.json");
+    Expect(!args.empty() && args[0] == "/opt/Aila Server/AilaServer", "argv[0] must be the server path");
     auto hasPair = [&](const std::string& flag, const std::string& value) {
         for (size_t i = 0; i + 1 < args.size(); ++i)
             if (args[i] == flag && args[i + 1] == value) return true;
         return false;
     };
-    Expect(hasPair("--worker", "/opt/Alia Server/alia_runtime/AliaWorker"), "Restart argv must include --worker");
-    Expect(hasPair("--config", "/srv/alia/alia-server.json"), "Restart argv must include --config");
-    Expect(hasPair("--shutdown-file", "/srv/alia/shutdown.flag") && hasPair("--report", "/srv/alia/report.json"),
+    Expect(hasPair("--worker", "/opt/Aila Server/aila_runtime/AilaWorker"), "Restart argv must include --worker");
+    Expect(hasPair("--config", "/srv/aila/aila-server.json"), "Restart argv must include --config");
+    Expect(hasPair("--shutdown-file", "/srv/aila/shutdown.flag") && hasPair("--report", "/srv/aila/report.json"),
            "Restart argv must preserve --shutdown-file and --report");
     for (const auto& arg : args)
         Expect(arg != "--port" && arg != "--host" && arg != "--model" && arg != "--open",
                "Restart argv must omit --port/--host/--model/--open so saved config is authoritative");
 
-    _wputenv_s(L"ALIA_TEST_PRISTINE_BEFORE", L"keep_me");
-    _wputenv_s(L"ALIA_TEST_PRISTINE_AFTER", L"");
+    _wputenv_s(L"AILA_TEST_PRISTINE_BEFORE", L"keep_me");
+    _wputenv_s(L"AILA_TEST_PRISTINE_AFTER", L"");
     const auto block = CaptureEnvironmentBlock();
-    _wputenv_s(L"ALIA_TEST_PRISTINE_AFTER", L"mutated_later");
+    _wputenv_s(L"AILA_TEST_PRISTINE_AFTER", L"mutated_later");
     bool sawBefore = false, sawAfter = false;
     for (const auto& entry : block) {
-        if (entry == "ALIA_TEST_PRISTINE_BEFORE=keep_me") sawBefore = true;
-        if (entry.rfind("ALIA_TEST_PRISTINE_AFTER=", 0) == 0) sawAfter = true;
+        if (entry == "AILA_TEST_PRISTINE_BEFORE=keep_me") sawBefore = true;
+        if (entry.rfind("AILA_TEST_PRISTINE_AFTER=", 0) == 0) sawAfter = true;
     }
     Expect(sawBefore, "Captured environment missing pre-existing variable");
     Expect(!sawAfter, "Captured environment must not reflect later mutations");
 #endif
-    _wputenv_s(L"ALIA_TEST_PRISTINE_BEFORE", L"");
-    _wputenv_s(L"ALIA_TEST_PRISTINE_AFTER", L"");
+    _wputenv_s(L"AILA_TEST_PRISTINE_BEFORE", L"");
+    _wputenv_s(L"AILA_TEST_PRISTINE_AFTER", L"");
 }
 
 void TestCorsAndApiKeyAuth() {
-    using namespace alia::server;
+    using namespace aila::server;
 
     // Constant-time equality and Bearer header parsing.
     Expect(ConstantTimeEqual("", ""), "ConstantTimeEqual empty");
@@ -370,7 +370,7 @@ void TestCorsAndApiKeyAuth() {
     Expect(IsValidCorsOrigin("OFF") && !IsCorsEnabled("OFF"), "OFF disables CORS");
     Expect(!IsValidCorsOrigin("") && !IsValidCorsOrigin("http://bad origin") && !IsValidCorsOrigin("http://bad\n"),
            "Invalid CORS origins rejected");
-    Expect(IsValidApiKey("") && IsValidApiKey("sk-alia-123"), "Valid API keys accepted");
+    Expect(IsValidApiKey("") && IsValidApiKey("sk-aila-123"), "Valid API keys accepted");
     Expect(!IsValidApiKey("bad\nkey") && !IsValidApiKey("bad\rkey") && !IsValidApiKey(std::string_view("bad\0key", 7)),
            "Control chars in API key rejected");
 
@@ -406,7 +406,7 @@ void TestCorsAndApiKeyAuth() {
            "ToJson preserves api_key for disk persistence");
 
     const Json::Value apiPayload = BuildApiConfigPayload(
-        std::filesystem::path(L"C:\\Alia\\alia-server.json"),
+        std::filesystem::path(L"C:\\Aila\\aila-server.json"),
         true, true, active, saved, 32768, 4096);
     Expect(!apiPayload["active"]["restart_required"].isMember("api_key"),
            "BuildApiConfigPayload must omit active api_key");
@@ -439,7 +439,7 @@ void TestCorsAndApiKeyAuth() {
 }
 
 void TestForcedAlignerConfigAndPayload() {
-    using namespace alia::server;
+    using namespace aila::server;
 
     Expect(IsValidBackend("qwen3_forced_aligner"), "qwen3_forced_aligner must be valid backend");
 
@@ -480,8 +480,8 @@ void TestForcedAlignerConfigAndPayload() {
 }
 
 void TestModelSpecBackendInference() {
-    using namespace alia::server;
-    const auto base = std::filesystem::temp_directory_path() / "alia_v4_modelspec_test";
+    using namespace aila::server;
+    const auto base = std::filesystem::temp_directory_path() / "aila_v4_modelspec_test";
     std::error_code ec;
     std::filesystem::remove_all(base, ec);
     std::filesystem::create_directories(base, ec);
@@ -553,7 +553,7 @@ void TestModelSpecBackendInference() {
         R"("input_width":640,"input_height":640,"num_classes":1,"reg_max":1,"end2end":true,)" +
         R"("dtype":"float16","strides":[8,16,32],"class_names":["person"],"topology_sha256":")" + topoHash + R"("})");
     (void)writeJson("yolo", "manifest.json",
-        std::string(R"({"format":"alia-yolo26-conversion","format_version":1,"scale":"n","num_classes":1,"topology_sha256":")") +
+        std::string(R"({"format":"aila-yolo26-conversion","format_version":1,"scale":"n","num_classes":1,"topology_sha256":")") +
         topoHash + R"("})");
     Expect(InferServerBackendFromModelDir(yolo) == std::optional<std::string>("yolo26"),
            "YOLO26 manifest should infer yolo26");
@@ -591,7 +591,7 @@ void TestModelSpecBackendInference() {
 }
 
 void TestCliUsageAlignmentModelIdAndResolution() {
-    using namespace alia::server;
+    using namespace aila::server;
 
     // 1. Every CLI flag listed in ServerCliUsage() must be recognized by ParseServerCliArgs.
     const std::string usage = ServerCliUsage();
@@ -621,7 +621,7 @@ void TestCliUsageAlignmentModelIdAndResolution() {
            "Usage must document core flags");
 
     auto dummyValueForFlag = [](std::string_view flag) -> std::string {
-        if (flag == "--env") return "ALIA_TEST_DUMMY=1";
+        if (flag == "--env") return "AILA_TEST_DUMMY=1";
         if (flag == "--backend") return "auto";
         if (flag == "--kv-type") return "auto";
         if (flag == "--log-level") return "info";
@@ -764,17 +764,17 @@ void TestCliUsageAlignmentModelIdAndResolution() {
            "Trailing backslash stripped before deriving model_id");
     Expect(DeriveDefaultModelId(TestPath(LR"(D:\Models\MyModel-VL\checkpoint\)"), "qwen35_nf4") == "MyModel-VL",
            "Generic leaf falls back to parent directory name");
-    Expect(DeriveDefaultModelId(TestPath(LR"(models\yolo26\alia\n)"), "yolo26") == "yolo26-n",
+    Expect(DeriveDefaultModelId(TestPath(LR"(models\yolo26\aila\n)"), "yolo26") == "yolo26-n",
            "YOLO26 short leaf prefixes yolo26-");
     Expect(DeriveDefaultModelId({}, "qwen3_asr") == "qwen3-asr", "Empty dir uses backend fallback");
 
     // 4. End-to-end ResolveServerStartupOptions with isolated temp config & model dirs.
-    const auto base = std::filesystem::temp_directory_path() / "alia_v4_cli_resolve_test";
+    const auto base = std::filesystem::temp_directory_path() / "aila_v4_cli_resolve_test";
     std::error_code ec;
     std::filesystem::remove_all(base, ec);
     std::filesystem::create_directories(base, ec);
 
-    const auto fakeWorker = base / "AliaFakeWorker.exe";
+    const auto fakeWorker = base / "AilaFakeWorker.exe";
     {
         std::ofstream ofs(fakeWorker, std::ios::binary | std::ios::trunc);
         ofs << "stub";
@@ -785,7 +785,7 @@ void TestCliUsageAlignmentModelIdAndResolution() {
         std::ofstream ofs(q4Dir / "config.json", std::ios::binary | std::ios::trunc);
         ofs << R"({"model_type":"qwen4_moe","quantization_config":{"quant_method":"bitsandbytes","load_in_4bit":true},"hidden_size":2048,"num_hidden_layers":48,"vocab_size":151936})";
     }
-    const auto cfgPath = base / "alia-server.json";
+    const auto cfgPath = base / "aila-server.json";
     {
         std::ofstream ofs(cfgPath, std::ios::binary | std::ios::trunc);
         ofs << R"({
@@ -952,13 +952,13 @@ void TestCliUsageAlignmentModelIdAndResolution() {
             Expect(opts.modelId == "Qwen3-ASR-0.6B-BNB-NF4", "Expected ASR dir-derived modelId");
         }
 
-        // 4e. --prefill-chunk-size and alia-server.json prefill_chunk_size propagate to ALIA_Q35_PREFILL_CHUNK
+        // 4e. --prefill-chunk-size and aila-server.json prefill_chunk_size propagate to AILA_Q35_PREFILL_CHUNK
         // without polluting options.env, while explicit --env / config env still takes precedence.
         {
             const auto q4eDir = base / "Qwen4-35B-A3B-BNB-NF4";
 
-            // CLI --prefill-chunk-size 4096 -> ALIA_Q35_PREFILL_CHUNK=4096, options.env clean
-            _wputenv_s(L"ALIA_Q35_PREFILL_CHUNK", L"");
+            // CLI --prefill-chunk-size 4096 -> AILA_Q35_PREFILL_CHUNK=4096, options.env clean
+            _wputenv_s(L"AILA_Q35_PREFILL_CHUNK", L"");
             {
                 ServerOptions opts;
                 const auto parsed = ParseServerCliArgs(std::vector<std::string>{
@@ -969,14 +969,14 @@ void TestCliUsageAlignmentModelIdAndResolution() {
                 }, opts);
                 ResolveServerStartupOptions(parsed, opts);
                 Expect(opts.prefillChunkSize == 4096, "Expected prefillChunkSize=4096");
-                Expect(ReadProcessEnvUtf8("ALIA_Q35_PREFILL_CHUNK") == "4096",
-                       "CLI --prefill-chunk-size must propagate to ALIA_Q35_PREFILL_CHUNK");
-                Expect(opts.env.count("ALIA_Q35_PREFILL_CHUNK") == 0,
+                Expect(ReadProcessEnvUtf8("AILA_Q35_PREFILL_CHUNK") == "4096",
+                       "CLI --prefill-chunk-size must propagate to AILA_Q35_PREFILL_CHUNK");
+                Expect(opts.env.count("AILA_Q35_PREFILL_CHUNK") == 0,
                        "CLI --prefill-chunk-size must not pollute options.env");
             }
 
-            // CLI --prefill-chunk-size 4096 + explicit --env ALIA_Q35_PREFILL_CHUNK=2048 -> --env wins
-            _wputenv_s(L"ALIA_Q35_PREFILL_CHUNK", L"");
+            // CLI --prefill-chunk-size 4096 + explicit --env AILA_Q35_PREFILL_CHUNK=2048 -> --env wins
+            _wputenv_s(L"AILA_Q35_PREFILL_CHUNK", L"");
             {
                 ServerOptions opts;
                 const auto parsed = ParseServerCliArgs(std::vector<std::string>{
@@ -984,14 +984,14 @@ void TestCliUsageAlignmentModelIdAndResolution() {
                     "--config", (base / "none.json").u8string(),
                     "--model", q4eDir.u8string(),
                     "--prefill-chunk-size", "4096",
-                    "--env", "ALIA_Q35_PREFILL_CHUNK=2048"
+                    "--env", "AILA_Q35_PREFILL_CHUNK=2048"
                 }, opts);
                 ResolveServerStartupOptions(parsed, opts);
-                Expect(ReadProcessEnvUtf8("ALIA_Q35_PREFILL_CHUNK") == "2048",
-                       "Explicit --env ALIA_Q35_PREFILL_CHUNK must override --prefill-chunk-size");
+                Expect(ReadProcessEnvUtf8("AILA_Q35_PREFILL_CHUNK") == "2048",
+                       "Explicit --env AILA_Q35_PREFILL_CHUNK must override --prefill-chunk-size");
             }
 
-            // alia-server.json prefill_chunk_size=3072 -> propagates to ALIA_Q35_PREFILL_CHUNK
+            // aila-server.json prefill_chunk_size=3072 -> propagates to AILA_Q35_PREFILL_CHUNK
             const auto chunkCfgPath = base / "chunk-cfg.json";
             {
                 std::ofstream out(chunkCfgPath, std::ios::binary | std::ios::trunc);
@@ -999,7 +999,7 @@ void TestCliUsageAlignmentModelIdAndResolution() {
                     << q4eDir.generic_u8string()
                     << R"(","prefill_chunk_size":3072}})";
             }
-            _wputenv_s(L"ALIA_Q35_PREFILL_CHUNK", L"8192");
+            _wputenv_s(L"AILA_Q35_PREFILL_CHUNK", L"8192");
             {
                 ServerOptions opts;
                 const auto parsed = ParseServerCliArgs(std::vector<std::string>{
@@ -1008,10 +1008,10 @@ void TestCliUsageAlignmentModelIdAndResolution() {
                 }, opts);
                 ResolveServerStartupOptions(parsed, opts);
                 Expect(opts.prefillChunkSize == 3072, "Expected prefillChunkSize=3072 from config file");
-                Expect(ReadProcessEnvUtf8("ALIA_Q35_PREFILL_CHUNK") == "3072",
-                       "alia-server.json prefill_chunk_size must propagate to ALIA_Q35_PREFILL_CHUNK");
+                Expect(ReadProcessEnvUtf8("AILA_Q35_PREFILL_CHUNK") == "3072",
+                       "aila-server.json prefill_chunk_size must propagate to AILA_Q35_PREFILL_CHUNK");
             }
-            _wputenv_s(L"ALIA_Q35_PREFILL_CHUNK", L"");
+            _wputenv_s(L"AILA_Q35_PREFILL_CHUNK", L"");
         }
 
         std::filesystem::current_path(prevCwd);
@@ -1021,17 +1021,17 @@ void TestCliUsageAlignmentModelIdAndResolution() {
         throw;
     }
 
-    _wputenv_s(L"ALIA_Q35_PREFILL_CHUNK", L"");
-    _wputenv_s(L"ALIA_Q4E_SERVER_MTP", L"");
-    _wputenv_s(L"ALIA_Q4E_MTP_DRAFT", L"");
-    _wputenv_s(L"ALIA_Q4E_MTP_MAX_CONTEXT", L"");
-    _wputenv_s(L"ALIA_INIT_WARMUP", L"");
-    _wputenv_s(L"ALIA_INIT_WARMUP_BATCH", L"");
+    _wputenv_s(L"AILA_Q35_PREFILL_CHUNK", L"");
+    _wputenv_s(L"AILA_Q4E_SERVER_MTP", L"");
+    _wputenv_s(L"AILA_Q4E_MTP_DRAFT", L"");
+    _wputenv_s(L"AILA_Q4E_MTP_MAX_CONTEXT", L"");
+    _wputenv_s(L"AILA_INIT_WARMUP", L"");
+    _wputenv_s(L"AILA_INIT_WARMUP_BATCH", L"");
     std::filesystem::remove_all(base, ec);
 }
 
 void TestMultimodalPrefixReuseHelpers() {
-    using namespace alia::server;
+    using namespace aila::server;
 
     // FIPS 180-4 test vectors for SHA-256.
     Expect(ComputeSha256Hex("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
@@ -1122,10 +1122,10 @@ int main() {
         TestModelSpecBackendInference();
         TestCliUsageAlignmentModelIdAndResolution();
         TestMultimodalPrefixReuseHelpers();
-        std::cout << "AliaServerV4Tests passed" << std::endl;
+        std::cout << "AilaServerV4Tests passed" << std::endl;
         return 0;
     } catch (const std::exception& e) {
-        std::cerr << "AliaServerV4Tests failed: " << e.what() << '\n';
+        std::cerr << "AilaServerV4Tests failed: " << e.what() << '\n';
         return 1;
     }
 }

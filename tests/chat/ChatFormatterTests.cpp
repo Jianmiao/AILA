@@ -3,7 +3,7 @@
 #include "chat/BuiltinTemplates.hpp"
 #include "chat/ChatSessionState.hpp"
 
-namespace alia::chat::test {
+namespace aila::chat::test {
 
 void run_chat_formatter_tests() {
     ChatRequest req;
@@ -23,15 +23,15 @@ void run_chat_formatter_tests() {
 
     ChatFormatTextResult rendered;
     std::string error;
-    ALIA_CHAT_EXPECT_TRUE(formatter.render_text(input, true, rendered, &error));
-    ALIA_CHAT_EXPECT_TRUE(rendered.text.find("qwen3.6-froggeric-v20") == std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(rendered.text.find("<|im_start|>user") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(rendered.text.find("<think>\n</think>") != std::string::npos);
-    ALIA_CHAT_EXPECT_EQ(rendered.template_name, std::string("qwen35-fixed-v20"));
+    AILA_CHAT_EXPECT_TRUE(formatter.render_text(input, true, rendered, &error));
+    AILA_CHAT_EXPECT_TRUE(rendered.text.find("qwen3.6-froggeric-v20") == std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(rendered.text.find("<|im_start|>user") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(rendered.text.find("<think>\n</think>") != std::string::npos);
+    AILA_CHAT_EXPECT_EQ(rendered.template_name, std::string("qwen35-fixed-v20"));
 
     ChatFormatTextResult stable;
-    ALIA_CHAT_EXPECT_TRUE(formatter.render_text(input, false, stable, &error));
-    ALIA_CHAT_EXPECT_TRUE(rendered.text.rfind(stable.text, 0) == 0);
+    AILA_CHAT_EXPECT_TRUE(formatter.render_text(input, false, stable, &error));
+    AILA_CHAT_EXPECT_TRUE(rendered.text.rfind(stable.text, 0) == 0);
 
     ChatFormatInput diffusion_input;
     diffusion_input.request = &req;
@@ -40,12 +40,12 @@ void run_chat_formatter_tests() {
     diffusion_input.bos_token = "<bos>";
     diffusion_input.eos_token = "<eos>";
     ChatFormatTextResult diffusion_rendered;
-    ALIA_CHAT_EXPECT_TRUE(
+    AILA_CHAT_EXPECT_TRUE(
         formatter.render_text(diffusion_input, true, diffusion_rendered, &error));
-    ALIA_CHAT_EXPECT_EQ(
+    AILA_CHAT_EXPECT_EQ(
         diffusion_rendered.text,
         std::string("<bos><|turn>user\nhello<turn|>\n<|turn>model\n"));
-    ALIA_CHAT_EXPECT_EQ(diffusion_rendered.template_name,
+    AILA_CHAT_EXPECT_EQ(diffusion_rendered.template_name,
                         std::string("diffusion-gemma-text"));
 
     ChatSessionState session;
@@ -57,24 +57,24 @@ void run_chat_formatter_tests() {
     session.add_assistant_result(assistant, true);
 
     ChatRequest preserved = session.to_request();
-    ALIA_CHAT_EXPECT_EQ(preserved.messages.size(), static_cast<size_t>(3));
-    ALIA_CHAT_EXPECT_EQ(preserved.messages[0].content[0].text, std::string("Be brief."));
-    ALIA_CHAT_EXPECT_EQ(preserved.messages[2].reasoning_content, std::string("simple arithmetic"));
-    ALIA_CHAT_EXPECT_EQ(session.message_count_without_system(), static_cast<size_t>(2));
-    ALIA_CHAT_EXPECT_EQ(session.turn_count(), static_cast<size_t>(1));
+    AILA_CHAT_EXPECT_EQ(preserved.messages.size(), static_cast<size_t>(3));
+    AILA_CHAT_EXPECT_EQ(preserved.messages[0].content[0].text, std::string("Be brief."));
+    AILA_CHAT_EXPECT_EQ(preserved.messages[2].reasoning_content, std::string("simple arithmetic"));
+    AILA_CHAT_EXPECT_EQ(session.message_count_without_system(), static_cast<size_t>(2));
+    AILA_CHAT_EXPECT_EQ(session.turn_count(), static_cast<size_t>(1));
 
     ChatRequest stripped = session.to_request_without_reasoning();
-    ALIA_CHAT_EXPECT_EQ(stripped.messages[2].reasoning_content, std::string(""));
+    AILA_CHAT_EXPECT_EQ(stripped.messages[2].reasoning_content, std::string(""));
 
     session.add_user_text("next");
-    ALIA_CHAT_EXPECT_EQ(session.message_count_without_system(), static_cast<size_t>(3));
-    ALIA_CHAT_EXPECT_TRUE(session.drop_oldest_turn());
+    AILA_CHAT_EXPECT_EQ(session.message_count_without_system(), static_cast<size_t>(3));
+    AILA_CHAT_EXPECT_TRUE(session.drop_oldest_turn());
     ChatRequest after_drop = session.to_request();
-    ALIA_CHAT_EXPECT_EQ(after_drop.messages.size(), static_cast<size_t>(2));
-    ALIA_CHAT_EXPECT_EQ(after_drop.messages[1].content[0].text, std::string("next"));
-    ALIA_CHAT_EXPECT_TRUE(session.remove_last_user_message());
-    ALIA_CHAT_EXPECT_EQ(session.message_count_without_system(), static_cast<size_t>(0));
-    ALIA_CHAT_EXPECT_TRUE(!session.drop_oldest_turn());
+    AILA_CHAT_EXPECT_EQ(after_drop.messages.size(), static_cast<size_t>(2));
+    AILA_CHAT_EXPECT_EQ(after_drop.messages[1].content[0].text, std::string("next"));
+    AILA_CHAT_EXPECT_TRUE(session.remove_last_user_message());
+    AILA_CHAT_EXPECT_EQ(session.message_count_without_system(), static_cast<size_t>(0));
+    AILA_CHAT_EXPECT_TRUE(!session.drop_oldest_turn());
 
     ChatRequest tool_none_req;
     ChatMessage tool_user;
@@ -97,9 +97,9 @@ void run_chat_formatter_tests() {
     tool_none_input.eos_token = "<|im_end|>";
 
     ChatFormatTextResult tool_none_rendered;
-    ALIA_CHAT_EXPECT_TRUE(formatter.render_text(tool_none_input, true, tool_none_rendered, &error));
-    ALIA_CHAT_EXPECT_TRUE(tool_none_rendered.text.find("<tools>") == std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(tool_none_rendered.text.find("search") == std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(formatter.render_text(tool_none_input, true, tool_none_rendered, &error));
+    AILA_CHAT_EXPECT_TRUE(tool_none_rendered.text.find("<tools>") == std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(tool_none_rendered.text.find("search") == std::string::npos);
 
     ChatRequest tool_required_req = tool_none_req;
     tool_required_req.tool_choice = ToolChoice::Required;
@@ -108,14 +108,14 @@ void run_chat_formatter_tests() {
     tool_required_input.request = &tool_required_req;
 
     ChatFormatTextResult tool_required_rendered;
-    ALIA_CHAT_EXPECT_TRUE(formatter.render_text(tool_required_input, true, tool_required_rendered, &error));
-    ALIA_CHAT_EXPECT_TRUE(
+    AILA_CHAT_EXPECT_TRUE(formatter.render_text(tool_required_input, true, tool_required_rendered, &error));
+    AILA_CHAT_EXPECT_TRUE(
         tool_required_rendered.text.find("You MUST call at least one available tool.") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(
+    AILA_CHAT_EXPECT_TRUE(
         tool_required_rendered.text.find("If you have gathered all necessary data and do not need to call a tool") ==
         std::string::npos);
     const std::string forced_tool_suffix = "<|im_start|>assistant\n<think>\n</think>\n";
-    ALIA_CHAT_EXPECT_TRUE(
+    AILA_CHAT_EXPECT_TRUE(
         tool_required_rendered.text.size() >= forced_tool_suffix.size() &&
         tool_required_rendered.text.compare(
             tool_required_rendered.text.size() - forced_tool_suffix.size(),
@@ -130,10 +130,10 @@ void run_chat_formatter_tests() {
     tool_function_input.request = &tool_function_req;
 
     ChatFormatTextResult tool_function_rendered;
-    ALIA_CHAT_EXPECT_TRUE(formatter.render_text(tool_function_input, true, tool_function_rendered, &error));
-    ALIA_CHAT_EXPECT_TRUE(
+    AILA_CHAT_EXPECT_TRUE(formatter.render_text(tool_function_input, true, tool_function_rendered, &error));
+    AILA_CHAT_EXPECT_TRUE(
         tool_function_rendered.text.find("You MUST call the search tool.") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(
+    AILA_CHAT_EXPECT_TRUE(
         tool_function_rendered.text.size() >= forced_tool_suffix.size() &&
         tool_function_rendered.text.compare(
             tool_function_rendered.text.size() - forced_tool_suffix.size(),
@@ -156,9 +156,9 @@ void run_chat_formatter_tests() {
     budget_input.eos_token = "<|im_end|>";
 
     ChatFormatTextResult budget_rendered;
-    ALIA_CHAT_EXPECT_TRUE(formatter.render_text(budget_input, true, budget_rendered, &error));
-    ALIA_CHAT_EXPECT_TRUE(budget_rendered.text.find("<think>\n</think>") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(budget_rendered.text.rfind("<think>\n") !=
+    AILA_CHAT_EXPECT_TRUE(formatter.render_text(budget_input, true, budget_rendered, &error));
+    AILA_CHAT_EXPECT_TRUE(budget_rendered.text.find("<think>\n</think>") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(budget_rendered.text.rfind("<think>\n") !=
                           budget_rendered.text.size() - std::string("<think>\n").size());
 
     // Reasoning effort capability detection & resolution across Qwen4, Qwen3.8, and plain templates.
@@ -196,32 +196,32 @@ void run_chat_formatter_tests() {
         "{%- if add_generation_prompt -%}{{- '<|im_start|>assistant\\n' -}}{%- if enable_thinking is defined and enable_thinking is false -%}{{- '<think>\\n\\n</think>\\n\\n' -}}{%- else -%}{{- '<think>\\n' -}}{%- endif -%}{%- endif -%}";
 
     const auto q4_caps = inspect_reasoning_effort_capabilities(qwen4_effort_tpl);
-    ALIA_CHAT_EXPECT_TRUE(q4_caps.supported);
-    ALIA_CHAT_EXPECT_TRUE(q4_caps.accepts_off_in_template);
-    ALIA_CHAT_EXPECT_EQ(q4_caps.default_level, std::string("high"));
-    ALIA_CHAT_EXPECT_EQ(q4_caps.levels.size(), size_t(3));
-    ALIA_CHAT_EXPECT_EQ(q4_caps.levels[0], std::string("low"));
-    ALIA_CHAT_EXPECT_EQ(q4_caps.levels[1], std::string("high"));
-    ALIA_CHAT_EXPECT_EQ(q4_caps.levels[2], std::string("xhigh"));
-    ALIA_CHAT_EXPECT_EQ(resolve_template_reasoning_effort(q4_caps, "medium").value_or(""), std::string("high"));
-    ALIA_CHAT_EXPECT_EQ(resolve_template_reasoning_effort(q4_caps, "minimal").value_or(""), std::string("low"));
-    ALIA_CHAT_EXPECT_EQ(resolve_template_reasoning_effort(q4_caps, "max").value_or(""), std::string("xhigh"));
-    ALIA_CHAT_EXPECT_TRUE(!resolve_template_reasoning_effort(q4_caps, "off").has_value());
+    AILA_CHAT_EXPECT_TRUE(q4_caps.supported);
+    AILA_CHAT_EXPECT_TRUE(q4_caps.accepts_off_in_template);
+    AILA_CHAT_EXPECT_EQ(q4_caps.default_level, std::string("high"));
+    AILA_CHAT_EXPECT_EQ(q4_caps.levels.size(), size_t(3));
+    AILA_CHAT_EXPECT_EQ(q4_caps.levels[0], std::string("low"));
+    AILA_CHAT_EXPECT_EQ(q4_caps.levels[1], std::string("high"));
+    AILA_CHAT_EXPECT_EQ(q4_caps.levels[2], std::string("xhigh"));
+    AILA_CHAT_EXPECT_EQ(resolve_template_reasoning_effort(q4_caps, "medium").value_or(""), std::string("high"));
+    AILA_CHAT_EXPECT_EQ(resolve_template_reasoning_effort(q4_caps, "minimal").value_or(""), std::string("low"));
+    AILA_CHAT_EXPECT_EQ(resolve_template_reasoning_effort(q4_caps, "max").value_or(""), std::string("xhigh"));
+    AILA_CHAT_EXPECT_TRUE(!resolve_template_reasoning_effort(q4_caps, "off").has_value());
 
     const auto q38_caps = inspect_reasoning_effort_capabilities(qwen38_effort_tpl);
-    ALIA_CHAT_EXPECT_TRUE(q38_caps.supported);
-    ALIA_CHAT_EXPECT_TRUE(!q38_caps.accepts_off_in_template);
-    ALIA_CHAT_EXPECT_EQ(q38_caps.default_level, std::string("xhigh"));
-    ALIA_CHAT_EXPECT_EQ(q38_caps.levels.size(), size_t(3));
-    ALIA_CHAT_EXPECT_EQ(q38_caps.levels[0], std::string("low"));
-    ALIA_CHAT_EXPECT_EQ(q38_caps.levels[1], std::string("medium"));
-    ALIA_CHAT_EXPECT_EQ(q38_caps.levels[2], std::string("xhigh"));
-    ALIA_CHAT_EXPECT_EQ(resolve_template_reasoning_effort(q38_caps, "high").value_or(""), std::string("xhigh"));
-    ALIA_CHAT_EXPECT_EQ(resolve_template_reasoning_effort(q38_caps, "medium").value_or(""), std::string("medium"));
+    AILA_CHAT_EXPECT_TRUE(q38_caps.supported);
+    AILA_CHAT_EXPECT_TRUE(!q38_caps.accepts_off_in_template);
+    AILA_CHAT_EXPECT_EQ(q38_caps.default_level, std::string("xhigh"));
+    AILA_CHAT_EXPECT_EQ(q38_caps.levels.size(), size_t(3));
+    AILA_CHAT_EXPECT_EQ(q38_caps.levels[0], std::string("low"));
+    AILA_CHAT_EXPECT_EQ(q38_caps.levels[1], std::string("medium"));
+    AILA_CHAT_EXPECT_EQ(q38_caps.levels[2], std::string("xhigh"));
+    AILA_CHAT_EXPECT_EQ(resolve_template_reasoning_effort(q38_caps, "high").value_or(""), std::string("xhigh"));
+    AILA_CHAT_EXPECT_EQ(resolve_template_reasoning_effort(q38_caps, "medium").value_or(""), std::string("medium"));
 
     const auto plain_caps = inspect_reasoning_effort_capabilities(qwen35_fixed_chat_template());
-    ALIA_CHAT_EXPECT_TRUE(!plain_caps.supported);
-    ALIA_CHAT_EXPECT_TRUE(plain_caps.levels.empty());
+    AILA_CHAT_EXPECT_TRUE(!plain_caps.supported);
+    AILA_CHAT_EXPECT_TRUE(plain_caps.levels.empty());
 
     // Render Qwen4 template across low / xhigh / medium(->high) / off / disabled-conflict-safe
     auto render_effort = [&](const std::string& tpl, std::optional<bool> enable_thinking,
@@ -238,26 +238,26 @@ void run_chat_formatter_tests() {
         in.tokenizer_chat_template = tpl;
         ChatFormatTextResult out;
         std::string err;
-        ALIA_CHAT_EXPECT_TRUE(formatter.render_text(in, true, out, &err));
+        AILA_CHAT_EXPECT_TRUE(formatter.render_text(in, true, out, &err));
         return out.text;
     };
 
-    ALIA_CHAT_EXPECT_TRUE(render_effort(qwen4_effort_tpl, true, "low").find("Reasoning effort is set to low.") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(render_effort(qwen4_effort_tpl, true, "xhigh").find("Reasoning effort is set to xhigh.") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(render_effort(qwen4_effort_tpl, true, "medium").find("Reasoning effort is set to high.") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(render_effort(qwen4_effort_tpl, std::nullopt, "off").find("Reasoning effort is set to off.") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(render_effort(qwen4_effort_tpl, false, "high").find("Reasoning effort is set to off.") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(render_effort(qwen4_effort_tpl, true, "xhigh", 0).find("Reasoning effort is set to off.") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(render_effort(qwen4_effort_tpl, true, "low").find("Reasoning effort is set to low.") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(render_effort(qwen4_effort_tpl, true, "xhigh").find("Reasoning effort is set to xhigh.") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(render_effort(qwen4_effort_tpl, true, "medium").find("Reasoning effort is set to high.") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(render_effort(qwen4_effort_tpl, std::nullopt, "off").find("Reasoning effort is set to off.") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(render_effort(qwen4_effort_tpl, false, "high").find("Reasoning effort is set to off.") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(render_effort(qwen4_effort_tpl, true, "xhigh", 0).find("Reasoning effort is set to off.") != std::string::npos);
 
-    ALIA_CHAT_EXPECT_TRUE(render_effort(qwen38_effort_tpl, true, "low").find("EFFORT:LOW") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(render_effort(qwen38_effort_tpl, true, "medium").find("EFFORT:") == std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(render_effort(qwen38_effort_tpl, true, "high").find("EFFORT:XHIGH") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(render_effort(qwen38_effort_tpl, true, std::nullopt).find("EFFORT:XHIGH") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(render_effort(qwen38_effort_tpl, false, "xhigh").find("<think>\n\n</think>\n\n") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(render_effort(qwen38_effort_tpl, true, "low").find("EFFORT:LOW") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(render_effort(qwen38_effort_tpl, true, "medium").find("EFFORT:") == std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(render_effort(qwen38_effort_tpl, true, "high").find("EFFORT:XHIGH") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(render_effort(qwen38_effort_tpl, true, std::nullopt).find("EFFORT:XHIGH") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(render_effort(qwen38_effort_tpl, false, "xhigh").find("<think>\n\n</think>\n\n") != std::string::npos);
 }
 
-} // namespace alia::chat::test
+} // namespace aila::chat::test
 
 void run_chat_formatter_tests() {
-    alia::chat::test::run_chat_formatter_tests();
+    aila::chat::test::run_chat_formatter_tests();
 }

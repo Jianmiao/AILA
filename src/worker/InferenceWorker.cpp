@@ -16,7 +16,7 @@
 #include <thread>
 #include <utility>
 
-namespace alia::worker {
+namespace aila::worker {
 namespace {
 
 namespace wire = ipc::v2;
@@ -962,7 +962,7 @@ struct InferenceWorker::State : std::enable_shared_from_this<State> {
                 case wire::Method::WorkerSetLogLevel: {
                     // Profiling's threshold is synchronized independently of
                     // GPU execution. No lifecycle/GPU work or caller callback.
-                    alia::set_log_level(static_cast<alia::LogLevel>(command.logLevel));
+                    aila::set_log_level(static_cast<aila::LogLevel>(command.logLevel));
                     minimumLogLevel.store(command.logLevel);
                     auto response = ResponseFor(*input);
                     response.logLevel = command.logLevel;
@@ -1365,4 +1365,4 @@ std::string InferenceWorker::FailureMessage() const { std::lock_guard<std::mutex
 ipc::v2::Limits InferenceWorker::Limits() const { std::lock_guard<std::mutex> lock(state->inputMutex); return state->limits; }
 void InferenceWorker::Stop() noexcept { if (state) state->Stop(); }
 
-} // namespace alia::worker
+} // namespace aila::worker

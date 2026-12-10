@@ -10,7 +10,7 @@
 #include <string>
 #include <string_view>
 
-namespace alia::worker {
+namespace aila::worker {
 
 struct InferenceModelOptions {
     int maxSequenceLength = 4096;
@@ -92,4 +92,4 @@ private:
     std::shared_ptr<State> state;
 };
 
-} // namespace alia::worker
+} // namespace aila::worker

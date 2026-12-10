@@ -14,8 +14,8 @@
 //
 // Zero model files: slots, codes, nested absmax and activations are synthetic.
 //
-// Build:  AliaQwen4ExpDecodeMoeBench (CMakeLists.txt)
-// Run:    build-refactor/AliaQwen4ExpDecodeMoeBench.exe --experts 10,20
+// Build:  AilaQwen4ExpDecodeMoeBench (CMakeLists.txt)
+// Run:    build-refactor/AilaQwen4ExpDecodeMoeBench.exe --experts 10,20
 // Gate:   kernel-level >= 3% at two shapes (charter sec 5.3); the e2e
 //         projection is printed by the coordinator, not by this tool.
 

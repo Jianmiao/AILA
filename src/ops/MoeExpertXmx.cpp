@@ -64,7 +64,7 @@ XmxCache& cache_of(MoeExpertXmxScratch& s) {
 // NF4 -> bf16/fp16 dequant of a whole chunk: 1 work-item = 1 uint32 (8 codes)
 // plus a vec8 store, wgu written [B][2I][H] and wdn [B][H][I] in the packed
 // [N][K] linear order (no transpose; the GEMM takes the strided view).  w_t is
-// bf16 by default and sycl::half under ALIA_Q4E_PREFILL_EXPERT_XMX_W_F16; the
+// bf16 by default and sycl::half under AILA_Q4E_PREFILL_EXPERT_XMX_W_F16; the
 // f32 product takes one rounding into that storage type.
 template <typename w_t>
 sycl::event submit_dequant(Context& ctx, const MoeExpertXmxScratch& s,
@@ -189,7 +189,7 @@ sycl::event submit_dequant(Context& ctx, const MoeExpertXmxScratch& s,
 
 // a1[b][m][h] = x[token(member b, row m)][h]; padded rows are zero filled.
 // x_t is bf16 by default (verbatim vec8 row copy) and sycl::half under
-// ALIA_Q4E_PREFILL_EXPERT_XMX_W_F16, where the bf16 x row converts element-wise
+// AILA_Q4E_PREFILL_EXPERT_XMX_W_F16, where the bf16 x row converts element-wise
 // (8 lanes per vec8, the bf16 mantissa is exactly representable in fp16).
 template <typename x_t>
 sycl::event submit_gather(Context& ctx, const MoeExpertXmxScratch& s,
@@ -268,7 +268,7 @@ sycl::event submit_gather(Context& ctx, const MoeExpertXmxScratch& s,
 // math, same launch shape and the same gate=[0, I) / up=[I, 2I) column split,
 // but the gate_up tile is the f32 c1 buffer, so the SwiGLU input keeps the XMX
 // accumulator's precision.  out_t is the down GEMM's A input type: bf16 by
-// default and sycl::half under ALIA_Q4E_PREFILL_EXPERT_XMX_W_F16.
+// default and sycl::half under AILA_Q4E_PREFILL_EXPERT_XMX_W_F16.
 template <typename out_t>
 sycl::event submit_swiglu_f32(Context& ctx, const float* gate_up, out_t* out,
                               int total_rows, int intermediate) {
@@ -479,7 +479,7 @@ void submit_chunk_gemm(Context& ctx, const MoeExpertXmxScratch& s, const XmxPrim
 }
 
 // The dtype-typed half of moe_expert_xmx_prefill_chunk: xmx_t is bf16 by
-// default and sycl::half under ALIA_Q4E_PREFILL_EXPERT_XMX_W_F16, which latches
+// default and sycl::half under AILA_Q4E_PREFILL_EXPERT_XMX_W_F16, which latches
 // the f32 c1 alongside it.  The f16 mode therefore always takes the f32-input
 // SwiGLU and both GEMMs are f16 x f16 -> f32.
 template <typename xmx_t>
@@ -603,8 +603,8 @@ bool moe_expert_xmx_scratch_create(Context& ctx, MoeExpertXmxScratch& s, int max
         throw std::invalid_argument(
             "moe_expert_xmx_scratch_create: rows and dimensions must be positive");
     }
-    // ALIA_Q4E_PREFILL_EXPERT_XMX_C1_F32 (int, default 0): non-zero keeps the
-    // gate_up destination in f32.  ALIA_Q4E_PREFILL_EXPERT_XMX_W_F16 (int,
+    // AILA_Q4E_PREFILL_EXPERT_XMX_C1_F32 (int, default 0): non-zero keeps the
+    // gate_up destination in f32.  AILA_Q4E_PREFILL_EXPERT_XMX_W_F16 (int,
     // default 0): non-zero stores the weight banks, a1 and a2 as fp16 (same 2
     // bytes/elem) and forces c1 to f32, so both GEMMs are f16 x f16 -> f32;
     // W_F16 wins when both flags are set.  Read per create and latched into the
@@ -612,9 +612,9 @@ bool moe_expert_xmx_scratch_create(Context& ctx, MoeExpertXmxScratch& s, int max
     // so this is a once-per-process decision in practice, while tests and
     // scratch recreation can still select the mode per scratch.  The f32 c1
     // also selects the f32-input SwiGLU in moe_expert_xmx_prefill_chunk.
-    const bool w_f16 = alia::env::read_int("ALIA_Q4E_PREFILL_EXPERT_XMX_W_F16", 0) != 0;
+    const bool w_f16 = aila::env::read_int("AILA_Q4E_PREFILL_EXPERT_XMX_W_F16", 0) != 0;
     const bool c1_f32 =
-        w_f16 || alia::env::read_int("ALIA_Q4E_PREFILL_EXPERT_XMX_C1_F32", 0) != 0;
+        w_f16 || aila::env::read_int("AILA_Q4E_PREFILL_EXPERT_XMX_C1_F32", 0) != 0;
     const int rows = static_cast<int>((static_cast<int64_t>(max_chunk_rows) + 15) / 16 * 16);
     const size_t gu_bytes =
         size_t(kMaxExpertsPerChunk) * 2 * size_t(intermediate) * size_t(hidden) * sizeof(bf16);
@@ -682,7 +682,7 @@ bool moe_expert_xmx_scratch_create(Context& ctx, MoeExpertXmxScratch& s, int max
     s.max_chunk_rows = rows;
     s.c1_f32 = c1_f32;
     s.w_f16 = w_f16;
-    s.w_kn = alia::env::read_int("ALIA_Q4E_PREFILL_EXPERT_XMX_W_KN", 0) != 0;
+    s.w_kn = aila::env::read_int("AILA_Q4E_PREFILL_EXPERT_XMX_W_KN", 0) != 0;
     s.hidden = hidden;
     s.intermediate = intermediate;
     return true;
@@ -845,7 +845,7 @@ void moe_expert_xmx_warmup_primitives(Context& ctx, MoeExpertXmxScratch& scratch
                     .scratchpad_bytes);
         }
     }
-    ALIA_LOG_DEBUG("[Q4E PrefillExpertXmxWarmup] prewarmed_prims=%zu B_buckets=6 M_bands=4 "
+    AILA_LOG_DEBUG("[Q4E PrefillExpertXmxWarmup] prewarmed_prims=%zu B_buckets=6 M_bands=4 "
                   "onednn_scratchpad_max_bytes=%zu hidden=%d intermediate=%d",
                   cache_of(scratch).prims.size(), scratchpad_max, hidden, intermediate);
 }

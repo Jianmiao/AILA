@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace alia {
+namespace aila {
 namespace templating {
 
 class TemplateRegistry {
@@ -20,5 +20,5 @@ public:
 };
 
 } // namespace templating
-} // namespace alia
+} // namespace aila
 

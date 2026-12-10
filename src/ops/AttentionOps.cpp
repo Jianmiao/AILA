@@ -14,7 +14,7 @@
 #if __has_include(<oneapi/dnnl/dnnl.hpp>)
 #include <oneapi/dnnl/dnnl.hpp>
 #include <oneapi/dnnl/dnnl_sycl.hpp>
-#define ALIA_HAVE_DNNL 1
+#define AILA_HAVE_DNNL 1
 #endif
 
 
@@ -54,8 +54,8 @@ struct KVCacheAccessor {
 // matching template instantiation.
 inline int kv_cache_format_of(const Tensor &cache) {
   switch (cache.dtype()) {
-    case alia::DType::f8_e4m3: return kKvFmtFp8;
-    case alia::DType::s8: return kKvFmtInt8;
+    case aila::DType::f8_e4m3: return kKvFmtFp8;
+    case aila::DType::s8: return kKvFmtInt8;
     default: return kKvFmtBf16;
   }
 }
@@ -73,7 +73,7 @@ inline int round_up(int x, int align) {
 }
 
 int read_env_int_local(const char *name, int default_value) {
-  return alia::env::read_int_raw(name, default_value);
+  return aila::env::read_int_raw(name, default_value);
 }
 
 constexpr int kDecodeExact256Tile = 128;
@@ -406,7 +406,7 @@ void attention_decode_baseline(Context &ctx, Tensor &q, Tensor &k_cache,
 inline bool kv_int8_vector_reads() {
   // Default on inside the (already opt-in) int8 KV path; set to 0 to restore
   // the per-element accessor reads for an A/B.
-  static const bool enabled = alia::env::read_flag("ALIA_KV_QUANT_VEC", true);
+  static const bool enabled = aila::env::read_flag("AILA_KV_QUANT_VEC", true);
   return enabled;
 }
 
@@ -461,7 +461,7 @@ void attention_decode_exact_head256_partial_merge_impl(
   // already being served by L2 and the kernel is not bound by DRAM traffic
   // from the other query heads. Kept behind the flag, off by default.
   static const bool kv_grouped_order_cached = [] {
-    const char* raw = std::getenv("ALIA_Q4E_QSA_KV_GROUPED");
+    const char* raw = std::getenv("AILA_Q4E_QSA_KV_GROUPED");
     if (raw == nullptr || raw[0] == 0) return false;
     return raw[0] != 0x30;
   }();
@@ -728,7 +728,7 @@ void attention_decode_exact_head256_partial_merge_impl(
   });
 }
 
-// ALIA_ATTN_KVREUSE="pair2" selects the head-pair K/V reuse phase 1 below;
+// AILA_ATTN_KVREUSE="pair2" selects the head-pair K/V reuse phase 1 below;
 // anything else (unset, "0", unknown spellings) keeps the unchanged default
 // path. Read once per process, so the variant is fixed for the process
 // lifetime and an A/B comparison runs one process per value. The switch alone
@@ -736,12 +736,12 @@ void attention_decode_exact_head256_partial_merge_impl(
 // attn_kv_reuse_min_len() length gate below.
 inline bool attn_kv_reuse_pair2() {
   static const bool pair2 =
-      alia::env::read_string("ALIA_ATTN_KVREUSE") == "pair2";
+      aila::env::read_string("AILA_ATTN_KVREUSE") == "pair2";
   return pair2;
 }
 
 // Length gate for the pair2 path, in attended tokens, read once per process
-// (ALIA_ATTN_KVREUSE_MIN_LEN, default 2048). The pair2 bench measured -16.0%
+// (AILA_ATTN_KVREUSE_MIN_LEN, default 2048). The pair2 bench measured -16.0%
 // at 4096 and -25.1% at 8192 but +8.0% at 1834 (reproduced, gate
 // "reject_1834_regression_le2pct" FAIL in receipt-k5-pair2.json), so shorter
 // contexts keep the ungrouped kernel. The gate lives at the attention_decode
@@ -749,7 +749,7 @@ inline bool attn_kv_reuse_pair2() {
 // arithmetic of either path, only which phase-1 kernel is submitted.
 inline int attn_kv_reuse_min_len() {
   static const int min_len =
-      read_env_int_local("ALIA_ATTN_KVREUSE_MIN_LEN", 2048);
+      read_env_int_local("AILA_ATTN_KVREUSE_MIN_LEN", 2048);
   return min_len;
 }
 
@@ -1152,7 +1152,7 @@ void attention_decode_exact_head256_partial_merge(
   if (fmt == kKvFmtInt8 && (!k_scale_ptr || !v_scale_ptr)) {
     throw std::invalid_argument("attention_decode(exact256): int8 KV cache requires k_scale/v_scale");
   }
-  // ALIA_ATTN_KVREUSE=pair2 opt-in head-pair K/V reuse: bf16 and int8.
+  // AILA_ATTN_KVREUSE=pair2 opt-in head-pair K/V reuse: bf16 and int8.
   if (attn_kv_reuse_pair2()) {
     const bool fmt_ok = (fmt == kKvFmtBf16 || fmt == kKvFmtInt8);
     const bool heads_ok = fmt_ok && num_kv_heads > 0 &&
@@ -1162,7 +1162,7 @@ void attention_decode_exact_head256_partial_merge(
       static bool kvreuse_active_logged = false;
       if (!kvreuse_active_logged) {
         kvreuse_active_logged = true;
-        ALIA_LOG_INFO("[ATTN] kvreuse=pair2 head_dim=256 fmt=%d heads=%d kv_heads=%d effective_len=%d min_len=%d groups=%d",
+        AILA_LOG_INFO("[ATTN] kvreuse=pair2 head_dim=256 fmt=%d heads=%d kv_heads=%d effective_len=%d min_len=%d groups=%d",
                       fmt, num_heads, num_kv_heads,
                       effective_len, attn_kv_reuse_min_len(),
                       (num_heads / 2) *
@@ -1188,10 +1188,10 @@ void attention_decode_exact_head256_partial_merge(
     if (!kvreuse_skip_logged) {
       kvreuse_skip_logged = true;
       if (!kv_reuse_len_ok) {
-        ALIA_LOG_INFO("[ATTN] kvreuse=pair2 skipped len_gate head_dim=256 fmt=%d effective_len=%d min_len=%d",
+        AILA_LOG_INFO("[ATTN] kvreuse=pair2 skipped len_gate head_dim=256 fmt=%d effective_len=%d min_len=%d",
                       fmt, effective_len, attn_kv_reuse_min_len());
       } else {
-        ALIA_LOG_INFO("[ATTN] kvreuse=pair2 ignored fmt=%d heads=%d kv_heads=%d head_dim=256",
+        AILA_LOG_INFO("[ATTN] kvreuse=pair2 ignored fmt=%d heads=%d kv_heads=%d head_dim=256",
                       fmt, num_heads, num_kv_heads);
       }
     }
@@ -1515,19 +1515,19 @@ void attention_decode_exact_head256_block_native_graph_impl(
   }
 
   const int q_dim = num_heads * head_dim;
-  if (!q.valid() || q.dtype() != alia::DType::bf16 ||
+  if (!q.valid() || q.dtype() != aila::DType::bf16 ||
       q.numel() < q_dim) {
     throw std::invalid_argument(
         "attention_decode_exact_head256_block_native_graph: q must be BF16 with at least num_heads*256 elements");
   }
-  if (!output.valid() || output.dtype() != alia::DType::bf16 ||
+  if (!output.valid() || output.dtype() != aila::DType::bf16 ||
       output.numel() < q_dim) {
     throw std::invalid_argument(
         "attention_decode_exact_head256_block_native_graph: output must be BF16 with at least num_heads*256 elements");
   }
   if (!k_cache.valid() || !v_cache.valid() ||
-      k_cache.dtype() != alia::DType::bf16 ||
-      v_cache.dtype() != alia::DType::bf16) {
+      k_cache.dtype() != aila::DType::bf16 ||
+      v_cache.dtype() != aila::DType::bf16) {
     throw std::invalid_argument(
         "attention_decode_exact_head256_block_native_graph: BF16 KV cache required");
   }
@@ -1542,7 +1542,7 @@ void attention_decode_exact_head256_block_native_graph_impl(
         "attention_decode_exact_head256_block_native_graph: unsupported KV layout");
   }
   if (!partials_buf.valid() ||
-      partials_buf.dtype() != alia::DType::f32 ||
+      partials_buf.dtype() != aila::DType::f32 ||
       partials_buf.ndim() != 3 ||
       partials_buf.shape(0) != num_heads ||
       partials_buf.shape(1) < MaxTiles ||
@@ -1551,7 +1551,7 @@ void attention_decode_exact_head256_block_native_graph_impl(
         "attention_decode_exact_head256_block_native_graph: partials must be f32 [num_heads, >=MaxTiles, 272]");
   }
   if (!active_blocks.valid() ||
-      active_blocks.dtype() != alia::DType::s32 ||
+      active_blocks.dtype() != aila::DType::s32 ||
       active_blocks.ndim() != 1 ||
       active_blocks.shape(0) <
           kDecodeExact256QsaBlockTopk + 4) {
@@ -1560,7 +1560,7 @@ void attention_decode_exact_head256_block_native_graph_impl(
   }
   if (gate_buf != nullptr &&
       (!gate_buf->valid() ||
-       gate_buf->dtype() != alia::DType::bf16 ||
+       gate_buf->dtype() != aila::DType::bf16 ||
        gate_buf->numel() < q_dim)) {
     throw std::invalid_argument(
         "attention_decode_exact_head256_block_native_graph: gate must be BF16 with at least num_heads*256 elements");
@@ -2324,7 +2324,7 @@ void attention_decode_qsa_rows(
       static_cast<size_t>(rows) * num_heads * max_row_tiles * kDecodeExact256PartialStride;
   if (!q.valid() || !k_cache.valid() || !v_cache.valid() || !output.valid() ||
       !partials_buf.valid() || q.numel() < row_elems || output.numel() < row_elems ||
-      partials_buf.dtype() != alia::DType::f32 ||
+      partials_buf.dtype() != aila::DType::f32 ||
       partials_buf.numel() < need_partials) {
     throw std::invalid_argument("attention_decode_qsa_rows: invalid buffers");
   }
@@ -2407,8 +2407,8 @@ void attention_validate_qsa_active_blocks_graph(
         "attention_validate_qsa_active_blocks_graph: invalid KV head count");
   }
   if (!k_cache.valid() || !v_cache.valid() ||
-      k_cache.dtype() != alia::DType::bf16 ||
-      v_cache.dtype() != alia::DType::bf16 ||
+      k_cache.dtype() != aila::DType::bf16 ||
+      v_cache.dtype() != aila::DType::bf16 ||
       k_cache.ndim() != 3 || v_cache.ndim() != 3 ||
       k_cache.shape(0) != num_kv_heads ||
       v_cache.shape(0) != num_kv_heads ||
@@ -2420,7 +2420,7 @@ void attention_validate_qsa_active_blocks_graph(
         "attention_validate_qsa_active_blocks_graph: unsupported BF16 KV layout");
   }
   if (!active_blocks.valid() ||
-      active_blocks.dtype() != alia::DType::s32 ||
+      active_blocks.dtype() != aila::DType::s32 ||
       active_blocks.ndim() != 1 ||
       active_blocks.shape(0) <
           kDecodeExact256QsaBlockTopk + 4) {
@@ -2531,13 +2531,13 @@ const DecodeAttnConfig& get_decode_attn_config() {
   static DecodeAttnConfig cfg;
   static bool initialized = false;
   if (!initialized) {
-    cfg.decode_wg = read_env_int_local("ALIA_ATTN_DECODE_WG", 512);
+    cfg.decode_wg = read_env_int_local("AILA_ATTN_DECODE_WG", 512);
     if (cfg.decode_wg <= 0) cfg.decode_wg = 512;
-    cfg.decode_window = read_env_int_local("ALIA_ATTN_DECODE_WINDOW", 0);
+    cfg.decode_window = read_env_int_local("AILA_ATTN_DECODE_WINDOW", 0);
     if (cfg.decode_window < 0) cfg.decode_window = 0;
-    cfg.decode_window_start = read_env_int_local("ALIA_ATTN_DECODE_WINDOW_START", -1);
+    cfg.decode_window_start = read_env_int_local("AILA_ATTN_DECODE_WINDOW_START", -1);
     if (cfg.decode_window_start < 0) cfg.decode_window_start = std::max(512, cfg.decode_window);
-    cfg.decode_sink = read_env_int_local("ALIA_ATTN_DECODE_SINK", -1);
+    cfg.decode_sink = read_env_int_local("AILA_ATTN_DECODE_SINK", -1);
     if (cfg.decode_sink < 0) cfg.decode_sink = 0;
     initialized = true;
   }
@@ -2614,7 +2614,7 @@ void attention_decode(Context &ctx, Tensor &q, Tensor &k_cache, Tensor &v_cache,
       const size_t aurex_partials =
           static_cast<size_t>(num_heads) * split * kDecodeExact256PartialStride;
       float *p_ptr = (exact_partials_buf && exact_partials_buf->valid() &&
-                      exact_partials_buf->dtype() == alia::DType::f32 &&
+                      exact_partials_buf->dtype() == aila::DType::f32 &&
                       exact_partials_buf->numel() >= aurex_partials)
           ? exact_partials_buf->data_as<float>()
           : nullptr;
@@ -2638,7 +2638,7 @@ void attention_decode(Context &ctx, Tensor &q, Tensor &k_cache, Tensor &v_cache,
 
   if (head_dim == 256 && cached_len > 0 && effective_len >= kDecodeExact256MinLen &&
       exact_partials_buf && exact_partials_buf->valid()) {
-    // Length gate for ALIA_ATTN_KVREUSE=pair2, decided here because this frame
+    // Length gate for AILA_ATTN_KVREUSE=pair2, decided here because this frame
     // owns both lengths. effective_len <= cached_len on every path, so the
     // dense shape (cached_len == effective_len) and the indexed shape
     // (cached_len is the whole prefix, effective_len the attended subset) are
@@ -2720,8 +2720,8 @@ void attention_decode_rows(Context &ctx, Tensor &q, int q_row_stride,
   // session), which the shared signature cannot express, so reject instead of
   // silently picking whichever row's scale happened to be passed.
   for (int r = 0; r < row_count; ++r) {
-    if (rows[r].k_cache->dtype() == alia::DType::s8 ||
-        rows[r].v_cache->dtype() == alia::DType::s8) {
+    if (rows[r].k_cache->dtype() == aila::DType::s8 ||
+        rows[r].v_cache->dtype() == aila::DType::s8) {
       throw std::invalid_argument(
           "attention_decode_rows: int8 KV cache is not supported on the "
           "multi-row decode path");
@@ -2734,12 +2734,12 @@ void attention_decode_rows(Context &ctx, Tensor &q, int q_row_stride,
   // head_dim 128 below 128 tokens prefers the joint matrix, an unusable
   // partials region has no merge kernel, and rows straddling a threshold need
   // two different bodies; all of those keep the original per-row calls.
-  const int window = read_env_int_local("ALIA_ATTN_DECODE_WINDOW", 0);
-  const int sink = read_env_int_local("ALIA_ATTN_DECODE_SINK", 0);
-  // ALIA_ATTN_DECODE_ROWS=0 restores the per-row decode attention calls, which
+  const int window = read_env_int_local("AILA_ATTN_DECODE_WINDOW", 0);
+  const int sink = read_env_int_local("AILA_ATTN_DECODE_SINK", 0);
+  // AILA_ATTN_DECODE_ROWS=0 restores the per-row decode attention calls, which
   // lets an A/B comparison run both variants from one binary.
   static const bool multi_row_enabled =
-      read_env_int_local("ALIA_ATTN_DECODE_ROWS", 1) != 0;
+      read_env_int_local("AILA_ATTN_DECODE_ROWS", 1) != 0;
   const bool rows_eligible =
       multi_row_enabled && row_count > 1 && window <= 0 && sink <= 0;
   // The multi-row merge kernels address a private region per sequence, so the
@@ -2807,9 +2807,9 @@ void attention_decode_rows(Context &ctx, Tensor &q, int q_row_stride,
   }
 
   const bool quantized =
-      rows[0].k_cache->dtype() == alia::DType::f8_e4m3;
+      rows[0].k_cache->dtype() == aila::DType::f8_e4m3;
   for (int r = 1; r < row_count; ++r) {
-    if ((rows[r].k_cache->dtype() == alia::DType::f8_e4m3) !=
+    if ((rows[r].k_cache->dtype() == aila::DType::f8_e4m3) !=
         quantized) {
       throw std::invalid_argument("attention_decode_rows: mixed cache dtypes");
     }
@@ -2829,7 +2829,7 @@ void attention_decode_rows(Context &ctx, Tensor &q, int q_row_stride,
     const int dimIndex = (head_dim == 128) ? 0 : 1;
     if (!reported[dimIndex][pathIndex]) {
       reported[dimIndex][pathIndex] = true;
-      ALIA_LOG_INFO("[ATTN] decode rows=%d head_dim=%d path=%s", row_count,
+      AILA_LOG_INFO("[ATTN] decode rows=%d head_dim=%d path=%s", row_count,
                     head_dim,
                     all_merge ? "multi-row-exact-merge"
                               : (all_baseline ? "multi-row-baseline" : "per-row"));
@@ -3599,7 +3599,7 @@ void attention_prefill_qsa_batched_impl(
   constexpr int wg_size = 64;
   const size_t active_blocks_stride = static_cast<size_t>(block_topk + 4);
 
-  static const bool s_qsa_prefill_sg16 = alia::env::read_flag("ALIA_QSA_PREFILL_SG16", false);
+  static const bool s_qsa_prefill_sg16 = aila::env::read_flag("AILA_QSA_PREFILL_SG16", false);
   if (s_qsa_prefill_sg16 && (head_dim == 256) && (compress_ratio == 4) &&
       (num_heads % 2 == 0) && (heads_per_kv % 2 == 0)) {
     // One 16-lane sub-group owns two query heads and the full 256-wide head
@@ -3770,7 +3770,7 @@ void attention_prefill_qsa_batched_impl(
     return;
   }
 
-  static const bool s_qsa_prefill_xmx = alia::env::read_flag("ALIA_QSA_PREFILL_XMX", true);
+  static const bool s_qsa_prefill_xmx = aila::env::read_flag("AILA_QSA_PREFILL_XMX", true);
   if (s_qsa_prefill_xmx && (compress_ratio == 4) &&
       (num_heads % 4 == 0) && (heads_per_kv % 4 == 0)) {
     aurex::sdpa_prefill_qsa_d256_bf16(
@@ -3786,7 +3786,7 @@ void attention_prefill_qsa_batched_impl(
     return;
   }
 
-  const int heads_per_wg_cfg = alia::env::read_int_raw("ALIA_QSA_HEADS_PER_WG", 25);
+  const int heads_per_wg_cfg = aila::env::read_int_raw("AILA_QSA_HEADS_PER_WG", 25);
   const int s_heads_per_wg_env = (heads_per_wg_cfg <= 0)
       ? ((count >= 16 && (num_heads % 4 == 0) && (heads_per_kv % 4 == 0)) ? 25 : 2)
       : heads_per_wg_cfg;
@@ -3795,7 +3795,7 @@ void attention_prefill_qsa_batched_impl(
       (num_heads % 4 == 0) && (heads_per_kv % 4 == 0)) {
     // Mode 25: 4 Q heads per WG, Q in registers (zero Q SLM reads), vec4 bf16 KV loads,
     // and 4-token block-batched SLM reduction (0.25 barriers/token vs 4-8 barriers/token).
-    // Measured on AliaQsaAttentionProbe --prefill (1024-row sparse tile): 15.10 ms vs 33.70 ms (2.23x).
+    // Measured on AilaQsaAttentionProbe --prefill (1024-row sparse tile): 15.10 ms vs 33.70 ms (2.23x).
     const int num_groups = num_heads / 4;
     ctx.queue().submit([&](sycl::handler& cgh) {
       sycl::local_accessor<float, 1> dot_slm(sycl::range<1>(2 * 4 * 4 * 4), cgh);
@@ -4374,7 +4374,7 @@ void attention_prefill_qsa_batched_impl(
 }
 
 
-#if defined(ALIA_HAVE_DNNL)
+#if defined(AILA_HAVE_DNNL)
 namespace {
 
 // GEMM form of the QSA prefill attention. The SIMD kernels spend their time on
@@ -4635,10 +4635,10 @@ bool attention_prefill_qsa_dnnl(
     // queue once per layer.
     const int k_eff = block_topk * 4;
     if (k_eff <= 0) return false;
-    static const char* s_trace_path = std::getenv("ALIA_QSA_DNNL_TRACE_FILE");
+    static const char* s_trace_path = std::getenv("AILA_QSA_DNNL_TRACE_FILE");
     static int s_trace_calls = 0;
     static const int s_stop = [] {
-        const char* e = std::getenv("ALIA_QSA_DNNL_STOP");
+        const char* e = std::getenv("AILA_QSA_DNNL_STOP");
         return (e != nullptr) ? std::atoi(e) : 0;
     }();
     const auto t_start = std::chrono::steady_clock::now();
@@ -4835,8 +4835,8 @@ void attention_prefill_qsa_batched(
     const Tensor* k_scale,
     const Tensor* v_scale) {
   const int fmt = kv_cache_format_of(k_cache);
-#if defined(ALIA_HAVE_DNNL)
-  static const bool s_dnnl_attn = alia::env::read_flag("ALIA_QSA_PREFILL_DNNL_ATTN", false);
+#if defined(AILA_HAVE_DNNL)
+  static const bool s_dnnl_attn = aila::env::read_flag("AILA_QSA_PREFILL_DNNL_ATTN", false);
   if (s_dnnl_attn && valid_counts != nullptr && valid_counts->valid()) {
     const int hpkv_ = (num_kv_heads > 0) ? (num_heads / num_kv_heads) : 1;
     const bool int8_kv = (fmt == kKvFmtInt8);

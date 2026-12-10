@@ -27,7 +27,7 @@ public:
     ~Qwen4ExpMtpRuntime();
     static size_t SessionBytes(int capacity);
     // Load-time policy for the draft window, clamped to the model's sequence
-    // budget. ALIA_Q4E_MTP_MAX_CONTEXT (default 2048) keeps today's bound;
+    // budget. AILA_Q4E_MTP_MAX_CONTEXT (default 2048) keeps today's bound;
     // raising it only widens which sessions may draft, never the T1 path.
     static int EffectiveCapacity(int maxSequenceLength);
     // MTP service window in tokens. Decode windows are used only while the
@@ -44,9 +44,9 @@ public:
     void SaveSnapshot(State&);
     bool RestoreSnapshot(State&, int length);
     void AfterForward(State&, int start, const std::vector<int>& tokens);
-    alia::inference::DecodeWindowResult ForwardWindow(Qwen4ExpBnb4Backend::Session&,
-        State&, int pending, const alia::inference::DecodeWindowSelector&, int maxWidth = 0,
-        const alia::inference::SamplingInput* sampling = nullptr);
+    aila::inference::DecodeWindowResult ForwardWindow(Qwen4ExpBnb4Backend::Session&,
+        State&, int pending, const aila::inference::DecodeWindowSelector&, int maxWidth = 0,
+        const aila::inference::SamplingInput* sampling = nullptr);
 private:
     Context& ctx;
     Qwen4ExpBnb4Backend& target;

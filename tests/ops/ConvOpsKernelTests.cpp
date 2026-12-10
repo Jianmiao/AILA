@@ -185,9 +185,9 @@ int main() {
     std::cout << "vec8 max_abs_diff=" << vec8_diff << "\n";
     std::cout << "fused k1 residual max_abs_diff=" << fused_diff << "\n";
     if (legacy_diff > 0.02 || vec8_diff > 0.02 || fused_diff > 0.02) {
-        std::cerr << "AliaConvOpsKernelTests: failed\n";
+        std::cerr << "AilaConvOpsKernelTests: failed\n";
         return 1;
     }
-    std::cout << "AliaConvOpsKernelTests: passed\n";
+    std::cout << "AilaConvOpsKernelTests: passed\n";
     return 0;
 }

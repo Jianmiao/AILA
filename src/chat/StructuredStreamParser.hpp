@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-namespace alia::chat {
+namespace aila::chat {
 
 enum class StructuredStreamEventType {
     ReasoningDelta,
@@ -91,4 +91,4 @@ private:
     FenceQuoteTracker content_tracker_;
 };
 
-} // namespace alia::chat
+} // namespace aila::chat

@@ -4,7 +4,7 @@
 #include <vector>
 #include <utility>
 
-namespace alia {
+namespace aila {
 
 struct AlignedWord {
     std::string text;
@@ -41,4 +41,4 @@ public:
         const std::vector<int>& timestamps);
 };
 
-} // namespace alia
+} // namespace aila

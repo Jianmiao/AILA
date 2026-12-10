@@ -6,7 +6,7 @@
 #include "templates/jinja/value.h"
 #include "simdjson.h"
 
-namespace alia::chat {
+namespace aila::chat {
 namespace {
 
 void set_error(std::string* error, const std::string& message) {
@@ -223,4 +223,4 @@ bool ChatTemplateEngine::render(const ChatTemplateRenderInput& input,
     }
 }
 
-} // namespace alia::chat
+} // namespace aila::chat

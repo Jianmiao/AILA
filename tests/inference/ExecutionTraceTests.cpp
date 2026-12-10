@@ -24,7 +24,7 @@
 
 namespace {
 
-using namespace alia::diagnostics;
+using namespace aila::diagnostics;
 
 void Expect(bool value, const std::string& message) {
     if (!value) throw std::runtime_error(message);
@@ -45,7 +45,7 @@ public:
         const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
         const auto base = std::filesystem::absolute(std::filesystem::temp_directory_path());
         for (unsigned attempt = 0; attempt < 32; ++attempt) {
-            const auto candidate = base / ("alia-execution-trace-tests-" +
+            const auto candidate = base / ("aila-execution-trace-tests-" +
                 std::to_string(stamp) + "-" + std::to_string(serial.fetch_add(1)));
             std::error_code error;
             if (std::filesystem::create_directory(candidate, error)) {
@@ -833,7 +833,7 @@ int main(int argc, char** argv) {
         if (argc != 3 || (std::string_view(argv[1]) != "--emit-trace" &&
                           std::string_view(argv[1]) != "--emit-close-failure-trace" &&
                           std::string_view(argv[1]) != "--emit-interrupted-trace")) {
-            std::cerr << "Usage: AliaExecutionTraceTests [--emit-trace|--emit-close-failure-trace|--emit-interrupted-trace <directory>]\n";
+            std::cerr << "Usage: AilaExecutionTraceTests [--emit-trace|--emit-close-failure-trace|--emit-interrupted-trace <directory>]\n";
             return 2;
         }
         try {
@@ -872,6 +872,6 @@ int main(int argc, char** argv) {
             std::cerr << "FAIL: " << test.first << ": non-standard exception\n";
         }
     }
-    std::cout << "AliaExecutionTraceTests: " << tests.size() - failures << " passed, " << failures << " failed\n";
+    std::cout << "AilaExecutionTraceTests: " << tests.size() - failures << " passed, " << failures << " failed\n";
     return failures ? 1 : 0;
 }

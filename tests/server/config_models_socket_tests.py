@@ -124,7 +124,7 @@ def run_auto_and_config_case(args):
         "text_config": {"hidden_size": 1024, "num_hidden_layers": 24, "vocab_size": 2048},
     })
 
-    cfg_path = directory / "alia-server.json"
+    cfg_path = directory / "aila-server.json"
     port = reserve_port()
     shutdown_file = directory / f"shutdown-{uuid.uuid4().hex}.flag"
     report_file = directory / "report.json"
@@ -229,7 +229,7 @@ def run_auto_and_config_case(args):
             pass
         raise
 
-    # Phase 2: Relaunch from saved alia-server.json using relative model path & no CLI --backend/--model-id/--max-new-tokens.
+    # Phase 2: Relaunch from saved aila-server.json using relative model path & no CLI --backend/--model-id/--max-new-tokens.
     dir2 = args.output / "reload_from_saved"
     dir2.mkdir()
     port2 = reserve_port()
@@ -303,7 +303,7 @@ def run_timeout_semantics_case(args):
         "hidden_size": 1024, "num_hidden_layers": 16, "vocab_size": 2048,
     })
 
-    cfg_path = directory / "alia-server.json"
+    cfg_path = directory / "aila-server.json"
     port = reserve_port()
     shutdown_file = directory / f"shutdown-{uuid.uuid4().hex}.flag"
     report_file = directory / "report.json"

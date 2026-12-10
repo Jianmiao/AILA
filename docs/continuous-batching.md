@@ -12,12 +12,12 @@
 
 当前公共 `ModelOptions`、C ABI 模型选项和 Server 都没有 adapter 加载或选择参数。“固定 adapter 身份”描述的是后端权重/LoRA 在建立显式 Session 后不得改变的架构约束，不代表公共接口已经提供 LoRA 服务，也不代表任意 LoRA 在全部模型上的合批均已验收。运行中替换 LoRA、多 LoRA 共批、跨模型和多设备合批不在本接口内。
 
-Qwen3 在 `ALIA_PROFILE_Q3_DECODE=1` 时回退到完整的单请求路径，保留旧 profiling 行为。强制单行请使用 `--decode-batch-size 1`（或 `maxDecodeBatchSize = 1`）。
+Qwen3 在 `AILA_PROFILE_Q3_DECODE=1` 时回退到完整的单请求路径，保留旧 profiling 行为。强制单行请使用 `--decode-batch-size 1`（或 `maxDecodeBatchSize = 1`）。
 
 Hybrid 以下旧模式保持完整的单请求路径，不进入合批：
 
-- `ALIA_PROFILE_Q35_DECODE=1`。
-- `ALIA_DEBUG_Q35_LAYER_STATS=1`、非负的 `ALIA_DEBUG_Q35_LAYER_DETAIL`，或 `ALIA_DEBUG_Q35_LINEAR_COMPARE=1`。
+- `AILA_PROFILE_Q35_DECODE=1`。
+- `AILA_DEBUG_Q35_LAYER_STATS=1`、非负的 `AILA_DEBUG_Q35_LAYER_DETAIL`，或 `AILA_DEBUG_Q35_LINEAR_COMPARE=1`。
 - 层计划包含旧 `LegacyLinearAttention`，例如选择旧 linear attention 路径。
 
 不能合批的请求继续按单请求步骤推进。`continuous_batching_v1` 表示 Worker 支持配置和调度契约，不保证任意后端、模式或某个请求必定执行多行投影。
@@ -33,7 +33,7 @@ Hybrid 以下旧模式保持完整的单请求路径，不进入合批：
 
 最早就绪的请求作为当前调度步的起点，同模型的就绪 decode/finalizing 请求可以加入；本步结束后存活请求移到队尾。未选中的 prefill 或其他模型请求随后获得调度机会，已完成请求腾出的活动槽允许排队请求进入。混合长短请求不要求相同位置或相同 context length。
 
-执行批次中的每一行代表一个独立 Session，不是单序列的相邻 token。QKV（Hybrid 包含 linear-all）、输出投影、FFN gate+up+SwiGLU 和 FFN down 通过 `ForwardDecodeRows` 及 `HybridDecodeBatchExecutor` 分发（含混合文本+多模态批次中的逐行 Aurex/Alia 对称派发），Norm、残差加法+RMSNorm、门控、QKV 准备与 DeltaNet 递归均使用对应的 `_rows` 多行内核，同时保留与 B=1 相同的算术边界。Decode Attention 在图对称路径按 Session 调用 Aurex SDPA，在 Alia `attention_decode_rows` 中对符合条件的 `head_dim=256` 达标行使用多行 exact-partial-merge，其余行（连续 BF16 KV、`head_dim=128`、window/sink、跨阈值混合行）逐行派发。LM head 亦通过多行投影复用权重，采样保留逐序列独立 RNG 语义。
+执行批次中的每一行代表一个独立 Session，不是单序列的相邻 token。QKV（Hybrid 包含 linear-all）、输出投影、FFN gate+up+SwiGLU 和 FFN down 通过 `ForwardDecodeRows` 及 `HybridDecodeBatchExecutor` 分发（含混合文本+多模态批次中的逐行 Aurex/Aila 对称派发），Norm、残差加法+RMSNorm、门控、QKV 准备与 DeltaNet 递归均使用对应的 `_rows` 多行内核，同时保留与 B=1 相同的算术边界。Decode Attention 在图对称路径按 Session 调用 Aurex SDPA，在 Aila `attention_decode_rows` 中对符合条件的 `head_dim=256` 达标行使用多行 exact-partial-merge，其余行（连续 BF16 KV、`head_dim=128`、window/sink、跨阈值混合行）逐行派发。LM head 亦通过多行投影复用权重，采样保留逐序列独立 RNG 语义。
 
 Hybrid 的卷积历史、DeltaNet 递归矩阵和 host mirror 仍属于各自 Session；行视图与回写必须保持该对应关系，没有 padding 行更新他人状态。
 
@@ -41,7 +41,7 @@ Hybrid 的卷积历史、DeltaNet 递归矩阵和 host mirror 仍属于各自 Se
 
 ## 当前投影路由与工作区
 
-NF4 的 `Bnb4BitLinear::ForwardDecodeRows` 专门处理独立 decode 行。常规路径在验证 packed 权重、blocksize 与 K 整除条件后直接调用 Aurex NF4 GEMV；Qwen4Exp 校验窗口使用 Alia 的 `packed_nf4_decode_rows_bf16<2..4>` 多行权重复用核。Qwen3 的 QKV/O/down，以及 Hybrid 的 linear-all/linear-output/full-QKV/full-output/down 使用该入口；B 不作为 prefill token 数传入。
+NF4 的 `Bnb4BitLinear::ForwardDecodeRows` 专门处理独立 decode 行。常规路径在验证 packed 权重、blocksize 与 K 整除条件后直接调用 Aurex NF4 GEMV；Qwen4Exp 校验窗口使用 Aila 的 `packed_nf4_decode_rows_bf16<2..4>` 多行权重复用核。Qwen3 的 QKV/O/down，以及 Hybrid 的 linear-all/linear-output/full-QKV/full-output/down 使用该入口；B 不作为 prefill token 数传入。
 
 当 B=1、packed 路径不可用或校验未通过时，入口逐行调用原 `forward(..., 1)`。后端已有的 LoRA 附加计算沿用逐行逻辑，不改变前述公共 API 的 adapter 范围。
 
@@ -79,28 +79,28 @@ IPC 保留 protocol 2、public ABI 1 以及原有 `Limits` schema。`worker.conf
 进程内 C++ Client 在启动时设置：
 
 ~~~cpp
-alia::runtime::InferenceClientOptions options;
+aila::runtime::InferenceClientOptions options;
 options.maxDecodeBatchSize = 4;
 // 将 options 传给 InferenceClient::Start 或 Connect。
 ~~~
 
-异步 C ABI 仅新增一个函数，旧 `AliaInferenceClientOptions` 仍为 104 字节，reserved 必须为零：
+异步 C ABI 仅新增一个函数，旧 `AilaInferenceClientOptions` 仍为 104 字节，reserved 必须为零：
 
 ~~~c
-int32_t alia_inference_client_start_with_batching(
+int32_t aila_inference_client_start_with_batching(
     const char* runtime_directory,
     const char* worker_executable,
-    const AliaInferenceClientOptions* options,
+    const AilaInferenceClientOptions* options,
     uint32_t max_decode_batch_size,
-    AliaInferenceClientHandle* out_handle,
-    AliaInferenceError* error);
+    AilaInferenceClientHandle* out_handle,
+    AilaInferenceError* error);
 ~~~
 
-旧 `alia_inference_client_start` 等同于新函数传入 `1`。新函数复用旧的 UTF-8 路径、版本、错误和句柄约定，失败时清零有效的 out_handle；非法批上限在启动 Worker 前拒绝。旧文本适配器没有隐式启用此开关。详情见 [IPC 协议](inference-ipc-v2.md)、[异步 C ABI](async-c-api.md) 和 [C++ Server](inference-server.md)。
+旧 `aila_inference_client_start` 等同于新函数传入 `1`。新函数复用旧的 UTF-8 路径、版本、错误和句柄约定，失败时清零有效的 out_handle；非法批上限在启动 Worker 前拒绝。旧文本适配器没有隐式启用此开关。详情见 [IPC 协议](inference-ipc-v2.md)、[异步 C ABI](async-c-api.md) 和 [C++ Server](inference-server.md)。
 
 ## 已验收结果与剩余检查
 
-最终 CPU 复核为主组 20 项（包含旧 ABI）及 Server 组 4 项全部通过，另有 38 项 trace 与 6 项 policy trace 契约检查通过。MSVC C/C++ 头文件、布局、默认值、UTF-8 错误及未修饰导出检查通过：旧 `AliaShared.dll` 的 45 项导出完整保留，`AliaInference.dll` 从 27 项增加至 28 项，唯一新增导出为 `alia_inference_client_start_with_batching`。HTTP Fake Worker 的默认、显式 1、2、4 配置均通过；该后端验证配置和串行回退，原生合批另由以下设备用例验收。
+最终 CPU 复核为主组 20 项（包含旧 ABI）及 Server 组 4 项全部通过，另有 38 项 trace 与 6 项 policy trace 契约检查通过。MSVC C/C++ 头文件、布局、默认值、UTF-8 错误及未修饰导出检查通过：旧 `AilaShared.dll` 的 45 项导出完整保留，`AilaInference.dll` 从 27 项增加至 28 项，唯一新增导出为 `aila_inference_client_start_with_batching`。HTTP Fake Worker 的默认、显式 1、2、4 配置均通过；该后端验证配置和串行回退，原生合批另由以下设备用例验收。
 
 独立 NF4 行投影组件通过 50 项逐位对照，覆盖 B=1..4；与 CPU 数值参考的 7 组比较共检查 24,848 个值，27 项非法输入拒绝保持输出和 USM 账本不变。完整模型使用独立 `Forward` Session 作为参考，按固定输入逐步比较全部 logits：
 
@@ -181,23 +181,23 @@ Request 设备用例在四种配置上均通过 `4→3→2→1` 动态缩批、�
 
 并发 1 时四配置的变化为 -0.8%/-0.7%/+0.2%/+0.7%，两臂跨进程极差 0.1%..4.0%；也就是说并发 4 的收益（+12.8%..+55.1%）远大于观测到的波动，而单请求路径在噪声内不变。原始 p50 值见 `p7-repeat-measurements.json`。
 
-回归测试入口：GPU 合批数值/生命周期验收见 `AliaQwen3BatchTests`、`AliaHybridBatchTests`（如 `.\build-refactor\AliaHybridBatchTests.exe --backend qwen35_nf4 --model <NF4_DIR>` 与 `--backend qwen35_bf16 --model <BF16_DIR>`；未传 `--backend`/`--model` 时按退出码 `77` 跳过）、`AliaBatchInferenceTests --policy-rejection`（策略拒绝验证）与 `tests/server/batching_gpu_tests.py`；CPU 契约与调度器验收见 `tests/server/batching_socket_tests.py` 及 `ctest -L 'cpu|abi'`。
+回归测试入口：GPU 合批数值/生命周期验收见 `AilaQwen3BatchTests`、`AilaHybridBatchTests`（如 `.\build-refactor\AilaHybridBatchTests.exe --backend qwen35_nf4 --model <NF4_DIR>` 与 `--backend qwen35_bf16 --model <BF16_DIR>`；未传 `--backend`/`--model` 时按退出码 `77` 跳过）、`AilaBatchInferenceTests --policy-rejection`（策略拒绝验证）与 `tests/server/batching_gpu_tests.py`；CPU 契约与调度器验收见 `tests/server/batching_socket_tests.py` 及 `ctest -L 'cpu|abi'`。
 
 ## 历史演进记录：多行 Decode Attention（2026-09）
 
-> 以下三节记录 2026-09 阶段性 Alia SYCL 多行 attention 演进与实测。现行 `HEAD` 派发已重构：图对称路径按 Session 调用 Aurex SDPA（`Aurex/src/kernels/sdpa_bf16.cpp`）；进入 Alia `attention_decode_rows` 后，仅符合条件的 `head_dim == 256` 达标行使用多行 exact-partial-merge，连续 BF16 KV 与 `head_dim == 128` 均按行派发（原 `head_dim == 128` 短上下文多行 JM 不再处于现行热路径）。
+> 以下三节记录 2026-09 阶段性 Aila SYCL 多行 attention 演进与实测。现行 `HEAD` 派发已重构：图对称路径按 Session 调用 Aurex SDPA（`Aurex/src/kernels/sdpa_bf16.cpp`）；进入 Aila `attention_decode_rows` 后，仅符合条件的 `head_dim == 256` 达标行使用多行 exact-partial-merge，连续 BF16 KV 与 `head_dim == 128` 均按行派发（原 `head_dim == 128` 短上下文多行 JM 不再处于现行热路径）。
 
 ### 多行 decode attention（2026-09-21 历史记录）
 
 2026-09-21 为 Hybrid decode 批次增加多行 attention：`attention_decode_rows`（实现在 `attention_decode_rows_baseline_impl`）把同一步的多个独立序列合并到一次 launch，取代每步每层每序列一次 `attention_decode`。每个 `(sequence, head)` 仍沿用原 baseline kernel body（原 vec8 K 点积、原 `reduce_over_group` 顺序、原 V 累加循环），因此单行输出与逐行 kernel 逐位相同。
 
-覆盖范围刻意收窄到 head_dim 256、无 decode window/sink、且每行都低于 exact-partial-merge 阈值（1024）的情形。head_dim 128 优先使用 joint-matrix 或 exact partial merge，所以 Qwen3 保持逐行派发；达到阈值的行也回落逐行。多行 kernel 只复刻 baseline body，不会替换任何可能落到其他 kernel 的行。`ALIA_ATTN_DECODE_ROWS=0` 可在同一二进制上恢复逐行调用。
+覆盖范围刻意收窄到 head_dim 256、无 decode window/sink、且每行都低于 exact-partial-merge 阈值（1024）的情形。head_dim 128 优先使用 joint-matrix 或 exact partial merge，所以 Qwen3 保持逐行派发；达到阈值的行也回落逐行。多行 kernel 只复刻 baseline body，不会替换任何可能落到其他 kernel 的行。`AILA_ATTN_DECODE_ROWS=0` 可在同一二进制上恢复逐行调用。
 
 同二进制交替 A/B（批上限 4、并发 4、各 10 轮、三轮交替）显示 Hybrid BF16 夹具 +3.9%（208.76 vs 200.90 tok/s）、0.8B NF4 +2.8%（155.32 vs 151.15）；六组配对全部倾向多行，幅度 +2.2%..+4.8%，两臂区间不重叠。收益幅度不大的原因是 attention 只占批次单步约 20%，且减少的是 launch 与主机提交开销而非算术量。四配置完整 logits 仍逐位一致、`ctest` 54 项全通过。自查中还修复了两处潜在错误：回落路径与多行 kernel 分别用传入的 `q_row_stride` 读输入、用独立的 `o_row_stride = num_heads*head_dim` 写输出。四个配置都启用了 `attn_output_gate`，两者恰好相等，所以原对照看不见该差异，但未启用门控的模型会错位；修复后四配置 logits 仍逐位一致。
 
 ## 多行精确合并覆盖
 
-2026-09-22 把多行 decode attention 从 baseline 扩展到 exact-partial-merge：新增 `attention_decode_rows_exact_merge_impl<Quantized, 128|256>`，每个 `(sequence, head, tile)` 复用单行 merge 算术体，partials 区域改为每序列私有的 `[4, head, tile, stride]`。派发对齐单行调度：`head_dim 256` 低于阈值走多行 baseline，两个 head_dim 的达标行走多行 merge，其余（decode window/sink、head_dim 128 低于阈值时的 joint-matrix、no partials、跨阈值混合行）保持逐行。`ALIA_ATTN_DECODE_ROWS=0` 仍可整体恢复逐行。
+2026-09-22 把多行 decode attention 从 baseline 扩展到 exact-partial-merge：新增 `attention_decode_rows_exact_merge_impl<Quantized, 128|256>`，每个 `(sequence, head, tile)` 复用单行 merge 算术体，partials 区域改为每序列私有的 `[4, head, tile, stride]`。派发对齐单行调度：`head_dim 256` 低于阈值走多行 baseline，两个 head_dim 的达标行走多行 merge，其余（decode window/sink、head_dim 128 低于阈值时的 joint-matrix、no partials、跨阈值混合行）保持逐行。`AILA_ATTN_DECODE_ROWS=0` 仍可整体恢复逐行。
 
 四配置覆盖近阈值长上下文批次（capacity 2176、prefix 2100..2115、B=4），每配置 12 行逐位相同、`greedy_changed=0`、无 `failed_values`；路径日志直接记录所选内核。
 

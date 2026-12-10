@@ -10,7 +10,7 @@
 #include <thread>
 #include <utility>
 
-namespace alia::inference {
+namespace aila::inference {
 namespace {
 
 constexpr size_t MaxErrorBytes = detail::RuntimeFaultRecord::MaxMessageBytes;
@@ -709,4 +709,4 @@ std::shared_ptr<ScheduledRequest> Scheduler::Submit(
     return handle;
 }
 
-} // namespace alia::inference
+} // namespace aila::inference

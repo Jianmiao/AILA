@@ -4,7 +4,7 @@
 #include <iterator>
 #include <sstream>
 
-namespace alia {
+namespace aila {
 namespace modelcfg {
 
 namespace {
@@ -104,4 +104,4 @@ bool load_qwen3_config_from_dir(const std::string& model_dir,
 }
 
 } // namespace modelcfg
-} // namespace alia
+} // namespace aila

@@ -5,7 +5,7 @@
 #include <iostream>
 #include <cctype>
 
-namespace alia {
+namespace aila {
 namespace utils {
 
 bool parse_messages_json(const std::string& messages_json,
@@ -356,4 +356,4 @@ bool parse_messages_json(const std::string& messages_json,
 }
 
 } // namespace utils
-} // namespace alia
+} // namespace aila

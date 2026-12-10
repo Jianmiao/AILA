@@ -146,7 +146,7 @@ void run_linear_delta_decode_gpu_impl(
     const float* a_log_ptr = weights.a_log;
     const bf16* dt_bias_ptr = weights.dt_bias;
 
-    static const bool s_gqa_fastpath_cached = alia::env::read_flag("ALIA_Q35_EXPERIMENTAL_GQA_FASTPATH", false);
+    static const bool s_gqa_fastpath_cached = aila::env::read_flag("AILA_Q35_EXPERIMENTAL_GQA_FASTPATH", false);
     bool experimental_gqa_fastpath = s_gqa_fastpath_cached;
     bool default_grouped_fastpath = supports_default_grouped_linear_delta_fastpath(
         q_heads, num_heads, head_k_dim, head_v_dim, kernel, conv_rows);
@@ -539,7 +539,7 @@ void run_linear_delta_decode_rows_gpu_impl(
     const float eps = geom.eps;
     const float scale = geom.scale;
 
-    static const bool s_gqa_fastpath_cached = alia::env::read_flag("ALIA_Q35_EXPERIMENTAL_GQA_FASTPATH", false);
+    static const bool s_gqa_fastpath_cached = aila::env::read_flag("AILA_Q35_EXPERIMENTAL_GQA_FASTPATH", false);
     const bool default_grouped_fastpath = supports_default_grouped_linear_delta_fastpath(
         q_heads, num_heads, head_k_dim, head_v_dim, kernel, conv_rows);
     const bool allow_grouped_fastpath = s_gqa_fastpath_cached || default_grouped_fastpath;
@@ -643,7 +643,7 @@ void run_linear_delta_prefill_gpu_batched_impl(
     const float* a_log_ptr = weights.a_log;
     const bf16* dt_bias_ptr = weights.dt_bias;
 
-    static const bool s_gqa_fastpath_cached = alia::env::read_flag("ALIA_Q35_EXPERIMENTAL_GQA_FASTPATH", false);
+    static const bool s_gqa_fastpath_cached = aila::env::read_flag("AILA_Q35_EXPERIMENTAL_GQA_FASTPATH", false);
     bool experimental_gqa_fastpath = s_gqa_fastpath_cached;
     bool default_grouped_fastpath = supports_default_grouped_linear_delta_fastpath(
         q_heads, num_heads, head_k_dim, head_v_dim, kernel, conv_rows);
@@ -998,7 +998,7 @@ void run_linear_delta_prefill_gpu_batched(
     // kernel unchanged; the explicit parameter lets one process compare both
     // variants bit-for-bit.
     static const bool s_mlp_prefetch_cached =
-        alia::env::read_flag("ALIA_Q4E_GDN_MLP_PREFETCH", false);
+        aila::env::read_flag("AILA_Q4E_GDN_MLP_PREFETCH", false);
     const bool use_prefetch = force_prefetch || s_mlp_prefetch_cached;
     if (geom.gate_act == GateActivation::Sigmoid) {
         if (use_prefetch) {

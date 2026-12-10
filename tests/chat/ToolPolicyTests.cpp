@@ -4,7 +4,7 @@
 
 #include <string>
 
-namespace alia::chat::test {
+namespace aila::chat::test {
 
 void run_tool_policy_tests() {
     {
@@ -15,9 +15,9 @@ void run_tool_policy_tests() {
             "<tool_call><function=search></function></tool_call>");
         const auto validation = validate_tool_policy(request, parsed);
 
-        ALIA_CHAT_EXPECT_TRUE(!validation.hard_error);
-        ALIA_CHAT_EXPECT_EQ(validation.warnings.size(), static_cast<size_t>(1));
-        ALIA_CHAT_EXPECT_EQ(validation.warnings[0], std::string("tool call returned despite tool_choice none"));
+        AILA_CHAT_EXPECT_TRUE(!validation.hard_error);
+        AILA_CHAT_EXPECT_EQ(validation.warnings.size(), static_cast<size_t>(1));
+        AILA_CHAT_EXPECT_EQ(validation.warnings[0], std::string("tool call returned despite tool_choice none"));
     }
 
     {
@@ -28,9 +28,9 @@ void run_tool_policy_tests() {
         const auto parsed = parse_assistant_output("plain answer");
         const auto validation = validate_tool_policy(request, parsed);
 
-        ALIA_CHAT_EXPECT_TRUE(validation.hard_error);
-        ALIA_CHAT_EXPECT_EQ(validation.warnings.size(), static_cast<size_t>(1));
-        ALIA_CHAT_EXPECT_EQ(validation.warnings[0], std::string("tool_choice required but no tool call was returned"));
+        AILA_CHAT_EXPECT_TRUE(validation.hard_error);
+        AILA_CHAT_EXPECT_EQ(validation.warnings.size(), static_cast<size_t>(1));
+        AILA_CHAT_EXPECT_EQ(validation.warnings[0], std::string("tool_choice required but no tool call was returned"));
     }
 
     {
@@ -40,9 +40,9 @@ void run_tool_policy_tests() {
         const auto parsed = parse_assistant_output("plain answer");
         const auto validation = validate_tool_policy(request, parsed);
 
-        ALIA_CHAT_EXPECT_TRUE(!validation.hard_error);
-        ALIA_CHAT_EXPECT_EQ(validation.warnings.size(), static_cast<size_t>(1));
-        ALIA_CHAT_EXPECT_EQ(validation.warnings[0], std::string("tool_choice required but no tool call was returned"));
+        AILA_CHAT_EXPECT_TRUE(!validation.hard_error);
+        AILA_CHAT_EXPECT_EQ(validation.warnings.size(), static_cast<size_t>(1));
+        AILA_CHAT_EXPECT_EQ(validation.warnings[0], std::string("tool_choice required but no tool call was returned"));
     }
 
     {
@@ -53,9 +53,9 @@ void run_tool_policy_tests() {
         const auto parsed = parse_assistant_output("plain answer");
         const auto validation = validate_tool_policy(request, parsed);
 
-        ALIA_CHAT_EXPECT_TRUE(!validation.hard_error);
-        ALIA_CHAT_EXPECT_EQ(validation.warnings.size(), static_cast<size_t>(1));
-        ALIA_CHAT_EXPECT_EQ(
+        AILA_CHAT_EXPECT_TRUE(!validation.hard_error);
+        AILA_CHAT_EXPECT_EQ(validation.warnings.size(), static_cast<size_t>(1));
+        AILA_CHAT_EXPECT_EQ(
             validation.warnings[0],
             std::string("tool_choice function search was requested but no tool call was returned"));
     }
@@ -69,9 +69,9 @@ void run_tool_policy_tests() {
             "<tool_call><function=calculator></function></tool_call>");
         const auto validation = validate_tool_policy(request, parsed);
 
-        ALIA_CHAT_EXPECT_TRUE(!validation.hard_error);
-        ALIA_CHAT_EXPECT_EQ(validation.warnings.size(), static_cast<size_t>(1));
-        ALIA_CHAT_EXPECT_EQ(
+        AILA_CHAT_EXPECT_TRUE(!validation.hard_error);
+        AILA_CHAT_EXPECT_EQ(validation.warnings.size(), static_cast<size_t>(1));
+        AILA_CHAT_EXPECT_EQ(
             validation.warnings[0],
             std::string("tool_choice function expected search but tool call returned calculator"));
     }
@@ -86,9 +86,9 @@ void run_tool_policy_tests() {
             "<tool_call><function=calculator></function></tool_call>");
         const auto validation = validate_tool_policy(request, parsed);
 
-        ALIA_CHAT_EXPECT_TRUE(!validation.hard_error);
-        ALIA_CHAT_EXPECT_EQ(validation.warnings.size(), static_cast<size_t>(1));
-        ALIA_CHAT_EXPECT_EQ(
+        AILA_CHAT_EXPECT_TRUE(!validation.hard_error);
+        AILA_CHAT_EXPECT_EQ(validation.warnings.size(), static_cast<size_t>(1));
+        AILA_CHAT_EXPECT_EQ(
             validation.warnings[0],
             std::string("tool_choice function expected search but tool call returned calculator"));
     }
@@ -100,13 +100,13 @@ void run_tool_policy_tests() {
         const auto parsed = parse_assistant_output("plain answer");
         const auto validation = validate_tool_policy(request, parsed);
 
-        ALIA_CHAT_EXPECT_TRUE(!validation.hard_error);
-        ALIA_CHAT_EXPECT_TRUE(validation.warnings.empty());
+        AILA_CHAT_EXPECT_TRUE(!validation.hard_error);
+        AILA_CHAT_EXPECT_TRUE(validation.warnings.empty());
     }
 }
 
-} // namespace alia::chat::test
+} // namespace aila::chat::test
 
 void run_tool_policy_tests() {
-    alia::chat::test::run_tool_policy_tests();
+    aila::chat::test::run_tool_policy_tests();
 }

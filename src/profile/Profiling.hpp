@@ -9,10 +9,10 @@
 #include <mutex>
 
 // ============================================================
-// Alia Unified Logging & Profiling
+// Aila Unified Logging & Profiling
 // ============================================================
 
-namespace alia {
+namespace aila {
 
 enum class LogLevel { Verbose = -1, Debug = 0, Info = 1, Warning = 2, Error = 3 };
 
@@ -76,11 +76,11 @@ inline const char* log_level_name(LogLevel level) {
 }
 
 // Convenience macros
-#define ALIA_LOG_VERBOSE(...) ::alia::log(::alia::LogLevel::Verbose, __VA_ARGS__)
-#define ALIA_LOG_DEBUG(...) ::alia::log(::alia::LogLevel::Debug, __VA_ARGS__)
-#define ALIA_LOG_INFO(...)  ::alia::log(::alia::LogLevel::Info, __VA_ARGS__)
-#define ALIA_LOG_WARN(...)  ::alia::log(::alia::LogLevel::Warning, __VA_ARGS__)
-#define ALIA_LOG_ERROR(...) ::alia::log(::alia::LogLevel::Error, __VA_ARGS__)
+#define AILA_LOG_VERBOSE(...) ::aila::log(::aila::LogLevel::Verbose, __VA_ARGS__)
+#define AILA_LOG_DEBUG(...) ::aila::log(::aila::LogLevel::Debug, __VA_ARGS__)
+#define AILA_LOG_INFO(...)  ::aila::log(::aila::LogLevel::Info, __VA_ARGS__)
+#define AILA_LOG_WARN(...)  ::aila::log(::aila::LogLevel::Warning, __VA_ARGS__)
+#define AILA_LOG_ERROR(...) ::aila::log(::aila::LogLevel::Error, __VA_ARGS__)
 
 // ============================================================
 // Scoped Timer for performance profiling
@@ -93,7 +93,7 @@ public:
     ~ScopedTimer() {
         auto end = std::chrono::high_resolution_clock::now();
         double ms = std::chrono::duration<double, std::milli>(end - start_).count();
-        ALIA_LOG_INFO("[Timer] %s: %.2f ms", label_, ms);
+        AILA_LOG_INFO("[Timer] %s: %.2f ms", label_, ms);
     }
 
     double elapsed_ms() const {
@@ -110,4 +110,4 @@ private:
     std::chrono::high_resolution_clock::time_point start_;
 };
 
-} // namespace alia
+} // namespace aila

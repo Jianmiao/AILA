@@ -29,7 +29,7 @@ $script:AudioThresholds = [ordered]@{
 
 function Test-PathWithinRoot {
     param([string]$Path, [string]$Root)
-    return Test-AliaPathWithinRoot -Path $Path -Root $Root
+    return Test-AilaPathWithinRoot -Path $Path -Root $Root
 }
 
 function Resolve-ExistingPath {
@@ -615,7 +615,7 @@ function Invoke-SelfTest {
     $validWav=Join-Path $script:TmpRoot ('valid-wav-'+[guid]::NewGuid().ToString('N')+'.wav');$wavCode='import sys,wave; w=wave.open(sys.argv[1],"wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(b"\0\0"*64); w.close()';& python -c $wavCode $validWav|Out-Null
     try{$validBase=$ttsBase.PSObject.Copy();$validBase.output=[pscustomobject]@{path=$validWav;sha256='x'};$validCandidate=$validBase.PSObject.Copy();$r=New-CaseResult $validBase $validCandidate;Compare-TtsCase $null $validBase $validCandidate $r $script:TmpRoot;Check (-not $r.passed) 'embedding extraction structured fail'}finally{Remove-Item -LiteralPath $validWav -Force -ErrorAction SilentlyContinue}
     try{$null=Get-ApprovedOutputPath (Join-Path (Split-Path -Parent $script:RepoRoot) 'outside.json');$failures.Add('outside output rejected')}catch{}
-    $external=Join-Path ([IO.Path]::GetTempPath()) ('alia-compare-escape-'+[guid]::NewGuid().ToString('N'));$junction=Join-Path $script:TmpRoot 'perf\oneapi-compare\escape-junction';New-Item -ItemType Directory -Path $external -Force|Out-Null
+    $external=Join-Path ([IO.Path]::GetTempPath()) ('aila-compare-escape-'+[guid]::NewGuid().ToString('N'));$junction=Join-Path $script:TmpRoot 'perf\oneapi-compare\escape-junction';New-Item -ItemType Directory -Path $external -Force|Out-Null
     try{if(Test-Path -LiteralPath $junction){Remove-Item -LiteralPath $junction -Force};New-Item -ItemType Junction -Path $junction -Target $external|Out-Null;try{$null=Get-ApprovedOutputPath (Join-Path $junction 'report.json');$failures.Add('junction output escape accepted')}catch{}}finally{if(Test-Path -LiteralPath $junction){Remove-Item -LiteralPath $junction -Force};Remove-Item -LiteralPath $external -Recurse -Force -ErrorAction SilentlyContinue}
     $stalePath=Join-Path $script:TmpRoot 'perf\oneapi-compare\selftest-stale.json';New-Item -ItemType Directory -Path (Split-Path -Parent $stalePath) -Force|Out-Null;Set-Content -LiteralPath $stalePath -Value '{"passed":true}' -Encoding utf8
     try{$null=Invoke-Comparison (Join-Path $script:TmpRoot 'missing-baseline') (Join-Path $script:TmpRoot 'missing-candidate') $stalePath -SkipEmbedding}catch{};Check (-not (Test-Path -LiteralPath $stalePath)) 'stale comparison removed before preflight failure'

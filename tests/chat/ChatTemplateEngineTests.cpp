@@ -2,14 +2,14 @@
 #include "chat/BuiltinTemplates.hpp"
 #include "chat/ChatTemplateEngine.hpp"
 
-namespace alia::chat::test {
+namespace aila::chat::test {
 
 void run_chat_template_engine_tests() {
     {
         const std::string& tmpl = qwen35_fixed_chat_template();
-        ALIA_CHAT_EXPECT_TRUE(tmpl.find("qwen3.6-froggeric-v20") != std::string::npos);
-        ALIA_CHAT_EXPECT_TRUE(tmpl.find("enable_thinking") != std::string::npos);
-        ALIA_CHAT_EXPECT_TRUE(tmpl.find("<tool_call>") != std::string::npos);
+        AILA_CHAT_EXPECT_TRUE(tmpl.find("qwen3.6-froggeric-v20") != std::string::npos);
+        AILA_CHAT_EXPECT_TRUE(tmpl.find("enable_thinking") != std::string::npos);
+        AILA_CHAT_EXPECT_TRUE(tmpl.find("<tool_call>") != std::string::npos);
     }
 
     ChatRequest req;
@@ -39,19 +39,19 @@ void run_chat_template_engine_tests() {
 
     std::string error;
     ChatTemplateRenderOutput output;
-    ALIA_CHAT_EXPECT_TRUE(engine.render(input, output, &error));
-    ALIA_CHAT_EXPECT_TRUE(output.text.find("<|im_start|>system") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(output.text.find("Be exact.") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(output.text.find("Hello") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(output.text.find("<|think_off|>") == std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(output.text.find("<tools>") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(output.text.find("\"parameters\": {\"type\": \"object\"") != std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(output.text.find("\"parameters\":\"{") == std::string::npos);
-    ALIA_CHAT_EXPECT_TRUE(output.text.find("<think>") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(engine.render(input, output, &error));
+    AILA_CHAT_EXPECT_TRUE(output.text.find("<|im_start|>system") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(output.text.find("Be exact.") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(output.text.find("Hello") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(output.text.find("<|think_off|>") == std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(output.text.find("<tools>") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(output.text.find("\"parameters\": {\"type\": \"object\"") != std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(output.text.find("\"parameters\":\"{") == std::string::npos);
+    AILA_CHAT_EXPECT_TRUE(output.text.find("<think>") != std::string::npos);
 }
 
-} // namespace alia::chat::test
+} // namespace aila::chat::test
 
 void run_chat_template_engine_tests() {
-    alia::chat::test::run_chat_template_engine_tests();
+    aila::chat::test::run_chat_template_engine_tests();
 }

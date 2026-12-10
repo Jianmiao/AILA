@@ -6,7 +6,7 @@
 #include <cstdint>
 #include <string_view>
 
-namespace alia::inference {
+namespace aila::inference {
 
 namespace detail {
 struct SchedulerState;
@@ -142,4 +142,4 @@ private:
     std::shared_ptr<detail::SchedulerState> state;
 };
 
-} // namespace alia::inference
+} // namespace aila::inference

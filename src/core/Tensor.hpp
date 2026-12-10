@@ -8,7 +8,7 @@
 #include <stdexcept>
 #include <cassert>
 
-namespace alia {
+namespace aila {
 enum class DType : uint8_t {
     undef = 0,
     f32,
@@ -33,7 +33,7 @@ public:
     // 在 GPU 上分配新 tensor
     static Tensor allocate(Context& ctx,
                            const std::vector<int64_t>& shape,
-                           alia::DType dtype = alia::DType::bf16) {
+                           aila::DType dtype = aila::DType::bf16) {
         Tensor t;
         t.shape_ = shape;
         t.dtype_ = dtype;
@@ -47,7 +47,7 @@ public:
     // 在 pinned host USM 上分配新 tensor（device-accessible，释放走 host_budget_）
     static Tensor allocate_host(Context& ctx,
                                 const std::vector<int64_t>& shape,
-                                alia::DType dtype = alia::DType::bf16) {
+                                aila::DType dtype = aila::DType::bf16) {
         Tensor t;
         t.shape_ = shape;
         t.dtype_ = dtype;
@@ -61,7 +61,7 @@ public:
     // 从已有 USM 指针创建 view（不拥有内存）
     static Tensor view(Context& ctx, void* ptr,
                        const std::vector<int64_t>& shape,
-                       alia::DType dtype = alia::DType::bf16) {
+                       aila::DType dtype = aila::DType::bf16) {
         Tensor t;
         t.shape_ = shape;
         t.dtype_ = dtype;
@@ -118,7 +118,7 @@ public:
     const std::vector<int64_t>& shape() const { return shape_; }
     int64_t shape(int dim) const { return shape_[dim]; }
     int ndim() const { return static_cast<int>(shape_.size()); }
-    alia::DType dtype() const { return dtype_; }
+    aila::DType dtype() const { return dtype_; }
     Context* context() const { return ctx_; }
     bool valid() const { return data_ptr_ != nullptr; }
 
@@ -129,15 +129,15 @@ public:
 
     size_t element_size() const {
         switch (dtype_) {
-            case alia::DType::f32: return 4;
-            case alia::DType::bf16:
-            case alia::DType::f16: return 2;
-            case alia::DType::s8:
-            case alia::DType::u8:
-            case alia::DType::f8_e4m3:
-            case alia::DType::f8_e5m2: return 1;
-            case alia::DType::s32: return 4;
-            case alia::DType::f64: return 8;
+            case aila::DType::f32: return 4;
+            case aila::DType::bf16:
+            case aila::DType::f16: return 2;
+            case aila::DType::s8:
+            case aila::DType::u8:
+            case aila::DType::f8_e4m3:
+            case aila::DType::f8_e5m2: return 1;
+            case aila::DType::s32: return 4;
+            case aila::DType::f64: return 8;
             default: return 0;
         }
     }
@@ -157,7 +157,7 @@ public:
 
 private:
     std::vector<int64_t> shape_;
-    alia::DType dtype_ = alia::DType::bf16;
+    aila::DType dtype_ = aila::DType::bf16;
     void* data_ptr_ = nullptr;
     Context* ctx_ = nullptr;
     bool owns_memory_ = false;

@@ -3,7 +3,7 @@
 #include "engine/Types.hpp"
 #include <string>
 
-namespace alia {
+namespace aila {
 namespace modelcfg {
 
 // Load Qwen-style config.json from model directory into Qwen3Config.
@@ -13,5 +13,5 @@ bool load_qwen3_config_from_dir(const std::string& model_dir,
                                 std::string* error_message = nullptr);
 
 } // namespace modelcfg
-} // namespace alia
+} // namespace aila
 

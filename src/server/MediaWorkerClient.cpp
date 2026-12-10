@@ -19,7 +19,7 @@
 #include <locale>
 #include <sstream>
 
-namespace alia::server {
+namespace aila::server {
 namespace {
 
 std::string JsonString(std::string_view value) {
@@ -118,7 +118,7 @@ public:
         }
         const uint64_t id = counter.fetch_add(1, std::memory_order_relaxed);
         const long pid = static_cast<long>(::getpid());
-        path_ = tempDir / (L"alia_media_" + std::to_wstring(pid) + L"_" + std::to_wstring(id) + SanitizeExtensionW(ext));
+        path_ = tempDir / (L"aila_media_" + std::to_wstring(pid) + L"_" + std::to_wstring(id) + SanitizeExtensionW(ext));
 #else
         wchar_t tempDir[MAX_PATH + 1]{};
         const DWORD len = GetTempPathW(MAX_PATH + 1, tempDir);
@@ -128,7 +128,7 @@ public:
         const uint64_t id = counter.fetch_add(1, std::memory_order_relaxed);
         const DWORD pid = GetCurrentProcessId();
         path_ = std::filesystem::path(tempDir) /
-                (L"alia_media_" + std::to_wstring(pid) + L"_" + std::to_wstring(id) + SanitizeExtensionW(ext));
+                (L"aila_media_" + std::to_wstring(pid) + L"_" + std::to_wstring(id) + SanitizeExtensionW(ext));
 #endif
     }
 
@@ -234,11 +234,11 @@ int ParseWorkerErrorCode(const ipc::Frame& response) noexcept {
         root["code"].get_int64().get(code) == simdjson::SUCCESS) {
         return static_cast<int>(code);
     }
-    return 6; // ALIA_ERR_RUNTIME
+    return 6; // AILA_ERR_RUNTIME
 }
 
 int HttpStatusForWorkerCode(int workerCode) noexcept {
-    // 1 = ALIA_ERR_INVALID_ARGUMENT, 3 = ALIA_ERR_JSON_PARSE, 5 = CONTEXT_OVERFLOW
+    // 1 = AILA_ERR_INVALID_ARGUMENT, 3 = AILA_ERR_JSON_PARSE, 5 = CONTEXT_OVERFLOW
     if (workerCode == 1 || workerCode == 3 || workerCode == 5) return 400;
     return 500;
 }
@@ -494,35 +494,35 @@ void MediaWorkerClient::Start(int initialLogLevel) {
 #ifndef _WIN32
     std::optional<std::string> savedWarmup;
     if (modality_ == "tts") {
-        if (const char* previous = std::getenv("ALIA_INIT_WARMUP")) savedWarmup = std::string(previous);
-        ::setenv("ALIA_INIT_WARMUP", "0", 1);
+        if (const char* previous = std::getenv("AILA_INIT_WARMUP")) savedWarmup = std::string(previous);
+        ::setenv("AILA_INIT_WARMUP", "0", 1);
     }
     struct WarmupRestore {
         bool active = false;
         std::optional<std::string> prev;
         ~WarmupRestore() {
             if (!active) return;
-            if (prev) ::setenv("ALIA_INIT_WARMUP", prev->c_str(), 1);
-            else ::unsetenv("ALIA_INIT_WARMUP");
+            if (prev) ::setenv("AILA_INIT_WARMUP", prev->c_str(), 1);
+            else ::unsetenv("AILA_INIT_WARMUP");
         }
     } warmupRestore{modality_ == "tts", std::move(savedWarmup)};
 #else
     std::optional<std::wstring> savedWarmup;
     if (modality_ == "tts") {
         wchar_t buf[64]{};
-        const DWORD n = GetEnvironmentVariableW(L"ALIA_INIT_WARMUP", buf, 64);
+        const DWORD n = GetEnvironmentVariableW(L"AILA_INIT_WARMUP", buf, 64);
         if (n > 0 && n < 64) {
             savedWarmup = std::wstring(buf, n);
         }
-        SetEnvironmentVariableW(L"ALIA_INIT_WARMUP", L"0");
+        SetEnvironmentVariableW(L"AILA_INIT_WARMUP", L"0");
     }
     struct WarmupRestore {
         bool active = false;
         std::optional<std::wstring> prev;
         ~WarmupRestore() {
             if (!active) return;
-            if (prev) SetEnvironmentVariableW(L"ALIA_INIT_WARMUP", prev->c_str());
-            else SetEnvironmentVariableW(L"ALIA_INIT_WARMUP", nullptr);
+            if (prev) SetEnvironmentVariableW(L"AILA_INIT_WARMUP", prev->c_str());
+            else SetEnvironmentVariableW(L"AILA_INIT_WARMUP", nullptr);
         }
     } warmupRestore{modality_ == "tts", std::move(savedWarmup)};
 #endif
@@ -1028,4 +1028,4 @@ DiffusionChatResult MediaWorkerClient::GenerateMessagesStream(
     return result;
 }
 
-} // namespace alia::server
+} // namespace aila::server

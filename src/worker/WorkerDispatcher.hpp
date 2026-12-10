@@ -1,6 +1,6 @@
 #pragma once
 
-#include "alia_api.h"
+#include "aila_api.h"
 #include "ipc/IpcProtocol.hpp"
 
 #include <memory>
@@ -11,7 +11,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace alia::worker {
+namespace aila::worker {
 
 namespace detail {
 
@@ -32,7 +32,7 @@ enum class TextGenerationMethod {
 };
 
 using TokenStreamCallback = std::function<bool(std::string_view)>;
-using StructuredStreamCallback = std::function<bool(const AliaChatStreamEvent&)>;
+using StructuredStreamCallback = std::function<bool(const AilaChatStreamEvent&)>;
 using AudioStreamCallback = std::function<bool(const float*, size_t)>;
 using WorkerStreamEmitter = std::function<bool(const ipc::Frame&)>;
 
@@ -66,13 +66,13 @@ struct AudioRequest {
     int voice_clone_mode = 0;
     std::string output_wav_path;
     bool has_config = false;
-    AliaGenConfig config{};
+    AilaGenConfig config{};
 };
 
 struct AsrRequest {
     std::string wav_path;
     bool has_config = false;
-    AliaGenConfig config{};
+    AilaGenConfig config{};
     bool has_forced_language = false;
     std::string forced_language;
     bool has_system_prompt = false;
@@ -83,7 +83,7 @@ struct AsrRequest {
 
 struct AsrStreamConfig {
     bool has_config = false;
-    AliaGenConfig config{};
+    AilaGenConfig config{};
     bool has_forced_language = false;
     std::string forced_language;
     bool has_system_prompt = false;
@@ -121,8 +121,8 @@ struct DetectionRequest {
     int width = 0;
     int height = 0;
     int row_stride = 0;
-    AliaPixelFormat pixel_format = ALIA_PIXEL_RGB8;
-    AliaDetectionConfig config{};
+    AilaPixelFormat pixel_format = AILA_PIXEL_RGB8;
+    AilaDetectionConfig config{};
 };
 
 struct DetectionResult {
@@ -139,9 +139,9 @@ struct TextGenerationRequest {
     TextGenerationMethod method = TextGenerationMethod::Generate;
     std::string input;
     bool has_config = false;
-    AliaGenConfig config{};
+    AilaGenConfig config{};
     bool has_v2_config = false;
-    AliaGenConfigV2 config_v2{};
+    AilaGenConfigV2 config_v2{};
 };
 
 struct GenerationStats {
@@ -213,4 +213,4 @@ private:
     std::unordered_set<uint64_t> asr_stream_ids_;
 };
 
-} // namespace alia::worker
+} // namespace aila::worker

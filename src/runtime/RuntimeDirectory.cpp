@@ -7,16 +7,16 @@
 #include <system_error>
 #include <vector>
 
-namespace alia::runtime {
+namespace aila::runtime {
 namespace {
 
 namespace fs = std::filesystem;
 
-constexpr wchar_t kRuntimeDirectoryVariable[] = L"ALIA_RUNTIME_DLL_DIR";
+constexpr wchar_t kRuntimeDirectoryVariable[] = L"AILA_RUNTIME_DLL_DIR";
 #ifdef _WIN32
-constexpr wchar_t kWorkerExecutable[] = L"AliaWorker.exe";
+constexpr wchar_t kWorkerExecutable[] = L"AilaWorker.exe";
 #else
-constexpr char kWorkerExecutable[] = "AliaWorker";
+constexpr char kWorkerExecutable[] = "AilaWorker";
 #endif
 
 #ifndef _WIN32
@@ -67,7 +67,7 @@ std::runtime_error invalid_runtime_directory(
     const fs::path& runtime_directory,
     const std::string& detail) {
     return std::runtime_error(
-        "ALIA_RUNTIME_DLL_DIR resolved to '" + utf8(runtime_directory.native()) +
+        "AILA_RUNTIME_DLL_DIR resolved to '" + utf8(runtime_directory.native()) +
         "': " + detail);
 }
 
@@ -100,7 +100,7 @@ fs::path proxy_module_path(HMODULE module) {
 
 std::optional<std::wstring> runtime_directory_override() {
 #ifndef _WIN32
-    const char* value = std::getenv("ALIA_RUNTIME_DLL_DIR");
+    const char* value = std::getenv("AILA_RUNTIME_DLL_DIR");
     if (value == nullptr) return std::nullopt;
     const std::string narrow(value);
     return fs::path(narrow).wstring();
@@ -114,7 +114,7 @@ std::optional<std::wstring> runtime_directory_override() {
         throw std::system_error(
             static_cast<int>(error),
             std::system_category(),
-            "GetEnvironmentVariableW(ALIA_RUNTIME_DLL_DIR) failed");
+            "GetEnvironmentVariableW(AILA_RUNTIME_DLL_DIR) failed");
     }
 
     for (;;) {
@@ -132,7 +132,7 @@ std::optional<std::wstring> runtime_directory_override() {
             throw std::system_error(
                 static_cast<int>(error),
                 std::system_category(),
-                "GetEnvironmentVariableW(ALIA_RUNTIME_DLL_DIR) failed");
+                "GetEnvironmentVariableW(AILA_RUNTIME_DLL_DIR) failed");
         }
         if (copied < buffer.size()) {
             return std::wstring(buffer.data(), copied);
@@ -179,4 +179,4 @@ fs::path require_worker_executable(const fs::path& runtime_directory) {
     return worker;
 }
 
-} // namespace alia::runtime
+} // namespace aila::runtime

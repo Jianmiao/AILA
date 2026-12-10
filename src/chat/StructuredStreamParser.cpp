@@ -7,7 +7,7 @@
 #include <string>
 #include <utility>
 
-namespace alia::chat {
+namespace aila::chat {
 namespace {
 
 constexpr const char* kThinkOpen = "<think>";
@@ -506,4 +506,4 @@ void StructuredStreamParser::emit(StructuredStreamEventType type,
     out_events.push_back(std::move(event));
 }
 
-} // namespace alia::chat
+} // namespace aila::chat

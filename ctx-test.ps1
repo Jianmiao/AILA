@@ -1,6 +1,6 @@
 param(
   [int]$Repeat = 500,
-  [string]$Out = 'E:\Alia-src\ctx-test.json',
+  [string]$Out = 'E:\Aila-src\ctx-test.json',
   [int]$MaxTokens = 32,
   [string]$Uri = 'http://127.0.0.1:8080/v1/chat/completions'
 )

@@ -1,4 +1,4 @@
-#include "alia_inference.h"
+#include "aila_inference.h"
 #include "runtime/InferenceClient.hpp"
 
 #include <array>
@@ -12,13 +12,13 @@
 #include <utility>
 #include <vector>
 
-#ifndef ALIA_BUILD_ID
+#ifndef AILA_BUILD_ID
 #error "C ABI GPU fixture requires the matching Worker identity"
 #endif
 
 namespace {
-namespace host = alia::runtime;
-namespace wire = alia::ipc::v2;
+namespace host = aila::runtime;
+namespace wire = aila::ipc::v2;
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 constexpr std::array<int32_t, 2> CloseTokens{1002, 1003};
@@ -28,12 +28,12 @@ void Expect(bool value, const std::string& message) {
     if (!value) throw std::runtime_error(message);
 }
 template <typename T>
-T Output() { T result{}; result.struct_size = sizeof(T); result.abi_version = ALIA_INFERENCE_ABI_VERSION; return result; }
+T Output() { T result{}; result.struct_size = sizeof(T); result.abi_version = AILA_INFERENCE_ABI_VERSION; return result; }
 template <typename Function>
 void Call(Function function) {
-    auto error = Output<AliaInferenceError>();
+    auto error = Output<AilaInferenceError>();
     const auto result = function(&error);
-    Expect(result == ALIA_INFERENCE_OK && error.code == result,
+    Expect(result == AILA_INFERENCE_OK && error.code == result,
            "C ABI error " + std::to_string(result) + ": " + error.message);
 }
 template <typename Predicate>
@@ -58,15 +58,15 @@ public:
 private:
     uint64_t value = 0;
 };
-using Client = Handle<alia_inference_client_release>;
-using Model = Handle<alia_inference_model_release>;
-using Session = Handle<alia_inference_session_release>;
-using Request = Handle<alia_inference_request_release>;
+using Client = Handle<aila_inference_client_release>;
+using Model = Handle<aila_inference_model_release>;
+using Session = Handle<aila_inference_session_release>;
+using Request = Handle<aila_inference_request_release>;
 
 struct Parameters {
     std::filesystem::path worker;
     std::string model;
-    uint32_t backend = ALIA_INFERENCE_QWEN3_NF4;
+    uint32_t backend = AILA_INFERENCE_QWEN3_NF4;
     bool contextOperations = false;
 };
 struct Capture {
@@ -110,9 +110,9 @@ host::InferenceRequestOptions Options(size_t index, uint32_t count, bool thinkin
     }
     return result;
 }
-AliaInferenceRequestOptions COptions(size_t index, uint32_t count, bool thinking) {
-    AliaInferenceRequestOptions result{};
-    Expect(alia_inference_default_request_options(&result, sizeof(result)) == ALIA_INFERENCE_OK, "Request defaults failed");
+AilaInferenceRequestOptions COptions(size_t index, uint32_t count, bool thinking) {
+    AilaInferenceRequestOptions result{};
+    Expect(aila_inference_default_request_options(&result, sizeof(result)) == AILA_INFERENCE_OK, "Request defaults failed");
     const auto source = Options(index, count, thinking);
     const auto& generation = source.generation;
     result.max_new_tokens = generation.maxNewTokens;
@@ -166,34 +166,34 @@ Capture Drain(uint64_t request, bool cancelled = false) {
     Capture result;
     const auto deadline = Clock::now() + 120s;
     while (Clock::now() < deadline) {
-        auto event = Output<AliaInferenceEvent>();
-        auto error = Output<AliaInferenceError>();
-        const auto status = alia_inference_request_read(request, 100, &event, &error);
-        if (status == ALIA_INFERENCE_TIMEOUT) continue;
-        Expect(status == ALIA_INFERENCE_OK, "C ABI read failed: " + std::string(error.message));
-        if (event.kind == ALIA_INFERENCE_EVENT_TOKEN) {
+        auto event = Output<AilaInferenceEvent>();
+        auto error = Output<AilaInferenceError>();
+        const auto status = aila_inference_request_read(request, 100, &event, &error);
+        if (status == AILA_INFERENCE_TIMEOUT) continue;
+        Expect(status == AILA_INFERENCE_OK, "C ABI read failed: " + std::string(error.message));
+        if (event.kind == AILA_INFERENCE_EVENT_TOKEN) {
             result.tokens.push_back(event.token_id);
             Expect(event.sequence == result.tokens.size(), "C ABI token sequence mismatch");
             continue;
         }
-        Expect(event.kind == ALIA_INFERENCE_EVENT_TERMINAL && !event.local_failure, "Missing C ABI wire terminal");
-        Expect(event.progress.status == (cancelled ? ALIA_INFERENCE_CANCELLED : ALIA_INFERENCE_COMPLETED) &&
-               event.progress.end_reason == (cancelled ? ALIA_INFERENCE_END_CANCELLED : ALIA_INFERENCE_END_LENGTH) &&
-               event.progress.remote_error == ALIA_INFERENCE_REMOTE_NONE, "Unexpected C ABI terminal: " + std::string(event.progress.message));
+        Expect(event.kind == AILA_INFERENCE_EVENT_TERMINAL && !event.local_failure, "Missing C ABI wire terminal");
+        Expect(event.progress.status == (cancelled ? AILA_INFERENCE_CANCELLED : AILA_INFERENCE_COMPLETED) &&
+               event.progress.end_reason == (cancelled ? AILA_INFERENCE_END_CANCELLED : AILA_INFERENCE_END_LENGTH) &&
+               event.progress.remote_error == AILA_INFERENCE_REMOTE_NONE, "Unexpected C ABI terminal: " + std::string(event.progress.message));
         Expect(event.sequence == result.tokens.size() + 1 && event.progress.generated_tokens == result.tokens.size() &&
                event.delivered_tokens == result.tokens.size() && event.discarded_published_tokens == 0,
                "C ABI terminal count mismatch");
         result.promptTokens = event.progress.prompt_tokens_processed;
         result.generatedTokens = event.progress.generated_tokens;
-        Expect(alia_inference_request_read(request, 0, &event, &error) == ALIA_INFERENCE_END_OF_STREAM,
+        Expect(aila_inference_request_read(request, 0, &event, &error) == AILA_INFERENCE_END_OF_STREAM,
                "C ABI terminal repeated");
         return result;
     }
     throw std::runtime_error("C ABI read timed out");
 }
 uint32_t ContextLength(uint64_t session) {
-    auto info = Output<AliaInferenceSessionInfo>();
-    Call([&](auto* error) { return alia_inference_session_query(session, 0, &info, error); });
+    auto info = Output<AilaInferenceSessionInfo>();
+    Call([&](auto* error) { return aila_inference_session_query(session, 0, &info, error); });
     Expect(info.has_context_length && !info.busy, "C ABI Session did not become idle");
     return info.context_length;
 }
@@ -203,15 +203,15 @@ void Compare(Capture actual, const Capture& reference, uint64_t session) {
            actual.generatedTokens == reference.generatedTokens && actual.contextLength == reference.contextLength,
            "C ABI tokens, usage or cache length differs from the independent internal-client run");
 }
-void Submit(uint64_t session, const std::vector<int32_t>& prompt, const AliaInferenceRequestOptions& options, Request& request) {
+void Submit(uint64_t session, const std::vector<int32_t>& prompt, const AilaInferenceRequestOptions& options, Request& request) {
     Call([&](auto* error) {
-        return alia_inference_request_submit(session, prompt.data(), static_cast<uint32_t>(prompt.size()),
+        return aila_inference_request_submit(session, prompt.data(), static_cast<uint32_t>(prompt.size()),
                                              &options, 0, request.Out(), error);
     });
 }
 
 Reference CaptureReference(const Parameters& parameters) {
-    auto client = host::InferenceClient::Start(parameters.worker.parent_path(), parameters.worker, ALIA_BUILD_ID);
+    auto client = host::InferenceClient::Start(parameters.worker.parent_path(), parameters.worker, AILA_BUILD_ID);
     struct CloseOnFailure {
         std::shared_ptr<host::InferenceClient> client;
         ~CloseOnFailure() { if (client) { try { client->Shutdown(15s); } catch (...) {} } }
@@ -220,10 +220,10 @@ Reference CaptureReference(const Parameters& parameters) {
     settings.maxSequenceLength = 512;
     settings.allocationLimits = wire::AllocationLimits{8ULL << 30, 16ULL << 20, 256ULL << 20};
     std::shared_ptr<host::InferenceModel> model;
-    if (parameters.backend == ALIA_INFERENCE_QWEN3_NF4) model = client->LoadQwen3(parameters.model, settings, 120s);
-    else if (parameters.backend == ALIA_INFERENCE_QWEN3_BF16) model = client->LoadQwen3Bf16(parameters.model, settings, 120s);
-    else if (parameters.backend == ALIA_INFERENCE_QWEN35_NF4) model = client->LoadQwen35(parameters.model, settings, 120s);
-    else if (parameters.backend == ALIA_INFERENCE_QWEN35_BF16) model = client->LoadQwen35Bf16(parameters.model, settings, 120s);
+    if (parameters.backend == AILA_INFERENCE_QWEN3_NF4) model = client->LoadQwen3(parameters.model, settings, 120s);
+    else if (parameters.backend == AILA_INFERENCE_QWEN3_BF16) model = client->LoadQwen3Bf16(parameters.model, settings, 120s);
+    else if (parameters.backend == AILA_INFERENCE_QWEN35_NF4) model = client->LoadQwen35(parameters.model, settings, 120s);
+    else if (parameters.backend == AILA_INFERENCE_QWEN35_BF16) model = client->LoadQwen35Bf16(parameters.model, settings, 120s);
     else model = client->LoadQwen4Exp(parameters.model, settings, 120s);
     Reference reference;
     for (size_t index = 0; index < 4; ++index) {
@@ -251,29 +251,29 @@ void VerifyCandidate(const Parameters& parameters, const Reference& reference) {
     Client client;
     const auto runtime = parameters.worker.parent_path().u8string();
     const auto executable = parameters.worker.u8string();
-    Call([&](auto* error) { return alia_inference_client_start(runtime.c_str(), executable.c_str(), nullptr, client.Out(), error); });
+    Call([&](auto* error) { return aila_inference_client_start(runtime.c_str(), executable.c_str(), nullptr, client.Out(), error); });
     try {
         Model model;
-        AliaInferenceModelOptions settings{};
-        Expect(alia_inference_default_model_options(&settings, sizeof(settings)) == ALIA_INFERENCE_OK, "Model defaults failed");
+        AilaInferenceModelOptions settings{};
+        Expect(aila_inference_default_model_options(&settings, sizeof(settings)) == AILA_INFERENCE_OK, "Model defaults failed");
         settings.max_sequence_length = 512;
         settings.allocation_limits_enabled = 1;
         settings.max_device_bytes = 8ULL << 30;
         settings.max_pinned_host_bytes = 16ULL << 20;
         settings.max_session_host_bytes = 256ULL << 20;
         Call([&](auto* error) {
-            return alia_inference_model_load(client.Get(), parameters.backend, parameters.model.c_str(), &settings, 120000,
+            return aila_inference_model_load(client.Get(), parameters.backend, parameters.model.c_str(), &settings, 120000,
                                              model.Out(), error);
         });
-        auto info = Output<AliaInferenceModelInfo>();
-        Call([&](auto* error) { return alia_inference_model_info(model.Get(), &info, error); });
+        auto info = Output<AilaInferenceModelInfo>();
+        Call([&](auto* error) { return aila_inference_model_info(model.Get(), &info, error); });
         Expect(info.backend == parameters.backend && info.vocab_size > 1003 && info.has_memory_info &&
                info.resident_device_bytes > 0 && info.max_device_bytes == settings.max_device_bytes,
                "C ABI model/memory metadata changed");
         std::array<Session, 4> sessions;
         std::array<Request, 4> requests;
         for (size_t index = 0; index < 4; ++index) {
-            Call([&](auto* error) { return alia_inference_session_create(model.Get(), 0, sessions[index].Out(), error); });
+            Call([&](auto* error) { return aila_inference_session_create(model.Get(), 0, sessions[index].Out(), error); });
             Submit(sessions[index].Get(), Prompt(index), COptions(index, 16 + static_cast<uint32_t>(index), true), requests[index]);
         }
         std::array<std::future<Capture>, 4> captures;
@@ -296,10 +296,10 @@ void VerifyCandidate(const Parameters& parameters, const Reference& reference) {
         if (parameters.contextOperations) {
             for (bool reset : {true, false}) {
                 for (size_t index = 0; index < 4; ++index) {
-                    auto info = Output<AliaInferenceSessionInfo>();
+                    auto info = Output<AilaInferenceSessionInfo>();
                     Call([&](auto* error) {
-                        return reset ? alia_inference_session_reset(sessions[index].Get(), 0, &info, error)
-                                     : alia_inference_session_truncate(sessions[index].Get(), 0, 0, &info, error);
+                        return reset ? aila_inference_session_reset(sessions[index].Get(), 0, &info, error)
+                                     : aila_inference_session_truncate(sessions[index].Get(), 0, 0, &info, error);
                     });
                     Expect(!info.busy && info.has_context_length && info.context_length == 0,
                            "C ABI reset/truncate-to-zero retained context");
@@ -324,15 +324,15 @@ void VerifyCandidate(const Parameters& parameters, const Reference& reference) {
         }
         Submit(sessions[0].Get(), {81, 82}, COptions(0, 256, false), requests[0]);
         if (parameters.contextOperations) {
-            auto info = Output<AliaInferenceSessionInfo>();
-            auto error = Output<AliaInferenceError>();
-            Expect(alia_inference_session_reset(sessions[0].Get(), 0, &info, &error) == ALIA_INFERENCE_BUSY &&
-                   alia_inference_session_truncate(sessions[0].Get(), 0, 0, &info, &error) == ALIA_INFERENCE_BUSY,
+            auto info = Output<AilaInferenceSessionInfo>();
+            auto error = Output<AilaInferenceError>();
+            Expect(aila_inference_session_reset(sessions[0].Get(), 0, &info, &error) == AILA_INFERENCE_BUSY &&
+                   aila_inference_session_truncate(sessions[0].Get(), 0, 0, &info, &error) == AILA_INFERENCE_BUSY,
                    "C ABI allowed mutation of an active GPU Session");
         }
         Submit(sessions[1].Get(), {81, 82}, COptions(1, 8, false), requests[1]);
         uint32_t cancellation = 0;
-        Call([&](auto* error) { return alia_inference_request_cancel(requests[0].Get(), 0, &cancellation, error); });
+        Call([&](auto* error) { return aila_inference_request_cancel(requests[0].Get(), 0, &cancellation, error); });
         Expect(cancellation != 0, "Cancellation did not reach an active request");
         (void)Drain(requests[0].Get(), true);
         Compare(Drain(requests[1].Get()), reference.peer, sessions[1].Get());
@@ -341,8 +341,8 @@ void VerifyCandidate(const Parameters& parameters, const Reference& reference) {
         std::cout << "[PASS] C ABI cancellation leaves peer output exact\n" << std::flush;
         for (auto& session : sessions) session.Reset();
         Until([&] {
-            auto snapshot = Output<AliaInferenceClientInfo>();
-            Call([&](auto* error) { return alia_inference_client_snapshot(client.Get(), &snapshot, error); });
+            auto snapshot = Output<AilaInferenceClientInfo>();
+            Call([&](auto* error) { return aila_inference_client_snapshot(client.Get(), &snapshot, error); });
             return !snapshot.outstanding_requests && !snapshot.retained_request_handles &&
                    !snapshot.reserved_tokens && !snapshot.transport_bytes;
         }, "C ABI did not return request reservations");
@@ -350,16 +350,16 @@ void VerifyCandidate(const Parameters& parameters, const Reference& reference) {
         // Session release is asynchronous; its slot is available only after
         // the Worker lifecycle executor has finished reaping it.
         Until([&] {
-            auto error = Output<AliaInferenceError>();
-            const auto result = alia_inference_session_create(model.Get(), 0, child.Out(), &error);
-            if (result == ALIA_INFERENCE_RESOURCE_LIMIT) return false;
-            Expect(result == ALIA_INFERENCE_OK, "Session reuse failed: " + std::string(error.message));
+            auto error = Output<AilaInferenceError>();
+            const auto result = aila_inference_session_create(model.Get(), 0, child.Out(), &error);
+            if (result == AILA_INFERENCE_RESOURCE_LIMIT) return false;
+            Expect(result == AILA_INFERENCE_OK, "Session reuse failed: " + std::string(error.message));
             return true;
         }, "Released Session slots did not become reusable");
         model.Reset();
         if (parameters.contextOperations) {
-            auto info = Output<AliaInferenceSessionInfo>();
-            Call([&](auto* error) { return alia_inference_session_reset(child.Get(), 0, &info, error); });
+            auto info = Output<AilaInferenceSessionInfo>();
+            Call([&](auto* error) { return aila_inference_session_reset(child.Get(), 0, &info, error); });
             Expect(info.has_context_length && info.context_length == 0, "Released parent prevented C ABI reset");
         }
         Request descendant;
@@ -369,12 +369,12 @@ void VerifyCandidate(const Parameters& parameters, const Reference& reference) {
         Expect(actual.tokens == reference.first[0].tokens && actual.generatedTokens == reference.first[0].generatedTokens,
                "Child request changed after parent releases");
         descendant.Reset();
-        Call([&](auto* error) { return alia_inference_client_shutdown(client.Get(), 15000, error); });
+        Call([&](auto* error) { return aila_inference_client_shutdown(client.Get(), 15000, error); });
         std::cout << "[PASS] C ABI slot reuse, parent release and orderly Worker shutdown\n"
                   << "backend=" << parameters.backend << " resident_device_bytes=" << info.resident_device_bytes
                   << " context=512 sessions=4 exact_tokens=true\n" << std::flush;
     } catch (...) {
-        alia_inference_client_shutdown(client.Get(), 15000, nullptr);
+        aila_inference_client_shutdown(client.Get(), 15000, nullptr);
         throw;
     }
 }
@@ -395,11 +395,11 @@ int main(int argc, char** argv) {
             else if (argument == "--model") parameters.model = argv[++i];
             else if (argument == "--backend") {
                 const std::string backend = argv[++i];
-                if (backend == "qwen3_nf4") parameters.backend = ALIA_INFERENCE_QWEN3_NF4;
-                else if (backend == "qwen3_bf16") parameters.backend = ALIA_INFERENCE_QWEN3_BF16;
-                else if (backend == "qwen35_nf4") parameters.backend = ALIA_INFERENCE_QWEN35_NF4;
-                else if (backend == "qwen35_bf16") parameters.backend = ALIA_INFERENCE_QWEN35_BF16;
-                else if (backend == "qwen4exp_nf4") parameters.backend = ALIA_INFERENCE_QWEN4EXP_NF4;
+                if (backend == "qwen3_nf4") parameters.backend = AILA_INFERENCE_QWEN3_NF4;
+                else if (backend == "qwen3_bf16") parameters.backend = AILA_INFERENCE_QWEN3_BF16;
+                else if (backend == "qwen35_nf4") parameters.backend = AILA_INFERENCE_QWEN35_NF4;
+                else if (backend == "qwen35_bf16") parameters.backend = AILA_INFERENCE_QWEN35_BF16;
+                else if (backend == "qwen4exp_nf4") parameters.backend = AILA_INFERENCE_QWEN4EXP_NF4;
                 else throw std::invalid_argument("Unknown backend");
             } else throw std::invalid_argument("Unknown argument");
         }

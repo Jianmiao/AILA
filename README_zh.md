@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="Alia — An inference engine leveraging Arc graphics" width="100%">
+  <img src="assets/banner.svg" alt="Aila — An inference engine leveraging Arc graphics" width="100%">
 </p>
 
 <p align="center">
@@ -12,15 +12,15 @@
 
 ---
 
-**Alia** 是面向 **Intel Arc（Xe-HPG / DG2）** 显卡的原生 C++ / SYCL / Level Zero 推理引擎，底层由 **[Aurex](https://github.com/Blackwood416/Aurex)** 零溢出 ESIMD XMX（`dpasw`）算子库与原生 Level Zero Regular Command List 解码图驱动。引擎支持 bitsandbytes NF4 量化与 BF16 权重，覆盖 **Qwen4-35B-A3B**、**Qwen3.8-Flash-Next（MoE Hybrid）**、**Qwen3.5 Hybrid**、**Qwen3 Dense**、**DiffusionGemma** 以及多模态同服的 **ASR / 强制对齐 / TTS / YOLO26**，并提供拆分布局的纯 MSVC HTTP/SSE 服务与离线可视化监控 WebUI。
+**Aila** 是面向 **Intel Arc（Xe-HPG / DG2）** 显卡的原生 C++ / SYCL / Level Zero 推理引擎，底层由 **[Aurex](https://github.com/Blackwood416/Aurex)** 零溢出 ESIMD XMX（`dpasw`）算子库与原生 Level Zero Regular Command List 解码图驱动。引擎支持 bitsandbytes NF4 量化与 BF16 权重，覆盖 **Qwen4-35B-A3B**、**Qwen3.8-Flash-Next（MoE Hybrid）**、**Qwen3.5 Hybrid**、**Qwen3 Dense**、**DiffusionGemma** 以及多模态同服的 **ASR / 强制对齐 / TTS / YOLO26**，并提供拆分布局的纯 MSVC HTTP/SSE 服务与离线可视化监控 WebUI。
 
 ## ✨ 核心特性
 
 - **⚡ Aurex ESIMD XMX 与原生 Level Zero 管线** — 零寄存器溢出（`0 B` spill）的 ESIMD XMX（`dpasw`）GEMM/SwiGLU、融合 NF4/W8A16 解码 GEMV、ESIMD XMX QSA/GDN Prefill 算子，以及单次提交的原生 Level Zero 解码图（覆盖 `Qwen3`、`Qwen3.5` 与 `Qwen4Exp` 全栈）。
 - **🧠 262K 超长上下文 MoE Hybrid（`Qwen4-35B-A3B` 与 `Qwen3.8-Flash-Next`）** — 两级 GPU `AdaptiveCache` + 大页 `HostArena` 异构 CPU/GPU 协同计算、超过 64K 自动切换 INT8 KV（`--kv-type auto`）与 QSA KV 流式卸载、无损投机多 Token 预测（`--mtp`，支持贪心与 `--sample` 拒绝采样）、可选 PLE N-gram 查表卸载至主机内存（`--ple-host-ram`），以及低发热默认 CPU 调度（`--cpu-threads`，默认 `clamp(cores/2, 1, 8)`、`500 µs` 自旋）。
-- **🌐 隔离式 HTTP/SSE 服务（`AliaServer.exe`）与 Obsidian 监控 WebUI** — 纯 MSVC C++17 Drogon 服务（零 GPU/oneAPI DLL 依赖），通过 Win32 命名管道（IPC v2）隔离驱动 `alia_runtime/AliaWorker.exe`。内置 OpenAI 兼容 `/v1/chat/completions`（SSE 流式、思考预算、工具调用、LCP 前缀会话复用、连续批处理解码）、多模态 `/v1/audio/*` 与 `/v1/vision/detections`，以及零 GPU 负担的离线 **Obsidian WebUI**（内置全屏 **Monitor** 面板与 `GET /api/telemetry`：1 Hz 主机侧 DXGI/PDH 采集 GPU 负载、整卡显存、CPU、内存、磁盘吞吐、实时 Decode/Prefill 折线、MoE 专家蜂窝驻留热力图、每槽位上下文进度与请求历史，全程零 `backdrop-filter` 与零 60fps 动画循环）。
+- **🌐 隔离式 HTTP/SSE 服务（`AilaServer.exe`）与 Obsidian 监控 WebUI** — 纯 MSVC C++17 Drogon 服务（零 GPU/oneAPI DLL 依赖），通过 Win32 命名管道（IPC v2）隔离驱动 `aila_runtime/AilaWorker.exe`。内置 OpenAI 兼容 `/v1/chat/completions`（SSE 流式、思考预算、工具调用、LCP 前缀会话复用、连续批处理解码）、多模态 `/v1/audio/*` 与 `/v1/vision/detections`，以及零 GPU 负担的离线 **Obsidian WebUI**（内置全屏 **Monitor** 面板与 `GET /api/telemetry`：1 Hz 主机侧 DXGI/PDH 采集 GPU 负载、整卡显存、CPU、内存、磁盘吞吐、实时 Decode/Prefill 折线、MoE 专家蜂窝驻留热力图、每槽位上下文进度与请求历史，全程零 `backdrop-filter` 与零 60fps 动画循环）。
 - **🎙️ 全栈多模态能力** — Qwen4 / Qwen3.8 / Qwen3.5 视觉理解、Qwen3-ASR（离线与流式转录）、Qwen3-ForcedAligner 词级对齐、Qwen3-TTS（ICL 与 x-vector 零样本音色克隆、CustomVoice、VoiceDesign、24 kHz 流式 PCM，RTF `0.89`）、DiffusionGemma-26B-A4B 块扩散以及 NMS-free YOLO26 目标检测。
-- **🔌 稳定隔离的 C API** — 拆分布局的 `AliaShared.dll` 与 `AliaInference.dll` 宿主代理层（无 oneAPI 导入），便于 Python、C#、Rust、Go 与 ComfyUI 安全集成，详见 [docs/C_API.md](docs/C_API.md)。
+- **🔌 稳定隔离的 C API** — 拆分布局的 `AilaShared.dll` 与 `AilaInference.dll` 宿主代理层（无 oneAPI 导入），便于 Python、C#、Rust、Go 与 ComfyUI 安全集成，详见 [docs/C_API.md](docs/C_API.md)。
 
 ---
 
@@ -38,7 +38,7 @@
 | [Qwen3-TTS-12Hz-0.6B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base) / [1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | Talker + Mimi Vocoder（Base / CustomVoice / VoiceDesign） | BF16 | ❌ | ✅ TTS |
 | [YOLO26 n/s/m/l/x](https://docs.ultralytics.com/models/yolo26/) | 端到端 NMS-Free 目标检测（640×640） | FP16 | ✅ 检测 | ❌ |
 
-> YOLO26 权重需先转换为 Alia 稳定格式，详见 [docs/YOLO26.md](docs/YOLO26.md)。
+> YOLO26 权重需先转换为 Aila 稳定格式，详见 [docs/YOLO26.md](docs/YOLO26.md)。
 
 ---
 
@@ -48,8 +48,8 @@
 
 | 引擎 | 后端 | 模型 | Prefill | Decode |
 |------|------|------|--------:|-------:|
-| **Alia v0.4.0** | **Aurex ESIMD XMX + 原生 L0 解码图** | **Qwen3.5-4B BNB NF4（含视觉）** | **2,888 tok/s** | **66.7 tok/s** |
-| Alia v0.1.3 | SYCL + oneDNN（旧架构） | Qwen3.5-4B BNB NF4（含视觉） | 1,649 tok/s | 58.0 tok/s |
+| **Aila v0.4.0** | **Aurex ESIMD XMX + 原生 L0 解码图** | **Qwen3.5-4B BNB NF4（含视觉）** | **2,888 tok/s** | **66.7 tok/s** |
+| Aila v0.1.3 | SYCL + oneDNN（旧架构） | Qwen3.5-4B BNB NF4（含视觉） | 1,649 tok/s | 58.0 tok/s |
 | llama.cpp b8996 | SYCL | Qwen3.5-4B Q4_K_XL | 1,290 tok/s | 28.0 tok/s |
 | llama.cpp b8996 | Vulkan | Qwen3.5-4B Q4_K_XL | 700 tok/s | 60.0 tok/s |
 
@@ -68,7 +68,7 @@
 
 | 引擎 | 模型 | RTF | 说明 |
 |------|------|----:|------|
-| **Alia** | Qwen3-TTS-12Hz-0.6B-Base | **0.89** | 原生 SG=16 BF16 GEMV（较基线 `8.08` 提速 9×，快于实时） |
+| **Aila** | Qwen3-TTS-12Hz-0.6B-Base | **0.89** | 原生 SG=16 BF16 GEMV（较基线 `8.08` 提速 9×，快于实时） |
 
 ---
 
@@ -79,75 +79,75 @@
   > 自 **v0.4.0** 起，官方 Windows 预编译发行包采用 **DG2 AOT（`-device dg2`）**、**Aurex ESIMD XMX（`dpasw`）** 与 **原生 Level Zero** 队列/解码图编译。非 DG2 架构显卡（如旧款 Xe-LP / UHD 核显，或 Xe2 / Battlemage B580）**无法直接二进制运行 DG2 AOT 预编译包**；其他具备 XMX 的 Intel GPU 需从源码开启 JIT（`-Profile Dev`）或指定对应目标设备自行编译。Aurex ESIMD/L0 图路径不再支持 OpenCL 后端。
 - **操作系统**：Windows 10 22H2+ / Windows 11 x64。
 - **显卡驱动**：最新 [Intel Arc 显卡驱动](https://www.intel.cn/content/www/cn/zh/products/docs/discrete-gpus/arc/software/drivers.html)（含 Level Zero 运行时）。
-- **依赖运行库**：`Alia-vX.Y.Z-win64.zip` 已完整内置所需 oneAPI 2026.2、SYCL、oneDNN、TBB 与 MSVC CRT DLL。
+- **依赖运行库**：`Aila-vX.Y.Z-win64.zip` 已完整内置所需 oneAPI 2026.2、SYCL、oneDNN、TBB 与 MSVC CRT DLL。
 
 ---
 
 ## 📥 安装与拆分运行时布局
 
 1. 安装最新 **Intel Arc 显卡驱动**。
-2. 从 [GitHub Releases](https://github.com/Blackwood416/Alia/releases) 下载并解压 `Alia-v0.4.0-win64.zip`。
+2. 从 [GitHub Releases](https://github.com/Blackwood416/Aila/releases) 下载并解压 `Aila-v0.4.0-win64.zip`。
 3. 将模型目录放入 `./models/`（或直接传入绝对路径）。
 
 ```text
-Alia-v0.4.0-win64/
-├── AliaServer.exe              # 纯 MSVC C++17 HTTP/SSE 服务（无 oneAPI 导入）
-├── AliaShared.dll              # 兼容层 C ABI 宿主代理
-├── AliaInference.dll           # 异步 C ABI 宿主代理
+Aila-v0.4.0-win64/
+├── AilaServer.exe              # 纯 MSVC C++17 HTTP/SSE 服务（无 oneAPI 导入）
+├── AilaShared.dll              # 兼容层 C ABI 宿主代理
+├── AilaInference.dll           # 异步 C ABI 宿主代理
 ├── <MSVC CRT 宿主 DLL>
-└── alia_runtime/
-    ├── AliaWorker.exe          # 隔离的 SYCL / Aurex / Level Zero 推理工作进程
-    ├── Alia.exe                # 独立 CLI 可执行文件
+└── aila_runtime/
+    ├── AilaWorker.exe          # 隔离的 SYCL / Aurex / Level Zero 推理工作进程
+    ├── Aila.exe                # 独立 CLI 可执行文件
     ├── licenses/soxr/
     └── <oneAPI 2026.2、SYCL、oneDNN、TBB 及运行时 DLL>
 ```
 
-- 在解压根目录直接启动 `AliaServer.exe` 时会自动探测 `alia_runtime\AliaWorker.exe`（无需手写 `--worker`）。
-- 同一发行包内 `AliaServer.exe`、`AliaShared.dll`、`AliaInference.dll` 与 `AliaWorker.exe` 会校验 `ALIA_BUILD_ID`，请勿混用跨版本二进制。
-- Python / ComfyUI 等 C API 宿主嵌入时请先设置 `ALIA_RUNTIME_DLL_DIR=alia_runtime`，不要将 `alia_runtime` 加入宿主 `PATH`（详见 [docs/C_API.md](docs/C_API.md)）。
+- 在解压根目录直接启动 `AilaServer.exe` 时会自动探测 `aila_runtime\AilaWorker.exe`（无需手写 `--worker`）。
+- 同一发行包内 `AilaServer.exe`、`AilaShared.dll`、`AilaInference.dll` 与 `AilaWorker.exe` 会校验 `AILA_BUILD_ID`，请勿混用跨版本二进制。
+- Python / ComfyUI 等 C API 宿主嵌入时请先设置 `AILA_RUNTIME_DLL_DIR=aila_runtime`，不要将 `aila_runtime` 加入宿主 `PATH`（详见 [docs/C_API.md](docs/C_API.md)）。
 
 ---
 
 ## 🚀 快速开始
 
-### 🌐 HTTP / SSE 服务与离线 WebUI（`AliaServer.exe`）
+### 🌐 HTTP / SSE 服务与离线 WebUI（`AilaServer.exe`）
 
 ```powershell
 # Qwen4-35B-A3B（262K 上下文、自动 INT8 KV + 流式卸载、投机 MTP、PLE N-gram 常驻主机内存）
-.\AliaServer.exe --model .\models\Qwen4-35B-A3B-BNB-NF4 --context 262144 --kv-type auto --mtp --ple-host-ram --open
+.\AilaServer.exe --model .\models\Qwen4-35B-A3B-BNB-NF4 --context 262144 --kv-type auto --mtp --ple-host-ram --open
 
 # 进一步降低 CPU 发热（将冷专家 CPU 线程池限制为 6 线程；默认 clamp(cores/2, 1, 8)）
-.\AliaServer.exe --model .\models\Qwen4-35B-A3B-BNB-NF4 --context 262144 --mtp --ple-host-ram --cpu-threads 6
+.\AilaServer.exe --model .\models\Qwen4-35B-A3B-BNB-NF4 --context 262144 --mtp --ple-host-ram --cpu-threads 6
 
 # Qwen3.5-4B Hybrid NF4 + 连续批处理解码
-.\AliaServer.exe --backend qwen35_nf4 --model .\models\Qwen3.5-4B-BNB-NF4-with-vision --sessions 4 --decode-batch-size 4 --open
+.\AilaServer.exe --backend qwen35_nf4 --model .\models\Qwen3.5-4B-BNB-NF4-with-vision --sessions 4 --decode-batch-size 4 --open
 
 # 多模态同服（LLM + ASR + TTS + YOLO26）
-.\AliaServer.exe --model .\models\Qwen3.5-4B-BNB-NF4-with-vision `
+.\AilaServer.exe --model .\models\Qwen3.5-4B-BNB-NF4-with-vision `
     --asr-model .\models\Qwen3-ASR-1.7B-BNB-NF4 `
     --tts-model .\models\Qwen3-TTS-12Hz-0.6B-Base `
-    --yolo-model .\models\yolo26\alia\n --port 8080
+    --yolo-model .\models\yolo26\aila\n --port 8080
 ```
 
 浏览器访问 `http://127.0.0.1:8080/` 即可使用内置 **Chat**、**Monitor（实时监控面板）**、**Media Lab**、**Config** 与 **Logs**。完整服务选项与端点见 [docs/inference-server.md](docs/inference-server.md)。
 
-### ⌨️ 独立命令行（`alia_runtime\Alia.exe`）
+### ⌨️ 独立命令行（`aila_runtime\Aila.exe`）
 
 ```powershell
 # 交互式对话
-.\alia_runtime\Alia.exe -m .\models\Qwen3.5-4B-BNB-NF4-with-vision
+.\aila_runtime\Aila.exe -m .\models\Qwen3.5-4B-BNB-NF4-with-vision
 
 # Qwen4-35B-A3B / Qwen3.8-Flash-Next（262K 自动 INT8 KV + MTP + PLE 内存常驻）
-.\alia_runtime\Alia.exe -m .\models\Qwen4-35B-A3B-BNB-NF4 -s 262144 --kv-type auto --mtp --ple-host-ram
+.\aila_runtime\Aila.exe -m .\models\Qwen4-35B-A3B-BNB-NF4 -s 262144 --kv-type auto --mtp --ple-host-ram
 
 # Prefill 与 Decode 性能基准测试
-.\alia_runtime\Alia.exe -m .\models\Qwen3.5-4B-BNB-NF4-with-vision -s 4096 --bench --bench-pp 2048 --bench-tg 1024
+.\aila_runtime\Aila.exe -m .\models\Qwen3.5-4B-BNB-NF4-with-vision -s 4096 --bench --bench-pp 2048 --bench-tg 1024
 
 # ASR 语音转录 / 强制对齐 / YOLO26 目标检测 / 零样本 ICL 音色克隆 TTS
-.\alia_runtime\Alia.exe -m .\models\Qwen3-ASR-1.7B-BNB-NF4 --transcribe input.wav
-.\alia_runtime\Alia.exe -m .\models\Qwen3-ForcedAligner-0.6B-BNB-NF4 --align-text "你好世界" --align-audio input.wav --align-lang Chinese
-.\alia_runtime\Alia.exe -m .\models\yolo26\alia\n --detect image.jpg --save-detect result.png
-.\alia_runtime\Alia.exe -m .\models\Qwen3-TTS-12Hz-0.6B-Base --synthesize "你好，世界。" --ref ref.wav --ref-text "参考文本" --output-wav out.wav
+.\aila_runtime\Aila.exe -m .\models\Qwen3-ASR-1.7B-BNB-NF4 --transcribe input.wav
+.\aila_runtime\Aila.exe -m .\models\Qwen3-ForcedAligner-0.6B-BNB-NF4 --align-text "你好世界" --align-audio input.wav --align-lang Chinese
+.\aila_runtime\Aila.exe -m .\models\yolo26\aila\n --detect image.jpg --save-detect result.png
+.\aila_runtime\Aila.exe -m .\models\Qwen3-TTS-12Hz-0.6B-Base --synthesize "你好，世界。" --ref ref.wav --ref-text "参考文本" --output-wav out.wav
 ```
 
 常用新参数（完整列表见 `--help` 及 [docs/Environment_Variables.md](docs/Environment_Variables.md)）：

@@ -6,7 +6,7 @@
 #include "profile/Profiling.hpp"
 #include <cctype>
 
-namespace alia {
+namespace aila {
 namespace templating {
 
 namespace {
@@ -278,7 +278,7 @@ bool TemplateRegistry::render(const ModelSpec& spec,
         if (render_jinja(tokenizer, messages, vision_enabled, add_generation_prompt, out_ids, &jinja_err)) {
             return true;
         }
-        ALIA_LOG_WARN("[TemplateRegistry] Jinja render failed, falling back to legacy ChatML renderer. Error: %s",
+        AILA_LOG_WARN("[TemplateRegistry] Jinja render failed, falling back to legacy ChatML renderer. Error: %s",
                       jinja_err.c_str());
     }
 
@@ -292,4 +292,4 @@ bool TemplateRegistry::render(const ModelSpec& spec,
 }
 
 } // namespace templating
-} // namespace alia
+} // namespace aila

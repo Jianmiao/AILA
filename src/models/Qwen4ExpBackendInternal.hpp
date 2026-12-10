@@ -2,7 +2,7 @@
 
 #include <array>
 
-namespace alia::q4e_detail {
+namespace aila::q4e_detail {
 
 // D1 (opt-in, default off): decode layer-boundary experiments.
 // The adaptive decode CPU cold route can be classified and started as soon as
@@ -16,4 +16,4 @@ inline thread_local bool d1_stash_valid = false;
 inline thread_local std::array<int, 16> d1_stash_ids{};
 inline thread_local std::array<int, 16> d1_stash_ranks{};
 
-} // namespace alia::q4e_detail
+} // namespace aila::q4e_detail

@@ -11,7 +11,7 @@
 
 using bf16 = sycl::ext::oneapi::bfloat16;
 
-namespace alia {
+namespace aila {
 namespace audio {
 
 // Helper: load a single safetensors tensor by name and upload to GPU as bf16.
@@ -34,9 +34,9 @@ static bool loadGpuTensor(Context& ctx,
     std::vector<int64_t> shape;
     for (int i = 0; i < meta.shape.ndims; ++i) shape.push_back(meta.shape.dims[i]);
 
-    alia::DType dt = (meta.dtype == DT_BF16)
-        ? alia::DType::bf16
-        : alia::DType::f32;
+    aila::DType dt = (meta.dtype == DT_BF16)
+        ? aila::DType::bf16
+        : aila::DType::f32;
 
     out = Tensor::allocate(ctx, shape, dt);
     if (!out.valid()) {
@@ -406,4 +406,4 @@ bool GpuSpeakerEncoder::extractEmbedding(Context& ctx, const float* mel, int nFr
 }
 
 } // namespace audio
-} // namespace alia
+} // namespace aila

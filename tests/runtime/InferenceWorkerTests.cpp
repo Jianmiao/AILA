@@ -18,8 +18,8 @@
 
 namespace {
 
-namespace wire = alia::ipc::v2;
-namespace core = alia::inference;
+namespace wire = aila::ipc::v2;
+namespace core = aila::inference;
 using namespace std::chrono_literals;
 using Clock = std::chrono::steady_clock;
 constexpr char Epoch[] = "0123456789abcdef0123456789abcdef";
@@ -101,7 +101,7 @@ private:
     std::shared_ptr<void> model;
 };
 
-class FakeModel final : public alia::worker::InferenceModel, public std::enable_shared_from_this<FakeModel> {
+class FakeModel final : public aila::worker::InferenceModel, public std::enable_shared_from_this<FakeModel> {
 public:
     FakeModel(std::shared_ptr<Counters> counters, int capacity,
               std::optional<wire::AllocationLimits> limits)
@@ -125,7 +125,7 @@ private:
     std::optional<wire::ModelMemoryInfo> memory;
 };
 
-class FakeFactory final : public alia::worker::InferenceModelFactory {
+class FakeFactory final : public aila::worker::InferenceModelFactory {
 public:
     explicit FakeFactory(std::shared_ptr<Counters> counters) : counters(std::move(counters)) {}
     wire::RuntimeMemoryInfo QueryRuntimeMemory() const override {
@@ -135,34 +135,34 @@ public:
         const auto count = static_cast<uint64_t>(counters->models.load() + counters->sessions.load());
         return {wire::RuntimeMemoryState::Ready, wire::RuntimeMemoryUsage{count * 1024, 8192, 0, 128, count, 0, 8192, 64}};
     }
-    std::shared_ptr<alia::worker::InferenceModel> LoadQwen3(const std::string& directory,
-                                                        alia::worker::InferenceModelOptions options) override {
+    std::shared_ptr<aila::worker::InferenceModel> LoadQwen3(const std::string& directory,
+                                                        aila::worker::InferenceModelOptions options) override {
         ++counters->qwen3Loads;
         return Load(directory, options);
     }
-    std::shared_ptr<alia::worker::InferenceModel> LoadQwen3Bf16(const std::string& directory,
-                                                            alia::worker::InferenceModelOptions options) override {
+    std::shared_ptr<aila::worker::InferenceModel> LoadQwen3Bf16(const std::string& directory,
+                                                            aila::worker::InferenceModelOptions options) override {
         ++counters->qwen3Bf16Loads;
         return Load(directory, options);
     }
-    std::shared_ptr<alia::worker::InferenceModel> LoadQwen35(const std::string& directory,
-                                                         alia::worker::InferenceModelOptions options) override {
+    std::shared_ptr<aila::worker::InferenceModel> LoadQwen35(const std::string& directory,
+                                                         aila::worker::InferenceModelOptions options) override {
         ++counters->qwen35Loads;
         return Load(directory, options);
     }
-    std::shared_ptr<alia::worker::InferenceModel> LoadQwen35Bf16(const std::string& directory,
-                                                             alia::worker::InferenceModelOptions options) override {
+    std::shared_ptr<aila::worker::InferenceModel> LoadQwen35Bf16(const std::string& directory,
+                                                             aila::worker::InferenceModelOptions options) override {
         ++counters->qwen35Bf16Loads;
         return Load(directory, options);
     }
-    std::shared_ptr<alia::worker::InferenceModel> LoadQwen4Exp(const std::string& directory,
-                                                            alia::worker::InferenceModelOptions options) override {
+    std::shared_ptr<aila::worker::InferenceModel> LoadQwen4Exp(const std::string& directory,
+                                                            aila::worker::InferenceModelOptions options) override {
         ++counters->qwen4ExpLoads;
         return Load(directory, options);
     }
 private:
-    std::shared_ptr<alia::worker::InferenceModel> Load(const std::string& directory,
-                                                    alia::worker::InferenceModelOptions options) {
+    std::shared_ptr<aila::worker::InferenceModel> Load(const std::string& directory,
+                                                    aila::worker::InferenceModelOptions options) {
         counters->load.Enter();
         if (directory == "bad-model") throw std::invalid_argument("injected file/configuration failure");
         counters->memoryInitialized.store(true);
@@ -180,19 +180,19 @@ public:
     uint64_t Send(wire::Command command) {
         command.rpcId = nextId + 1;
         if (command.epoch.empty()) command.epoch = Epoch;
-        alia::ipc::Frame frame;
+        aila::ipc::Frame frame;
         wire::ValidationError error;
         Expect(wire::make_command(command, frame, error, limits), "make_command: " + error.message);
         return SendFrame(std::move(frame));
     }
-    uint64_t SendFrame(alia::ipc::Frame frame) {
+    uint64_t SendFrame(aila::ipc::Frame frame) {
         frame.header.request_id = ++nextId;
         std::string transportError;
         Expect(worker.Enqueue(std::move(frame), transportError), "Enqueue: " + transportError);
         return nextId;
     }
     void Pump(bool readEvents = true) {
-        alia::worker::InferenceWorkerOutput output;
+        aila::worker::InferenceWorkerOutput output;
         if (worker.ReadResponse(output, 1ms)) {
             wire::Response response;
             wire::ValidationError error;
@@ -342,7 +342,7 @@ public:
     const std::string backend;
     wire::Limits limits;
     std::shared_ptr<Counters> counters;
-    alia::worker::InferenceWorker worker;
+    aila::worker::InferenceWorker worker;
     uint64_t nextId = 0, lastOrdinal = 0;
     unsigned domainFaults = 0;
     std::vector<wire::Event> logs;
@@ -503,7 +503,7 @@ void TestBackendValidationAndLoadRecovery(const std::string& backend) {
     load.maxSequenceLength = 512;
     load.rpcId = 1;
     load.epoch = Epoch;
-    alia::ipc::Frame valid;
+    aila::ipc::Frame valid;
     wire::ValidationError validation;
     Expect(wire::make_command(load, valid, validation, h.limits), "valid load could not be encoded");
     for (const bool invalidBackend : {true, false}) {
@@ -754,15 +754,15 @@ void TestContextShutdownAndDomainFault(const std::string& backend) {
 
 void TestWorkerLogControl() {
     struct RestoreLevel {
-        alia::LogLevel value = alia::get_log_level();
-        ~RestoreLevel() { alia::set_log_level(value); }
+        aila::LogLevel value = aila::get_log_level();
+        ~RestoreLevel() { aila::set_log_level(value); }
     } restore;
     Harness h;
     h.Configure();
     wire::Command setting;
     setting.method = wire::Method::WorkerSetLogLevel;
     setting.logLevel = 2;
-    Expect(h.Call(setting).logLevel == 2 && alia::get_log_level() == alia::LogLevel::Warning,
+    Expect(h.Call(setting).logLevel == 2 && aila::get_log_level() == aila::LogLevel::Warning,
            "Worker did not apply the shared logging threshold");
     h.worker.Log(0, "suppressed debug");
     h.worker.Log(1, "suppressed info");
@@ -779,7 +779,7 @@ void TestWorkerLogControl() {
            std::all_of(h.logs.begin(), h.logs.end(), [](const auto& log) { return log.logLevel >= 2; }),
            "Worker log threshold lost permitted levels or emitted suppressed levels");
     setting.logLevel = 0;
-    Expect(h.Call(setting).logLevel == 0 && alia::get_log_level() == alia::LogLevel::Debug, "Debug level did not apply");
+    Expect(h.Call(setting).logLevel == 0 && aila::get_log_level() == aila::LogLevel::Debug, "Debug level did not apply");
     for (unsigned i = 0; i < 8; ++i) { h.worker.Log(0, "debug enabled"); h.Pump(); }
     h.Shutdown();
     Expect(std::any_of(h.logs.begin(), h.logs.end(), [](const auto& log) { return log.logLevel == 0; }),
@@ -843,7 +843,7 @@ void TestDecodeBatchingConfigurationRejectionAndRecovery() {
     for (const auto& item : {
             std::pair<const char*, wire::ErrorCode>{"0", wire::ErrorCode::InvalidArgument},
             {"5", wire::ErrorCode::InvalidArgument}, {"2", wire::ErrorCode::UnsupportedCapability}}) {
-        alia::ipc::Frame frame;
+        aila::ipc::Frame frame;
         wire::ValidationError error;
         Expect(wire::make_command(configure, frame, error), "Could not encode ordinary configure");
         frame.header.payload_json.insert(1, std::string("\"max_decode_batch_size\":") + item.first + ",");
@@ -869,7 +869,7 @@ void TestDecodeBatchingConfigurationRejectionAndRecovery() {
 
 void TestUnknownCommandAndLogLimitReduction() {
     Harness h;
-    alia::ipc::Frame unknown;
+    aila::ipc::Frame unknown;
     unknown.header.protocol = wire::kProtocolVersion;
     unknown.header.request_id = ++h.nextId;
     unknown.header.kind = "request";
@@ -877,7 +877,7 @@ void TestUnknownCommandAndLogLimitReduction() {
     unknown.header.payload_json = std::string("{\"epoch\":\"") + Epoch + "\"}";
     std::string error;
     Expect(h.worker.Enqueue(std::move(unknown), error), "unknown method broke command framing");
-    alia::worker::InferenceWorkerOutput rejected;
+    aila::worker::InferenceWorkerOutput rejected;
     Expect(h.worker.ReadResponse(rejected, 5s), "unknown command had no response");
     Expect(rejected.frame.header.kind == "error" && rejected.frame.header.method == "future.command" &&
            rejected.frame.header.payload_json.find("InvalidArgument") != std::string::npos,
@@ -922,7 +922,7 @@ void TestHighRateEventPumping() {
     std::vector<uint64_t> ackRpcIds;
     const auto deadline = start + 5s;
     while (!terminalSeen && Clock::now() < deadline) {
-        alia::worker::InferenceWorkerOutput output;
+        aila::worker::InferenceWorkerOutput output;
         if (!h.worker.ReadEvent(output, 200ms)) continue;
         wire::Event event;
         wire::ValidationError error;

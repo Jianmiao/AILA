@@ -8,7 +8,7 @@ tools_server = Path(__file__).resolve().parent / "server"
 sys.path.insert(0, str(tools_server))
 from service_benchmark import query_dxgi_video_memory
 
-def monitor(process_name="Alia.exe", interval=1.0):
+def monitor(process_name="Aila.exe", interval=1.0):
     print(f"[*] Monitoring process '{process_name}' (Ctrl+C to stop)...")
     print("Process WS excludes native large pages; system used/available includes their physical cost.")
     print(f"{'Time':8s} | {'PID':7s} | {'Process WS GiB':14s} | {'Private GiB':11s} | {'System used/free GiB':20s} | {'Adapter VRAM MiB':16s} | {'Budget MiB':10s}")
@@ -50,5 +50,5 @@ def monitor(process_name="Alia.exe", interval=1.0):
         print("\n[*] Monitor stopped.")
 
 if __name__ == "__main__":
-    proc_name = sys.argv[1] if len(sys.argv) > 1 else "Alia.exe"
+    proc_name = sys.argv[1] if len(sys.argv) > 1 else "Aila.exe"
     monitor(proc_name)

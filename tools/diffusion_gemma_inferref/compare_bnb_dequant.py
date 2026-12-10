@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compare Alia's NF4 reference formula with bitsandbytes dequantize_4bit."""
+"""Compare Aila's NF4 reference formula with bitsandbytes dequantize_4bit."""
 
 from __future__ import annotations
 
@@ -13,7 +13,7 @@ import bitsandbytes as bnb
 from bitsandbytes.functional import QuantState, dequantize_4bit
 from safetensors import safe_open
 
-import compare_layer0 as alia_reference
+import compare_layer0 as aila_reference
 
 
 def main() -> None:
@@ -58,8 +58,8 @@ def main() -> None:
     dequantized = dequantize_4bit(packed.to(device), quant_state)
     actual = dequantized.float().cpu().numpy()
 
-    alia_reference.MODEL_DIR = args.model_dir
-    expected = alia_reference.load_weights(args.weight)
+    aila_reference.MODEL_DIR = args.model_dir
+    expected = aila_reference.load_weights(args.weight)
     delta = np.abs(actual - expected)
     relative = delta / np.maximum(np.abs(actual), 1.0e-6)
     cosine = np.dot(actual.ravel(), expected.ravel()) / (
@@ -81,15 +81,15 @@ def main() -> None:
         input_tensor = torch.from_numpy(input_raw).view(torch.bfloat16).reshape(
             -1, in_features
         )
-        alia_output = torch.from_numpy(output_raw).view(torch.bfloat16).reshape(
+        aila_output = torch.from_numpy(output_raw).view(torch.bfloat16).reshape(
             -1, out_features
         )
         bnb_output = torch.nn.functional.linear(
             input_tensor.to(device), dequantized
         ).cpu()
-        out_delta = (alia_output.float() - bnb_output.float()).abs()
+        out_delta = (aila_output.float() - bnb_output.float()).abs()
         out_cosine = torch.nn.functional.cosine_similarity(
-            alia_output.float().flatten(), bnb_output.float().flatten(), dim=0
+            aila_output.float().flatten(), bnb_output.float().flatten(), dim=0
         )
         print(
             f"linear_max_abs={out_delta.max().item():.9g} "
@@ -99,9 +99,9 @@ def main() -> None:
         fused_output = bnb.matmul_4bit(
             input_tensor.to(device), packed.to(device).T, quant_state=quant_state
         ).cpu()
-        fused_delta = (alia_output.float() - fused_output.float()).abs()
+        fused_delta = (aila_output.float() - fused_output.float()).abs()
         fused_cosine = torch.nn.functional.cosine_similarity(
-            alia_output.float().flatten(), fused_output.float().flatten(), dim=0
+            aila_output.float().flatten(), fused_output.float().flatten(), dim=0
         )
         print(
             f"bnb_matmul_max_abs={fused_delta.max().item():.9g} "

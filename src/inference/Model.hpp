@@ -5,7 +5,7 @@
 #include <optional>
 #include <string>
 
-namespace alia::inference {
+namespace aila::inference {
 
 namespace detail {
 struct DeviceState;
@@ -112,4 +112,4 @@ private:
     std::shared_ptr<detail::LoadedModelState> state;
 };
 
-} // namespace alia::inference
+} // namespace aila::inference

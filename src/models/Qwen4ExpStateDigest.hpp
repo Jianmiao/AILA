@@ -2,7 +2,7 @@
 
 // B4-6 opt-in diagnostics: compact, order-independent fingerprints of the
 // persistent device state that a continuation request resumes from. Used only
-// by explicitly enabled probes (ALIA_Q4E_MTP_BOUNDARY_DUMP); the default paths
+// by explicitly enabled probes (AILA_Q4E_MTP_BOUNDARY_DUMP); the default paths
 // never call into this header, so it must stay allocation-light and side
 // effect free apart from the D2H copies it performs.
 
@@ -17,7 +17,7 @@
 #include <string>
 #include <vector>
 
-namespace alia::q4ediag {
+namespace aila::q4ediag {
 
 // FNV-1a over 8-byte words plus a masked tail: ~1 GB/s/thread is plenty for a
 // probe and stays byte-exact (no float comparison, no tolerance).
@@ -221,4 +221,4 @@ inline std::string DescribeMtpState(Context& ctx, const MtpState& state, int64_t
     return Hex(h);
 }
 
-} // namespace alia::q4ediag
+} // namespace aila::q4ediag

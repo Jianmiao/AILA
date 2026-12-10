@@ -10,7 +10,7 @@ namespace Json {
 class Value;
 }
 
-namespace alia::server {
+namespace aila::server {
 
 struct EnvVarSpec {
     std::string_view key;
@@ -32,8 +32,8 @@ Json::Value BuildActiveEnvEffectiveJson(const std::map<std::string, std::string>
                                         const std::map<std::string, std::string>& savedEnv);
 
 // Applies startup env overrides (config + --env) and appends any configured scrubbed
-// runtime variable keys to ALIA_WORKER_ENV_PASSTHROUGH. Returns count of applied keys.
+// runtime variable keys to AILA_WORKER_ENV_PASSTHROUGH. Returns count of applied keys.
 size_t ApplyStartupEnvOverrides(const std::map<std::string, std::string>& configEnv,
                                 const std::map<std::string, std::string>& cliEnv);
 
-} // namespace alia::server
+} // namespace aila::server

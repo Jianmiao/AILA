@@ -7,7 +7,7 @@
 #include <limits>
 #include <stdexcept>
 
-namespace alia::memory {
+namespace aila::memory {
 
 // Payload reservations, independent of SYCL allocation and allocator metadata.
 // Hybrid host bytes include a mirror and the maximum retained checkpoints.
@@ -123,7 +123,7 @@ inline Qwen4ExpKvStreamPlan qwen4exp_kv_stream_plan(
     if (capacity <= 0) return plan;
     plan.blockCount = (capacity + 3) / 4;
     bool stream_enabled = false;
-    if (!alia::env::read_flag_if_present("ALIA_Q4E_KV_STREAM", &stream_enabled)) {
+    if (!aila::env::read_flag_if_present("AILA_Q4E_KV_STREAM", &stream_enabled)) {
         stream_enabled = (kvElementBytes == 1 && capacity >= 131072) ||
                          (kvElementBytes == 2 && capacity >= 65536);
     }
@@ -132,7 +132,7 @@ inline Qwen4ExpKvStreamPlan qwen4exp_kv_stream_plan(
     }
     const int raw_resident = residentTokensOverride > 0
         ? residentTokensOverride
-        : alia::env::read_int("ALIA_Q4E_KV_RESIDENT_TOKENS", 16384);
+        : aila::env::read_int("AILA_Q4E_KV_RESIDENT_TOKENS", 16384);
     // Minimum 8208 tokens (2052 slots): holds up to 4 * (512 + 1) distinct blocks
     // for a width-4 MTP verify window without CLOCK overflow.
     const int clamped = raw_resident < 8208 ? 8208 : raw_resident;
@@ -260,7 +260,7 @@ inline SessionMemoryReservation qwen4exp_session_memory(
         fullBytes = checked_memory_sum(residentKvBytes, mapBytes);
     }
 
-    const bool tailOnlyIndexer = streamPlan.enabled && alia::env::read_flag("ALIA_QSA_COMPRESSED_K", true);
+    const bool tailOnlyIndexer = streamPlan.enabled && aila::env::read_flag("AILA_QSA_COMPRESSED_K", true);
     const size_t compressed = cached / kIndexerCompressRatio > 0 ? cached / kIndexerCompressRatio : 1;
     const size_t indexerRawBytes = checked_memory_product(
         checked_memory_product(tailOnlyIndexer ? size_t{8} : cached, static_cast<size_t>(kIndexerHeadDim)),
@@ -301,7 +301,7 @@ inline SessionMemoryReservation qwen4exp_session_memory(
             hostBytes = checked_memory_sum(hostBytes, indexerRawBytes);
         }
     }
-    if (alia::env::read_flag("ALIA_Q4E_GRAPH_GDN_STATE", false)) {
+    if (aila::env::read_flag("AILA_Q4E_GRAPH_GDN_STATE", false)) {
         const size_t headBytes = checked_memory_product(
             checked_memory_product(layers, size_t{3}), sizeof(int));
         deviceBytes = checked_memory_sum(deviceBytes, headBytes);
@@ -310,4 +310,4 @@ inline SessionMemoryReservation qwen4exp_session_memory(
     return {deviceBytes, hostBytes};
 }
 
-} // namespace alia::memory
+} // namespace aila::memory

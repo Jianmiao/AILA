@@ -7,7 +7,7 @@ Decode quality is a distribution, not a single number: the first tokens after
 prefill are slower, and the tail is dominated by router sync and expert staging.
 The A/B runner cannot report that, because its GenerateMessages wall time folds
 prefill, sampling, and process overhead into one scalar. This script drives
-Alia.exe directly with ALIA_Q4E_WORK_SUMMARY=1 and reads the per-forward
+Aila.exe directly with AILA_Q4E_WORK_SUMMARY=1 and reads the per-forward
 [Q4E AdaptiveWork] line the Qwen4Exp backend prints, so every decode step
 contributes one latency sample instead of only the end-to-end wall time.
 
@@ -48,18 +48,18 @@ expert pool, so it is part of the measurement identity and must stay fixed
 across arms.
 
 .PARAMETER SkipWarmup
-Sets ALIA_INIT_WARMUP=0 so the load-time warmup does not run. Warmup forwards
+Sets AILA_INIT_WARMUP=0 so the load-time warmup does not run. Warmup forwards
 are already excluded from the samples; this only shortens the run.
 
 .EXAMPLE
 pwsh -NoProfile -File tools/decode-bench.ps1 -MaxTokens @(256, 512)
 #>
 param(
-    [Alias('Binary')]
-    [string]$Exe = 'build-refactor/Alia.exe',
+    [Ailas('Binary')]
+    [string]$Exe = 'build-refactor/Aila.exe',
     [string]$Model = 'D:/QwenModels/Qwen3.8-Flash-Next-BNB-NF4-v2',
     [string]$Prompt = 'perf/qwen4exp/prompts/essay.json',
-    [Alias('Tokens')]
+    [Ailas('Tokens')]
     [object[]]$MaxTokens = @(256, 512),
     [int]$MaxSeq = 4096,
     [string]$OutDir = 'tmp/decode-bench',
@@ -84,8 +84,8 @@ New-Item -ItemType Directory -Force -Path $work | Out-Null
 
 # Both flags are read once per process, so they are set before the first run
 # rather than per iteration.
-$env:ALIA_Q4E_WORK_SUMMARY = '1'
-if ($SkipWarmup) { $env:ALIA_INIT_WARMUP = '0' }
+$env:AILA_Q4E_WORK_SUMMARY = '1'
+if ($SkipWarmup) { $env:AILA_INIT_WARMUP = '0' }
 
 function Get-ForwardField {
     param([string]$Line, [string]$Name)
@@ -141,7 +141,7 @@ foreach ($target in $MaxTokens) {
         --thinking-budget 0 --max-tokens $target --messages-json $Prompt `
         --no-stream --chat-output-json --log-level info > $logPath 2>&1
     if ($LASTEXITCODE -ne 0) {
-        Write-Warning "Alia.exe exited with code $LASTEXITCODE for --max-tokens $target (log: $logPath)"
+        Write-Warning "Aila.exe exited with code $LASTEXITCODE for --max-tokens $target (log: $logPath)"
     }
 
     $lines = @(Get-Content -Path $logPath)

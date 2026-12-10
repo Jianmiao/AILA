@@ -3,7 +3,7 @@
 
 #include <string>
 
-namespace alia::chat::test {
+namespace aila::chat::test {
 
 void run_chat_stream_json_tests() {
     {
@@ -13,7 +13,7 @@ void run_chat_stream_json_tests() {
 
         const std::string json = stream_event_to_json(event);
 
-        ALIA_CHAT_EXPECT_EQ(json, std::string("{\"type\":\"reasoning_delta\",\"text\":\"plan\"}"));
+        AILA_CHAT_EXPECT_EQ(json, std::string("{\"type\":\"reasoning_delta\",\"text\":\"plan\"}"));
     }
 
     {
@@ -26,7 +26,7 @@ void run_chat_stream_json_tests() {
 
         const std::string json = stream_event_to_json(event);
 
-        ALIA_CHAT_EXPECT_EQ(
+        AILA_CHAT_EXPECT_EQ(
             json,
             std::string(
                 "{\"type\":\"tool_call_delta\",\"text\":\"<tool_call>\\n<function=search>\\n"
@@ -43,7 +43,7 @@ void run_chat_stream_json_tests() {
 
         const std::string json = stream_event_to_json(event);
 
-        ALIA_CHAT_EXPECT_EQ(
+        AILA_CHAT_EXPECT_EQ(
             json,
             std::string(
                 "{\"type\":\"final\",\"finish_reason\":\"stop\","
@@ -65,9 +65,9 @@ void run_chat_stream_json_tests() {
         const StructuredStreamEvent event = final_stream_event_from_result(result);
         const std::string json = stream_event_to_json(event);
 
-        ALIA_CHAT_EXPECT_EQ(event.finish_reason, std::string("tool_calls"));
-        ALIA_CHAT_EXPECT_EQ(event.tool_calls.size(), static_cast<size_t>(1));
-        ALIA_CHAT_EXPECT_EQ(
+        AILA_CHAT_EXPECT_EQ(event.finish_reason, std::string("tool_calls"));
+        AILA_CHAT_EXPECT_EQ(event.tool_calls.size(), static_cast<size_t>(1));
+        AILA_CHAT_EXPECT_EQ(
             json,
             std::string(
                 "{\"type\":\"final\",\"finish_reason\":\"tool_calls\","
@@ -77,8 +77,8 @@ void run_chat_stream_json_tests() {
     }
 }
 
-} // namespace alia::chat::test
+} // namespace aila::chat::test
 
 void run_chat_stream_json_tests() {
-    alia::chat::test::run_chat_stream_json_tests();
+    aila::chat::test::run_chat_stream_json_tests();
 }

@@ -11,7 +11,7 @@ struct Qwen4ExpGenerationTestAccess {
     static void InitFixture(InferenceEngine& engine) {
         engine.ctx_ = std::make_unique<Context>();
         engine.model_spec_.family = ModelFamily::Qwen4Exp;
-        engine.token_input_staging_ = Tensor::allocate(*engine.ctx_, {64}, alia::DType::s32);
+        engine.token_input_staging_ = Tensor::allocate(*engine.ctx_, {64}, aila::DType::s32);
     }
     static Context& Ctx(InferenceEngine& engine) { return *engine.ctx_; }
     static void Install(InferenceEngine& engine, std::unique_ptr<IModelBackend> backend) {
@@ -48,7 +48,7 @@ public:
     bool interior_enabled = false;
     int context_len = 0;
     explicit RecordingBackend(Context& ctx)
-        : output_(Tensor::allocate(ctx, {1, 4}, alia::DType::f32)) {}
+        : output_(Tensor::allocate(ctx, {1, 4}, aila::DType::f32)) {}
     bool load(Context&, ModelWeights&, const ModelSpec&, int, std::string*) override { return true; }
     bool supports_interior_checkpoint(int count, int anchor) const override {
         return interior_enabled && count <= 64 && anchor >= 2 && count - anchor >= 2;
@@ -173,7 +173,7 @@ void test_prefill_slices() {
 }
 
 std::vector<uint16_t> read_logits(Context& ctx, const Tensor& tensor) {
-    expect(tensor.valid() && tensor.dtype() == alia::DType::bf16, "Expected BF16 logits");
+    expect(tensor.valid() && tensor.dtype() == aila::DType::bf16, "Expected BF16 logits");
     std::vector<uint16_t> data(tensor.numel());
     ctx.memcpy_d2h(data.data(), tensor.data(), tensor.size_bytes());
     return data;
@@ -189,13 +189,13 @@ void test_real_model(const std::string& directory) {
     config.do_sample = false;
     config.thinking_budget_tokens = 0;
     config.max_new_tokens = 8;
-    alia::chat::ChatRequest request;
+    aila::chat::ChatRequest request;
     std::string error;
-    expect(alia::chat::parse_chat_request_json(
+    expect(aila::chat::parse_chat_request_json(
         R"([{"role":"user","content":"Write a short paragraph (about 80 words) describing a sunrise over the ocean."}])",
         config, request, &error), "Cannot parse fixture");
-    alia::chat::ChatFormatTextResult rendered;
-    alia::chat::ChatFormatter formatter;
+    aila::chat::ChatFormatTextResult rendered;
+    aila::chat::ChatFormatter formatter;
     expect(formatter.render_text(engine.make_chat_format_input(request), true, rendered, &error),
            "Cannot render fixture");
     Tokenizer tokenizer;
@@ -285,13 +285,13 @@ void test_real_model(const std::string& directory) {
     engine.reset_context();
     const std::string first = engine.generate_chat_request_text(request);
     expect(!first.empty() && engine.last_error_code() == EngineErrorCode::Ok, "First turn failed");
-    alia::chat::ChatMessage assistant;
-    assistant.role = alia::chat::ChatRole::Assistant;
-    assistant.content.push_back(alia::chat::ChatContentPart::text_part(first));
+    aila::chat::ChatMessage assistant;
+    assistant.role = aila::chat::ChatRole::Assistant;
+    assistant.content.push_back(aila::chat::ChatContentPart::text_part(first));
     request.messages.push_back(assistant);
-    alia::chat::ChatMessage user;
-    user.role = alia::chat::ChatRole::User;
-    user.content.push_back(alia::chat::ChatContentPart::text_part("Continue with one short sentence about the waves."));
+    aila::chat::ChatMessage user;
+    user.role = aila::chat::ChatRole::User;
+    user.content.push_back(aila::chat::ChatContentPart::text_part("Continue with one short sentence about the waves."));
     request.messages.push_back(user);
     const std::string reused = engine.generate_chat_request_text(request);
     expect(!reused.empty() && engine.last_error_code() == EngineErrorCode::Ok, "Second turn failed");
@@ -339,15 +339,15 @@ void diagnose_real_cpu(const std::string& directory) {
     auto& executor = Access::Backend(engine).expert_executor();
     q4e_cpu_diagnostic::State state;
     executor.set_cpu_observer_for_testing(q4e_cpu_diagnostic::observe, &state);
-    struct Detach { alia::Qwen4ExpExpertExecutor& executor;
+    struct Detach { aila::Qwen4ExpExpertExecutor& executor;
         ~Detach() { executor.set_cpu_observer_for_testing(nullptr, nullptr); } } detach{executor};
     GenerationConfig config;
     config.do_sample = false;
     config.thinking_budget_tokens = 0;
     config.max_new_tokens = 48;
-    alia::chat::ChatRequest request;
+    aila::chat::ChatRequest request;
     std::string error;
-    expect(alia::chat::parse_chat_request_json(
+    expect(aila::chat::parse_chat_request_json(
         R"([{"role":"user","content":"Write a short paragraph (about 80 words) describing a sunrise over the ocean."}])",
         config, request, &error), "Cannot parse diagnostic fixture");
     try { engine.generate_chat_request_text(request); }
@@ -362,7 +362,7 @@ int main(int argc, char** argv) {
         test_prefill_slices();
         if (argc == 3 && std::string(argv[1]) == "--model") test_real_model(argv[2]);
         else if (argc == 3 && std::string(argv[1]) == "--diagnose-cpu") diagnose_real_cpu(argv[2]);
-        else if (argc != 1) throw std::invalid_argument("Usage: AliaQwen4ExpGenerationTests [--model|--diagnose-cpu directory]");
+        else if (argc != 1) throw std::invalid_argument("Usage: AilaQwen4ExpGenerationTests [--model|--diagnose-cpu directory]");
         return 0;
     } catch (const std::exception& error) {
         std::cerr << "[FAIL] " << error.what() << '\n';

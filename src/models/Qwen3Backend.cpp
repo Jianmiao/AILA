@@ -128,7 +128,7 @@ Qwen3Backend::CreateSessionImpl(Context& ctx) {
         throw std::invalid_argument("Qwen3Backend::CreateSession: context does not match the loaded model");
     }
     const bool kv_quant = policy_.kv_quant ||
-        (!has_explicit_policy_ && alia::env::read_flag("ALIA_KV_QUANT", false));
+        (!has_explicit_policy_ && aila::env::read_flag("AILA_KV_QUANT", false));
     return std::unique_ptr<Session>(new Session(ctx, cfg_, max_seq_len_, kv_quant, sessionOwner_));
 }
 
@@ -137,10 +137,10 @@ Qwen3Backend::CreateSession(Context& ctx) {
     // Existing FP8 decode kernels are not valid for this shared-session path:
     // the JM reader assumes BF16 and the fused writer omits half of head128.
     const bool kv_quant = policy_.kv_quant ||
-        (!has_explicit_policy_ && alia::env::read_flag("ALIA_KV_QUANT", false));
+        (!has_explicit_policy_ && aila::env::read_flag("AILA_KV_QUANT", false));
     if (kv_quant) {
         throw std::invalid_argument(
-            "Qwen3 shared sessions require BF16 KV; set ALIA_KV_QUANT=0");
+            "Qwen3 shared sessions require BF16 KV; set AILA_KV_QUANT=0");
     }
     auto session = CreateSessionImpl(ctx);
     // Once published, existing cache state must not be mixed with replacement
@@ -158,7 +158,7 @@ void Qwen3Backend::ValidateSession(const Session& session) const {
     }
 }
 
-bool Qwen3Backend::apply_lora(Context& ctx, const alia::lora::LoraAdapter& adapter,
+bool Qwen3Backend::apply_lora(Context& ctx, const aila::lora::LoraAdapter& adapter,
                               std::string* error_message) {
     if (explicitSessionsCreated_) {
         if (error_message) {
@@ -193,7 +193,7 @@ bool Qwen3Backend::apply_lora(Context& ctx, const alia::lora::LoraAdapter& adapt
             bf16_data[i] = bf16(f32_data[i]);
         }
         Tensor t = Tensor::allocate(ctx, {static_cast<int64_t>(rows), static_cast<int64_t>(cols)},
-                                    alia::DType::bf16);
+                                    aila::DType::bf16);
         ctx.memcpy_h2d(t.data(), bf16_data.data(), n * sizeof(bf16));
         return t;
     };
@@ -272,7 +272,7 @@ bool Qwen3Backend::apply_lora(Context& ctx, const alia::lora::LoraAdapter& adapt
         defaultSession_->InvalidateDecodeGraph();
     }
 
-    ALIA_LOG_INFO("[Qwen3] LoRA adapter applied: r=%d alpha=%d scaling=%.2f",
+    AILA_LOG_INFO("[Qwen3] LoRA adapter applied: r=%d alpha=%d scaling=%.2f",
                   adapter.config.r, adapter.config.lora_alpha, adapter.config.scaling);
     if (error_message) *error_message = "";
     return true;
@@ -306,7 +306,7 @@ void Qwen3Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
     buf_.up       = Tensor::allocate(ctx, {(int64_t)new_cap, (int64_t)projection_capacity});
 
     runtime_seq_capacity_ = new_cap;
-    ALIA_LOG_INFO("[Qwen3] Runtime buffers resized: seq_cap=%d", runtime_seq_capacity_);
+    AILA_LOG_INFO("[Qwen3] Runtime buffers resized: seq_cap=%d", runtime_seq_capacity_);
 }
 
 void Qwen3Backend::ensure_prefill_scores(Context& ctx, int seq_len) {
@@ -317,10 +317,10 @@ void Qwen3Backend::ensure_prefill_scores(Context& ctx, int seq_len) {
     const int new_cap = std::min(max_seq_len_, round_up_seq(seq_len, 64));
     buf_.scores = Tensor::allocate(ctx,
         {(int64_t)cfg_.num_attention_heads, (int64_t)new_cap, (int64_t)new_cap},
-        alia::DType::f32);
+        aila::DType::f32);
 
     prefill_scores_capacity_ = new_cap;
-    ALIA_LOG_INFO("[Qwen3] Prefill score buffer resized: seq_cap=%d", prefill_scores_capacity_);
+    AILA_LOG_INFO("[Qwen3] Prefill score buffer resized: seq_cap=%d", prefill_scores_capacity_);
 }
 
 void Qwen3Backend::ensure_incr_prefill_scores(Context& ctx, int seq_len, int total_len) {
@@ -335,11 +335,11 @@ void Qwen3Backend::ensure_incr_prefill_scores(Context& ctx, int seq_len, int tot
 
     buf_.incr_scores = Tensor::allocate(ctx,
         {(int64_t)cfg_.num_attention_heads, (int64_t)new_seq_cap, (int64_t)new_total_cap},
-        alia::DType::f32);
+        aila::DType::f32);
 
     incr_prefill_seq_cap_ = new_seq_cap;
     incr_prefill_total_cap_ = new_total_cap;
-    ALIA_LOG_INFO("[Qwen3] Incremental prefill score buffer resized: seq_cap=%d, total_cap=%d",
+    AILA_LOG_INFO("[Qwen3] Incremental prefill score buffer resized: seq_cap=%d, total_cap=%d",
                   incr_prefill_seq_cap_, incr_prefill_total_cap_);
 }
 
@@ -390,7 +390,7 @@ bool Qwen3Backend::load(Context& ctx, ModelWeights& weights, const ModelSpec& sp
     is_nf4_ = spec.is_bitsandbytes_4bit();
     context_ = &ctx;
     if (!has_explicit_policy_) {
-        policy_ = alia::ExecutionPolicy::Resolve();
+        policy_ = aila::ExecutionPolicy::Resolve();
     }
 
     cfg_ = spec.qwen3;
@@ -471,7 +471,7 @@ bool Qwen3Backend::load(Context& ctx, ModelWeights& weights, const ModelSpec& sp
 
     // --- Embedding ---
     embed_weight_ = &weights.get("model.embed_tokens.weight");
-    ALIA_LOG_INFO("[Qwen3] embed_tokens loaded (%s)", is_nf4_ ? "nf4" : "bf16");
+    AILA_LOG_INFO("[Qwen3] embed_tokens loaded (%s)", is_nf4_ ? "nf4" : "bf16");
 
     // --- Layers ---
     layers_.resize(cfg_.num_hidden_layers);
@@ -576,7 +576,7 @@ bool Qwen3Backend::load(Context& ctx, ModelWeights& weights, const ModelSpec& sp
             }
         }
     }
-    ALIA_LOG_INFO("[Qwen3] %d transformer layers loaded (%s)",
+    AILA_LOG_INFO("[Qwen3] %d transformer layers loaded (%s)",
                   cfg_.num_hidden_layers, is_nf4_ ? "nf4" : "bf16");
 
     // --- Final norm ---
@@ -585,10 +585,10 @@ bool Qwen3Backend::load(Context& ctx, ModelWeights& weights, const ModelSpec& sp
     // --- LM Head (always dense, even in quantized mode) ---
     if (weights.has("lm_head.weight") &&
         !weights.has("lm_head.weight.quant_state.bitsandbytes__nf4") &&
-        weights.get("lm_head.weight").dtype() != alia::DType::u8) {
+        weights.get("lm_head.weight").dtype() != aila::DType::u8) {
         Tensor* lm_w = transpose_weight("lm_head.weight");
         lm_head_.init(ctx, *lm_w, hidden_size_, cfg_.vocab_size, true);
-        ALIA_LOG_INFO("[Qwen3] lm_head loaded (standalone dense)");
+        AILA_LOG_INFO("[Qwen3] lm_head loaded (standalone dense)");
     } else {
         // Tied: transpose copy of embed_weight_
         Tensor& src = *embed_weight_;
@@ -597,7 +597,7 @@ bool Qwen3Backend::load(Context& ctx, ModelWeights& weights, const ModelSpec& sp
         ctx.synchronize();
         weights.put("lm_head.weight_preprocessed", std::move(dst));
         lm_head_.init(ctx, weights.get("lm_head.weight_preprocessed"), hidden_size_, cfg_.vocab_size, true);
-        ALIA_LOG_INFO("[Qwen3] lm_head (tied, preprocessed copy)");
+        AILA_LOG_INFO("[Qwen3] lm_head (tied, preprocessed copy)");
     }
 
     // --- Runtime buffers (lazy grow) ---
@@ -609,10 +609,10 @@ bool Qwen3Backend::load(Context& ctx, ModelWeights& weights, const ModelSpec& sp
     buf_.logits = Tensor::allocate(ctx, {1, (int64_t)cfg_.vocab_size});
     buf_.decode_scores = Tensor::allocate(ctx,
         {(int64_t)cfg_.num_attention_heads, (int64_t)max_seq_len},
-        alia::DType::f32);
+        aila::DType::f32);
     buf_.rope_freq = Tensor::allocate(ctx,
         {(int64_t)(cfg_.head_dim / 2)},
-        alia::DType::f32);
+        aila::DType::f32);
     {
         std::vector<float> rope_freq_host(static_cast<size_t>(cfg_.head_dim / 2));
         for (int d = 0; d < cfg_.head_dim / 2; ++d) {
@@ -634,7 +634,7 @@ bool Qwen3Backend::load(Context& ctx, ModelWeights& weights, const ModelSpec& sp
             ctx,
             {4, (int64_t)cfg_.num_attention_heads, (int64_t)max_tiles,
              (int64_t)partial_stride},
-            alia::DType::f32);
+            aila::DType::f32);
     }
 
     BuildDecoderPlan();
@@ -646,11 +646,11 @@ bool Qwen3Backend::load(Context& ctx, ModelWeights& weights, const ModelSpec& sp
     }
     lm_head_.set_enable_bf16_gemv(policy_.bf16_gemv);
     sessionOwner_ = std::make_shared<const SessionOwner>();
-    ALIA_LOG_INFO("[Qwen3] Model fully loaded and initialized (%s)", is_nf4_ ? "nf4" : "bf16");
+    AILA_LOG_INFO("[Qwen3] Model fully loaded and initialized (%s)", is_nf4_ ? "nf4" : "bf16");
     return true;
 }
 
-void Qwen3Backend::SetExecutionPolicy(const alia::ExecutionPolicy& policy) {
+void Qwen3Backend::SetExecutionPolicy(const aila::ExecutionPolicy& policy) {
     policy_ = policy;
     has_explicit_policy_ = true;
     for (auto& layer : layers_) {
@@ -669,11 +669,11 @@ bool Qwen3Backend::CanUseDecodeGraph(const Session& session) const {
     if (!policy_.q3_decode_graph || policy_.q3_profile_decode) {
         return false;
     }
-    if (alia::env::read_int("ALIA_ATTN_DECODE_WINDOW", 0) > 0) {
+    if (aila::env::read_int("AILA_ATTN_DECODE_WINDOW", 0) > 0) {
         return false;
     }
     if (!decoderPlan_ || !embed_weight_ || !embed_weight_->valid() ||
-        embed_weight_->dtype() != alia::DType::bf16) {
+        embed_weight_->dtype() != aila::DType::bf16) {
         return false;
     }
     if (!buf_.logits.valid() || !buf_.rope_freq.valid() ||
@@ -843,7 +843,7 @@ bool Qwen3Backend::EnsureDecodeGraph(Context& ctx, Session& session) {
 
         auto exec = gb.compile(/*enable_fusion=*/true, /*enable_tier3_jit=*/false);
         const auto& st = exec.stats();
-        ALIA_LOG_INFO("[Qwen3] Compiled Aurex decode graph (%s): ops=%zu kernels=%zu arena=%.1fKB compile=%.2fms",
+        AILA_LOG_INFO("[Qwen3] Compiled Aurex decode graph (%s): ops=%zu kernels=%zu arena=%.1fKB compile=%.2fms",
                       is_nf4_ ? "nf4" : "bf16", st.recorded_ops, st.lowered_kernels,
                       st.arena_bytes_used / 1024.0, st.compile_us / 1000.0);
 
@@ -855,7 +855,7 @@ bool Qwen3Backend::EnsureDecodeGraph(Context& ctx, Session& session) {
         budget_guard.active = false;
         return true;
     } catch (const std::exception& e) {
-        ALIA_LOG_WARN("[Qwen3] Aurex decode graph compilation failed; falling back to eager: %s", e.what());
+        AILA_LOG_WARN("[Qwen3] Aurex decode graph compilation failed; falling back to eager: %s", e.what());
         session.InvalidateDecodeGraph();
         return false;
     }
@@ -1308,7 +1308,7 @@ Tensor& Qwen3Backend::Forward(Context& ctx, Session& session,
             double total_ms = 0.0;
             for (double v : totals.stage_ms) total_ms += v;
             const char* tag = profile_decode ? "[Q3DecodeProfile]" : "[Q3PrefillProfile]";
-            ALIA_LOG_INFO(
+            AILA_LOG_INFO(
                 "%s tokens=%d total=%.3f embed=%.3f full_qkv=%.3f full_split=%.3f qk_rope=%.3f "
                 "kv_copy=%.3f attn=%.3f o_proj=%.3f post_attn=%.3f ffn_proj=%.3f ffn_act=%.3f "
                 "down=%.3f post_mlp=%.3f lm_head=%.3f",

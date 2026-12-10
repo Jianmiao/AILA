@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cctype>
 
-namespace alia_asr {
+namespace aila_asr {
 
 std::vector<uint32_t> utf8_to_utf32(const std::string& text) {
     std::vector<uint32_t> out;
@@ -265,4 +265,4 @@ void parse_asr_output(const std::string& raw, const std::string& user_language, 
     text_out = text_part;
 }
 
-} // namespace alia_asr
+} // namespace aila_asr

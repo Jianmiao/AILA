@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Evaluate Alia YOLO26 and its source checkpoint on COCO val2017.
+"""Evaluate Aila YOLO26 and its source checkpoint on COCO val2017.
 
 The two paths use the same fixed 640x640, batch-one inference contract.  The
-script keeps one Alia Worker/Proxy instance alive per scale, writes prediction
-JSON below the gitignored models/yolo26 tree, and fails if Alia loses more than
+script keeps one Aila Worker/Proxy instance alive per scale, writes prediction
+JSON below the gitignored models/yolo26 tree, and fails if Aila loses more than
 the configured absolute box mAP50-95 allowance.
 """
 
@@ -38,47 +38,47 @@ class Detection(ctypes.Structure):
     ]
 
 
-class AliaSession:
+class AilaSession:
     def __init__(self, build: Path, model: Path, confidence: float, max_det: int):
-        os.environ["ALIA_RUNTIME_DLL_DIR"] = str(build)
+        os.environ["AILA_RUNTIME_DLL_DIR"] = str(build)
         self.dll_directory = os.add_dll_directory(str(build))
-        self.api = ctypes.WinDLL(str(build / "AliaShared.dll"))
-        self.api.alia_engine_create.restype = ctypes.c_void_p
-        self.api.alia_engine_init.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
-        self.api.alia_engine_init.restype = ctypes.c_int
-        self.api.alia_engine_destroy.argtypes = [ctypes.c_void_p]
-        self.api.alia_default_detection_config.restype = DetectionConfig
+        self.api = ctypes.WinDLL(str(build / "AilaShared.dll"))
+        self.api.aila_engine_create.restype = ctypes.c_void_p
+        self.api.aila_engine_init.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+        self.api.aila_engine_init.restype = ctypes.c_int
+        self.api.aila_engine_destroy.argtypes = [ctypes.c_void_p]
+        self.api.aila_default_detection_config.restype = DetectionConfig
         pointer = ctypes.POINTER(Detection)
-        self.api.alia_detect_file.argtypes = [
+        self.api.aila_detect_file.argtypes = [
             ctypes.c_void_p, ctypes.c_char_p, ctypes.POINTER(DetectionConfig),
             ctypes.POINTER(pointer), ctypes.POINTER(ctypes.c_int),
         ]
-        self.api.alia_detect_file.restype = ctypes.c_int
-        self.api.alia_free_detections.argtypes = [pointer, ctypes.c_int]
-        self.api.alia_last_error_message.argtypes = [ctypes.c_void_p]
-        self.api.alia_last_error_message.restype = ctypes.c_char_p
+        self.api.aila_detect_file.restype = ctypes.c_int
+        self.api.aila_free_detections.argtypes = [pointer, ctypes.c_int]
+        self.api.aila_last_error_message.argtypes = [ctypes.c_void_p]
+        self.api.aila_last_error_message.restype = ctypes.c_char_p
         self.pointer_type = pointer
-        self.engine = self.api.alia_engine_create()
+        self.engine = self.api.aila_engine_create()
         if not self.engine:
             self.close()
-            raise RuntimeError("alia_engine_create failed")
-        rc = self.api.alia_engine_init(self.engine, str(model).encode("utf-8"), 4096)
+            raise RuntimeError("aila_engine_create failed")
+        rc = self.api.aila_engine_init(self.engine, str(model).encode("utf-8"), 4096)
         if rc != 0:
-            message = self.api.alia_last_error_message(self.engine).decode("utf-8", "replace")
+            message = self.api.aila_last_error_message(self.engine).decode("utf-8", "replace")
             self.close()
-            raise RuntimeError(f"alia_engine_init failed ({rc}): {message}")
-        self.config = self.api.alia_default_detection_config()
+            raise RuntimeError(f"aila_engine_init failed ({rc}): {message}")
+        self.config = self.api.aila_default_detection_config()
         self.config.confidence_threshold = confidence
         self.config.max_detections = max_det
 
     def detect(self, image: Path) -> list[dict]:
         values = self.pointer_type()
         count = ctypes.c_int()
-        rc = self.api.alia_detect_file(
+        rc = self.api.aila_detect_file(
             self.engine, str(image).encode("utf-8"), ctypes.byref(self.config),
             ctypes.byref(values), ctypes.byref(count))
         if rc != 0:
-            message = self.api.alia_last_error_message(self.engine).decode("utf-8", "replace")
+            message = self.api.aila_last_error_message(self.engine).decode("utf-8", "replace")
             raise RuntimeError(f"detect_file failed for {image} ({rc}): {message}")
         try:
             return [
@@ -91,12 +91,12 @@ class AliaSession:
                 for index in range(count.value)
             ]
         finally:
-            self.api.alia_free_detections(values, count.value)
+            self.api.aila_free_detections(values, count.value)
 
     def close(self) -> None:
         engine = getattr(self, "engine", None)
         if engine:
-            self.api.alia_engine_destroy(engine)
+            self.api.aila_engine_destroy(engine)
             self.engine = None
         directory = getattr(self, "dll_directory", None)
         if directory:
@@ -137,7 +137,7 @@ def evaluate(coco, predictions: list[dict], image_ids: list[int]) -> float:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--build", type=Path, default=Path("build-yolo26"))
-    parser.add_argument("--model-root", type=Path, default=Path("models/yolo26/alia"))
+    parser.add_argument("--model-root", type=Path, default=Path("models/yolo26/aila"))
     parser.add_argument("--source-root", type=Path, default=Path("models/yolo26/source"))
     parser.add_argument("--coco-root", type=Path, default=Path("models/yolo26/coco"))
     parser.add_argument("--output", type=Path, default=Path("models/yolo26/coco-results"))
@@ -149,8 +149,8 @@ def main() -> int:
                         help="maximum absolute mAP50-95 loss (0.005 = 0.5 AP)")
     parser.add_argument("--limit", type=int, default=0,
                         help="evaluate only the first N images (smoke only; 0 means all)")
-    parser.add_argument("--reuse-alia", action="store_true",
-                        help="reuse an existing per-scale Alia prediction JSON")
+    parser.add_argument("--reuse-aila", action="store_true",
+                        help="reuse an existing per-scale Aila prediction JSON")
     args = parser.parse_args()
 
     from pycocotools.coco import COCO
@@ -182,24 +182,24 @@ def main() -> int:
     if summary_path.is_file():
         report = json.loads(summary_path.read_text(encoding="utf-8"))
     for scale in scales:
-        alia_path = args.output / f"yolo26{scale}-alia.json"
-        if args.reuse_alia and alia_path.is_file():
-            alia_predictions = json.loads(alia_path.read_text(encoding="utf-8"))
-            print(f"YOLO26{scale} Alia: reused {len(alia_predictions)} predictions", flush=True)
+        aila_path = args.output / f"yolo26{scale}-aila.json"
+        if args.reuse_alia and aila_path.is_file():
+            aila_predictions = json.loads(aila_path.read_text(encoding="utf-8"))
+            print(f"YOLO26{scale} Aila: reused {len(aila_predictions)} predictions", flush=True)
         else:
-            alia_predictions: list[dict] = []
-            with AliaSession(args.build.resolve(), (args.model_root / scale).resolve(),
+            aila_predictions: list[dict] = []
+            with AilaSession(args.build.resolve(), (args.model_root / scale).resolve(),
                              args.confidence, args.max_det) as session:
                 for offset, (image_id, image_path) in enumerate(zip(image_ids, image_paths), 1):
                     for detection in session.detect(image_path.resolve()):
                         class_id = detection["class_id"]
                         if not 0 <= class_id < len(category_ids):
                             raise RuntimeError(f"YOLO26{scale} returned invalid class {class_id}")
-                        alia_predictions.append(coco_record(
+                        aila_predictions.append(coco_record(
                             image_id, category_ids[class_id], detection["box"], detection["score"]))
                     if offset % 250 == 0:
-                        print(f"YOLO26{scale} Alia: {offset}/{len(image_ids)}", flush=True)
-            alia_path.write_text(json.dumps(alia_predictions), encoding="utf-8")
+                        print(f"YOLO26{scale} Aila: {offset}/{len(image_ids)}", flush=True)
+            aila_path.write_text(json.dumps(aila_predictions), encoding="utf-8")
 
         reference_predictions: list[dict] = []
         model = YOLO(str(args.source_root / f"yolo26{scale}.pt"))
@@ -218,11 +218,11 @@ def main() -> int:
 
         reference_path = args.output / f"yolo26{scale}-ultralytics-fp32.json"
         reference_path.write_text(json.dumps(reference_predictions), encoding="utf-8")
-        alia_map = evaluate(coco, alia_predictions, image_ids)
+        aila_map = evaluate(coco, aila_predictions, image_ids)
         reference_map = evaluate(coco, reference_predictions, image_ids)
-        loss = reference_map - alia_map
+        loss = reference_map - aila_map
         report[scale] = {
-            "images": len(image_ids), "alia_map50_95": alia_map,
+            "images": len(image_ids), "aila_map50_95": aila_map,
             "ultralytics_fp32_map50_95": reference_map, "absolute_loss": loss,
             "passed": loss <= args.max_ap_loss,
         }

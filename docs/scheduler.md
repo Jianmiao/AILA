@@ -1,6 +1,6 @@
 # Token 请求调度器
 
-`src/inference/Scheduler.hpp` 提供进程内的自动多会话调度。每个 Scheduler 有一个提交线程，使用已有 `SessionState / RequestState` 执行 Qwen3 NF4、Qwen3.5 Hybrid NF4/BF16（支持 `maxDecodeBatchSize` 1..4 连续合批，要求 BF16 KV）或 Qwen4Exp NF4（支持 BF16/INT8 KV 与 MTP，不支持连续合批）。该接口链接 `AliaLib`；跨进程接口约定见 [IPC v2](inference-ipc-v2.md)，HTTP 服务约定见 [inference-server.md](inference-server.md)，资源接口见 [shared-sessions.md](shared-sessions.md)，Hybrid 状态约定见 [qwen35-shared-sessions.md](qwen35-shared-sessions.md)。
+`src/inference/Scheduler.hpp` 提供进程内的自动多会话调度。每个 Scheduler 有一个提交线程，使用已有 `SessionState / RequestState` 执行 Qwen3 NF4、Qwen3.5 Hybrid NF4/BF16（支持 `maxDecodeBatchSize` 1..4 连续合批，要求 BF16 KV）或 Qwen4Exp NF4（支持 BF16/INT8 KV 与 MTP，不支持连续合批）。该接口链接 `AilaLib`；跨进程接口约定见 [IPC v2](inference-ipc-v2.md)，HTTP 服务约定见 [inference-server.md](inference-server.md)，资源接口见 [shared-sessions.md](shared-sessions.md)，Hybrid 状态约定见 [qwen35-shared-sessions.md](qwen35-shared-sessions.md)。
 
 ## 执行与公平性
 
@@ -20,7 +20,7 @@ Qwen3 与 Hybrid 的具体 LayerPlan 在加载时绑定层投影、缓存索引�
 #include "inference/Model.hpp"
 #include "inference/Scheduler.hpp"
 
-using namespace alia::inference;
+using namespace aila::inference;
 using namespace std::chrono_literals;
 
 auto runtime = DeviceRuntime::Create();
@@ -135,29 +135,29 @@ if (auto message = runtime->FaultMessage()) {
 
 ## 验证入口
 
-CPU 的 `AliaSchedulerTests` 使用可控执行 gate，验证轮转、固定 seed、准入、排队/运行取消、背压、故障广播、输出寿命与回调关闭。它不创建 SYCL Context。本轮主任务已统一运行通过全部 22 组，其中新增的 3 组覆盖：生命周期故障保留已完成未读流并广播首因、故障与尚未发布的 Submit 竞争时回滚准入、日志回调重入报告故障先于 terminal 发布。
+CPU 的 `AilaSchedulerTests` 使用可控执行 gate，验证轮转、固定 seed、准入、排队/运行取消、背压、故障广播、输出寿命与回调关闭。它不创建 SYCL Context。本轮主任务已统一运行通过全部 22 组，其中新增的 3 组覆盖：生命周期故障保留已完成未读流并广播首因、故障与尚未发布的 Submit 竞争时回滚准入、日志回调重入报告故障先于 terminal 发布。
 
-同轮 `AliaRuntimeFaultTests` 的 7 组 CPU 故障注入也已由主任务运行通过，覆盖同步设备异常、最终 drain、局部 host/file/config 失败、析构首因及加载恢复边界。它们验证可注入的分类策略和状态机，不代表真实 GPU/driver 故障注入结果。
+同轮 `AilaRuntimeFaultTests` 的 7 组 CPU 故障注入也已由主任务运行通过，覆盖同步设备异常、最终 drain、局部 host/file/config 失败、析构首因及加载恢复边界。它们验证可注入的分类策略和状态机，不代表真实 GPU/driver 故障注入结果。
 
 ```powershell
-ctest --test-dir build-refactor -R '^Alia(Scheduler|RuntimeFault)Tests$' --output-on-failure
+ctest --test-dir build-refactor -R '^Aila(Scheduler|RuntimeFault)Tests$' --output-on-failure
 ```
 
 GPU 测试与 benchmark 必须串行运行：
 
 ```powershell
-$env:ALIA_QWEN3_TEST_MODEL = 'E:\RiderProjects\Alia\models\qwen3-0.6B-bnb-nf4-offline'
-$env:ALIA_KV_QUANT = '0'
-ctest --test-dir build-refactor -C Release -R '^AliaQwen3(Session|Scheduler)Tests$' --output-on-failure
+$env:AILA_QWEN3_TEST_MODEL = 'E:\RiderProjects\Aila\models\qwen3-0.6B-bnb-nf4-offline'
+$env:AILA_KV_QUANT = '0'
+ctest --test-dir build-refactor -C Release -R '^AilaQwen3(Session|Scheduler)Tests$' --output-on-failure
 
-$env:ALIA_QWEN35_TEST_MODEL = 'E:\RiderProjects\Alia\models\qwen3.5-0.8B-bnb-nf4-offline'
-$env:ALIA_VLM_KV_QUANT = '0'
-ctest --test-dir build-refactor -C Release -R '^AliaQwen35SessionTests$' --output-on-failure
+$env:AILA_QWEN35_TEST_MODEL = 'E:\RiderProjects\Aila\models\qwen3.5-0.8B-bnb-nf4-offline'
+$env:AILA_VLM_KV_QUANT = '0'
+ctest --test-dir build-refactor -C Release -R '^AilaQwen35SessionTests$' --output-on-failure
 
 pwsh -NoProfile -File perf/shared-session-bench.ps1 `
     -ModelDir models/qwen3-0.6B-bnb-nf4-offline -BuildDir build-refactor
 ```
 
-上述性能入口专用于 Qwen3，调用 `AliaQwen3SchedulerTests --benchmark <json>`，跳过正确性用例，单独测量 1/2/4 会话，各预热 1 轮、测量 3 轮。固定 prompt 256、输出 128、prefill chunk 256、上下文 512、greedy；每请求独立读取线程，报告 Submit 到首 token 的 TTFT、实际 token 到达间隔和包含 prefill/finalization 的总吞吐。这些指标不包含 HTTP、tokenization、模型加载或 Session 创建，不应作为 Hybrid 或真实服务的测量结果。
+上述性能入口专用于 Qwen3，调用 `AilaQwen3SchedulerTests --benchmark <json>`，跳过正确性用例，单独测量 1/2/4 会话，各预热 1 轮、测量 3 轮。固定 prompt 256、输出 128、prefill chunk 256、上下文 512、greedy；每请求独立读取线程，报告 Submit 到首 token 的 TTFT、实际 token 到达间隔和包含 prefill/finalization 的总吞吐。这些指标不包含 HTTP、tokenization、模型加载或 Session 创建，不应作为 Hybrid 或真实服务的测量结果。
 
 脚本导入并校验 oneAPI 栈，持有全局 benchmark mutex，默认关闭 profiling，固定 BF16 KV，设置 600 秒超时。每次创建独立输出目录，保存原始日志、逐 token 时间与 ID、模型/二进制/源码哈希、tracked diff、环境和驱动信息；默认入口指针是 `tmp/refactor/q3-scheduler-bench/latest-run.json`。CTest 不使用该 mutex，仍需调用者串行安排 GPU 工作。

@@ -23,7 +23,7 @@
 #endif
 
 using bf16 = sycl::ext::oneapi::bfloat16;
-using alia::StagingBatch;
+using aila::StagingBatch;
 
 namespace {
 
@@ -112,9 +112,9 @@ void append_hc_l0(aurex::Context& actx, ze_command_list_handle_t cl,
         eps, rows, 4, hidden_size, /*plus_one=*/true);
     l0_barrier(cl);
     if (hc.w8a16) {
-        const aurex::DType sd_dt = (hc.mix_down_q8_s.dtype() == alia::DType::bf16)
+        const aurex::DType sd_dt = (hc.mix_down_q8_s.dtype() == aila::DType::bf16)
             ? aurex::DType::BF16 : aurex::DType::F32;
-        const aurex::DType su_dt = (hc.mix_up_q8_s.dtype() == alia::DType::bf16)
+        const aurex::DType su_dt = (hc.mix_up_q8_s.dtype() == aila::DType::bf16)
             ? aurex::DType::BF16 : aurex::DType::F32;
         aurex::detail::append_hc_decode_down_inject_w8a16_bf16_l0(
             actx, cl,
@@ -272,8 +272,8 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
             }
         } else {
             if (num_full >= Qwen4ExpL0DecodePlan::kMaxFullLayers) return false;
-            const bool is_i8 = (cache.k.dtype() == alia::DType::s8);
-            const bool is_bf16 = (cache.k.dtype() == alia::DType::bf16);
+            const bool is_i8 = (cache.k.dtype() == aila::DType::s8);
+            const bool is_bf16 = (cache.k.dtype() == aila::DType::bf16);
             if ((!is_bf16 && !is_i8) || cache.v.dtype() != cache.k.dtype()) return false;
             if (is_i8 && (!cache.k_scale.valid() || !cache.v_scale.valid())) return false;
             if (!bnb4_l0_eligible(layer.qkv_proj) || !bnb4_l0_eligible(layer.o_proj) ||
@@ -322,8 +322,8 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
     plan->sdpa_split = 64;
     plan->lm_head_q8 = lmHeadQ8Enabled_;
     plan->lm_head_nf4 = lmHeadNf4Enabled_;
-    static const bool s_head_argmax = alia::env::read_flag("ALIA_Q4E_L0_HEAD_ARGMAX", true);
-    static const bool s_monolithic = alia::env::read_flag("ALIA_Q4E_L0_MONOLITHIC", true);
+    static const bool s_head_argmax = aila::env::read_flag("AILA_Q4E_L0_HEAD_ARGMAX", true);
+    static const bool s_monolithic = aila::env::read_flag("AILA_Q4E_L0_MONOLITHIC", true);
     plan->head_argmax_enabled = s_head_argmax;
     const bool ple_l0_ok = ple_.is_initialized() &&
         ple_.embed_dim() == hidden_size_ &&
@@ -425,7 +425,7 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
         static_cast<size_t>(plan->sdpa_split) * 272u;
     float* sdpa_partials_ptr = nullptr;
     if (buf_.decode_attn_partials.valid() &&
-        buf_.decode_attn_partials.dtype() == alia::DType::f32 &&
+        buf_.decode_attn_partials.dtype() == aila::DType::f32 &&
         buf_.decode_attn_partials.numel() >= static_cast<int64_t>(need_sdpa_partials)) {
         sdpa_partials_ptr = buf_.decode_attn_partials.data_as<float>();
     } else {
@@ -951,7 +951,7 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
                 lm_head_nf4_weight_.data(), cfg_.vocab_size, hidden_size_ / 2, aurex::DType::U8);
             const auto s_v = aurex::TensorView::make_2d(
                 lm_head_nf4_absmax_.data(), cfg_.vocab_size, hidden_size_ / 64,
-                lm_head_nf4_absmax_.dtype() == alia::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
+                lm_head_nf4_absmax_.dtype() == aila::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
             const auto x_v = (rows == 1)
                 ? aurex::TensorView::make_1d(buf_.x.data(), hidden_size_, aurex::DType::BF16)
                 : aurex::TensorView::make_2d(buf_.x.data(), rows, hidden_size_, aurex::DType::BF16);
@@ -964,7 +964,7 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
                 lm_head_q8_weight_.data(), cfg_.vocab_size, hidden_size_, aurex::DType::I8);
             const auto s_v = aurex::TensorView::make_2d(
                 lm_head_q8_scale_.data(), cfg_.vocab_size, hidden_size_ / 64,
-                lm_head_q8_scale_.dtype() == alia::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
+                lm_head_q8_scale_.dtype() == aila::DType::bf16 ? aurex::DType::BF16 : aurex::DType::F32);
             const auto x_v = aurex::TensorView::make_2d(
                 buf_.x.data(), rows, hidden_size_, aurex::DType::BF16);
             const auto y_v = aurex::TensorView::make_2d(
@@ -988,7 +988,7 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
     plan->compiled = true;
     const bool dbg_mono = plan->monolithic_enabled;
     l0_decode_plans_[static_cast<size_t>(rows - 1)] = std::move(plan);
-    ALIA_LOG_DEBUG("[Q4E L0Decode] compiled %d-layer rows=%d single-queue native L0 decode plan "
+    AILA_LOG_DEBUG("[Q4E L0Decode] compiled %d-layer rows=%d single-queue native L0 decode plan "
                    "(hidden=%d, experts=%d, q8_head=1, monolithic=%d, sparse=%d, kv_stream=%d, kv_i8=%d, tail_only=%d, capacity=%d)",
                    cfg_.num_hidden_layers, rows, hidden_size_, cfg_.num_experts,
                    dbg_mono ? 1 : 0,
@@ -1001,7 +1001,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     Context& ctx, Session& session, const int* tokenIdsDevice,
     const ForwardOptions& options, int count) {
     if (count < 1 || count > 4) return false;
-    static const bool s_l0_decode = alia::env::read_flag("ALIA_Q4E_L0_DECODE", true);
+    static const bool s_l0_decode = aila::env::read_flag("AILA_Q4E_L0_DECODE", true);
     if (!s_l0_decode) return false;
 
     auto& plan_slot = l0_decode_plans_[static_cast<size_t>(count - 1)];
@@ -1011,14 +1011,14 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     // avoids building an unused single-token L0 plan.
     if (count == 1 && !plan_slot && consecutive_b1_decode_steps_ < 1) return false;
 
-    static const std::string s_dump_dir = alia::env::read_string("ALIA_DEBUG_Q4E_DUMP_DIR", "");
-    static const bool s_profile = alia::env::read_flag("ALIA_PROFILE_Q4E_DECODE", false);
-    static const bool s_stages = alia::env::read_flag("ALIA_PROFILE_Q4E_STAGES", false);
-    static const bool s_decode_stage_events = alia::env::read_flag("ALIA_Q4E_DECODE_STAGE_EVENTS", false);
-    static const bool s_work_summary = alia::env::read_flag("ALIA_Q4E_WORK_SUMMARY", false);
-    static const bool s_fuse_shared = alia::env::read_flag("ALIA_Q4E_MOE_SHARED_FUSED", true);
-    static const bool s_decode_pending_mlp = alia::env::read_flag("ALIA_Q4E_DECODE_PENDING_MLP_RESIDUAL", true);
-    static const bool s_moe_front_fused = alia::env::read_flag("ALIA_Q4E_MOE_FRONT_FUSED", true);
+    static const std::string s_dump_dir = aila::env::read_string("AILA_DEBUG_Q4E_DUMP_DIR", "");
+    static const bool s_profile = aila::env::read_flag("AILA_PROFILE_Q4E_DECODE", false);
+    static const bool s_stages = aila::env::read_flag("AILA_PROFILE_Q4E_STAGES", false);
+    static const bool s_decode_stage_events = aila::env::read_flag("AILA_Q4E_DECODE_STAGE_EVENTS", false);
+    static const bool s_work_summary = aila::env::read_flag("AILA_Q4E_WORK_SUMMARY", false);
+    static const bool s_fuse_shared = aila::env::read_flag("AILA_Q4E_MOE_SHARED_FUSED", true);
+    static const bool s_decode_pending_mlp = aila::env::read_flag("AILA_Q4E_DECODE_PENDING_MLP_RESIDUAL", true);
+    static const bool s_moe_front_fused = aila::env::read_flag("AILA_Q4E_MOE_FRONT_FUSED", true);
 
     if (!s_fuse_shared || !s_decode_pending_mlp || !s_moe_front_fused ||
         !s_dump_dir.empty() || s_stages || s_decode_stage_events || s_profile ||
@@ -1067,7 +1067,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     }
     const Qwen4ExpLayerCache* c0 = (first_full_L >= 0) ? &session.layerCaches_[first_full_L] : nullptr;
     const bool cur_kv_stream = c0 ? c0->kv_stream_enabled : false;
-    const bool cur_kv_i8 = c0 ? (c0->k.dtype() == alia::DType::s8) : false;
+    const bool cur_kv_i8 = c0 ? (c0->k.dtype() == aila::DType::s8) : false;
     const bool cur_tail_only = c0 ? c0->indexer_k_tail_only : false;
 
     const void* expected_verify_down = (count > 1) ? verify_down_.data() : nullptr;
@@ -1322,7 +1322,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     }
 
     struct L0CpuGuard {
-        alia::Qwen4ExpExpertExecutor& exec;
+        aila::Qwen4ExpExpertExecutor& exec;
         bool active = false;
         ~L0CpuGuard() noexcept {
             if (active) exec.AbortResidentCold();
@@ -1661,9 +1661,9 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     bool run_adaptive_swap_now = false;
     int adaptive_max_swaps = 4;
     if (adaptive_cache_.IsAllocated() && cold_epoch_enabled_) {
-        static const int s_adaptive_swap_freq = alia::env::read_int_raw("ALIA_Q4E_ADAPTIVE_SWAP_FREQ", 8);
-        static const int s_max_swaps = alia::env::read_int_raw("ALIA_Q4E_MAX_SWAPS", 4);
-        static const int s_swap_min_pos = alia::env::read_int_raw("ALIA_Q4E_ADAPTIVE_SWAP_MIN_POS", 48);
+        static const int s_adaptive_swap_freq = aila::env::read_int_raw("AILA_Q4E_ADAPTIVE_SWAP_FREQ", 8);
+        static const int s_max_swaps = aila::env::read_int_raw("AILA_Q4E_MAX_SWAPS", 4);
+        static const int s_swap_min_pos = aila::env::read_int_raw("AILA_Q4E_ADAPTIVE_SWAP_MIN_POS", 48);
         adaptive_max_swaps = s_max_swaps;
         if (s_adaptive_swap_freq > 0 && cached_len >= s_swap_min_pos &&
             ((cached_len / s_adaptive_swap_freq) > (start_pos / s_adaptive_swap_freq))) {
@@ -1675,7 +1675,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
             pending_adaptive_swap_ = true;
             pending_adaptive_max_swaps_ = adaptive_max_swaps;
         } else {
-            static const int s_max_per_layer = std::max(1, alia::env::read_int_raw("ALIA_Q4E_MAX_SWAPS_PER_LAYER", 2));
+            static const int s_max_per_layer = std::max(1, aila::env::read_int_raw("AILA_Q4E_MAX_SWAPS_PER_LAYER", 2));
             auto swap_plans = adaptive_cache_.PlanSwaps(s_max_per_layer, adaptive_max_swaps);
             if (!swap_plans.empty()) {
                 sycl::queue& dma_q = copy_q_ ? *copy_q_ : ctx.queue();
@@ -1685,7 +1685,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
                     adaptive_cache_.ExecuteSwapsAsync(host_arena_, dma_q, swap_plans, direct_arena_stage_);
                 }
             }
-            static const bool s_adaptive_swap_decay = alia::env::read_flag("ALIA_Q4E_ADAPTIVE_SWAP_DECAY", true);
+            static const bool s_adaptive_swap_decay = aila::env::read_flag("AILA_Q4E_ADAPTIVE_SWAP_DECAY", true);
             if (s_adaptive_swap_decay) {
                 adaptive_cache_.Decay(0.85f);
             }
@@ -1695,7 +1695,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     bool used_sycl_tail = false;
     if (options.snapshot_policy == SnapshotPolicy::ReusablePrefix) {
         static const bool s_decode_stride_snapshot =
-            alia::env::read_flag("ALIA_Q4E_DECODE_STRIDE_SNAPSHOT", false);
+            aila::env::read_flag("AILA_Q4E_DECODE_STRIDE_SNAPSHOT", false);
         if (options.capture_snapshot || s_decode_stride_snapshot) {
             CaptureSnapshot(ctx, session, cached_len, count, options.capture_snapshot);
             used_sycl_tail = true;
@@ -1709,7 +1709,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         const auto& a = adaptive_cache_.Stats();
         const auto& c = expert_executor_.stats();
         const double submitted_ms_now = prof_ms(prof_t0, prof_clock::now());
-        ALIA_LOG_INFO("[Q4E AdaptiveWork] pos=%d count=%d ple_reused=0 "
+        AILA_LOG_INFO("[Q4E AdaptiveWork] pos=%d count=%d ple_reused=0 "
             "submitted_ms=%.3f router_wait_ms=%.3f "
             "ple_host_ms=%.3f hc_host_ms=0.000 linear_host_ms=0.000 full_host_ms=0.000 "
             "experts_host_ms=%.3f head_host_ms=%.3f fill_ms=%.3f bank_wait_ms=%.3f swap_ms=%.3f "

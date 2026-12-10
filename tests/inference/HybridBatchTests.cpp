@@ -53,9 +53,9 @@ struct DrainOnExit {
 };
 
 struct ScopedSnapshotStep {
-    int previous = alia::env::g_q35_prefill_step_override;
-    explicit ScopedSnapshotStep(int step) { alia::env::g_q35_prefill_step_override = step; }
-    ~ScopedSnapshotStep() { alia::env::g_q35_prefill_step_override = previous; }
+    int previous = aila::env::g_q35_prefill_step_override;
+    explicit ScopedSnapshotStep(int step) { aila::env::g_q35_prefill_step_override = step; }
+    ~ScopedSnapshotStep() { aila::env::g_q35_prefill_step_override = previous; }
 };
 
 Tokens Prefix(int sequence, int count) {
@@ -78,7 +78,7 @@ public:
         Expect(capacity > 0, "Fixture capacity must be positive");
         ModelSpec spec;
         std::string error;
-        Expect(alia::modelspec::load_from_dir(modelDirectory, spec, &error),
+        Expect(aila::modelspec::load_from_dir(modelDirectory, spec, &error),
                "Could not read model specification: " + error);
         Expect(spec.family == ModelFamily::Qwen35Hybrid &&
                    spec.is_bitsandbytes_4bit() == ExpectNf4,
@@ -89,7 +89,7 @@ public:
         Expect(backend.SupportsDecodeBatch(), "Selected Hybrid configuration does not support decode batches");
         Expect(backend.vocab_size() > 4096, "Fixture token IDs exceed the model vocabulary");
         // Decode batch width is independent of each Session's context limit.
-        ids = Tensor::allocate(context, {std::max(capacity, 4)}, alia::DType::s32);
+        ids = Tensor::allocate(context, {std::max(capacity, 4)}, aila::DType::s32);
     }
 
     std::unique_ptr<Session> Create(int sequence, int prefixLength, size_t snapshots = 0) {
@@ -109,7 +109,7 @@ public:
         const auto vocabulary = static_cast<size_t>(backend.vocab_size());
         Expect(output.ndim() == 2 && output.shape(0) == expectedRows &&
                    output.shape(1) == static_cast<int64_t>(vocabulary) &&
-                   output.dtype() == alia::DType::bf16,
+                   output.dtype() == aila::DType::bf16,
                "Forward returned the wrong dense logits layout");
         std::vector<bf16> raw(vocabulary);
         context.memcpy_d2h(raw.data(), output.data_as<bf16>() + static_cast<size_t>(row) * vocabulary,
@@ -500,7 +500,7 @@ int main(int argc, char** argv) {
         for (int i = 1; i < argc; ++i) {
             const std::string argument = argv[i];
             if (argument == "--help") {
-                std::cout << "AliaHybridBatchTests --backend qwen35_nf4|qwen35_bf16 --model DIR\n"
+                std::cout << "AilaHybridBatchTests --backend qwen35_nf4|qwen35_bf16 --model DIR\n"
                              "Short GPU correctness fixture. Run serially under the machine GPU guard.\n";
                 return 0;
             }
@@ -514,7 +514,7 @@ int main(int argc, char** argv) {
             return 77;
         }
         Expect(backend == "qwen35_nf4" || backend == "qwen35_bf16", "Unknown Hybrid backend");
-        Expect(!alia::env::read_scoped_kv_quant("ALIA_VLM_KV_QUANT"), "Hybrid batch fixture requires BF16 KV");
+        Expect(!aila::env::read_scoped_kv_quant("AILA_VLM_KV_QUANT"), "Hybrid batch fixture requires BF16 KV");
         std::cout << std::setprecision(9)
                   << "[CONTRACT] backend=" << backend << " B1=bitwise B2..4=provisional_bf16 abs=" << AbsoluteTolerance
                   << " rel=" << RelativeTolerance << " normalized_rms=" << NormalizedRmsTolerance
