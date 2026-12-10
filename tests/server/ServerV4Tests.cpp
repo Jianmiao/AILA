@@ -290,6 +290,18 @@ void TestCliOpenAndRestartHelpers() {
     Expect(cmd.find(L"--port") == std::wstring::npos && cmd.find(L"--host") == std::wstring::npos &&
            cmd.find(L"--model") == std::wstring::npos && cmd.find(L"--open") == std::wstring::npos,
            "Restart command line must omit --port/--host/--model/--open so saved config is authoritative");
+    const std::wstring tuiCmd = BuildRestartCommandLine(
+        LR"(C:\Program Files\Aila\AilaServer.exe)",
+        LR"(C:\Program Files\Aila\aila_runtime\AilaWorker.exe)",
+        LR"(C:\Aila\aila-server.json)",
+        {}, {},
+        true, true, true, 300, "smooth");
+    Expect(tuiCmd.find(L"--tui ") != std::wstring::npos &&
+           tuiCmd.find(L"--tui-compact") != std::wstring::npos &&
+           tuiCmd.find(L"--tui-plain") != std::wstring::npos &&
+           tuiCmd.find(L"--tui-refresh-ms 300") != std::wstring::npos &&
+           tuiCmd.find(L"--tui-seam smooth") != std::wstring::npos,
+           "Restart command line must preserve --tui flags and --tui-seam");
 
     _wputenv_s(L"AILA_TEST_PRISTINE_BEFORE", L"keep_me");
     _wputenv_s(L"AILA_TEST_PRISTINE_AFTER", L"");
@@ -326,6 +338,24 @@ void TestCliOpenAndRestartHelpers() {
     for (const auto& arg : args)
         Expect(arg != "--port" && arg != "--host" && arg != "--model" && arg != "--open",
                "Restart argv must omit --port/--host/--model/--open so saved config is authoritative");
+    const auto tuiArgs = BuildRestartArguments(
+        "/opt/Aila/AilaServer",
+        "/opt/Aila/AilaWorker",
+        "/srv/aila/aila-server.json",
+        {}, {},
+        true, true, true, 300, "smooth");
+    auto hasFlag = [&](const std::string& f) {
+        for (const auto& a : tuiArgs) if (a == f) return true;
+        return false;
+    };
+    auto hasTuiPair = [&](const std::string& flag, const std::string& value) {
+        for (size_t i = 0; i + 1 < tuiArgs.size(); ++i)
+            if (tuiArgs[i] == flag && tuiArgs[i + 1] == value) return true;
+        return false;
+    };
+    Expect(hasFlag("--tui") && hasFlag("--tui-compact") && hasFlag("--tui-plain") &&
+           hasTuiPair("--tui-refresh-ms", "300") && hasTuiPair("--tui-seam", "smooth"),
+           "Restart argv must preserve --tui flags and --tui-seam");
 
     _wputenv_s(L"AILA_TEST_PRISTINE_BEFORE", L"keep_me");
     _wputenv_s(L"AILA_TEST_PRISTINE_AFTER", L"");
@@ -341,6 +371,18 @@ void TestCliOpenAndRestartHelpers() {
 #endif
     _wputenv_s(L"AILA_TEST_PRISTINE_BEFORE", L"");
     _wputenv_s(L"AILA_TEST_PRISTINE_AFTER", L"");
+
+    {
+        ServerOptions mutexOpts;
+        const auto parsed = ParseServerCliArgs(std::vector<std::string>{"--tui", "--no-webui"}, mutexOpts);
+        bool threw = false;
+        try {
+            ResolveServerStartupOptions(parsed, mutexOpts);
+        } catch (const std::invalid_argument& e) {
+            threw = std::string(e.what()).find("--tui") != std::string::npos;
+        }
+        Expect(threw, "--tui + --no-webui must fail validation in ResolveServerStartupOptions");
+    }
 }
 
 void TestCorsAndApiKeyAuth() {
@@ -421,6 +463,18 @@ void TestCorsAndApiKeyAuth() {
     const std::string apiJsonText = Json::writeString(writer, apiPayload);
     Expect(apiJsonText.find("super-secret-token-xyz") == std::string::npos,
            "BuildApiConfigPayload must never emit plaintext API key");
+    Expect(apiPayload["limits"]["max_vision_images"].asUInt() == 8u,
+           "Default BuildApiConfigPayload max_vision_images must conservatively be 8");
+    Expect(apiPayload["limits"]["min_stream_stall_ms"].asUInt64() == 100u &&
+           apiPayload["limits"]["max_stream_stall_ms"].asUInt64() == 300000u &&
+           apiPayload["limits"]["min_stream_buffer_bytes"].asUInt64() == 32768u &&
+           apiPayload["limits"]["max_stream_buffer_bytes"].asUInt64() == 16u * 1024u * 1024u,
+           "BuildApiConfigPayload must expose authoritative stream stall/buffer limits");
+    const Json::Value expandedVisionPayload = BuildApiConfigPayload(
+        std::filesystem::path(L"C:\\Aila\\aila-server.json"),
+        true, true, active, saved, 32768, 4096, 16u);
+    Expect(expandedVisionPayload["limits"]["max_vision_images"].asUInt() == 16u,
+           "BuildApiConfigPayload must expose negotiated max_vision_images=16");
 
     // Omitting api_key in patch must preserve existing key.
     const Json::Value preservePatch = ParseStrictConfigJson(R"({"immediate":{"max_new_tokens":512}})");
@@ -628,12 +682,16 @@ void TestCliUsageAlignmentModelIdAndResolution() {
         if (flag == "--host" || flag == "--cors-origin") return "127.0.0.1";
         if (flag == "--port" || flag == "--sessions" || flag == "--decode-batch-size" || flag == "--reuse-sessions") return "1";
         if (flag == "--cpu-threads") return "4";
+        if (flag == "--dflash2-quant") return "nf4";
         if (flag == "--default-temperature") return "0.6";
         if (flag == "--max-body-bytes" || flag == "--max-output-bytes" || flag == "--stream-buffer-bytes") return "65536";
         if (flag == "--stream-stall-ms" || flag == "--request-timeout-ms") return "1000";
         if (flag == "--max-device-bytes" || flag == "--max-pinned-host-bytes" ||
             flag == "--max-session-host-bytes") return "0";
         if (flag == "--memory-sample-ms") return "100";
+        if (flag == "--tui-refresh-ms") return "250";
+        if (flag == "--tui-seam") return "smooth";
+        if (flag == "--attach") return "http://127.0.0.1:8080";
         if (flag == "--asr-max-seq" || flag == "--align-max-seq" || flag == "--tts-max-seq" ||
             flag == "--context" || flag == "--prefill-chunk-size" || flag == "--max-new-tokens" ||
             flag == "--mtp-max-context") return "64";
@@ -649,7 +707,9 @@ void TestCliUsageAlignmentModelIdAndResolution() {
         }
         if (flag == "--mtp" || flag == "--no-mtp" || flag == "--no-webui" ||
             flag == "--no-warmup" || flag == "--open" ||
-            flag == "--ple-host-ram" || flag == "--no-ple-host-ram") {
+            flag == "--tui" || flag == "--tui-compact" || flag == "--tui-plain" ||
+            flag == "--ple-host-ram" || flag == "--no-ple-host-ram" ||
+            flag == "--dflash2-gpu-codebooks" || flag == "--no-dflash2-gpu-codebooks") {
             ServerOptions opts;
             (void)ParseServerCliArgs(std::vector<std::string>{flag}, opts);
             continue;

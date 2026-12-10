@@ -276,6 +276,9 @@ Options:
   --cpu-threads <N>        Qwen4Exp CPU cold-expert thread limit, 1..18 (default: clamp(cores/2, 1, 8))
   --ple-host-ram           Offload Qwen4Exp PLE N-gram lookup table into host RAM (0 SSD faults)
   --no-ple-host-ram        Keep Qwen4Exp PLE N-gram lookup table file-backed via mmap (default)
+  --dflash2-model <path>   Opt-in DFlash 2 speculative drafter directory (text-only greedy)
+  --dflash2-gpu-codebooks  Keep DFlash 2 selector codebooks in VRAM instead of host RAM
+  --dflash2-quant <mode>   DFlash 2 drafter weight precision: nf4/q2 (default, saves ~360-725MB VRAM), bf16, q1, q3
   -h, --help               Show this help message
   -v, --version            Show version
 
@@ -521,6 +524,26 @@ bool parse_cli_args(int argc, char** argv, CLIOptions& opts) {
         }
         if (arg == "--no-ple-host-ram") {
             opts.ple_host_ram = 0;
+            continue;
+        }
+        if (arg == "--dflash2-model" && i + 1 < argc) {
+            opts.dflash2_model_dir = argv[++i];
+            continue;
+        }
+        if (arg == "--dflash2-gpu-codebooks") {
+            opts.dflash2_gpu_codebooks = true;
+            continue;
+        }
+        if (arg == "--dflash2-quant" && i + 1 < argc) {
+            std::string qm = argv[++i];
+            if (qm != "bf16" && qm != "BF16" && qm != "q0" && qm != "Q0" &&
+                qm != "nf4" && qm != "NF4" && qm != "q1" && qm != "Q1" &&
+                qm != "q2" && qm != "Q2" && qm != "q3" && qm != "Q3") {
+                std::cerr << "Invalid --dflash2-quant value: " << qm
+                          << " (expected bf16, nf4, q1, q2, or q3)\n";
+                return false;
+            }
+            opts.dflash2_quant = std::move(qm);
             continue;
         }
         if (arg == "--rep-penalty" && i + 1 < argc) {

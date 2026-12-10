@@ -18,6 +18,7 @@
 
 - **⚡ Aurex ESIMD XMX 与原生 Level Zero 管线** — 零寄存器溢出（`0 B` spill）的 ESIMD XMX（`dpasw`）GEMM/SwiGLU、融合 NF4/W8A16 解码 GEMV、ESIMD XMX QSA/GDN Prefill 算子，以及单次提交的原生 Level Zero 解码图（覆盖 `Qwen3`、`Qwen3.5` 与 `Qwen4Exp` 全栈）。
 - **🧠 262K 超长上下文 MoE Hybrid（`Qwen4-35B-A3B` 与 `Qwen3.8-Flash-Next`）** — 两级 GPU `AdaptiveCache` + 大页 `HostArena` 异构 CPU/GPU 协同计算、超过 64K 自动切换 INT8 KV（`--kv-type auto`）与 QSA KV 流式卸载、无损投机多 Token 预测（`--mtp`，支持贪心与 `--sample` 拒绝采样）、可选 PLE N-gram 查表卸载至主机内存（`--ple-host-ram`），以及低发热默认 CPU 调度（`--cpu-threads`，默认 `clamp(cores/2, 1, 8)`、`500 µs` 自旋）。
+- **🚀 DFlash 2 块并行投机解码（`--dflash2-model`）** — 支持 `Qwen4-35B-A3B`（`B=8`）与 `Qwen3.5`（`B=16`）外部 5 层并行草稿器（CLI 与 `AilaServer` 均已接入）。默认启用在线 `Q2/nf4` 量化与主机码本（仅占 `151.4 MB` 显存）、单 Level Zero 图融合 Drafter+LM Head+Top-K+Selector、单遍 7/8-row ESIMD W8A16 LM Head、零 Barrier Subgroup-16 Split-K FlashDecoding 块注意力、置信度自适应 2/4 行 Verify 分块，并与内置 MTP 严格互斥释放 `545 MB` 显存；`Qwen4-35B-A3B` 实测可达 **`126.9 tok/s`（`1.82–1.90×`）**。
 - **🌐 隔离式 HTTP/SSE 服务（`AilaServer.exe`）与 Obsidian 监控 WebUI** — 纯 MSVC C++17 Drogon 服务（零 GPU/oneAPI DLL 依赖），通过 Win32 命名管道（IPC v2）隔离驱动 `aila_runtime/AilaWorker.exe`。内置 OpenAI 兼容 `/v1/chat/completions`（SSE 流式、思考预算、工具调用、LCP 前缀会话复用、连续批处理解码）、多模态 `/v1/audio/*` 与 `/v1/vision/detections`，以及零 GPU 负担的离线 **Obsidian WebUI**（内置全屏 **Monitor** 面板与 `GET /api/telemetry`：1 Hz 主机侧 DXGI/PDH 采集 GPU 负载、整卡显存、CPU、内存、磁盘吞吐、实时 Decode/Prefill 折线、MoE 专家蜂窝驻留热力图、每槽位上下文进度与请求历史，全程零 `backdrop-filter` 与零 60fps 动画循环）。
 - **🎙️ 全栈多模态能力** — Qwen4 / Qwen3.8 / Qwen3.5 视觉理解、Qwen3-ASR（离线与流式转录）、Qwen3-ForcedAligner 词级对齐、Qwen3-TTS（ICL 与 x-vector 零样本音色克隆、CustomVoice、VoiceDesign、24 kHz 流式 PCM，RTF `0.89`）、DiffusionGemma-26B-A4B 块扩散以及 NMS-free YOLO26 目标检测。
 - **🔌 稳定隔离的 C API** — 拆分布局的 `AilaShared.dll` 与 `AilaInference.dll` 宿主代理层（无 oneAPI 导入），便于 Python、C#、Rust、Go 与 ComfyUI 安全集成，详见 [docs/C_API.md](docs/C_API.md)。
@@ -37,6 +38,8 @@
 | [Qwen3-ForcedAligner-0.6B](https://huggingface.co/Blackwood416/Qwen3-ForceAligner-0.6B-BNB-NF4) | Dense + Audio Encoder | BNB NF4, BF16 | ❌ | ✅ 对齐 |
 | [Qwen3-TTS-12Hz-0.6B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base) / [1.7B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-1.7B-Base) | Talker + Mimi Vocoder（Base / CustomVoice / VoiceDesign） | BF16 | ❌ | ✅ TTS |
 | [YOLO26 n/s/m/l/x](https://docs.ultralytics.com/models/yolo26/) | 端到端 NMS-Free 目标检测（640×640） | FP16 | ✅ 检测 | ❌ |
+| **DFlash 2 草稿模型（Qwen4-35B-A3B）** — [Hugging Face](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) / [ModelScope](https://www.modelscope.cn/models/RadixArk/Qwen4-35B-A3B-Dflash2) | 5 层因果块并行草稿器（`B=8`，`sw=2048`） | 在线 NF4（默认）, BF16 | ❌ | ❌ |
+| **DFlash 2 草稿模型（Qwen3.5-4B）** — [Hugging Face](https://huggingface.co/nchapman/Qwen3.5-4B-DFlash2) / [vLLM 镜像](https://huggingface.co/vllm/Qwen3.5-4B-DFlash2) | 5 层双向块并行草稿器（`B=16`） | 在线 NF4（默认）, BF16 | ❌ | ❌ |
 
 > YOLO26 权重需先转换为 Aila 稳定格式，详见 [docs/YOLO26.md](docs/YOLO26.md)。
 
@@ -60,6 +63,7 @@
 | **Qwen4-35B-A3B BNB NF4** | 8K Prefill（`7,627 tok`, `chunk=8192`） | **2,503 tok/s** | `3.05 s`，紧凑 XMX MoE + ESIMD XMX QSA + GDN XMX |
 | **Qwen4-35B-A3B BNB NF4** | Decode B1（`Q8 LM Head`） | **75.2 tok/s** | 原生 L0 逐层回放 + HC W8A16 |
 | **Qwen4-35B-A3B BNB NF4** | Decode MTP `T=2`（`Q8 LM Head`, 默认 8T/500µs） | **88.1 tok/s** | `code` 场景（CPU 负载仅 ~32%）；中文 `70.6 tok/s` |
+| **Qwen4-35B-A3B BNB NF4** | Decode **DFlash 2**（`--dflash2-model`，默认 NF4，贪婪） | **126.9 tok/s** | `code` `1.82×` / `math` `123.5 tok/s`（`1.90×`）/ `qa` `95.6 tok/s`（`1.35×`）；`PP=8192` `2,138 tok/s`（Linux A770） |
 | **Qwen4-35B-A3B BNB NF4** | 262K 稀疏 QSA + INT8 流式 KV（`--mtp --sample`） | **72.5 tok/s** | 原生 L0 无损投机拒绝采样 |
 | **Qwen3.8-Flash-Next BNB NF4** | 8K Prefill（`7,764 tok`, `chunk=8192`） | **678.2 tok/s** | `11.45 s`（48 层，512 专家，62 GB 专家权重） |
 | **Qwen3.8-Flash-Next BNB NF4** | Decode B1 / MTP `T=2` | **28.4 / 30.4 tok/s** | 两级 GPU `AdaptiveCache` + 大页 `HostArena` |
@@ -116,6 +120,9 @@ Aila-v0.4.0-win64/
 # Qwen4-35B-A3B（262K 上下文、自动 INT8 KV + 流式卸载、投机 MTP、PLE N-gram 常驻主机内存）
 .\AilaServer.exe --model .\models\Qwen4-35B-A3B-BNB-NF4 --context 262144 --kv-type auto --mtp --ple-host-ram --open
 
+# Qwen4-35B-A3B 启用 DFlash 2 块并行投机解码（默认在线 NF4，纯文本贪婪自动加速，自动关闭内置 MTP）
+.\AilaServer.exe --model .\models\Qwen4-35B-A3B-BNB-NF4 --dflash2-model .\models\Qwen4-35B-A3B-Dflash2 --context 8192 --open
+
 # 进一步降低 CPU 发热（将冷专家 CPU 线程池限制为 6 线程；默认 clamp(cores/2, 1, 8)）
 .\AilaServer.exe --model .\models\Qwen4-35B-A3B-BNB-NF4 --context 262144 --mtp --ple-host-ram --cpu-threads 6
 
@@ -140,6 +147,9 @@ Aila-v0.4.0-win64/
 # Qwen4-35B-A3B / Qwen3.8-Flash-Next（262K 自动 INT8 KV + MTP + PLE 内存常驻）
 .\aila_runtime\Aila.exe -m .\models\Qwen4-35B-A3B-BNB-NF4 -s 262144 --kv-type auto --mtp --ple-host-ram
 
+# Qwen4-35B-A3B 启用 DFlash 2 块并行投机解码（默认在线 NF4 量化，贪婪解码）
+.\aila_runtime\Aila.exe -m .\models\Qwen4-35B-A3B-BNB-NF4 --dflash2-model .\models\Qwen4-35B-A3B-Dflash2 --greedy
+
 # Prefill 与 Decode 性能基准测试
 .\aila_runtime\Aila.exe -m .\models\Qwen3.5-4B-BNB-NF4-with-vision -s 4096 --bench --bench-pp 2048 --bench-tg 1024
 
@@ -153,6 +163,7 @@ Aila-v0.4.0-win64/
 常用新参数（完整列表见 `--help` 及 [docs/Environment_Variables.md](docs/Environment_Variables.md)）：
 - `--kv-type auto|bf16|int8`：`Qwen4Exp` 在 64K 以上自动启用 INT8 KV 与流式卸载。
 - `--mtp` / `--no-mtp`、`--mtp-max-context N`（默认 `262144`）：投机 MTP 草稿/验证解码。
+- `--dflash2-model <path>`、`--dflash2-quant nf4|bf16|q1|q2|q3`（默认 `nf4`）、`--dflash2-gpu-codebooks`：启用 DFlash 2 块并行草稿器（仅纯文本贪婪走多 token 窗口；采样/多模态自动透明回退单 token 解码；与内置 MTP 严格互斥并自动释放 `545 MB` 显存）。
 - `--ple-host-ram` / `--no-ple-host-ram`：将 128 个 PLE N-gram 分片（35B 约 `11.9 GiB`）拷入匿名主机内存（需保留至少 `4 GiB` 物理内存余量），消除 SSD 缺页抖动并自动解除 PLE SafeTensors 映射。
 - `--cpu-threads N`（`1..18`，默认 `clamp(cores/2, 1, 8)`）：限制冷专家 CPU 线程池占用。
 
@@ -187,6 +198,18 @@ pwsh -NoProfile -File tools/server/build.ps1 -SkipDependencies
 # 4. 打包完整的 Windows 拆分布局发行包与 SHA256SUMS.txt
 pwsh -NoProfile -File tools/package-release.ps1
 ```
+
+---
+
+## 🤝 贡献者看板
+
+感谢所有向 **Aila** 提交并成功合并 PR 的贡献者：
+
+| 贡献者 | 已合并 PR | 主要贡献 |
+| :--- | :---: | :--- |
+| <a href="https://github.com/Blackwood416"><img src="https://github.com/Blackwood416.png?size=48" width="36" valign="middle" alt="Blackwood416" /></a> **[@Blackwood416](https://github.com/Blackwood416)** | 维护者 ([#2](https://github.com/Blackwood416/Aila/pull/2), [#3](https://github.com/Blackwood416/Aila/pull/3)) | 项目发起人与核心维护者（SYCL/Aurex 推理后端、DFlash 2、`AilaServer`、发行构建体系） |
+| <a href="https://github.com/duncanmcqueen"><img src="https://github.com/duncanmcqueen.png?size=48" width="36" valign="middle" alt="duncanmcqueen" /></a> **[@duncanmcqueen](https://github.com/duncanmcqueen)** | **5** ([#10](https://github.com/Blackwood416/Aila/pull/10), [#11](https://github.com/Blackwood416/Aila/pull/11), [#15](https://github.com/Blackwood416/Aila/pull/15), [#17](https://github.com/Blackwood416/Aila/pull/17), [#18](https://github.com/Blackwood416/Aila/pull/18)) | Linux Intel Arc 移植（`Qwen4Exp`、原生 Linux `AilaServer` 与 `AilaWorker`）、批量 PLE 预取（`process_madvise`）、服务端死锁修复 |
+| <a href="https://github.com/XiaoCXXX"><img src="https://github.com/XiaoCXXX.png?size=48" width="36" valign="middle" alt="XiaoCXXX" /></a> **[@XiaoCXXX](https://github.com/XiaoCXXX)** | **5** ([#8](https://github.com/Blackwood416/Aila/pull/8), [#19](https://github.com/Blackwood416/Aila/pull/19), [#20](https://github.com/Blackwood416/Aila/pull/20), [#21](https://github.com/Blackwood416/Aila/pull/21), [#22](https://github.com/Blackwood416/Aila/pull/22)) | Windows 构建与服务端工具链修复（`dependencies.ps1` PS 5.1 stderr/死锁修复、`vswhere` 自动发现、32 位 CMake `ze_loader.dll` 兼容、`--prefill-chunk-size` 传递、构建文档） |
 
 ---
 

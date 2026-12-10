@@ -46,6 +46,12 @@ $env:AILA_VLM_KV_QUANT = '0'
 ./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaWorker.exe --backend qwen4exp_nf4 --model <QWEN38_MODEL_DIR> --context 12288 --prefill-chunk-size 8192 --kv-type auto --sessions 1 --decode-batch-size 1 --port 8080
 ```
 
+启用 DFlash 2 块并行投机解码（`Qwen4-35B-A3B` 推荐配置，默认在线 NF4 量化并自动关闭内置 MTP；Prefill 复用 8192 分块且按滑窗尾部自动裁剪捕获显存至 ≤40.2 MB）：
+
+```powershell
+./build-refactor-server/AilaServer.exe --worker ./build-refactor/AilaWorker.exe --model <QWEN4_35B_MODEL_DIR> --dflash2-model <QWEN4_DFLASH2_DIR> --context 8192 --port 8080
+```
+
 加载完成后，stdout 输出包含 `event=ready`、端口、模型名、backend、`kv_type`、`context_tokens`、`max_new_tokens`、`modalities`（含 `vision`）、`reasoning_effort_*` 和 Worker epoch 的 JSON（与 `/health` 对齐）；`/health` 与最终 report 也提供相同字段。所有值参数同时支持 `--flag value` 与 `--flag=value` 写法（`--mtp` 亦支持 `--mtp=auto|on|off`）。后端与模型配置不匹配时启动失败，不自动切换。Ctrl+C 停止接入新请求、取消活动请求、关闭 socket，并等待 Worker 退出。也可指定 `--shutdown-file PATH`，由受控启动程序创建该文件触发关闭；`--report PATH` 将最终状态写成 JSON。没有 HTTP 关闭端点。
 
 主要选项：
@@ -67,11 +73,22 @@ $env:AILA_VLM_KV_QUANT = '0'
 | `--api-key` | 空 | 可选 Bearer 鉴权密钥（拒绝控制字符/换行/NUL）。生效规则见下文鉴权表：命令行显式传 `--api-key ""` 会强制关闭鉴权并阻止回退到 `AILA_SERVER_API_KEY`；省略 `--api-key` 且配置文件 `api_key` 为空时，仍会回退读取启动环境中的 `AILA_SERVER_API_KEY`（通过 WebUI 清除后重启若原启动环境存在 `AILA_SERVER_API_KEY`，重启后会再次生效） |
 | `--no-webui` | 关闭=false（默认启用） | 禁用内置离线 WebUI 路由、`/api/config`、`/api/logs` 与 `/api/restart`（使相关端点返回 404） |
 | `--open` | false | 绑定 HTTP 监听端口后立即调用默认浏览器打开 WebUI（仅 CLI 生效，不写入 `aila-server.json`；`0.0.0.0` / `::` 自动映射为 `127.0.0.1`） |
+| `--tui` | false | 同宿主直接启动终端交互式监控看板（禁用 stderr 控制台刷屏，保持零外部 TUI 依赖；不可与 `--no-webui` 同时使用；自重启时自动保留该参数） |
+| `--tui-compact` / `--tui-plain` | false | 以紧凑双行双极头栏或纯 ASCII 无 ANSI 字符模式渲染 TUI 看板（也可在界面内按 `b` 切换紧凑顶栏） |
+| `--tui-seam` | `block` | 对角斜线分界与 Banner 徽章样式：`block`（`▟`/`▛` 通用零接缝方块）、`smooth`（Nerd Font / Powerline ``/`` 平滑斜线）、`tri`（`◢`/`◤`） |
+| `--tui-refresh-ms` | 250 | TUI 遥测轮询周期（50–5000 ms） |
+| `--attach` | 空 | 以独立监控客户端附着到运行中的 `AilaServer`（沿用主 CLI `--api-key`、`--tui-compact`、`--tui-plain`、`--tui-seam`、`--tui-refresh-ms`） |
+| `top [URL]` | 子命令 | 独立监控子命令（另支持 `--host`/`--port`、`--view 1..4`、`--demo`、`--dump WxH` 等快捷参数） |
 | `--no-warmup` | 关闭=false（默认启用） | 跳过启动阶段模型预热（默认启动时提前完成模型加载 + prefill/decode JIT 预热） |
 | `--context` | 4096 | 32–262144 token |
 | `--prefill-chunk-size` | 512 / 8192 | 1–8192，单步调度 prefill 分块大小（`qwen4exp_nf4` 默认 8192，其余后端 512） |
 | `--mtp` / `--no-mtp` | `auto` | 启用或关闭投机 MTP 解码（支持 `--mtp` / `--no-mtp` / `--mtp=auto|on|off`，适用于 `qwen4exp_nf4`） |
-| `--mtp-max-context` | 32768 | MTP 追踪的最大上下文长度 |
+| `--mtp-max-context` | 262144 | MTP 追踪的最大上下文长度（2–262144） |
+| `--cpu-threads` | `clamp(cores/2,1,8)` | `Qwen4Exp` 冷专家 CPU 线程池上限（1–18） |
+| `--ple-host-ram` / `--no-ple-host-ram` | `off` | 将 `Qwen4Exp` PLE N-gram 表拷入匿名主机内存，消除磁盘缺页抖动 |
+| `--dflash2-model` | 空 | 启用 DFlash 2 外部块并行草稿器目录（支持 `qwen4exp_nf4` 与 `qwen35_*`，仅纯文本 greedy 请求走多 token 窗口；sampling/penalties/vision 自动透明回退单 token 解码；启用时与内置 `--mtp` 严格互斥，自动将 MTP 显存置零） |
+| `--dflash2-quant` | `nf4` | DFlash 2 草稿器权重精度：`nf4`/`q2`（默认在线 NF4，省 ~360–725 MB 显存）、`bf16`、`q1`、`q3` |
+| `--dflash2-gpu-codebooks` / `--no-dflash2-gpu-codebooks` | `off` | 将 DFlash 2 选择器码本（约 242.5 MB）保留在显存而非主机 mmap（默认关闭） |
 | `--sessions` | 4 | 1–4 个同时占用的请求槽 |
 | `--decode-batch-size` | 1 | 1–4，且不超过 sessions；同 LoadedModel/固定 adapter 的就绪 decode 行上限 |
 | `--reuse-sessions` | 1 | `0/1`；默认开启，基于最长公共前缀（LCP）+ `Truncate` 增量复用已完成 token 前缀（`qwen3_nf4`、`qwen3_bf16`、`qwen35_nf4`、`qwen35_bf16`、`qwen4exp_nf4` 均支持）；传入 `--reuse-sessions 0` 可关闭 |
@@ -108,6 +125,12 @@ Server 要求 Worker 的 `allocation_limits_v1` 能力，并检查额度确认�
 | `POST /v1/audio/alignments` | Qwen3-ForcedAligner 强制时间戳对齐（支持 `multipart/form-data` `file`+`text`+`language` 或 JSON `audio_base64`，返回字/词级毫秒 `start_ms`/`end_ms` 列表） |
 | `POST /v1/audio/speech` | OpenAI 兼容语音合成（`application/json` `input`，支持 `speaker`/`voice`、`instruct`、`reference_audio_base64`/`voice_clone_mode` 声音克隆与采样参数，返回 `audio/wav` 或原始 `pcm`） |
 | `POST /v1/vision/detections` | YOLO26 目标检测（支持 `multipart/form-data` `image`/`file` 或 JSON `image_base64`/`image_url`，返回边界框、置信度与类别） |
+
+### 终端交互监控（`--tui` / `AilaServer top`）
+
+- **同宿主直启**：`AilaServer --model <path> --tui` 在后台线程运行 HTTP/SSE 服务、主线程运行黑白双极斜切监控界面（左暗右明对角布局、SVG 还原盾牌 `AILA X` 徽章、5 阶灰度 MoE 蜂窝图），退出按 `q` / `Ctrl-C` / `Esc` 即优雅关闭服务端与 Worker。
+- **独立附着 / 静态快照**：`AilaServer top [http://127.0.0.1:8080]` 或 `AilaServer --attach URL` 通过明文 HTTP/1.1 轮询 `/api/telemetry`、增量 `/api/logs?since=` 与 `/api/config`（支持 `--api-key` 或 `AILA_SERVER_API_KEY`；也提供 `--dump WxH` 与离线演示工具 `AilaTuiPreview --demo`）。
+- **快捷键**：`1–4` 切换总览 / 请求 / 日志 / 配置视图，`j/k` 或方向键选择与滚动，`Enter`/`+`/`-` 热修改即时配置项（`log_level`、`default_temperature`、`max_new_tokens`、`stream_stall_ms`、`request_timeout_ms`），连按两次 `r` 触发 `/api/restart`，`b` 切换紧凑顶栏，`s` 切换对角斜线样式（`▟` 方块 / `` Powerline 平滑斜线 / `◢` 三角），`Space`/`p` 暂停刷新，`f`/`a` 过滤或锁定日志尾行。
 
 当启用 `--api-key`（或 `AILA_SERVER_API_KEY` / `aila-server.json` 中的 `restart_required.api_key`）时：
 

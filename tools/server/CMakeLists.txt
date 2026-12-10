@@ -50,6 +50,15 @@ function(aila_detect_msvc_include_prefix)
     set(probe_prefix "${CMAKE_MATCH_2}")
     string(SHA256 probe_hash "${probe_prefix}")
     file(WRITE "${probe_dir}/prefix.bin" "${probe_prefix}")
+    # CMake 4.x Ninja generator requires CMAKE_CL_SHOWINCLUDES_PREFIX to be valid UTF-8
+    # (non-UTF-8 MBCS bytes such as CP936 cause CMakeFiles/rules.ninja to be omitted).
+    file(READ "${probe_dir}/prefix.bin" probe_hex HEX)
+    string(TOLOWER "${probe_hex}" probe_hex)
+    if(NOT probe_hex MATCHES "^([0-7][0-9a-f]|(c[2-9a-f]|d[0-9a-f])[89ab][0-9a-f]|e[0-9a-f][89ab][0-9a-f][89ab][0-9a-f]|f[0-4][89ab][0-9a-f][89ab][0-9a-f][89ab][0-9a-f])*$")
+        message(FATAL_ERROR
+            "MSVC /showIncludes emitted non-UTF-8 bytes (${probe_hex}) under the active console code page. "
+            "Run 'chcp 65001' before manual cmake/ninja commands, or build via tools/server/build.ps1.")
+    endif()
     file(WRITE "${probe_dir}/prefix.sha256" "${probe_hash}\n")
     set(CMAKE_CL_SHOWINCLUDES_PREFIX "${probe_prefix}" PARENT_SCOPE)
     set(CMAKE_CXX_CL_SHOWINCLUDES_PREFIX "${probe_prefix}" PARENT_SCOPE)
@@ -239,7 +248,7 @@ add_executable(AilaServer
     "${AILA_WEBUI_GENERATED_CPP}")
 target_include_directories(AilaServer PRIVATE "${AILA_WEBUI_OUTPUT_DIR}")
 target_compile_definitions(AilaServer PRIVATE AILA_WORKER_BUILD_ID="${AILA_WORKER_BUILD_ID}")
-target_link_libraries(AilaServer PRIVATE AilaServerCore)
+target_link_libraries(AilaServer PRIVATE AilaServerCore AilaServerTui)
 
 enable_testing()
 if(WIN32)
@@ -274,6 +283,23 @@ add_executable(AilaServerV4Tests "${AILA_REPO_ROOT}/tests/server/ServerV4Tests.c
 target_link_libraries(AilaServerV4Tests PRIVATE AilaServerCore)
 add_test(NAME AilaServerV4Tests COMMAND AilaServerV4Tests)
 set_tests_properties(AilaServerV4Tests PROPERTIES LABELS "cpu;server;v4" TIMEOUT 30)
+
+add_library(AilaServerTui STATIC
+    "${AILA_REPO_ROOT}/src/server/TuiDashboard.cpp"
+    "${AILA_REPO_ROOT}/src/server/TuiHttpClient.cpp")
+target_include_directories(AilaServerTui PUBLIC "${AILA_REPO_ROOT}/src")
+target_link_libraries(AilaServerTui PUBLIC AilaServerBuildOptions JsonCpp::JsonCpp Threads::Threads)
+if(WIN32)
+    target_link_libraries(AilaServerTui PUBLIC ws2_32)
+endif()
+
+add_executable(AilaTuiPreview "${AILA_REPO_ROOT}/tools/server/TuiPreviewMain.cpp")
+target_link_libraries(AilaTuiPreview PRIVATE AilaServerTui)
+
+add_executable(AilaTuiDashboardTests "${AILA_REPO_ROOT}/tests/server/TuiDashboardTests.cpp")
+target_link_libraries(AilaTuiDashboardTests PRIVATE AilaServerTui)
+add_test(NAME AilaTuiDashboardTests COMMAND AilaTuiDashboardTests)
+set_tests_properties(AilaTuiDashboardTests PROPERTIES LABELS "cpu;server;tui" TIMEOUT 30)
 
 if(NOT WIN32)
     # Host-only fake inference Worker: exercises the POSIX pipe transport and

@@ -172,6 +172,25 @@ int main(int argc, char** argv) {
     if (opts.mtp_max_context > 0) {
         set_process_env("AILA_Q4E_MTP_MAX_CONTEXT", std::to_string(opts.mtp_max_context));
     }
+    if (!opts.dflash2_model_dir.empty()) {
+        set_process_env("AILA_DFLASH2_MODEL", opts.dflash2_model_dir);
+        set_process_env("AILA_DFLASH2_GPU_CODEBOOKS", opts.dflash2_gpu_codebooks ? "1" : "0");
+        set_process_env("AILA_DFLASH2_QUANT", opts.dflash2_quant);
+        if (opts.mtp_mode == 1) {
+            AILA_LOG_WARN("[DFlash2] --dflash2-model and --mtp were both specified; disabling built-in MTP so DFlash 2 owns speculative decoding and VRAM budget");
+        }
+        set_process_env("AILA_Q4E_MTP_DRAFT", "0");
+        set_process_env("AILA_Q4E_SERVER_MTP", "0");
+        if (!std::getenv("AILA_Q4E_VRAM_RESERVE_MB")) {
+            const bool is_bf16 = (opts.dflash2_quant.empty() ||
+                                  opts.dflash2_quant == "bf16" || opts.dflash2_quant == "BF16" ||
+                                  opts.dflash2_quant == "q0" || opts.dflash2_quant == "Q0");
+            const char* reserve = is_bf16
+                ? (opts.dflash2_gpu_codebooks ? "2450" : "2150")
+                : (opts.dflash2_gpu_codebooks ? "2090" : "1790");
+            set_process_env("AILA_Q4E_VRAM_RESERVE_MB", reserve);
+        }
+    }
     if (opts.cpu_threads > 0) {
         set_process_env("AILA_Q4E_CPU_THREADS", std::to_string(opts.cpu_threads));
     }

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ipc/InferenceProtocol.hpp"
+
 #include <cstdint>
 #include <filesystem>
 #include <map>
@@ -161,7 +163,8 @@ Json::Value BuildApiConfigPayload(const std::filesystem::path& configPath,
                                   const PersistentServerConfig& active,
                                   const PersistentServerConfig& saved,
                                   uint32_t maxNewTokensCeiling,
-                                  uint32_t contextTokens);
+                                  uint32_t contextTokens,
+                                  uint32_t maxVisionImages = aila::ipc::v2::kLegacyMaxVisionImages);
 
 ImmediateConfig ExtractImmediateConfig(const ServerOptions& options);
 RestartRequiredConfig ExtractRestartRequiredConfig(const ServerOptions& options);
@@ -203,7 +206,12 @@ std::wstring BuildRestartCommandLine(const std::filesystem::path& exePath,
                                      const std::filesystem::path& workerExecutable,
                                      const std::filesystem::path& configFile,
                                      const std::filesystem::path& shutdownFile = {},
-                                     const std::filesystem::path& reportFile = {});
+                                     const std::filesystem::path& reportFile = {},
+                                     bool tui = false,
+                                     bool tuiCompact = false,
+                                     bool tuiPlain = false,
+                                     int tuiRefreshMs = 250,
+                                     std::string_view tuiSeam = "block");
 std::vector<wchar_t> CaptureEnvironmentBlock();
 #else
 // argv for re-executing the server after a restart request.
@@ -211,7 +219,12 @@ std::vector<std::string> BuildRestartArguments(const std::filesystem::path& exeP
                                                const std::filesystem::path& workerExecutable,
                                                const std::filesystem::path& configFile,
                                                const std::filesystem::path& shutdownFile = {},
-                                               const std::filesystem::path& reportFile = {});
+                                               const std::filesystem::path& reportFile = {},
+                                               bool tui = false,
+                                               bool tuiCompact = false,
+                                               bool tuiPlain = false,
+                                               int tuiRefreshMs = 250,
+                                               std::string_view tuiSeam = "block");
 // "NAME=value" entries of the process environment at startup.
 std::vector<std::string> CaptureEnvironmentBlock();
 #endif

@@ -1,4 +1,5 @@
 #include "inference/Session.hpp"
+#include "ipc/InferenceProtocol.hpp"
 #include "profile/Profiling.hpp"
 
 #include <algorithm>
@@ -128,8 +129,10 @@ VisionEncodeResult SessionState::EncodeVisionImages(const std::vector<std::strin
     Acquire();
     try {
         std::lock_guard<std::mutex> lock(operationMutex);
-        if (imagePaths.empty() || imagePaths.size() > 8) {
-            throw Error(ErrorCode::InvalidArgument, "Vision encoding requires between 1 and 8 image paths");
+        if (imagePaths.empty() || imagePaths.size() > aila::ipc::v2::kMaxVisionImages) {
+            throw Error(ErrorCode::InvalidArgument,
+                        "Vision encoding requires between 1 and " +
+                        std::to_string(aila::ipc::v2::kMaxVisionImages) + " image paths");
         }
         auto result = backend->EncodeVisionImages(imagePaths);
         Release();
@@ -225,7 +228,7 @@ std::optional<DecodeWindowResult> SessionState::ExecuteWindow(
         return result;
     }
     const auto& r = *result;
-    bool extraOk = (r.extraBonusCount >= 0 && r.extraBonusCount <= 2) &&
+    bool extraOk = (r.extraBonusCount >= 0 && r.extraBonusCount <= DecodeWindowResult::kMaxExtraBonus) &&
                    (r.extraBonusCount == 0 || r.bonusTokenId.has_value());
     for (int i = 0; i < r.extraBonusCount && extraOk; ++i) {
         if (r.extraBonusTokenIds[i] < 0 || r.extraBonusTokenIds[i] >= vocabSize) extraOk = false;

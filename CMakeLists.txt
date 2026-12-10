@@ -309,6 +309,9 @@ set(CORE_OPS_SOURCES
     src/ops/SamplingOps.cpp
     src/ops/Transpose.cpp
     src/ops/ConvOps.cpp
+    src/ops/DFlash2Ops.cpp
+    src/ops/DFlash2L0Ops.cpp
+    src/models/DFlash2DraftModel.cpp
     src/ops/GatedDeltaNetOps.cpp
     src/ops/GdnChunkOps.cpp
     src/ops/HyperConnectionOps.cpp
@@ -626,11 +629,22 @@ target_include_directories(AilaModelDiffusion PUBLIC
     ${PROJECT_SOURCE_DIR}/src
 )
 
+add_library(AilaDFlash2Runtime STATIC
+    src/models/DFlash2Runtime.cpp
+)
+target_compile_definitions(AilaDFlash2Runtime PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AILA_STATIC_LIB)
+target_link_libraries(AilaDFlash2Runtime PUBLIC AilaModelQwen35 AilaModelQwen4Exp)
+target_include_directories(AilaDFlash2Runtime PUBLIC
+    ${PROJECT_SOURCE_DIR}/include
+    ${PROJECT_SOURCE_DIR}/src
+)
+
 add_library(AilaEngine STATIC ${ENGINE_SOURCES})
 target_compile_definitions(AilaEngine PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AILA_STATIC_LIB)
 target_link_libraries(AilaEngine PUBLIC
     AilaModelDense
     AilaModelQwen35
+    AilaDFlash2Runtime
     AilaModelQwen4Exp
     AilaModelAudio
     AilaModelDiffusion
@@ -1198,6 +1212,45 @@ add_executable(AilaQwen4ExpArenaDmaBench perf/qwen4exp/q4e_arena_dma_bench.cpp)
 target_compile_definitions(AilaQwen4ExpArenaDmaBench PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AILA_STATIC_LIB)
 target_include_directories(AilaQwen4ExpArenaDmaBench PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(AilaQwen4ExpArenaDmaBench PRIVATE AilaCoreOps)
+
+add_executable(AilaDFlash2DraftTests
+    tests/models/DFlash2DraftTests.cpp
+)
+target_compile_definitions(AilaDFlash2DraftTests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AILA_STATIC_LIB)
+target_include_directories(AilaDFlash2DraftTests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+target_link_libraries(AilaDFlash2DraftTests PRIVATE AilaCoreOps)
+add_test(NAME AilaDFlash2DraftTests COMMAND AilaDFlash2DraftTests)
+set_tests_properties(AilaDFlash2DraftTests PROPERTIES
+    LABELS "gpu;models;dflash2" RESOURCE_LOCK aila_gpu TIMEOUT 300)
+
+add_executable(AilaDFlash2Qwen35E2ETests
+    tests/models/DFlash2Qwen35E2ETests.cpp
+)
+target_compile_definitions(AilaDFlash2Qwen35E2ETests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AILA_STATIC_LIB)
+target_include_directories(AilaDFlash2Qwen35E2ETests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+target_link_libraries(AilaDFlash2Qwen35E2ETests PRIVATE AilaDFlash2Runtime)
+add_test(NAME AilaDFlash2Qwen35E2ETests COMMAND AilaDFlash2Qwen35E2ETests)
+set_tests_properties(AilaDFlash2Qwen35E2ETests PROPERTIES
+    LABELS "gpu;models;dflash2;qwen35" RESOURCE_LOCK aila_gpu SKIP_RETURN_CODE 77 TIMEOUT 600)
+
+add_executable(AilaDFlash2Qwen4E2ETests
+    tests/models/DFlash2Qwen4E2ETests.cpp
+)
+target_compile_definitions(AilaDFlash2Qwen4E2ETests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN AILA_STATIC_LIB)
+target_include_directories(AilaDFlash2Qwen4E2ETests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/src
+)
+target_link_libraries(AilaDFlash2Qwen4E2ETests PRIVATE AilaDFlash2Runtime)
+add_test(NAME AilaDFlash2Qwen4E2ETests COMMAND AilaDFlash2Qwen4E2ETests)
+set_tests_properties(AilaDFlash2Qwen4E2ETests PROPERTIES
+    LABELS "gpu;models;dflash2;qwen4_exp" RESOURCE_LOCK aila_gpu SKIP_RETURN_CODE 77 TIMEOUT 600)
 
 add_executable(AilaQwen4ExpModuleTests
     tests/models/Qwen4ExpModuleTests.cpp
@@ -2137,9 +2190,19 @@ foreach(search_dir IN LISTS search_dirs)
     endforeach()
 endforeach()
 
+set(pre_exclude_regexes "api-ms-win-.*" "ext-ms-.*")
+if(NOT HOST_ONLY)
+    # ze_loader.dll is installed by the Intel GPU driver. Level Zero SDK archives
+    # ship include/ and lib/ only (no bin/), and a 32-bit cmake.exe such as the one
+    # bundled with Visual Studio Build Tools cannot see the 64-bit system copy in
+    # C:\Windows\System32 because of WOW64 redirection. Excluding the driver-owned
+    # loader from GPU targets keeps runtime dependency resolution from aborting the
+    # build; HOST_ONLY targets keep the strict GPU-runtime check below.
+    list(APPEND pre_exclude_regexes "^[Zz][Ee]_[Ll][Oo][Aa][Dd][Ee][Rr]\\.[Dd][Ll][Ll]$")
+endif()
 set(common_dependency_args
     DIRECTORIES ${search_dirs}
-    PRE_EXCLUDE_REGEXES "api-ms-win-.*" "ext-ms-.*"
+    PRE_EXCLUDE_REGEXES ${pre_exclude_regexes}
     POST_EXCLUDE_REGEXES ".*[Ww][Ii][Nn][Dd][Oo][Ww][Ss][/\\][Ss][Yy][Ss][Tt][Ee][Mm]32[/\\].*"
 )
 

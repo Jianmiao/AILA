@@ -1081,7 +1081,8 @@ Json::Value BuildApiConfigPayload(const std::filesystem::path& configPath,
                                   const PersistentServerConfig& active,
                                   const PersistentServerConfig& saved,
                                   uint32_t maxNewTokensCeiling,
-                                  uint32_t contextTokens) {
+                                  uint32_t contextTokens,
+                                  uint32_t maxVisionImages) {
     Json::Value value(Json::objectValue);
     value["config_path"] = configPath.u8string();
     value["persistent_loaded"] = persistentLoaded;
@@ -1098,7 +1099,15 @@ Json::Value BuildApiConfigPayload(const std::filesystem::path& configPath,
     limits["effective_max_body_bytes"] = Json::UInt64(effMaxBody);
     limits["max_output_bytes_ceiling"] = Json::UInt64(kMaxOutputBytes);
     limits["effective_max_output_bytes"] = Json::UInt64(effMaxOut);
+    const uint32_t clampedVisionImages =
+        std::clamp<uint32_t>(maxVisionImages == 0 ? aila::ipc::v2::kLegacyMaxVisionImages : maxVisionImages,
+                             1u, aila::ipc::v2::kMaxVisionImages);
     limits["context_tokens"] = Json::UInt(contextTokens);
+    limits["max_vision_images"] = Json::UInt(clampedVisionImages);
+    limits["min_stream_stall_ms"] = Json::UInt64(kMinStreamStallMs);
+    limits["max_stream_stall_ms"] = Json::UInt64(kMaxStreamStallMs);
+    limits["min_stream_buffer_bytes"] = Json::UInt64(kMinStreamBufferBytes);
+    limits["max_stream_buffer_bytes"] = Json::UInt64(kMaxStreamBufferBytes);
     value["limits"] = std::move(limits);
     value["env_catalog"] = EnvCatalogToJson();
     value["active_env_effective"] = BuildActiveEnvEffectiveJson(active.restartRequired.env, saved.restartRequired.env);
@@ -1312,6 +1321,18 @@ constexpr CliOptionDef kCliOptions[] = {
      "Disable built-in WebUI routes and /api/{config,logs,restart}"},
     {"--open", {}, CliArgKind::None, "--open",
      "Open WebUI in default browser once HTTP listener is bound"},
+    {"--tui", {}, CliArgKind::None, "--tui",
+     "Launch interactive Obsidian monochrome TUI monitor alongside HTTP server"},
+    {"--tui-compact", {}, CliArgKind::None, "--tui-compact",
+     "Start TUI monitor with compact 2-row bipolar header"},
+    {"--tui-plain", {}, CliArgKind::None, "--tui-plain",
+     "Start TUI monitor in plain ASCII mode without ANSI escapes"},
+    {"--tui-seam", {}, CliArgKind::Required, "--tui-seam MODE",
+     "TUI diagonal seam style: block (zero-gap), smooth (Nerd Powerline), tri"},
+    {"--tui-refresh-ms", {}, CliArgKind::Required, "--tui-refresh-ms N",
+     "TUI telemetry poll interval ms, 50..5000 (250)"},
+    {"--attach", {}, CliArgKind::Required, "--attach URL",
+     "Attach standalone TUI monitor to a running AilaServer HTTP URL"},
     {"--no-warmup", {}, CliArgKind::None, "--no-warmup",
      "Skip worker init warmup during startup"},
     {"--context", {}, CliArgKind::Required, "--context N",
@@ -1326,6 +1347,12 @@ constexpr CliOptionDef kCliOptions[] = {
      "Qwen4Exp CPU cold-expert thread limit, 1..18 (clamp(cores/2, 1, 8))"},
     {"--ple-host-ram", "--no-ple-host-ram", CliArgKind::None, "--ple-host-ram / --no-ple-host-ram",
      "Offload Qwen4Exp PLE N-gram lookup table into host RAM (off)"},
+    {"--dflash2-model", {}, CliArgKind::Required, "--dflash2-model PATH",
+     "Opt-in DFlash 2 speculative drafter directory (text-only greedy)"},
+    {"--dflash2-quant", {}, CliArgKind::Required, "--dflash2-quant MODE",
+     "DFlash 2 drafter weight precision: nf4/q2 (default), bf16, q1, q3"},
+    {"--dflash2-gpu-codebooks", "--no-dflash2-gpu-codebooks", CliArgKind::None, "--dflash2-gpu-codebooks / --no-dflash2-gpu-codebooks",
+     "Keep DFlash 2 selector codebooks in VRAM instead of host RAM (off)"},
     {"--reuse-sessions", {}, CliArgKind::Required, "--reuse-sessions 0|1",
      "Reuse exact completed token prefixes, 0/1 (1)"},
     {"--sessions", {}, CliArgKind::Required, "--sessions N",
@@ -1424,6 +1451,9 @@ bool TryApplyNoValueCliFlag(std::string_view name, ServerOptions& options, Confi
     if (name == "--no-webui") { options.enableWebUi = false; cliProvided.enableWebUi = true; return true; }
     if (name == "--no-warmup") { options.warmup = false; cliProvided.warmup = true; return true; }
     if (name == "--open") { options.openBrowser = true; return true; }
+    if (name == "--tui") { options.tui = true; return true; }
+    if (name == "--tui-compact") { options.tuiCompact = true; return true; }
+    if (name == "--tui-plain") { options.tuiPlain = true; return true; }
     return false;
 }
 
@@ -1527,6 +1557,7 @@ ModelSamplingDefaults ResolveModelSamplingDefaults(const std::filesystem::path& 
 std::string ServerCliUsage() {
     std::string out =
         "AilaServer --model <model_dir> [--worker <" AILA_WORKER_TEXT ">] [options]\n"
+        "AilaServer top [http://host:port] [--api-key KEY] [--tui-compact] [--tui-plain]\n"
         "  Value flags accept \"--<option> value\" and \"--<option>=value\"; multimodal-only mode uses --asr-model/--align-model/--tts-model/--yolo-model.\n";
     constexpr size_t kLabelWidth = 28;
     for (const auto& def : kCliOptions) {
@@ -1583,6 +1614,19 @@ CliParseResult ParseServerCliArgs(const std::vector<std::string>& args, ServerOp
                     result.cliProvided.mtp = true;
                     continue;
                 }
+                if (name == "--dflash2-gpu-codebooks") {
+                    if (inlineValue == "1" || inlineValue == "on" || inlineValue == "true") {
+                        result.cliEnvOverrides["AILA_DFLASH2_GPU_CODEBOOKS"] = "1";
+                        result.cliProvided.env = true;
+                        continue;
+                    }
+                    if (inlineValue == "0" || inlineValue == "off" || inlineValue == "false") {
+                        result.cliEnvOverrides["AILA_DFLASH2_GPU_CODEBOOKS"] = "0";
+                        result.cliProvided.env = true;
+                        continue;
+                    }
+                    throw std::invalid_argument("Invalid --dflash2-gpu-codebooks (expected on/off or 1/0)");
+                }
                 if (name == "--ple-host-ram") {
                     if (inlineValue == "1" || inlineValue == "on" || inlineValue == "true") {
                         result.cliEnvOverrides["AILA_Q4E_PLE_HOST_RAM"] = "1";
@@ -1605,6 +1649,16 @@ CliParseResult ParseServerCliArgs(const std::vector<std::string>& args, ServerOp
             }
             if (name == "--no-ple-host-ram") {
                 result.cliEnvOverrides["AILA_Q4E_PLE_HOST_RAM"] = "0";
+                result.cliProvided.env = true;
+                continue;
+            }
+            if (name == "--dflash2-gpu-codebooks") {
+                result.cliEnvOverrides["AILA_DFLASH2_GPU_CODEBOOKS"] = "1";
+                result.cliProvided.env = true;
+                continue;
+            }
+            if (name == "--no-dflash2-gpu-codebooks") {
+                result.cliEnvOverrides["AILA_DFLASH2_GPU_CODEBOOKS"] = "0";
                 result.cliProvided.env = true;
                 continue;
             }
@@ -1710,6 +1764,20 @@ CliParseResult ParseServerCliArgs(const std::vector<std::string>& args, ServerOp
             const uint64_t threads = ParseCliUnsigned(value, 1, 18, name);
             result.cliEnvOverrides["AILA_Q4E_CPU_THREADS"] = std::to_string(threads);
             result.cliProvided.env = true;
+        } else if (name == "--dflash2-model") {
+            if (value.empty()) {
+                throw std::invalid_argument("--dflash2-model must not be empty");
+            }
+            result.cliEnvOverrides["AILA_DFLASH2_MODEL"] = std::string(value);
+            result.cliProvided.env = true;
+        } else if (name == "--dflash2-quant") {
+            if (value != "nf4" && value != "NF4" && value != "bf16" && value != "BF16" &&
+                value != "q0" && value != "Q0" && value != "q1" && value != "Q1" &&
+                value != "q2" && value != "Q2" && value != "q3" && value != "Q3") {
+                throw std::invalid_argument("Invalid --dflash2-quant (expected nf4, bf16, q1, q2 or q3)");
+            }
+            result.cliEnvOverrides["AILA_DFLASH2_QUANT"] = std::string(value);
+            result.cliProvided.env = true;
         } else if (name == "--reuse-sessions") {
             options.reuseSessions = ParseCliUnsigned(value, 0, 1, name) != 0;
             result.cliProvided.reuseSessions = true;
@@ -1795,6 +1863,16 @@ CliParseResult ParseServerCliArgs(const std::vector<std::string>& args, ServerOp
         } else if (name == "--report") {
             if (value.empty()) throw std::invalid_argument("Invalid --report");
             options.reportFile = std::filesystem::u8path(std::string(value));
+        } else if (name == "--tui-seam") {
+            if (value != "block" && value != "smooth" && value != "powerline" && value != "tri" && value != "triangle") {
+                throw std::invalid_argument("Invalid --tui-seam (expected block, smooth, or tri)");
+            }
+            options.tuiSeam = std::string(value);
+        } else if (name == "--tui-refresh-ms") {
+            options.tuiRefreshMs = static_cast<int>(ParseCliUnsigned(value, 50, 5000, name));
+        } else if (name == "--attach") {
+            if (value.empty()) throw std::invalid_argument("Invalid --attach URL");
+            options.attachUrl = std::string(value);
         } else {
             throw std::invalid_argument("Unknown option " + std::string(name));
         }
@@ -1815,6 +1893,17 @@ CliParseResult ParseServerCliArgs(int argc, const char* const* argv, ServerOptio
 
 void ResolveServerStartupOptions(const CliParseResult& parsed, ServerOptions& options) {
     const ConfigPresence& cliProvided = parsed.cliProvided;
+    if (!options.attachUrl.empty()) {
+        if (!cliProvided.apiKey) {
+            if (const auto envKey = ReadProcessEnvUtf8("AILA_SERVER_API_KEY"); envKey && !envKey->empty()) {
+                if (!IsValidApiKey(*envKey)) {
+                    throw std::invalid_argument("Invalid AILA_SERVER_API_KEY");
+                }
+                options.apiKey = *envKey;
+            }
+        }
+        return;
+    }
 
     options.configFile = parsed.configProvided ? parsed.cliConfigPath : DefaultConfigPath();
     options.configFile = std::filesystem::absolute(options.configFile).lexically_normal();
@@ -1951,6 +2040,9 @@ void ResolveServerStartupOptions(const CliParseResult& parsed, ServerOptions& op
             "--backend must be auto, qwen3_nf4, qwen3_bf16, qwen35_nf4, qwen35_bf16, qwen4exp_nf4, diffusion_gemma_nf4, qwen3_asr, qwen3_forced_aligner, qwen3_tts or yolo26");
     }
 
+    if (options.tui && !options.enableWebUi) {
+        throw std::invalid_argument("--tui cannot be combined with --no-webui (requires /api/{telemetry,logs,config})");
+    }
     if (options.workerExecutable.empty()) {
         options.workerExecutable = DefaultWorkerExecutable();
     }
@@ -2075,6 +2167,44 @@ void ResolveServerStartupOptions(const CliParseResult& parsed, ServerOptions& op
         const auto res = std::from_chars(sv.data(), sv.data() + sv.size(), parsedCtx);
         if (res.ec == std::errc{} && res.ptr == sv.data() + sv.size() && parsedCtx >= 2 && parsedCtx <= 262144) {
             options.mtpMaxContext = static_cast<uint32_t>(parsedCtx);
+        }
+    }
+    {
+        std::string dfModel;
+        if (const auto it = options.env.find("AILA_DFLASH2_MODEL"); it != options.env.end()) {
+            dfModel = it->second;
+        } else if (const auto envDf = ReadProcessEnvUtf8("AILA_DFLASH2_MODEL"); envDf && !envDf->empty()) {
+            dfModel = *envDf;
+        }
+        if (!dfModel.empty()) {
+            std::string dfQuant = "nf4";
+            if (const auto it = options.env.find("AILA_DFLASH2_QUANT"); it != options.env.end() && !it->second.empty()) {
+                dfQuant = it->second;
+            } else if (const auto envQ = ReadProcessEnvUtf8("AILA_DFLASH2_QUANT"); envQ && !envQ->empty()) {
+                dfQuant = *envQ;
+            } else {
+                _putenv_s("AILA_DFLASH2_QUANT", "nf4");
+            }
+            bool gpuCodebooks = false;
+            if (const auto it = options.env.find("AILA_DFLASH2_GPU_CODEBOOKS"); it != options.env.end()) {
+                gpuCodebooks = (it->second == "1" || it->second == "true" || it->second == "on");
+            } else if (const auto envCb = ReadProcessEnvUtf8("AILA_DFLASH2_GPU_CODEBOOKS"); envCb) {
+                gpuCodebooks = (*envCb == "1" || *envCb == "true" || *envCb == "on");
+            }
+            if (options.mtp == "on") {
+                DefaultServerLog().Warn("server", "[DFlash2] Both --dflash2-model and --mtp=on were configured; disabling built-in MTP so DFlash 2 owns speculative decoding and VRAM budget");
+            }
+            _putenv_s("AILA_Q4E_SERVER_MTP", "0");
+            _putenv_s("AILA_Q4E_MTP_DRAFT", "0");
+            const bool hasReserveEnv = (options.env.find("AILA_Q4E_VRAM_RESERVE_MB") != options.env.end()) ||
+                                       (ReadProcessEnvUtf8("AILA_Q4E_VRAM_RESERVE_MB").has_value());
+            if (!hasReserveEnv) {
+                const bool isBf16 = (dfQuant == "bf16" || dfQuant == "BF16" || dfQuant == "q0" || dfQuant == "Q0");
+                const char* reserve = isBf16
+                    ? (gpuCodebooks ? "2450" : "2150")
+                    : (gpuCodebooks ? "2090" : "1790");
+                _putenv_s("AILA_Q4E_VRAM_RESERVE_MB", reserve);
+            }
         }
     }
     if (!options.warmup) {
@@ -2231,7 +2361,12 @@ std::wstring BuildRestartCommandLine(const std::filesystem::path& exePath,
                                      const std::filesystem::path& workerExecutable,
                                      const std::filesystem::path& configFile,
                                      const std::filesystem::path& shutdownFile,
-                                     const std::filesystem::path& reportFile) {
+                                     const std::filesystem::path& reportFile,
+                                     bool tui,
+                                     bool tuiCompact,
+                                     bool tuiPlain,
+                                     int tuiRefreshMs,
+                                     std::string_view tuiSeam) {
     std::wstring cmd = QuoteWin32CommandLineArg(exePath.wstring());
     cmd += L" --worker ";
     cmd += QuoteWin32CommandLineArg(workerExecutable.wstring());
@@ -2244,6 +2379,13 @@ std::wstring BuildRestartCommandLine(const std::filesystem::path& exePath,
     if (!reportFile.empty()) {
         cmd += L" --report ";
         cmd += QuoteWin32CommandLineArg(reportFile.wstring());
+    }
+    if (tui) {
+        cmd += L" --tui";
+        if (tuiCompact) cmd += L" --tui-compact";
+        if (tuiPlain) cmd += L" --tui-plain";
+        if (!tuiSeam.empty() && tuiSeam != "block") cmd += L" --tui-seam " + QuoteWin32CommandLineArg(std::wstring(tuiSeam.begin(), tuiSeam.end()));
+        if (tuiRefreshMs != 250) cmd += L" --tui-refresh-ms " + std::to_wstring(tuiRefreshMs);
     }
     return cmd;
 }
@@ -2268,7 +2410,12 @@ std::vector<std::string> BuildRestartArguments(const std::filesystem::path& exeP
                                                const std::filesystem::path& workerExecutable,
                                                const std::filesystem::path& configFile,
                                                const std::filesystem::path& shutdownFile,
-                                               const std::filesystem::path& reportFile) {
+                                               const std::filesystem::path& reportFile,
+                                               bool tui,
+                                               bool tuiCompact,
+                                               bool tuiPlain,
+                                               int tuiRefreshMs,
+                                               std::string_view tuiSeam) {
     std::vector<std::string> args{exePath.string(), "--worker", workerExecutable.string(),
                                   "--config", configFile.string()};
     if (!shutdownFile.empty()) {
@@ -2278,6 +2425,19 @@ std::vector<std::string> BuildRestartArguments(const std::filesystem::path& exeP
     if (!reportFile.empty()) {
         args.push_back("--report");
         args.push_back(reportFile.string());
+    }
+    if (tui) {
+        args.push_back("--tui");
+        if (tuiCompact) args.push_back("--tui-compact");
+        if (tuiPlain) args.push_back("--tui-plain");
+        if (!tuiSeam.empty() && tuiSeam != "block") {
+            args.push_back("--tui-seam");
+            args.emplace_back(tuiSeam);
+        }
+        if (tuiRefreshMs != 250) {
+            args.push_back("--tui-refresh-ms");
+            args.push_back(std::to_string(tuiRefreshMs));
+        }
     }
     return args;
 }
