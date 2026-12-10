@@ -2,8 +2,8 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => (window.AliaMarkdown ? window.AliaMarkdown.escapeHtml(String(s ?? '')) : String(s ?? ''));
-  const t = (k, vars) => (window.AliaI18n ? window.AliaI18n.t(k, vars) : k);
+  const esc = (s) => (window.AilaMarkdown ? window.AilaMarkdown.escapeHtml(String(s ?? '')) : String(s ?? ''));
+  const t = (k, vars) => (window.AilaI18n ? window.AilaI18n.t(k, vars) : k);
 
   let hostCtx = null;
 
@@ -11,8 +11,8 @@
     if (hostCtx && typeof hostCtx.apiFetch === 'function') {
       return hostCtx.apiFetch(url, init);
     }
-    if (window.AliaAuth && typeof window.AliaAuth.apiFetch === 'function') {
-      return window.AliaAuth.apiFetch(url, init);
+    if (window.AilaAuth && typeof window.AilaAuth.apiFetch === 'function') {
+      return window.AilaAuth.apiFetch(url, init);
     }
     return fetch(url, init);
   }
@@ -195,10 +195,10 @@
     setTimeout(dismiss, ms);
   }
 
-  window.AliaToast = { show: showToast };
+  window.AilaToast = { show: showToast };
 
   // ---------- Session Export / Import & Media-Only Helpers ----------
-  function sanitizeFilename(name, fallback = 'alia-session') {
+  function sanitizeFilename(name, fallback = 'aila-session') {
     const cleaned = String(name || '')
       .replace(/[\\/:*?"<>|\x00-\x1f]+/g, '_')
       .replace(/\s+/g, ' ')
@@ -224,11 +224,11 @@
     const yyyy = String(d.getFullYear());
     const mm = String(d.getMonth() + 1).padStart(2, '0');
     const dd = String(d.getDate()).padStart(2, '0');
-    return 'alia-sessions-backup-' + yyyy + mm + dd + '.json';
+    return 'aila-sessions-backup-' + yyyy + mm + dd + '.json';
   }
 
   function buildSessionMarkdown(session, opts = {}) {
-    const title = opts.title || (session && session.title) || 'Alia Chat';
+    const title = opts.title || (session && session.title) || 'Aila Chat';
     const ts = new Date((session && (session.updatedAt || session.createdAt)) || Date.now()).toISOString();
     const msgs = (session && Array.isArray(session.messages)) ? session.messages : [];
     const lastModel = msgs.slice().reverse().find((m) => m && m.model)?.model || opts.modelId || '';
@@ -1042,7 +1042,7 @@
 
       html += '<div class="media-panel">' +
         '<div class="config-field"><div class="config-field-head"><span>' + esc(t('ttsTextLabel')) + '</span></div>' +
-        '<textarea id="media-tts-text" rows="3" placeholder="Hello, welcome to Alia local inference!">' + esc(mediaState.ttsText) + '</textarea></div>' +
+        '<textarea id="media-tts-text" rows="3" placeholder="Hello, welcome to Aila local inference!">' + esc(mediaState.ttsText) + '</textarea></div>' +
         '<div class="config-grid">' +
         '<div class="config-field"><div class="config-field-head"><span>' + esc(t('ttsVoiceLabel')) + '</span></div>' +
         '<input id="media-tts-voice" type="text" list="tts-speaker-presets" value="' + esc(mediaState.ttsVoice) + '" placeholder="e.g. vivian">' +
@@ -1091,7 +1091,7 @@
       if (mediaState.ttsAudioUrl) {
         html += '<div class="media-result-box">' +
           '<div class="media-result-head"><span class="muted mono">' + esc(mediaState.ttsDurationMs) + ' ms</span>' +
-          '<a class="btn btn-sm" href="' + esc(mediaState.ttsAudioUrl) + '" download="alia_tts.' + esc(mediaState.ttsFormat) + '">' + esc(t('ttsDownloadWav')) + '</a></div>' +
+          '<a class="btn btn-sm" href="' + esc(mediaState.ttsAudioUrl) + '" download="aila_tts.' + esc(mediaState.ttsFormat) + '">' + esc(t('ttsDownloadWav')) + '</a></div>' +
           (mediaState.ttsFormat === 'wav' ? '<audio controls src="' + esc(mediaState.ttsAudioUrl) + '" style="width:100%;margin-top:8px;"></audio>' : '') +
           '</div>';
       }
@@ -1474,7 +1474,7 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = 'alia_yolo_annotated.png';
+      a.download = 'aila_yolo_annotated.png';
       document.body.appendChild(a);
       a.click();
       a.remove();
@@ -1542,7 +1542,7 @@
       $('media-quick-bar').addEventListener('click', (e) => {
         const qbtn = e.target.closest('.media-quick-btn[data-media-tab]');
         if (qbtn) {
-          window.AliaExtras.openMediaTab(qbtn.dataset.mediaTab);
+          window.AilaExtras.openMediaTab(qbtn.dataset.mediaTab);
         }
       });
     }
@@ -1615,12 +1615,12 @@
           return;
         }
         if (e.target.closest('#media-align-dl-json') && mediaState.alignResult) {
-          downloadTextFile('alia_alignment.json', JSON.stringify(mediaState.alignResult, null, 2), 'application/json;charset=utf-8');
+          downloadTextFile('aila_alignment.json', JSON.stringify(mediaState.alignResult, null, 2), 'application/json;charset=utf-8');
           showToast(t('toastAlignExported'), 'ok');
           return;
         }
         if (e.target.closest('#media-align-dl-srt') && mediaState.alignResult) {
-          downloadTextFile('alia_alignment.srt', buildAlignmentSrt(mediaState.alignResult.items), 'text/plain;charset=utf-8');
+          downloadTextFile('aila_alignment.srt', buildAlignmentSrt(mediaState.alignResult.items), 'text/plain;charset=utf-8');
           showToast(t('toastAlignExported'), 'ok');
           return;
         }
@@ -1700,7 +1700,7 @@
     });
   }
 
-  window.AliaExtras = {
+  window.AilaExtras = {
     createAudioRecorder,
     formatFriendlyError,
     renderFriendlyErrorHtml,
@@ -1780,7 +1780,7 @@
           'curl -s "' + baseUrl + '/v1/audio/speech" \\\n' +
           curlAuth +
           '  -H "Content-Type: application/json" \\\n' +
-          '  -d \'{"input":"你好，欢迎使用 Alia 推理服务。","response_format":"wav"}\' -o speech.wav\n\n' +
+          '  -d \'{"input":"你好，欢迎使用 Aila 推理服务。","response_format":"wav"}\' -o speech.wav\n\n' +
           '# 7. YOLO26 object detection\n' +
           'curl -s "' + baseUrl + '/v1/vision/detections" \\\n' +
           curlAuth +
@@ -1789,13 +1789,13 @@
           'import requests\n' +
           'asr = requests.post("' + baseUrl + '/v1/audio/transcriptions", files={"file": open("sample.wav", "rb")}' + pyHeadersArg + ').json()\n' +
           'aln = requests.post("' + baseUrl + '/v1/audio/alignments", files={"file": open("sample.wav", "rb")}, data={"text": "你好，我是艾丽亚。", "language": "Chinese"}' + pyHeadersArg + ').json()\n' +
-          'wav = requests.post("' + baseUrl + '/v1/audio/speech", json={"input": "Hello Alia", "response_format": "wav"}' + pyHeadersArg + ').content\n' +
+          'wav = requests.post("' + baseUrl + '/v1/audio/speech", json={"input": "Hello Aila", "response_format": "wav"}' + pyHeadersArg + ').content\n' +
           'det = requests.post("' + baseUrl + '/v1/vision/detections", files={"image": open("photo.jpg", "rb")}, data={"confidence": "0.25"}' + pyHeadersArg + ').json()\n',
         js: '\n// Multimodal endpoints (ASR / TTS / YOLO)\n' +
           'const ttsResp = await fetch("' + baseUrl + '/v1/audio/speech", {\n' +
           '  method: "POST",\n' +
           '  headers: ' + jsHeaders + ',\n' +
-          '  body: JSON.stringify({ input: "Hello Alia", response_format: "wav" }),\n' +
+          '  body: JSON.stringify({ input: "Hello Aila", response_format: "wav" }),\n' +
           '});\n' +
           'const wavBlob = await ttsResp.blob();\n',
       };

@@ -1,5 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="Alia — An inference engine leveraging Arc graphics">
-  <title>Alia — An inference engine leveraging Arc graphics</title>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 360" width="1280" height="360" role="img" aria-label="Aila — An inference engine leveraging Arc graphics">
+  <title>Aila — An inference engine leveraging Arc graphics</title>
   <defs>
     <!-- Banner chamfered octagonal frame -->
     <polygon id="banner-frame" points="58,16 1222,16 1264,58 1264,302 1222,344 58,344 16,302 16,58"/>
@@ -88,7 +88,7 @@
           <polygon points="462,36 472,36 464,42 454,42"/>
         </g>
 
-        <!-- Embedded Alia Emblem on the left -->
+        <!-- Embedded Aila Emblem on the left -->
         <g transform="translate(66, 55) scale(0.488)">
           <g transform="translate(5.5, -2.42)">
             <g clip-path="url(#logo-clip-dark)">

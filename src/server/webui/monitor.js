@@ -2,8 +2,8 @@
   'use strict';
 
   const $ = (id) => document.getElementById(id);
-  const esc = (s) => (window.AliaMarkdown ? window.AliaMarkdown.escapeHtml(String(s ?? '')) : String(s ?? ''));
-  const t = (k, vars) => (window.AliaI18n ? window.AliaI18n.t(k, vars) : k);
+  const esc = (s) => (window.AilaMarkdown ? window.AilaMarkdown.escapeHtml(String(s ?? '')) : String(s ?? ''));
+  const t = (k, vars) => (window.AilaI18n ? window.AilaI18n.t(k, vars) : k);
 
   const RING_CIRCUMFERENCE = 2 * Math.PI * 54;
   const DEFAULT_RECENT_LIMIT = 8;
@@ -22,8 +22,8 @@
   };
 
   function apiFetch(url, init) {
-    if (window.AliaAuth && typeof window.AliaAuth.apiFetch === 'function') {
-      return window.AliaAuth.apiFetch(url, init);
+    if (window.AilaAuth && typeof window.AilaAuth.apiFetch === 'function') {
+      return window.AilaAuth.apiFetch(url, init);
     }
     return fetch(url, init);
   }
@@ -967,8 +967,8 @@
       ticker.addEventListener('click', () => {
         if (mon.host && typeof mon.host.openLogsModal === 'function') {
           mon.host.openLogsModal(true);
-        } else if (window.AliaExtras && typeof window.AliaExtras.openLogsModal === 'function') {
-          window.AliaExtras.openLogsModal(true);
+        } else if (window.AilaExtras && typeof window.AilaExtras.openLogsModal === 'function') {
+          window.AilaExtras.openLogsModal(true);
         }
       });
     }
@@ -1003,7 +1003,7 @@
     });
   }
 
-  window.AliaMonitor = {
+  window.AilaMonitor = {
     init(host) {
       mon.host = host || {};
       bindMonitorEvents();

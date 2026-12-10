@@ -298,8 +298,8 @@
   }
 
   function copyButtonLabel() {
-    if (typeof window !== 'undefined' && window.AliaI18n && typeof window.AliaI18n.t === 'function') {
-      return escapeHtml(window.AliaI18n.t('copy'));
+    if (typeof window !== 'undefined' && window.AilaI18n && typeof window.AilaI18n.t === 'function') {
+      return escapeHtml(window.AilaI18n.t('copy'));
     }
     return 'Copy';
   }
@@ -411,7 +411,7 @@
     return out.join('');
   }
 
-  window.AliaMarkdown = {
+  window.AilaMarkdown = {
     escapeHtml,
     highlightCode,
     render: (text) => (text ? '<div class="md-body">' + renderBlocks(text) + '</div>' : ''),
