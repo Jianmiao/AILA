@@ -636,3 +636,57 @@ full_attn 是 8.0x —— **只有它里面有随上下文超线性的成分（Q
 
 注意力仍是第一优先（157s，51.5%），但第 17 节已把 score+select 方向关掉；
 真正能动的是 `attention_prefill_qsa_batched` 本体（第 14 节 62.4s 量级）与 stage 拷贝（28.2s 量级）。
+
+## 19. 合入上游 v0.4.1 的两个 Q4E 补丁（镜像源）
+
+### 19.1 网络：直连被重置，镜像可用
+
+`git fetch https://github.com/Blackwood416/Aila.git` 在本机报 `Recv failure: Connection was reset`。
+可用的镜像：**`https://ghfast.top/https://github.com/...`**、`gh-proxy.com`、`ghproxy.net`（三者都能
+`ls-remote` 到同一个 `1e970ef`）；`gitclone.com` 超时，`hub.gitmirror.com` 解析失败，
+`kkgithub.com` 触发 schannel 错误。本地已加 `mirror` 远端指向 ghfast.top。
+
+### 19.2 只取两个与 Q4E 相关的补丁
+
+上游 `5c15c59..1e970ef` 共 13 个提交，其中 11 个是 WebUI/TUI/DFlash2/文档，与 prefill 无关。按时间顺序
+cherry-pick 两个（均自动合并，无冲突）：
+
+| pick | 内容 | 落点 |
+| --- | --- | --- |
+| `f38fada` | `f87be6e` Qwen4ExpAdaptiveCache `staging_reader_[0]` 屏障顺序、跨轮工具调用 ID 复用、`AILA_SERVER_EXIT_ON_WORKER_FAULT` | 6 文件 +146/-19 |
+| `3c1df68` | `d483557` 取消时保留 KV 前缀、**最后一片 prefill 拆成 (N-1)+1** | 12 文件 +237/-45 |
+
+备份点：`backup/pre-upstream-041`（`4cacf76`）。重编后 worker identity `aila-0.4.0-abi1-3c1df68`。
+
+### 19.3 (N-1)+1 拆片对性能的影响：可忽略
+
+拆片只在 `prefillRemaining==0 && tokenIds.size()>=2 && maxRecurrentSnapshots!=0` 时触发，
+把最后一片改成"先 N-1 再 1 个 token"，多付一个 1-token chunk。
+
+| 上下文 | 拆片前 | 拆片后 | 差 |
+| --- | --- | --- | --- |
+| 128K | 56.67s | 56.75s | +0.08s |
+| 512K | 305.45s | 306.45s | +1.0s（0.3%，噪声内） |
+
+输出均为 `The old clockmaker`，逐字一致。
+
+### 19.4 真正的收益：重复 prompt 从 306s 变 1.9s
+
+`C:\Aila\src\pfx.ps1`（已入库）在同一进程内把同一个长 prompt 连发两次：
+
+| 上下文 | 第一次 | 第二次 | cached_tokens |
+| --- | --- | --- | --- |
+| 128K | 57.14s | **0.62s** | 124841 / 124842 |
+| 512K | 306.45s | **1.88s** | 511241 / 511242 |
+
+补丁前 `HttpServer` 把 LCP 上限卡在 `prompt.size()-1`，而 Qwen4Exp 的最终快照停在 N，
+两者对不上 → 重复 prompt 会 Truncate 回 0 重算整段。拆片后最终快照正好落在 N-1，
+命中 `Truncate(N-1)`，只补算 1 个 token。
+
+**这是 512K 场景下目前拿到的最大一次端到端收益**（重复前缀从 306s 降到 1.9s），
+而且不改变任何数值路径——它只是让缓存终于能被命中。
+
+### 19.5 未合入的部分
+
+WebUI/TUI/DFlash2（`131baad`、`f9e9645`、`776f997` 等）全部未取。若以后要合，
+它们只碰 `Model.cpp`/`DFlash2*`/`Qwen4ExpL0Decode.cpp`/前端，与本文档涉及的 QSA 与 MoE 路径无交集。
