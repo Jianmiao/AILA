@@ -1,3 +1,4 @@
+#include "../core/TpGroup.hpp"
 #include "Qwen4ExpBnb4Backend.hpp"
 #include "Qwen4ExpBackendInternal.hpp"
 #include "../core/AurexBridge.hpp"
@@ -1040,6 +1041,17 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     for (int L = 0; L < cfg_.num_hidden_layers; ++L) {
         auto& layer = layers_[L];
         auto& cache = session.layerCaches_[L];
+        // Layer split: hand the running activation to the peer device once.
+        if (layer_split_at_ > 0 && peer_ctx_ != nullptr && L == layer_split_at_) {
+            pending_mlp.Materialize();
+            ctx.synchronize();
+            const size_t hc_bytes = size_t(count) * hc_hidden_stride * sizeof(bf16);
+            TpGroup::active()->primary_to_peer(bufs_[0].hidden4.data(), bufs_[1].hidden4.data(), hc_bytes);
+            active_shard_ = 1;
+            active_cache_ = 1;
+            hidden4_ptr = static_cast<bf16*>(buf().hidden4.data());
+            AILA_LOG_INFO("[LayerSplit] prefill handed to peer at L=%d bytes=%zu", L, hc_bytes);
+        }
         if (!s_dump_dir.empty() || s_stages || dev_trace ||
             (!layer.is_linear && (start_pos + count) > 2051 &&
              (!s_qsa_block_native || count > 4 || verify_rows_alignment_))) {
@@ -1410,6 +1422,15 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
     }
 
+    if (active_shard_ == 1) {
+        ctx.synchronize();
+        const size_t hc_bytes = size_t(count) * hc_hidden_stride * sizeof(bf16);
+        TpGroup::active()->peer_to_primary(bufs_[1].hidden4.data(), bufs_[0].hidden4.data(), hc_bytes);
+        active_shard_ = 0;
+        active_cache_ = 0;
+        hidden4_ptr = static_cast<bf16*>(buf().hidden4.data());
+        AILA_LOG_INFO("[LayerSplit] prefill returned to primary bytes=%zu", hc_bytes);
+    }
     if (s_route_replay_count && count > 1) s_route_prev_valid.fill(0);
     if (s_route_replay_count && count == 1 && rr_slots > 0) {
         AILA_LOG_INFO("[Q4E RouteReplay] pos=%d slots=%llu overlap=%llu cold=%llu cold_from_prev=%llu overlap_rate=%.3f cold_cover=%.3f",

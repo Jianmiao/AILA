@@ -59,6 +59,8 @@ Qwen4ExpBnb4Backend::Session::Session(
     if (auto* tp_group = TpGroup::active()) tp_peer_ctx_ = &tp_group->peer();
     // Layer split owns the peer device instead of the KV-head split.
     const bool tp_split = tp_peer_ctx_ != nullptr && aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) <= 0;
+    const int layer_split_at = aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0);
+    const bool layer_split = tp_peer_ctx_ != nullptr && aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0;
     if (tp_split) {
         AILA_LOG_INFO("[TP] 本会话按 KV head 二分：每卡 1 个 KV head（capacity=%d）", capacity);
     }
@@ -78,15 +80,16 @@ Qwen4ExpBnb4Backend::Session::Session(
     }
     layerCaches_.resize(static_cast<size_t>(numLayers));
     for (int i = 0; i < numLayers; ++i) {
+        Context& lctx = layer_split_at > 0 && i >= layer_split_at ? *tp_peer_ctx_ : ctx;
         bool is_linear = ((i + 1) % 4 != 0);
         auto& cache = layerCaches_[i];
         if (is_linear) {
-            cache.linear_state = Tensor::allocate(ctx, {linearValueHeads, 128, 128}, aila::DType::f32);
-            ctx.queue().memset(cache.linear_state.data(), 0, cache.linear_state.size_bytes());
+            cache.linear_state = Tensor::allocate(lctx, {linearValueHeads, 128, 128}, aila::DType::f32);
+            lctx.queue().memset(cache.linear_state.data(), 0, cache.linear_state.size_bytes());
             cache.host_linear_state.assign(static_cast<size_t>(linearValueHeads) * 128 * 128, 0.0f);
 
-            cache.linear_conv_state = Tensor::allocate(ctx, {3, linearConvChannels}, aila::DType::f32);
-            ctx.queue().memset(cache.linear_conv_state.data(), 0, cache.linear_conv_state.size_bytes());
+            cache.linear_conv_state = Tensor::allocate(lctx, {3, linearConvChannels}, aila::DType::f32);
+            lctx.queue().memset(cache.linear_conv_state.data(), 0, cache.linear_conv_state.size_bytes());
             cache.host_linear_conv_state.assign(static_cast<size_t>(3) * linearConvChannels, 0.0f);
             cache.linear_conv_head = 0;
             cache.device_state_dirty = false;
@@ -111,8 +114,8 @@ Qwen4ExpBnb4Backend::Session::Session(
                 cache.kv_stream_enabled = true;
                 kv_host_int8_ = int8_kv;
                 const int slot_tokens = kv_stream_plan.residentTokens;
-                cache.k = Tensor::allocate(ctx, {2, slot_tokens, 256}, kv_dtype);
-                cache.v = Tensor::allocate(ctx, {2, slot_tokens, 256}, kv_dtype);
+                cache.k = Tensor::allocate(lctx, {2, slot_tokens, 256}, kv_dtype);
+                cache.v = Tensor::allocate(lctx, {2, slot_tokens, 256}, kv_dtype);
                 int seg_tokens = std::clamp(
                     aila::env::read_int("AILA_Q4E_KV_HOST_SEGMENT_TOKENS", 16384),
                     4096, std::max(4096, capacity));
@@ -126,25 +129,25 @@ Qwen4ExpBnb4Backend::Session::Session(
                 cache.kv_host_total_segments = total_segs;
                 cache.kv_host_last_segment_tokens = capacity - (total_segs - 1) * seg_tokens;
                 if (int8_kv) {
-                    cache.k_scale = Tensor::allocate(ctx, {2, slot_tokens}, aila::DType::f32);
-                    cache.v_scale = Tensor::allocate(ctx, {2, slot_tokens}, aila::DType::f32);
+                    cache.k_scale = Tensor::allocate(lctx, {2, slot_tokens}, aila::DType::f32);
+                    cache.v_scale = Tensor::allocate(lctx, {2, slot_tokens}, aila::DType::f32);
                 }
-                ops::qsa_kv_stream_init_map(ctx, cache.kv_stream_map, capacity, kv_stream_plan.slotCount);
+                ops::qsa_kv_stream_init_map(lctx, cache.kv_stream_map, capacity, kv_stream_plan.slotCount);
                 if (aila::env::read_flag("AILA_QSA_COMPRESSED_K", true)) {
                     cache.indexer_k_tail_only = true;
-                    cache.indexer_k = Tensor::allocate(ctx, {8, 128}, aila::DType::bf16);
+                    cache.indexer_k = Tensor::allocate(lctx, {8, 128}, aila::DType::bf16);
                 } else {
-                    cache.indexer_k = Tensor::allocate_host(ctx, {capacity, 128}, aila::DType::bf16);
+                    cache.indexer_k = Tensor::allocate_host(lctx, {capacity, 128}, aila::DType::bf16);
                 }
             } else {
                 const int64_t kv_heads_local = tp_split ? 1 : 2;
-                cache.k = Tensor::allocate(ctx, {kv_heads_local, capacity, 256}, kv_dtype);
-                cache.v = Tensor::allocate(ctx, {kv_heads_local, capacity, 256}, kv_dtype);
+                cache.k = Tensor::allocate(lctx, {kv_heads_local, capacity, 256}, kv_dtype);
+                cache.v = Tensor::allocate(lctx, {kv_heads_local, capacity, 256}, kv_dtype);
                 if (int8_kv) {
-                    cache.k_scale = Tensor::allocate(ctx, {kv_heads_local, capacity}, aila::DType::f32);
-                    cache.v_scale = Tensor::allocate(ctx, {kv_heads_local, capacity}, aila::DType::f32);
+                    cache.k_scale = Tensor::allocate(lctx, {kv_heads_local, capacity}, aila::DType::f32);
+                    cache.v_scale = Tensor::allocate(lctx, {kv_heads_local, capacity}, aila::DType::f32);
                 }
-                cache.indexer_k = Tensor::allocate(ctx, {capacity, 128}, aila::DType::bf16);
+                cache.indexer_k = Tensor::allocate(lctx, {capacity, 128}, aila::DType::bf16);
                 if (tp_split) {
                     // peer 卡的半边 KV：同样只存 1 个 KV head。
                     cache.k_peer = Tensor::allocate(*tp_peer_ctx_, {1, capacity, 256}, kv_dtype);
@@ -156,13 +159,13 @@ Qwen4ExpBnb4Backend::Session::Session(
                     if (!tp_k_stage_.valid()) {
                         // 融合 prepare 只能整流写 2 个 KV head，先落这块 bf16 暂存再按 head 分发。
                         // 放 host 内存：384K 下每卡省约 402MB 显存，直接还给专家缓存。
-                        tp_k_stage_ = Tensor::allocate_host(ctx, {2, capacity, 256}, aila::DType::bf16);
-                        tp_v_stage_ = Tensor::allocate_host(ctx, {2, capacity, 256}, aila::DType::bf16);
+                        tp_k_stage_ = Tensor::allocate_host(lctx, {2, capacity, 256}, aila::DType::bf16);
+                        tp_v_stage_ = Tensor::allocate_host(lctx, {2, capacity, 256}, aila::DType::bf16);
                     }
                 }
             }
             const int max_blocks = std::max(1, capacity / 4);
-            cache.indexer_compressed_k = Tensor::allocate(ctx, {max_blocks, 128}, aila::DType::bf16);
+            cache.indexer_compressed_k = Tensor::allocate(lctx, {max_blocks, 128}, aila::DType::bf16);
             cache.num_compressed_blocks = 0;
         }
     }
