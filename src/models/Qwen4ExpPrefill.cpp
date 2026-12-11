@@ -7,6 +7,7 @@
 #include "../utils/EnvUtils.hpp"
 #include "../profile/Profiling.hpp"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <exception>
 
@@ -175,6 +176,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 save_linear_row0 = nullptr;
             }
             const auto run_range = [&](int offset, int length, bool defer_hist) {
+                const auto t_gdn0 = std::chrono::steady_clock::now();
                 const bf16* input = buf_.linear_all.data_as<bf16>() + static_cast<size_t>(offset) * linear_all_dim_;
                 bf16* output = buf_.attn_out.data_as<bf16>() + static_cast<size_t>(offset) * linear_kv_dim_;
                 const bool use_gdn_xmx = (length >= 512) && !interior &&
@@ -205,6 +207,19 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                     ops::run_linear_delta_prefill_gpu_batched(ctx, layer.geom, d_weights, d_state,
                         input, output, length, verify_gdn_order && allowQ8 && count <= 4 && !interior,
                         false, defer_hist);
+                }
+                static const bool s_prof_gdn = aila::env::read_flag("AILA_Q4E_PROFILE_GDN", false);
+                if (s_prof_gdn) {
+                    // Diagnostic only: serialise the GDN call so its share of the run is visible.
+                    ctx.queue().wait();
+                    static std::atomic<long long> acc_us{0}, acc_calls{0};
+                    acc_us += std::chrono::duration_cast<std::chrono::microseconds>(
+                        std::chrono::steady_clock::now() - t_gdn0).count();
+                    const long long n = ++acc_calls;
+                    if ((n % 200) == 0) {
+                        AILA_LOG_INFO("[GdnProf] calls=%lld total=%.2fs", n,
+                                      double(acc_us.load()) / 1e6);
+                    }
                 }
             };
             component_start = component_begin();

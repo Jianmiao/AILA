@@ -172,6 +172,8 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "Diagnostic: skip the per-chunk host-to-device KV stage copy (wrong outputs, timing bound only).", ""},
         {"AILA_Q4E_PROFILE_MOE", "Qwen3.8-Flash-Next", "bool", "0",
          "Diagnostic: serialise expert NF4 dequant and XMX GEMM per chunk and log the split.", ""},
+        {"AILA_Q4E_PROFILE_GDN", "Qwen3.8-Flash-Next", "bool", "0",
+         "Diagnostic: serialise each gated DeltaNet prefill call and log accumulated time.", ""},
         {"AILA_Q4E_DXGI_BUDGET", "Qwen3.8-Flash-Next", "bool", "1",
          "Query DXGI LocalBudget - OtherProcessUsage at load.", ""},
         {"AILA_Q4E_AUTO_DECODE_TRIM", "Qwen3.8-Flash-Next", "bool", "1",
