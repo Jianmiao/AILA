@@ -227,3 +227,13 @@ stage 与可见 block 数**严格线性**：62.4ms/92160 = 87.3ms/127808 ≈ 0.6
 也就是说每个 chunk 都会把**可见上下文整体**过一遍，代价随上下文长度二次增长。
 下一步要把它从"整段 stage"改成"只取 top-k ∪ 密集窗口命中的 block"，
 是设计级改动，不是一行参数。`AILA_QSA_KV_STAGE_BULK=1` 已证明更慢，勿重试。
+
+### 10.5 正确性 A/B（同 prompt、temperature=0、prompt_tokens=266442、maxNew=8）
+
+| 选择器 | 耗时 | 输出 |
+| --- | --- | --- |
+| 通用路径（`AILA_QSA_SELECTOR=0`） | 284.7s | The old clockmaker in the northern valley |
+| radix（默认） | **133.6s** | The old clockmaker in the northern valley |
+
+逐字一致，2.13×。266442 token 对应 66610 blocks，正好刚过旧的 65536 上限，
+所以这一档最能代表"开关只改了选择器"的净收益。
