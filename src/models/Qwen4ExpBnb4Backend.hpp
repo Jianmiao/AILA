@@ -655,6 +655,8 @@ private:
     DFlash2CaptureHook dflash2_capture_{};
     friend class InferenceEngine;
     void ensure_runtime_buffers(Context& ctx, int seq_len);
+    // Layer-split: allocate an independent workspace set for the peer device.
+    void ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuffers& buf, int& cap_state, uint64_t& gen, int seq_len);
     void free_pinned_host_buffers();
     sycl::event RunGroupedExperts(Context& ctx, int layer, int count,
         int firstUnique, int numUnique, int& actStart, int& tileStart,
@@ -822,6 +824,7 @@ private:
     Tensor unusedLogits_; // Invalid output for forwards that only advance cached state.
 
     Qwen4ExpBuffers buf_;
+    Qwen4ExpBuffers buf_peer_;   // peer device workspace (layer-split only)
     ops::GdnChunkScratch gdn_chunk_scratch_;
     int gdn_chunk_mode_ = 0; // 0 recurrence, 1 FP32 chunk control, 2 BF16 XMX products
     uint64_t gdn_chunk_calls_ = 0;
