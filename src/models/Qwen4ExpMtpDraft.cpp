@@ -889,7 +889,7 @@ void Qwen4ExpMtpDraft::Step(State& state, const sycl::ext::oneapi::bfloat16* hid
     if (cache.kv_stream_enabled) {
         EnsureKvHostCapacity(state, position + 1);
     }
-    auto& b = target_.buf_;
+    auto& b = target_.buf();
     auto& scratch = target_.linear_scratch_;
     Require(token >= 0 && token < target_.cfg_.vocab_size, "MTP token out of range");
     // The previous step's async row upload must have finished reading the
@@ -1253,7 +1253,7 @@ void Qwen4ExpMtpDraft::StepBatchKvOnly(State& state, const bf16* hidden,
     }
     const int vocabSize = target_.cfg_.vocab_size;
     const int maxTile = std::min(kMtpBatchEmbedTile, target_.runtime_seq_capacity_);
-    auto& b = target_.buf_;
+    auto& b = target_.buf();
     auto& scratch = target_.linear_scratch_;
 
     for (int offset = 0; offset < count;) {
@@ -1637,7 +1637,7 @@ bool Qwen4ExpMtpDraft::TryStepL0(
 
     const bool sparse_phase = !kvOnly && ((position + 1) / 4 > 512) &&
                               cache.indexer_compressed_k.valid();
-    auto& b = target_.buf_;
+    auto& b = target_.buf();
     if (sparse_phase) {
         if (!b.qsa_tile_block_scores.valid() ||
             b.qsa_tile_block_scores.shape(1) < (capacity / 4) ||

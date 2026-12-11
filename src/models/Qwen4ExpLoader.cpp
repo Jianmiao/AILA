@@ -118,8 +118,8 @@ void Qwen4ExpBnb4Backend::PrepareDecodeVerification(Context& ctx) {
         verify_down_ = Tensor::allocate(ctx, {4LL * top_k * hidden_size_}, aila::DType::f32);
     if (!verify_weights_.valid())
         verify_weights_ = Tensor::allocate(ctx, {4LL * top_k}, aila::DType::f32);
-    if (!buf_.logits.valid() || buf_.logits.shape(0) < 4)
-        buf_.logits = Tensor::allocate(ctx, {4LL, static_cast<int64_t>(cfg_.vocab_size)}, aila::DType::bf16);
+    if (!buf().logits.valid() || buf().logits.shape(0) < 4)
+        buf().logits = Tensor::allocate(ctx, {4LL, static_cast<int64_t>(cfg_.vocab_size)}, aila::DType::bf16);
 }
 
 void Qwen4ExpBnb4Backend::free_pinned_host_buffers() {
@@ -1050,7 +1050,7 @@ bool Qwen4ExpBnb4Backend::load(
 // ============================================================================
 
 void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
-    ensure_runtime_buffers_into(ctx, buf_, runtime_seq_capacity_, runtime_generation_, seq_len);
+    ensure_runtime_buffers_into(ctx, buf(), runtime_seq_capacity_, runtime_generation_, seq_len);
 }
 
 void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuffers& buf, int& cap_state, uint64_t& gen, int seq_len) {
@@ -1499,12 +1499,12 @@ void Qwen4ExpBnb4Backend::TrimDecodeRuntimeBuffers(Context& ctx) {
 
 void Qwen4ExpBnb4Backend::WarmupPrefillKernels(Context& ctx) {
     try {
-        if (!buf_.phase_scratch.valid() || layers_.empty()) {
+        if (!buf().phase_scratch.valid() || layers_.empty()) {
             AILA_LOG_WARN("[Warmup] Q4E prefill kernel warmup skipped (runtime buffers absent)");
             return;
         }
-        const size_t scratch_bytes = buf_.phase_scratch.size_bytes();
-        unsigned char* scratch = buf_.phase_scratch.data_as<uint8_t>();
+        const size_t scratch_bytes = buf().phase_scratch.size_bytes();
+        unsigned char* scratch = buf().phase_scratch.data_as<uint8_t>();
         int dense_warmed = 0;
         int xmx_warmed = 0;
 
@@ -1626,25 +1626,25 @@ void Qwen4ExpBnb4Backend::PrepareKvStagingBuffers(
     const size_t elemBytes = int8Kv ? 1u : sizeof(bf16);
     const size_t kvBytes = static_cast<size_t>(full_kv_heads_) * stageLen * full_head_dim_ * elemBytes;
     const size_t scaleBytes = int8Kv ? (static_cast<size_t>(full_kv_heads_) * stageLen * sizeof(float)) : 0u;
-    if (buf_.kv_stream_stage_in_phase_scratch && buf_.phase_scratch.valid()) {
-        uint8_t* base = buf_.phase_scratch.data_as<uint8_t>();
-        const size_t scratchBytes = buf_.phase_scratch.size_bytes();
+    if (buf().kv_stream_stage_in_phase_scratch && buf().phase_scratch.valid()) {
+        uint8_t* base = buf().phase_scratch.data_as<uint8_t>();
+        const size_t scratchBytes = buf().phase_scratch.size_bytes();
         const size_t kvAligned = (kvBytes + 255u) & ~size_t(255u);
         const size_t scaleAligned = (scaleBytes + 255u) & ~size_t(255u);
         if (sparsePrefill && stageLen <= max_seq_len_ &&
-            buf_.kv_stream_stage_v_offset + kvAligned + 2u * scaleAligned <= scratchBytes &&
-            kvBytes <= buf_.kv_stream_stage_k_max_bytes) {
+            buf().kv_stream_stage_v_offset + kvAligned + 2u * scaleAligned <= scratchBytes &&
+            kvBytes <= buf().kv_stream_stage_k_max_bytes) {
             stageK = Tensor::view(ctx, base, {full_kv_heads_, stageLen, full_head_dim_}, dtype);
-            stageV = Tensor::view(ctx, base + buf_.kv_stream_stage_v_offset, {full_kv_heads_, stageLen, full_head_dim_}, dtype);
+            stageV = Tensor::view(ctx, base + buf().kv_stream_stage_v_offset, {full_kv_heads_, stageLen, full_head_dim_}, dtype);
             if (int8Kv) {
-                stageKScale = Tensor::view(ctx, base + buf_.kv_stream_stage_k_scale_offset, {full_kv_heads_, stageLen}, aila::DType::f32);
-                stageVScale = Tensor::view(ctx, base + buf_.kv_stream_stage_v_scale_offset, {full_kv_heads_, stageLen}, aila::DType::f32);
+                stageKScale = Tensor::view(ctx, base + buf().kv_stream_stage_k_scale_offset, {full_kv_heads_, stageLen}, aila::DType::f32);
+                stageVScale = Tensor::view(ctx, base + buf().kv_stream_stage_v_scale_offset, {full_kv_heads_, stageLen}, aila::DType::f32);
             }
             return;
         }
         if (!sparsePrefill &&
-            buf_.kv_stream_stage_v_offset + 2u * kvAligned + 2u * scaleAligned <= scratchBytes) {
-            uint8_t* ptr = base + buf_.kv_stream_stage_v_offset;
+            buf().kv_stream_stage_v_offset + 2u * kvAligned + 2u * scaleAligned <= scratchBytes) {
+            uint8_t* ptr = base + buf().kv_stream_stage_v_offset;
             stageK = Tensor::view(ctx, ptr, {full_kv_heads_, stageLen, full_head_dim_}, dtype);
             stageV = Tensor::view(ctx, ptr + kvAligned, {full_kv_heads_, stageLen, full_head_dim_}, dtype);
             if (int8Kv) {
@@ -1654,20 +1654,20 @@ void Qwen4ExpBnb4Backend::PrepareKvStagingBuffers(
             return;
         }
     }
-    if (!buf_.kv_stream_stage_k.valid() || buf_.kv_stream_stage_k.dtype() != dtype ||
-        buf_.kv_stream_stage_k.shape(1) < stageLen) {
-        buf_.kv_stream_stage_k = Tensor::allocate(ctx, {full_kv_heads_, max_seq_len_, full_head_dim_}, dtype);
-        buf_.kv_stream_stage_v = Tensor::allocate(ctx, {full_kv_heads_, max_seq_len_, full_head_dim_}, dtype);
+    if (!buf().kv_stream_stage_k.valid() || buf().kv_stream_stage_k.dtype() != dtype ||
+        buf().kv_stream_stage_k.shape(1) < stageLen) {
+        buf().kv_stream_stage_k = Tensor::allocate(ctx, {full_kv_heads_, max_seq_len_, full_head_dim_}, dtype);
+        buf().kv_stream_stage_v = Tensor::allocate(ctx, {full_kv_heads_, max_seq_len_, full_head_dim_}, dtype);
         if (int8Kv) {
-            buf_.kv_stream_stage_k_scale = Tensor::allocate(ctx, {full_kv_heads_, max_seq_len_}, aila::DType::f32);
-            buf_.kv_stream_stage_v_scale = Tensor::allocate(ctx, {full_kv_heads_, max_seq_len_}, aila::DType::f32);
+            buf().kv_stream_stage_k_scale = Tensor::allocate(ctx, {full_kv_heads_, max_seq_len_}, aila::DType::f32);
+            buf().kv_stream_stage_v_scale = Tensor::allocate(ctx, {full_kv_heads_, max_seq_len_}, aila::DType::f32);
         }
     }
-    stageK = Tensor::view(ctx, buf_.kv_stream_stage_k.data(), {full_kv_heads_, stageLen, full_head_dim_}, dtype);
-    stageV = Tensor::view(ctx, buf_.kv_stream_stage_v.data(), {full_kv_heads_, stageLen, full_head_dim_}, dtype);
+    stageK = Tensor::view(ctx, buf().kv_stream_stage_k.data(), {full_kv_heads_, stageLen, full_head_dim_}, dtype);
+    stageV = Tensor::view(ctx, buf().kv_stream_stage_v.data(), {full_kv_heads_, stageLen, full_head_dim_}, dtype);
     if (int8Kv) {
-        stageKScale = Tensor::view(ctx, buf_.kv_stream_stage_k_scale.data(), {full_kv_heads_, stageLen}, aila::DType::f32);
-        stageVScale = Tensor::view(ctx, buf_.kv_stream_stage_v_scale.data(), {full_kv_heads_, stageLen}, aila::DType::f32);
+        stageKScale = Tensor::view(ctx, buf().kv_stream_stage_k_scale.data(), {full_kv_heads_, stageLen}, aila::DType::f32);
+        stageVScale = Tensor::view(ctx, buf().kv_stream_stage_v_scale.data(), {full_kv_heads_, stageLen}, aila::DType::f32);
     }
 }
 

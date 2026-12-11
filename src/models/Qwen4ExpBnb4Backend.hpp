@@ -475,7 +475,7 @@ public:
     void ensure_runtime_buffers_for_testing(Context& ctx, int seq_len) {
         ensure_runtime_buffers(ctx, seq_len);
     }
-    const Qwen4ExpBuffers& buf_for_testing() const { return buf_; }
+    const Qwen4ExpBuffers& buf_for_testing() const { return buf(); }
     int qsa_query_tile() const { return qsa_query_tile_; }
 
     bool supports_vision_embedding_override() const override { return true; }
@@ -618,7 +618,7 @@ private:
     void RunAttentionWindow(Context& ctx, Session& session, int layer, int count,
         int startPos, StateSnapshot* interior, int checkpointAfter, bool allowQ8 = false);
     // Same tiling as RunAttentionWindow, but input/output rows start at
-    // row_offset in buf_.x / buf_.y. Layer-major runs chunk 0 and chunk 1 as
+    // row_offset in buf().x / buf().y. Layer-major runs chunk 0 and chunk 1 as
     // two independent 4096-row attention windows inside one layer pass.
     void RunAttentionWindowAt(Context& ctx, Session& session, int layer, int count,
         int startPos, int row_offset, bool allowQ8 = false);
@@ -672,7 +672,7 @@ private:
     sycl::event RunGroupedExpertsXmx(Context& ctx, int layer, int count,
         int firstUnique, int numUnique, int& actStart, const sycl::event& ready,
         sycl::event* staging_consumer_out = nullptr);
-    // Writes count embedding rows into buf_.x, from VRAM or gathered from the host mmap,
+    // Writes count embedding rows into buf().x, from VRAM or gathered from the host mmap,
     // applying any vision embedding overrides falling in [start_pos, start_pos + count).
     void EmbedTokens(
         Context& ctx, const int* tokenIdsDevice, int count,
@@ -823,7 +823,11 @@ private:
     Tensor lastTokenLogits_;
     Tensor unusedLogits_; // Invalid output for forwards that only advance cached state.
 
-    Qwen4ExpBuffers buf_;
+    // Layer-split: one workspace set per device shard (0 = primary, 1 = peer).
+    Qwen4ExpBuffers bufs_[2];
+    int active_shard_ = 0;
+    Qwen4ExpBuffers& buf() noexcept { return bufs_[active_shard_]; }
+    const Qwen4ExpBuffers& buf() const noexcept { return bufs_[active_shard_]; }
     Qwen4ExpBuffers buf_peer_;   // peer device workspace (layer-split only)
     ops::GdnChunkScratch gdn_chunk_scratch_;
     int gdn_chunk_mode_ = 0; // 0 recurrence, 1 FP32 chunk control, 2 BF16 XMX products

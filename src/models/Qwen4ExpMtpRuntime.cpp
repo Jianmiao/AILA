@@ -168,8 +168,8 @@ Qwen4ExpMtpRuntime::Qwen4ExpMtpRuntime(Context& c, Qwen4ExpBnb4Backend& b,
         targetTopkIdsHost_ = static_cast<int32_t*>(ctx.alloc_host(4 * 64 * sizeof(int32_t)));
         targetTopkProbsHost_ = static_cast<float*>(ctx.alloc_host(4 * 64 * sizeof(float)));
         (void)ctx.aurex().scratch_buffer(4u * 66048u);
-        if (target.buf_.logits.shape(0) < 4)
-            target.buf_.logits = Tensor::allocate(ctx, {4, target.vocab_size()});
+        if (target.buf().logits.shape(0) < 4)
+            target.buf().logits = Tensor::allocate(ctx, {4, target.vocab_size()});
         target.PrepareDecodeVerification(ctx);
         ctx.synchronize();
         AILA_LOG_INFO("[Q4E MTP] enabled=1 width=%d capacity=%d layers=%d linear=%d hc_hidden=%d draft_slots=%d",
@@ -383,7 +383,7 @@ void Qwen4ExpMtpRuntime::AfterForward(State& state, int start, const std::vector
     for (size_t base = 0; base < count; base += capRows) {
         const size_t slice = std::min(capRows, count - base);
         ctx.queue().memcpy(hiddenRows.data(),
-                           target.buf_.hidden4.data_as<bf16>() + base * hcStride,
+                           target.buf().hidden4.data_as<bf16>() + base * hcStride,
                            slice * hcStride * sizeof(bf16));
         const size_t stepEnd = std::min(slice, count - 1 - base);
         if (s_batch_catchup && stepEnd > 1) {
@@ -407,7 +407,7 @@ void Qwen4ExpMtpRuntime::AfterForward(State& state, int start, const std::vector
 }
 std::array<ops::GreedyResult, 4> Qwen4ExpMtpRuntime::Select(int rows) {
     ops::GreedyResult* dst = greedyResultHost ? greedyResultHost : greedyResult.data_as<ops::GreedyResult>();
-    sycl::event ev = ops::greedy_bf16(ctx, target.buf_.logits.data_as<bf16>(), target.vocab_size(),
+    sycl::event ev = ops::greedy_bf16(ctx, target.buf().logits.data_as<bf16>(), target.vocab_size(),
         greedyPartials.data_as<ops::GreedyResult>(), dst, rows);
     std::array<ops::GreedyResult, 4> result{};
     if (greedyResultHost) {
@@ -637,7 +637,7 @@ bool Qwen4ExpMtpRuntime::TrySubmitL0Rollback(Qwen4ExpBnb4Backend::Session& s, in
     }
     const size_t per_layer_dummy_elems = 3u * max_gdn_v_dim;
     const size_t total_dummy_bytes = static_cast<size_t>(numLinearLayers_) * per_layer_dummy_elems * sizeof(bf16);
-    if (!target.buf_.logits.valid() || target.buf_.logits.size_bytes() < total_dummy_bytes) {
+    if (!target.buf().logits.valid() || target.buf().logits.size_bytes() < total_dummy_bytes) {
         return false;
     }
 
@@ -661,7 +661,7 @@ bool Qwen4ExpMtpRuntime::TrySubmitL0Rollback(Qwen4ExpBnb4Backend::Session& s, in
     }
     auto& rb = *l0Rollback_;
     float* ckpt = checkpoint.data_as<float>();
-    bf16* dummy_base = target.buf_.logits.data_as<bf16>();
+    bf16* dummy_base = target.buf().logits.data_as<bf16>();
     const bool valid_cache =
         rb.session_id == s.session_instance_id() &&
         rb.session_gen == s.generation() &&
@@ -937,12 +937,12 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
     float margin2 = -1.0f;
     float margin3 = -1.0f;
     if (banned) {
-        ops::mask_banned_logits_bf16(ctx, target.buf_.logits, 1, vocab, *banned);
+        ops::mask_banned_logits_bf16(ctx, target.buf().logits, 1, vocab, *banned);
     }
     if (do_sample) {
         const float u1 = uniform(sampling->rng);
         aurex::sample_topk_topp_bf16(
-            ctx.aurex(), target.buf_.logits.data_as<bf16>(), vocab,
+            ctx.aurex(), target.buf().logits.data_as<bf16>(), vocab,
             inv_temp, eff_k, top_p, u1, sampleIdsHost_,
             draftTopkIdsHost_, draftTopkProbsHost_).wait_and_throw();
         proposal[1] = sampleIdsHost_[0];
@@ -961,19 +961,19 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
     for (int d = 2; d < width; ++d) {
         int l0ArgD = -1;
         float l0MarginD = -1.0f;
-        draft->Step(*state.draft, target.buf_.hidden4.data_as<bf16>(), proposal[d - 1], start + d - 2, false,
+        draft->Step(*state.draft, target.buf().hidden4.data_as<bf16>(), proposal[d - 1], start + d - 2, false,
                     nullptr, nullptr,
                     useL0DraftArgmax ? &l0ArgD : nullptr,
                     useL0DraftArgmax ? &l0MarginD : nullptr,
                     allDraftL0);
         allDraftL0 = allDraftL0 && draft->LastStepUsedL0();
         if (banned) {
-            ops::mask_banned_logits_bf16(ctx, target.buf_.logits, 1, vocab, *banned);
+            ops::mask_banned_logits_bf16(ctx, target.buf().logits, 1, vocab, *banned);
         }
         if (do_sample) {
             const float uD = uniform(sampling->rng);
             aurex::sample_topk_topp_bf16(
-                ctx.aurex(), target.buf_.logits.data_as<bf16>(), vocab,
+                ctx.aurex(), target.buf().logits.data_as<bf16>(), vocab,
                 inv_temp, eff_k, top_p, uD, sampleIdsHost_,
                 draftTopkIdsHost_ + static_cast<size_t>(d - 1) * 64u,
                 draftTopkProbsHost_ + static_cast<size_t>(d - 1) * 64u).wait_and_throw();
@@ -1035,15 +1035,15 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
     bool kvOnlyPreSubmitted = false;
     const size_t hcStride = static_cast<size_t>(hcHidden_);
     if (banned) {
-        ops::mask_banned_logits_bf16(ctx, target.buf_.logits, width, vocab, *banned);
+        ops::mask_banned_logits_bf16(ctx, target.buf().logits, width, vocab, *banned);
     }
     if (do_sample) {
-        ctx.queue().memcpy(hiddenRows.data(), target.buf_.hidden4.data(),
+        ctx.queue().memcpy(hiddenRows.data(), target.buf().hidden4.data(),
                            size_t(width) * hcStride * sizeof(bf16));
         std::array<float, 4> u_target{};
         for (int r = 0; r < width; ++r) u_target[r] = uniform(sampling->rng);
         sycl::event verifySampleEv = aurex::sample_topk_topp_rows_bf16(
-            ctx.aurex(), target.buf_.logits.data_as<bf16>(), width, vocab,
+            ctx.aurex(), target.buf().logits.data_as<bf16>(), width, vocab,
             inv_temp, eff_k, top_p, u_target.data(),
             sampleIdsHost_, targetTopkIdsHost_, targetTopkProbsHost_);
         try {
@@ -1138,10 +1138,10 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
             }
             target.RunPendingAdaptiveSwap(ctx);
         } else if (width >= 2 && width <= 4 && greedyResultHost != nullptr) {
-            ctx.queue().memcpy(hiddenRows.data(), target.buf_.hidden4.data(),
+            ctx.queue().memcpy(hiddenRows.data(), target.buf().hidden4.data(),
                                size_t(width) * hcStride * sizeof(bf16));
             sycl::event verifyGreedyEv = ops::greedy_bf16(
-                ctx, target.buf_.logits.data_as<bf16>(), vocab,
+                ctx, target.buf().logits.data_as<bf16>(), vocab,
                 greedyPartials.data_as<ops::GreedyResult>(), greedyResultHost, width);
             try {
                 (void)verifyGreedyEv.get_info<sycl::info::event::command_execution_status>();
@@ -1184,13 +1184,13 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
     } else if (!do_sample && !banned && target.last_l0_argmax_rows_ == width &&
                draft->TryCopyHiddenL0Async(
                    state.lastHidden.data_as<bf16>(),
-                   target.buf_.hidden4.data_as<bf16>() + size_t(emitted - 1) * hcStride,
+                   target.buf().hidden4.data_as<bf16>() + size_t(emitted - 1) * hcStride,
                    hcStride)) {
         state.draft->cache.num_compressed_blocks = savedDraftBlocksAfterStep1;
         zeroSyclTailUsed = true;
     } else {
         ctx.queue().memcpy(state.lastHidden.data(),
-                           target.buf_.hidden4.data_as<bf16>() + size_t(emitted - 1) * hcStride,
+                           target.buf().hidden4.data_as<bf16>() + size_t(emitted - 1) * hcStride,
                            hcStride * sizeof(bf16));
         state.draft->cache.num_compressed_blocks = savedDraftBlocksAfterStep1;
     }
@@ -1224,7 +1224,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
                             layer.linear_dt_bias->data_as<bf16>(),
                             c.linear_state.data_as<float>(),
                             c.linear_conv_state.data_as<float>(),
-                            target.buf_.attn_out.data_as<bf16>(),
+                            target.buf().attn_out.data_as<bf16>(),
                             c.linear_conv_head, nullptr,
                             layer.geom.q_heads, layer.geom.v_heads,
                             layer.geom.eps, layer.geom.scale,
@@ -1239,7 +1239,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
                             layer.linear_dt_bias->data_as<bf16>(),
                             c.linear_state.data_as<float>(),
                             c.linear_conv_state.data_as<float>(),
-                            target.buf_.attn_out.data_as<bf16>(),
+                            target.buf().attn_out.data_as<bf16>(),
                             c.linear_conv_head, nullptr,
                             layer.geom.q_heads, layer.geom.v_heads,
                             layer.geom.eps, layer.geom.scale,
@@ -1254,7 +1254,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
                             layer.linear_dt_bias->data_as<bf16>(),
                             c.linear_state.data_as<float>(),
                             c.linear_conv_state.data_as<float>(),
-                            target.buf_.attn_out.data_as<bf16>(),
+                            target.buf().attn_out.data_as<bf16>(),
                             c.linear_conv_head, nullptr,
                             layer.geom.q_heads, layer.geom.v_heads,
                             layer.geom.eps, layer.geom.scale,
@@ -1268,7 +1268,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
                         layer.linear_A_log->data_as<float>(), layer.linear_dt_bias->data_as<bf16>()};
                     ops::DeltaNetState stateView{c.linear_state.data_as<float>(), c.linear_conv_state.data_as<float>(), c.linear_conv_head, true};
                     ops::run_linear_delta_prefill_gpu_batched(ctx, layer.geom, weights, stateView,
-                        lin_in, target.buf_.attn_out.data_as<bf16>(),
+                        lin_in, target.buf().attn_out.data_as<bf16>(),
                         emitted, verifyOrder, false, false, ckpt_state);
                     c.linear_conv_head = stateView.conv_head; c.device_state_dirty = stateView.device_state_dirty;
                 }
@@ -1309,7 +1309,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
     } else if (zeroSyclTailUsed) {
         bool allKvL0 = true;
         for (int j = 0; j + 1 < emitted; ++j) {
-            draft->Step(*state.draft, target.buf_.hidden4.data_as<bf16>() + size_t(j) * hcStride,
+            draft->Step(*state.draft, target.buf().hidden4.data_as<bf16>() + size_t(j) * hcStride,
                         proposal[j + 1], start + j, true,
                         nullptr, nullptr, nullptr, nullptr,
                         /*syclQueueIdle=*/(allKvL0 && !streamedTailUsedSycl), /*asyncKvSlot=*/j);
@@ -1318,7 +1318,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
         state.syclQueueIdleAfterTail = allKvL0 && !streamedTailUsedSycl;
     } else if (emitted >= 2) {
         for (int j = 0; j + 1 < emitted; ++j) {
-            draft->Step(*state.draft, target.buf_.hidden4.data_as<bf16>() + size_t(j) * hcStride,
+            draft->Step(*state.draft, target.buf().hidden4.data_as<bf16>() + size_t(j) * hcStride,
                         proposal[j + 1], start + j, true);
         }
     }

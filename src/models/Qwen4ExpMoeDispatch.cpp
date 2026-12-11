@@ -50,12 +50,12 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
         const bool nested_fixed256 = true;
         const auto& nested_meta = host_arena_.GetLayerNestedMetadata(layer);
 
-        auto* h_base = buf_.moe_h.data_as<bf16>();
+        auto* h_base = buf().moe_h.data_as<bf16>();
         auto* down = resident_down_.data_as<float>();
-        auto* x_base = buf_.x.data_as<bf16>();
-        auto* y_base = buf_.y.data_as<bf16>();
-        auto* sh_out_base = fuse_shared ? buf_.shared_out_buf.data_as<bf16>() : nullptr;
-        auto* sh_gate_base = fuse_shared ? buf_.shared_gate_buf.data_as<bf16>() : nullptr;
+        auto* x_base = buf().x.data_as<bf16>();
+        auto* y_base = buf().y.data_as<bf16>();
+        auto* sh_out_base = fuse_shared ? buf().shared_out_buf.data_as<bf16>() : nullptr;
+        auto* sh_gate_base = fuse_shared ? buf().shared_gate_buf.data_as<bf16>() : nullptr;
 
         sycl::event last{};
         struct ResidentColdWork {
@@ -804,10 +804,10 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
     }
     if (act_start!=count*top_k) throw std::logic_error("Incomplete Qwen4Exp prefill routing map");
     ctx.queue().memcpy(batch_weights_dev_,router_host_weights_,size_t(count)*top_k*sizeof(float));
-    return ops::moe_ordered_accumulate_down_rows(ctx,buf_.moe_down_acc.data_as<float>(),batch_weights_dev_,
-        buf_.y.data_as<bf16>(),count,top_k,hidden_size_,
-        fuse_shared ? buf_.shared_out_buf.data_as<bf16>() : nullptr,
-        fuse_shared ? buf_.shared_gate_buf.data_as<bf16>() : nullptr,&last,nullptr);
+    return ops::moe_ordered_accumulate_down_rows(ctx,buf().moe_down_acc.data_as<float>(),batch_weights_dev_,
+        buf().y.data_as<bf16>(),count,top_k,hidden_size_,
+        fuse_shared ? buf().shared_out_buf.data_as<bf16>() : nullptr,
+        fuse_shared ? buf().shared_gate_buf.data_as<bf16>() : nullptr,&last,nullptr);
 }
 
 sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
@@ -818,9 +818,9 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
     sycl::event* staging_consumer_out) {
     const int top_k = cfg_.num_experts_per_tok;
     const int* uses = use_counts ? use_counts : prefill_expert_uses_.data();
-    const bf16* x_dev = x_base ? x_base : buf_.x.data_as<bf16>();
-    bf16* h_dev = moe_h_base ? moe_h_base : buf_.moe_h.data_as<bf16>();
-    float* down_dev = down_acc_base ? down_acc_base : buf_.moe_down_acc.data_as<float>();
+    const bf16* x_dev = x_base ? x_base : buf().x.data_as<bf16>();
+    bf16* h_dev = moe_h_base ? moe_h_base : buf().moe_h.data_as<bf16>();
+    float* down_dev = down_acc_base ? down_acc_base : buf().moe_down_acc.data_as<float>();
     // R1 expert-XMX consumer. Only the plain prefill call shape is replaced;
     // every other (test/alternate-base) call stays on the ALU path verbatim.
     //
@@ -954,8 +954,8 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExpertsXmx(Context& ctx, int layer, i
     const int hidden = hidden_size_;
     const int intermediate = cfg_.moe_intermediate_size;
     const int routed_rows = count * top_k;
-    const bf16* x_dev = buf_.x.data_as<bf16>();
-    float* down_dev = buf_.moe_down_acc.data_as<float>();
+    const bf16* x_dev = buf().x.data_as<bf16>();
+    float* down_dev = buf().moe_down_acc.data_as<float>();
     static const int rows_budget =
         std::max(16, aila::env::read_int("AILA_Q4E_PREFILL_EXPERT_XMX_ROWS", 4096));
     static const bool s_single_plan_copy =

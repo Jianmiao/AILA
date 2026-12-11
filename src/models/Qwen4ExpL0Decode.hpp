@@ -91,7 +91,7 @@ struct Qwen4ExpL0DecodePlan {
     aurex::ArgmaxMarginResult* d_argmax_out = nullptr;       // [rows]
     aurex::detail::KvStreamWriteDesc* d_kv_segs = nullptr;   // [num_full_layers] (streamed KV only)
     aurex::detail::QsaKvStreamMapDesc* d_kv_maps = nullptr;  // [num_full_layers] (streamed KV only)
-    float* d_sdpa_partials = nullptr;                        // fallback only if buf_.decode_attn_partials too small
+    float* d_sdpa_partials = nullptr;                        // fallback only if buf().decode_attn_partials too small
 
     // Pinned host staging mirrors for embed_cl / sync_slots_cl H2D uploads.
     aurex::GraphControl* h_ctrl = nullptr;
