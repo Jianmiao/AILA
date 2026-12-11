@@ -402,3 +402,40 @@ stage 放大 16 倍、把 score/select/attn 放大 10 倍（层数）。按 chun
 select 的打分与选块随之改变，工作量本身变了，时间不可比；输出也变成
 ` highly-qualified in the essay, but`。要测 stage 只能用剖析去重法（13.1）。
 探针代码保留在 `AILA_QSA_KV_STAGE_SKIP` 后面，默认关闭，不影响正常路径。
+
+## 14. 注意力与打分的进一步探针（两条负结果）
+
+### 14.1 oneDNN 注意力：慢 36%
+
+`AILA_QSA_PREFILL_DNNL_ATTN=1` 在 128K 是 **77.00s**，原生 QSA 内核是 56.67s。
+条件都满足（`hpkv_ == 8` + int8 KV），确实走了 `attention_prefill_qsa_dnnl`，
+但 oneDNN 的 gather+QK+softmax+PV 三段式比本项目的融合内核慢得多。
+**保持默认关闭**。注意这和索引器打分的结论相反：打分是纯 GEMM（oneDNN 强），
+注意力是"gather + 融合"（自有内核强），不要把两者混为一谈。
+
+### 14.2 打分的成本构成：b4 复制只占两成
+
+`qsa_scores_dnnl_launch` 每次调用都要重建 `b4`（把 compressed_K 沿 4 个 indexer head
+展开），512K 下是 `n×512×bf16 ≈ 131MB` 写 + 32MB 读。按 2.5ms/tile 实测反推：
+- matmul 本身 `496×127808×512×2 ≈ 65 GFLOP`，约 3.3ms@20TFLOP/s —— 是主体；
+- b4 复制约 0.55ms，占两成左右。
+
+所以"把 b4 缓存起来、只按增量扩展"最多省 20% 的打分时间（约 5s，占总时间 1.6%），
+而 `indexer_compressed_k` 是**每 session 单张 `{max_blocks,128}` 缓冲、被 10 个
+full-attn 层轮流覆盖**，按 (ptr,n) 做缓存键会跨层串味，必须引入层号参数才能安全复用。
+性价比不划算，暂不做。同理，把 `qsa_query_tile_` 从 512 提到 2048 能减少 b4 重建次数，
+但 score 缓冲会从 268MB 涨到 1.07GB（512K），挤占专家缓存，也不划算。
+
+### 14.3 512K 成本归属（最终版）
+
+| 项目 | 时间 | 占比 | 现状 |
+| --- | --- | --- | --- |
+| MoE + 稠密线性 + GDN + LM head + PLE | 161.3s | 52% | 10–13 TFLOP/s，NF4 内核级瓶颈 |
+| QSA 注意力 | 62.4s | 20% | 已是当前最快路径（oneDNN 版慢 36%） |
+| select（radix） | 31.9s | 10% | 已从 88ms/chunk 降到 3ms 级 |
+| stage（KV 重传） | 28.2s | 9% | O(n²/chunk)，chunk 已到 8192 上限 |
+| score（oneDNN 打点） | 26.1s | 8% | matmul 主导，b4 复制占 20% |
+
+结论：剩下的空间只有两条真路子——**专家 GEMM 内核（W8A8 或 NF4 反量化与 XMX 流水重叠）**，
+或者**注意力内核再融合一层**（把 stage 的 int8→bf16 转换吃进内核）。两者都是内核级改造，
+不是调参能解决的。
