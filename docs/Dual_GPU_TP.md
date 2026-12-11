@@ -308,3 +308,48 @@ stage 与可见 block 数**严格线性**：62.4ms/92160 = 87.3ms/127808 ≈ 0.6
 
 `EnvCatalog` 白名单补了 `AILA_Q4E_PREFILL_EXPERT_XMX_{MAX_M,MIN_M,ROWS,GATE_ROWS}`，
 以后做扫参不用再改代码重编。
+
+## 12. oneDNN 到底是不是拖后腿？（结论：不是，反而是支撑）
+
+上游作者说过不打算用 oneDNN，容易让人怀疑它在本机是负担。实测结论相反。
+
+### 12.1 先厘清代码里谁真的在用 oneDNN
+
+`Bnb4BitLinear.cpp` 里的 `onednn_min_m_` 是**历史命名残留**：它控制的
+`shape_prefers_onednn` 分支实际走的是「BF16 反量化 + Aurex XMX GEMM」，不碰 dnnl。
+真正的 oneDNN 调用只有三处：
+
+| 位置 | 开关 | 默认 | 是否在热路径 |
+| --- | --- | --- | --- |
+| `QsaIndexerOps.cpp` 索引器块打分 `qsa_scores_dnnl_launch` | `AILA_QSA_SCORES_DNNL` | **true** | **是**，每层每 chunk |
+| `AttentionOps.cpp` QSA 注意力 `attention_prefill_qsa_dnnl` | `AILA_QSA_PREFILL_DNNL_ATTN` | false | 否（关着） |
+| `QsaIndexerOps.cpp` select 的 dnnl 变体 | 同上分支 | false | 否（走 radix） |
+
+也就是说 oneDNN 只承担一件事：把 `Q[query, 4×128]` 与 `compressed_K[blocks, 128]`
+乘成块分数（4 个 head 在 K 维上复制展开，head 求和合并进单次 matmul）。
+
+### 12.2 A/B 实测
+
+| 场景 | oneDNN 打分开（默认） | 关（`AILA_QSA_SCORES_DNNL=0`） | 差异 |
+| --- | --- | --- | --- |
+| 128K（124842 token，maxNew 4） | 56.67s | **68.88s** | 关掉慢 21.5% |
+| 512K（511242 token，maxNew 8） | 305.45s | **509.78s** | 关掉慢 67% |
+
+关掉后落到 `AILA_QSA_FAST_BLOCK_SCORES` 的 SIMD 内核（8 block/工作组、SLM 驻留 Q、
+子组 shuffle 归约）。这个内核在 128K 还能勉强跟上，到 512K 就彻底塌了：
+1.67× 的差距说明它的**每 block 成本随上下文增长得比 oneDNN matmul 快得多**，
+正好和 `AILA_QSA_SCORES_DNNL` 注释里"6.6ms→4.8ms/tile"的早期结论同向，只是长上下文放大。
+
+### 12.3 结论与后续
+
+- **不要移除 oneDNN**。作者不用它是为了少一个依赖/CI 负担，不是因为慢；
+  在本机 Arc A770 + SYCL interop 下它是索引器打分的最优路径。
+- 打分路径本身没有"被 oneDNN 拖慢"的空间可挖：它用 m×n×k 的 bf16 matmul，
+  在 512K 时单次约 2.1–2.5ms/layer·chunk，约占 chunk 时间的 1–2%。
+- 唯一可继续压的细节：为合并 4 个 head 求和，每次调用都要重建
+  `b4 = replicated compressed_K`（512K 下 `n×512×bf16 ≈ 131MB` 写 + 读）。
+  如果改成按层增量追加（comp_k 只增不减），能省掉这部分重复搬运，
+  但按当前占比估计只值总时间的百分之几，优先级低于 MoE GEMM 与 stage。
+
+`EnvCatalog` 顺带补了 `AILA_QSA_SCORES_DNNL`(bool,1) 与 `AILA_QSA_SCORES_MQ`(bool,0)，
+以后可以直接用环境变量复现这条 A/B，不必改代码。
