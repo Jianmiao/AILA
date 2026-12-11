@@ -402,10 +402,10 @@ public:
     ModelFamily family() const override { return ModelFamily::Qwen4Exp; }
     uint64_t runtime_generation() const noexcept { return runtime_generation_; }
     uint64_t residency_generation() const noexcept {
-        return adaptive_cache_.ResidencyGeneration();
+        return expert_cache().ResidencyGeneration();
     }
     uint64_t descriptor_generation() const noexcept {
-        return adaptive_cache_.DescriptorGeneration();
+        return expert_cache().DescriptorGeneration();
     }
     uint64_t topology_generation() const noexcept { return topology_generation_; }
     int ResolvedKvResidentTokens() const noexcept {
@@ -560,8 +560,8 @@ public:
 
     const aila::Qwen4ExpHostArena& host_arena() const noexcept { return host_arena_; }
     aila::Qwen4ExpHostArena& host_arena() noexcept { return host_arena_; }
-    const aila::Qwen4ExpAdaptiveCache& adaptive_cache() const noexcept { return adaptive_cache_; }
-    aila::Qwen4ExpAdaptiveCache& adaptive_cache() noexcept { return adaptive_cache_; }
+    const aila::Qwen4ExpAdaptiveCache& adaptive_cache() const noexcept { return expert_cache(); }
+    aila::Qwen4ExpAdaptiveCache& adaptive_cache() noexcept { return expert_cache(); }
     bool HasResidentEmbedding() const noexcept { return embed_host_.valid() && resident_embedding_ != nullptr; }
     bool HasResidentPleShards() const noexcept { return ple_.has_resident_host_shards(); }
 
@@ -756,7 +756,11 @@ private:
     PleTicket ple_next_ticket_;
     aila::Qwen4ExpExpertExecutor expert_executor_;
     aila::Qwen4ExpHostArena host_arena_;
-    aila::Qwen4ExpAdaptiveCache adaptive_cache_;
+    // Layer split: one expert arena per device shard; the peer holds its layers resident.
+    aila::Qwen4ExpAdaptiveCache adaptive_caches_[2];
+    int active_cache_ = 0;
+    aila::Qwen4ExpAdaptiveCache& expert_cache() noexcept { return adaptive_caches_[active_cache_]; }
+    const aila::Qwen4ExpAdaptiveCache& expert_cache() const noexcept { return adaptive_caches_[active_cache_]; }
     std::unique_ptr<sycl::queue> copy_q_;
     int ping_pong_index_ = 0;
     void* resident_embedding_ = nullptr;

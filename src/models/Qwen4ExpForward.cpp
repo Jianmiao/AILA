@@ -894,7 +894,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     static std::array<std::array<int, 16>, 64> s_route_prev{};
     static std::array<uint8_t, 64> s_route_prev_valid{};
     uint64_t rr_slots = 0, rr_overlap = 0, rr_cold = 0, rr_cold_prev = 0;
-    const auto adaptive_stats0 = adaptive_cache_.Stats();
+    const auto adaptive_stats0 = expert_cache().Stats();
     aila::HeteroExecutionStats cold_stats0 = expert_executor_.stats();
 
     // AILA_PROFILE_Q4E_STAGES serializes after every stage; use for relative cost only.
@@ -1237,11 +1237,11 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         dev_mark(kDevRouter);
         auto bind_actual_route = [&] {
             if (s_route_replay_count && count == 1 && L >= 0 && L < 64 &&
-                adaptive_cache_.IsAllocated()) {
+                expert_cache().IsAllocated()) {
                 int cold = 0, cold_prev = 0, overlap = 0;
                 for (int k = 0; k < top_k; ++k) {
                     const int e = router_host_ids_[k];
-                    const bool is_cold = adaptive_cache_.GetSlot(L, e) < 0;
+                    const bool is_cold = expert_cache().GetSlot(L, e) < 0;
                     bool in_prev = false;
                     if (s_route_prev_valid[L]) {
                         for (int j = 0; j < top_k; ++j) {
@@ -1261,8 +1261,8 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         };
         auto wait_actual_route = [&] {
             const auto begin = prof_clock::now();
-            if (L == 0 && adaptive_cache_.HasPendingSwaps()) {
-                adaptive_cache_.CompletePendingSwaps();
+            if (L == 0 && expert_cache().HasPendingSwaps()) {
+                expert_cache().CompletePendingSwaps();
             }
             actual_route_event.wait_and_throw();
             if (fused_x_stagein) {
@@ -1280,7 +1280,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             s_route_before_shared && s_cpu_route_early && count == 1 && !is_prefill &&
             !options.decode_verification && !decodeHcReferenceForTest_ &&
             cfg_.num_experts_per_tok <= 16 && expert_executor_.cpu_overlap_enabled() &&
-            adaptive_cache_.IsAllocated() && host_arena_.NumLayers() > 0;
+            expert_cache().IsAllocated() && host_arena_.NumLayers() > 0;
         auto after_route = [&] {
             wait_actual_route();
             if (stagein_after_route)
@@ -1289,12 +1289,12 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             if (!(s_cpu_route_early && count == 1 && !is_prefill &&
                   !options.decode_verification && !decodeHcReferenceForTest_ &&
                   cfg_.num_experts_per_tok <= 16 && expert_executor_.cpu_overlap_enabled() &&
-                  adaptive_cache_.IsAllocated() && host_arena_.NumLayers() > 0)) return;
+                  expert_cache().IsAllocated() && host_arena_.NumLayers() > 0)) return;
             int miss_n = 0;
             std::array<int, 16> miss_ids{}, miss_ranks{};
             for (int k = 0; k < top_k; ++k) {
                 const int e = router_host_ids_[k];
-                if (adaptive_cache_.GetSlot(L, e) < 0) {
+                if (expert_cache().GetSlot(L, e) < 0) {
                     miss_ids[miss_n] = e;
                     miss_ranks[miss_n] = k;
                     ++miss_n;
@@ -1361,14 +1361,14 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             after_route();
         }
         stage(kStageRouter);
-        if (adaptive_cache_.IsAllocated()) {
-            const uint64_t misses_before_moe = static_cast<uint64_t>(adaptive_cache_.Stats().cache_misses);
+        if (expert_cache().IsAllocated()) {
+            const uint64_t misses_before_moe = static_cast<uint64_t>(expert_cache().Stats().cache_misses);
             if (count > 4) {
                 RunAdaptivePrefill(ctx, L, s_fuse_shared, count);
             } else {
                 RunResidentDecode(ctx, L, s_fuse_shared, count, options.decode_verification);
             }
-            const uint64_t misses_after_moe = static_cast<uint64_t>(adaptive_cache_.Stats().cache_misses);
+            const uint64_t misses_after_moe = static_cast<uint64_t>(expert_cache().Stats().cache_misses);
             if (misses_after_moe > misses_before_moe) {
                 session.consecutive_no_miss_layers_ = 0;
             } else {
@@ -1422,7 +1422,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     bool run_adaptive_swap_now = false;
     int adaptive_max_swaps = 4;
     const bool end_of_prefill = is_prefill && (options.need_logits || (options.prefill_remaining == 1 && options.next_prefill_count == 1)) && count > 4;
-    if (adaptive_cache_.IsAllocated() && cold_epoch_enabled_) {
+    if (expert_cache().IsAllocated() && cold_epoch_enabled_) {
         static const int s_adaptive_swap_freq = aila::env::read_int_raw("AILA_Q4E_ADAPTIVE_SWAP_FREQ", 8);
         static const int s_max_swaps = aila::env::read_int_raw("AILA_Q4E_MAX_SWAPS", 4);
         static const int s_swap_min_pos = aila::env::read_int_raw("AILA_Q4E_ADAPTIVE_SWAP_MIN_POS", 48);
@@ -1459,20 +1459,20 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             pending_adaptive_max_swaps_ = adaptive_max_swaps;
         } else {
             static const int s_max_per_layer = std::max(1, aila::env::read_int_raw("AILA_Q4E_MAX_SWAPS_PER_LAYER", 2));
-            auto swap_plans = adaptive_cache_.PlanSwaps(s_max_per_layer, adaptive_max_swaps);
+            auto swap_plans = expert_cache().PlanSwaps(s_max_per_layer, adaptive_max_swaps);
             if (!swap_plans.empty()) {
                 sycl::queue& dma_q = copy_q_ ? *copy_q_ : ctx.queue();
                 if (copy_q_) {
-                    adaptive_cache_.BeginSwapsAsync(host_arena_, dma_q, swap_plans, direct_arena_stage_);
-                    if (!s_dump_dir.empty()) adaptive_cache_.CompletePendingSwaps();
+                    expert_cache().BeginSwapsAsync(host_arena_, dma_q, swap_plans, direct_arena_stage_);
+                    if (!s_dump_dir.empty()) expert_cache().CompletePendingSwaps();
                 } else {
-                    adaptive_cache_.ExecuteSwapsAsync(host_arena_, dma_q, swap_plans, direct_arena_stage_);
+                    expert_cache().ExecuteSwapsAsync(host_arena_, dma_q, swap_plans, direct_arena_stage_);
                 }
             }
             static const bool s_adaptive_swap_decay =
                 aila::env::read_flag("AILA_Q4E_ADAPTIVE_SWAP_DECAY", true);
             if (s_adaptive_swap_decay) {
-                adaptive_cache_.Decay(end_of_prefill ? 0.50f : 0.85f);
+                expert_cache().Decay(end_of_prefill ? 0.50f : 0.85f);
             }
         }
     }
@@ -1570,7 +1570,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
     }
     if (s_work_summary) {
-        const auto& a = adaptive_cache_.Stats();
+        const auto& a = expert_cache().Stats();
         const auto& c = expert_executor_.stats();
         // These are coordinator/CPU intervals, never an additive GPU profile.
         // This summary itself adds no queue wait; the dev_events arm above is
@@ -1617,8 +1617,8 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                                      : 0.0,
                           (a.cold_bytes_transferred - adaptive_stats0.cold_bytes_transferred) /
                               1048576.0,
-                          adaptive_cache_.StagingBanks(),
-                          adaptive_cache_.StagingSlotsPerBuffer());
+                          expert_cache().StagingBanks(),
+                          expert_cache().StagingSlotsPerBuffer());
         }
         // The HC submit/gap block leads the message: the line is truncated at
         // ~1025 chars, and hc_submit_down/up n/min/max must survive the cut.
@@ -1708,7 +1708,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     }
     if (s_profile) {
         ctx.synchronize();
-        const auto& as = adaptive_cache_.Stats();
+        const auto& as = expert_cache().Stats();
         AILA_LOG_INFO("[Q4E Adaptive Profile] pos=%d count=%d total=%.2fms router_sync=%.2fms hits=%llu misses=%llu staged=%llu DMA=%.1fMB logits=%d",
                       start_pos, count, prof_ms(prof_t0, prof_clock::now()),
                       prof_router_sync_ms,

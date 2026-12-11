@@ -86,7 +86,7 @@ Qwen4ExpBnb4Backend::~Qwen4ExpBnb4Backend() {
         try { copy_q_->wait(); } catch (...) {}
         copy_q_.reset();
     }
-    adaptive_cache_.Release();
+    expert_cache().Release();
     host_arena_.Release();
     if (resident_embedding_) {
         if (resident_embedding_large_pages_) {
@@ -949,7 +949,7 @@ bool Qwen4ExpBnb4Backend::load(
         }
     }
     load_mark("weights+embedding prep (before adaptive allocate)");
-    if (!adaptive_cache_.Allocate(CX(),cache_cfg,error_message)) return false;
+    if (!expert_cache().Allocate(CX(),cache_cfg,error_message)) return false;
     if (kv_stream_plan.enabled && auto_vram_ceiling > 0 &&
         aila::env::read_string("AILA_Q4E_KV_RESIDENT_TOKENS", "").empty()) {
         const size_t committed = CX().current_allocated_bytes() + auto_non_kv_reserve;
@@ -966,22 +966,48 @@ bool Qwen4ExpBnb4Backend::load(
             auto_plan.residentTokens, auto_plan.slotCount,
             auto_kv_bytes / (1024.0 * 1024.0));
     }
-    auto gpu_owners=adaptive_cache_.InitializeResidency(
+    auto gpu_owners=expert_cache().InitializeResidency(
         profile_hotset ? &initial_ranked_profile : nullptr);
+    // Layer split: the peer arena holds every expert of its own layers resident,
+    // so it never swaps and needs no host staging of its own.
+    std::vector<uint8_t*> peer_owners;
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr) {
+        aila::AdaptiveCacheConfig peer_cfg = cache_cfg;
+        const int peer_layer_count = cfg_.num_hidden_layers - layer_split_at_;
+        peer_cfg.num_gpu_slots = std::min(total_model_experts, peer_layer_count * cfg_.num_experts);
+        active_cache_ = 1;
+        if (!expert_cache().Allocate(*peer_ctx_, peer_cfg, error_message)) {
+            active_cache_ = 0;
+            return false;
+        }
+        std::vector<std::pair<int,int>> peer_profile;
+        peer_profile.reserve(static_cast<size_t>(peer_cfg.num_gpu_slots));
+        for (int pl = layer_split_at_; pl < cfg_.num_hidden_layers; ++pl)
+            for (int pe = 0; pe < cfg_.num_experts; ++pe)
+                peer_profile.emplace_back(pl, pe);
+        peer_owners = expert_cache().InitializeResidency(&peer_profile);
+        active_cache_ = 0;
+        AILA_LOG_INFO("[LayerSplit] peer expert arena: layers=%d slots=%d",
+                      peer_layer_count, peer_cfg.num_gpu_slots);
+    }
     load_mark("adaptive_cache.Allocate+InitializeResidency");
     aila::HostArenaConfig arena_cfg;
     arena_cfg.num_layers=cfg_.num_hidden_layers; arena_cfg.num_experts_per_layer=cfg_.num_experts;
     arena_cfg.hidden_size=hidden_size_; arena_cfg.moe_intermediate_size=cfg_.moe_intermediate_size;
+    if (!peer_owners.empty()) {
+        for (size_t ok = 0; ok < peer_owners.size(); ++ok)
+            if (peer_owners[ok] != nullptr && gpu_owners[ok] == nullptr) gpu_owners[ok] = peer_owners[ok];
+    }
     if (!host_arena_.Allocate(CX(),arena_cfg,error_message,gpu_owners)) return false;
     load_mark("host_arena.Allocate");
     AILA_LOG_INFO("[Qwen4Exp] Loading native RAM complement: %zu experts, %.2f GiB; GPU-only experts=%d",
-        host_arena_.ResidentExperts(),host_arena_.TotalAllocatedBytes()/double(1ULL<<30),adaptive_cache_.NumGpuSlots());
+        host_arena_.ResidentExperts(),host_arena_.TotalAllocatedBytes()/double(1ULL<<30),expert_cache().NumGpuSlots());
     if (!host_arena_.LoadFromModelWeights(weights,error_message)) return false;
     load_mark("host_arena.LoadFromModelWeights");
     if (ple_.maybe_offload_shards_to_host_ram()) {
         load_mark("ple.offload_shards_to_host_ram");
     }
-    adaptive_cache_.FinishInitialLoad(CX().queue());
+    expert_cache().FinishInitialLoad(CX().queue());
     load_mark("FinishInitialLoad");
     copy_q_=std::make_unique<sycl::queue>(CX().queue().get_context(),CX().queue().get_device(),
         [](sycl::exception_list exceptions) noexcept {
@@ -1000,7 +1026,7 @@ bool Qwen4ExpBnb4Backend::load(
     prefill_unique_.reserve(cfg_.num_experts);
     adaptive_prefill_slots_.resize(cfg_.num_experts);
     AILA_LOG_INFO("[Qwen4Exp] Adaptive residency ready: expert_mmap_fallback=0 small_host_staging_mib=%.1f",
-        adaptive_cache_.TotalStagingBytes()/double(1ULL<<20));
+        expert_cache().TotalStagingBytes()/double(1ULL<<20));
 
     ensure_runtime_buffers(CX(), 1);
     load_mark("runtime buffers (ensure_runtime_buffers)");
@@ -1054,9 +1080,9 @@ bool Qwen4ExpBnb4Backend::load(
                   cfg_.num_hidden_layers, hidden_size_, cfg_.num_experts, cfg_.num_experts_per_tok, max_seq_len_);
     AILA_LOG_DEBUG("[Q4E ExecutionConfig] chunk=%d native_ram_mib=%.1f slots=%d dense_xmx=%d direct_io=%d phase_scratch=%d staging_experts=%d checkpoint=%s attn_tile=%d compact_acts=%d",
         aila::env::read_int("AILA_Q35_PREFILL_CHUNK", 8192),
-        (host_arena_.TotalAllocatedBytes() + (resident_embedding_ ? aila::memory::LargePageAllocationSize(embed_host_.bytes) : 0)) / double(1ULL<<20), adaptive_cache_.NumGpuSlots(),
+        (host_arena_.TotalAllocatedBytes() + (resident_embedding_ ? aila::memory::LargePageAllocationSize(embed_host_.bytes) : 0)) / double(1ULL<<20), expert_cache().NumGpuSlots(),
         int(s_dense_xmx), int(s_direct_io), int(aila::env::read_flag("AILA_Q4E_PHASE_SCRATCH", true)),
-        adaptive_cache_.StagingSlotsPerBuffer(),
+        expert_cache().StagingSlotsPerBuffer(),
         aila::env::read_string("AILA_Q4E_INLINE_CHECKPOINT", "1").c_str(), prefill_attention_tile_, moe_compact_tile_);
     return true;
 }
@@ -1569,7 +1595,7 @@ void Qwen4ExpBnb4Backend::WarmupPrefillKernels(Context& ctx) {
 
         // 2. Expert-XMX prefill chunk (AILA_Q4E_PREFILL_EXPERT_XMX).
         if (prefill_expert_xmx_ && xmx_scratch_.impl != nullptr &&
-            adaptive_cache_.IsAllocated() && xmx_plan_dev_[0] != nullptr &&
+            expert_cache().IsAllocated() && xmx_plan_dev_[0] != nullptr &&
             host_arena_.IsAllocated()) {
             const int warm_top_k = 1;
             const int rows_per_band = 192;
@@ -1583,7 +1609,7 @@ void Qwen4ExpBnb4Backend::WarmupPrefillKernels(Context& ctx) {
             int warm_slot = -1;
             for (int l = 0; l < static_cast<int>(layers_.size()) && warm_slot < 0; ++l) {
                 for (int e = 0; e < cfg_.num_experts; ++e) {
-                    const int slot = adaptive_cache_.GetSlot(l, e);
+                    const int slot = expert_cache().GetSlot(l, e);
                     if (slot >= 0) { warm_layer = l; warm_slot = slot; break; }
                 }
             }
@@ -1600,7 +1626,7 @@ void Qwen4ExpBnb4Backend::WarmupPrefillKernels(Context& ctx) {
                 plan_bases[1] = 1;
                 plan_tokens[0] = 0;
                 plan_ranks[0] = 0;
-                plan_slots[0] = adaptive_cache_.GetResidentSlotDev(
+                plan_slots[0] = expert_cache().GetResidentSlotDev(
                     warm_slot, &host_arena_.GetLayerNestedMetadata(warm_layer));
                 ctx.queue().memcpy(xmx_plan_dev_[0], plan_host, plan_bytes);
                 ops::MoeExpertXmxChunk chunk{};

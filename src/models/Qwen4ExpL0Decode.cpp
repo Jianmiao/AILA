@@ -217,8 +217,8 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
         cfg_.indexer_kv_heads != 1 || cfg_.indexer_head_dim != 128 ||
         cfg_.num_experts_per_tok < 1 ||
         cfg_.num_experts_per_tok * rows > Qwen4ExpL0DecodePlan::kMaxTopK || !head_l0_ok ||
-        !adaptive_cache_.IsAllocated() || !adaptive_cache_.DeviceSlotTable() ||
-        adaptive_cache_.NumGpuSlots() <= 0 ||
+        !expert_cache().IsAllocated() || !expert_cache().DeviceSlotTable() ||
+        expert_cache().NumGpuSlots() <= 0 ||
         !embed_host_.valid() || !embed_host_rows_ || !router_host_ids_ ||
         !router_host_weights_ || !esimd_moe_slots_host_ || !esimd_moe_ranks_host_ ||
         !esimd_moe_tokens_host_ || !esimd_moe_r2r_host_ || !esimd_moe_weights_host_) {
@@ -318,7 +318,7 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
     plan->session_capacity = session.Capacity();
     plan->rows = rows;
     plan->num_full_layers = num_full;
-    plan->num_resident_slots = adaptive_cache_.NumGpuSlots();
+    plan->num_resident_slots = expert_cache().NumGpuSlots();
     plan->sdpa_split = 64;
     plan->lm_head_q8 = lmHeadQ8Enabled_;
     plan->lm_head_nf4 = lmHeadNf4Enabled_;
@@ -368,7 +368,7 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
     plan->linear_inputs_ptr = (rows > 1) ? verification_linear_inputs_for_test_ : nullptr;
     plan->dflash2_aux_ptr = (rows > 1) ? dflash2_capture_.aux_hidden_concat_dev : nullptr;
     plan->dflash2_linear_ptr = (rows > 1) ? dflash2_capture_.linear_inputs_dev : nullptr;
-    plan->slot_table_dev_ptr = adaptive_cache_.DeviceSlotTable();
+    plan->slot_table_dev_ptr = expert_cache().DeviceSlotTable();
     plan->qsa_scores_ptr = sparse_phase ? buf().qsa_tile_block_scores.data() : nullptr;
     plan->qsa_active_ptr = sparse_phase ? buf().qsa_tile_active_blocks.data() : nullptr;
     plan->qsa_resolved_ptr = any_kv_stream ? buf().qsa_resolved_blocks.data() : nullptr;
@@ -593,7 +593,7 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
         const auto& layer = layers_[L];
         const auto& nested_meta = host_arena_.GetLayerNestedMetadata(L);
         const int32_t* layer_slot_map =
-            adaptive_cache_.DeviceSlotTable() + static_cast<size_t>(L) * cfg_.num_experts;
+            expert_cache().DeviceSlotTable() + static_cast<size_t>(L) * cfg_.num_experts;
 
         append_hc_l0(actx, cl, layer.mlp_hc, buf(),
                      buf().y.data_as<bf16>(), buf().hc_inject_f32.data_as<float>(),
@@ -1071,7 +1071,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         decodeHcReferenceForTest_ || gpuNf4Q8ReferenceForTest_ ||
         component_profile_active_for_test_ || resident_probe_ != nullptr ||
         session.HasVisionOrMrope() ||
-        session.graph_gdn_state_enabled_ || !adaptive_cache_.IsAllocated() ||
+        session.graph_gdn_state_enabled_ || !expert_cache().IsAllocated() ||
         host_arena_.NumLayers() <= 0 || (!lmHeadQ8Enabled_ && !lmHeadNf4Enabled_) || !embed_host_.valid()) {
         return false;
     }
@@ -1146,8 +1146,8 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         (!plan_slot->ple_l0_enabled || (plan_slot->ple_conv_state_ptr == session.ple_state_.conv_state.data() &&
                                         plan_slot->ple_workspace_gen == ple_.workspace_generation() &&
                                         !session.ple_state_.conv_head_dev.valid())) &&
-        plan_slot->num_resident_slots == adaptive_cache_.NumGpuSlots() &&
-        plan_slot->slot_table_dev_ptr == adaptive_cache_.DeviceSlotTable() &&
+        plan_slot->num_resident_slots == expert_cache().NumGpuSlots() &&
+        plan_slot->slot_table_dev_ptr == expert_cache().DeviceSlotTable() &&
         plan_slot->hidden4_ptr == buf().hidden4.data() &&
         plan_slot->x_ptr == buf().x.data() &&
         plan_slot->y_ptr == buf().y.data() &&
@@ -1184,7 +1184,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         return std::chrono::duration<double, std::milli>(b - a).count();
     };
     const auto prof_t0 = prof_clock::now();
-    const auto adaptive_stats0 = adaptive_cache_.Stats();
+    const auto adaptive_stats0 = expert_cache().Stats();
     const auto cold_stats0 = expert_executor_.stats();
     double prof_router_sync_ms = 0.0;
     double prof_ple_ms = 0.0;
@@ -1232,19 +1232,19 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
 
     // Complete any background adaptive swaps on copy_q_ BEFORE submitting layer_cl[0], because
     // layer_cl[0] now executes device-routed resident MoE experts directly from slot_table_dev_.
-    if (adaptive_cache_.HasPendingSwaps()) {
-        adaptive_cache_.CompletePendingSwaps();
+    if (expert_cache().HasPendingSwaps()) {
+        expert_cache().CompletePendingSwaps();
     }
     bool need_sync_slots = false;
-    const uint64_t cur_desc_gen = adaptive_cache_.DescriptorGeneration();
+    const uint64_t cur_desc_gen = expert_cache().DescriptorGeneration();
     if (plan.resident_desc_gen != cur_desc_gen) {
         static_assert(sizeof(aurex::MoeNf4NestedSlotDesc) == sizeof(ops::MoeExpertSlotDev),
                       "MoeNf4NestedSlotDesc layout mismatch");
         for (int s = 0; s < plan.num_resident_slots; ++s) {
-            const auto entry = adaptive_cache_.GetResidentEntry(s);
+            const auto entry = expert_cache().GetResidentEntry(s);
             if (entry.layer >= 0 && entry.expert_id >= 0) {
                 const auto& meta = host_arena_.GetLayerNestedMetadata(entry.layer);
-                const auto dev = adaptive_cache_.GetResidentSlotDev(s, &meta);
+                const auto dev = expert_cache().GetResidentSlotDev(s, &meta);
                 std::memcpy(&plan.h_resident_slots[s], &dev, sizeof(dev));
             } else {
                 plan.h_resident_slots[s] = aurex::MoeNf4NestedSlotDesc{};
@@ -1397,7 +1397,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
             const int* r_ids = router_host_ids_ + r * top_k;
             for (int k = 0; k < top_k; ++k) {
                 const int exp_id = r_ids[k];
-                const int slot = adaptive_cache_.GetSlot(L, exp_id);
+                const int slot = expert_cache().GetSlot(L, exp_id);
                 if (slot < 0) {
                     const int m = row_miss_count[r]++;
                     row_miss_experts[r][m] = exp_id;
@@ -1406,7 +1406,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
                 }
             }
             if (cold_epoch_enabled_) {
-                adaptive_cache_.ObserveRouting(L, r_ids, top_k, 1.0f);
+                expert_cache().ObserveRouting(L, r_ids, top_k, 1.0f);
             }
             if (export_enabled_ && cold_epoch_enabled_) {
                 export_policy_.Observe(L, r_ids, 1, top_k, false);
@@ -1513,7 +1513,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         StagingBatch staging{};
         if (gpu_cold_count > 0) {
             sycl::queue& dma_q = copy_q_ ? *copy_q_ : ctx.queue();
-            staging = adaptive_cache_.StageColdExpertsAsync(
+            staging = expert_cache().StageColdExpertsAsync(
                 host_arena_, dma_q, L, gpu_cold_experts.data(), gpu_cold_count,
                 ping_pong_index_, &expert_executor_, direct_stage_for_row);
             ping_pong_index_ ^= 1;
@@ -1530,7 +1530,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
             auto* dst_ranks = esimd_moe_ranks_host_ + bank;
             auto* dst_tokens = esimd_moe_tokens_host_ + bank;
             for (int i = 0; i < staging.count; ++i) {
-                const auto dev = adaptive_cache_.GetStagingSlotDev(
+                const auto dev = expert_cache().GetStagingSlotDev(
                     staging.ping_pong_index, staging.staging_slots[i], &nested_meta);
                 std::memcpy(&dst_slots[i], &dev, sizeof(dev));
                 dst_ranks[i] = gpu_cold_ranks[i];
@@ -1607,7 +1607,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         } else if (staging.count > 0) {
             l0_check(zeCommandQueueExecuteCommandLists(comp_q, 1, &plan.acc_cl[L], nullptr), "exec acc_cl[L] staging");
             l0_check(zeCommandQueueSynchronize(comp_q, UINT64_MAX), "sync staging acc_cl");
-            adaptive_cache_.RecordStagingConsumer(staging.ping_pong_index, sycl::event{});
+            expert_cache().RecordStagingConsumer(staging.ping_pong_index, sycl::event{});
             if (L == 0) {
                 const auto t_ple0 = s_work_summary ? prof_clock::now() : prof_clock::time_point{};
                 if (plan.ple_l0_enabled) {
@@ -1706,7 +1706,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     // 5. Adaptive hotset swap (runs asynchronously on copy_q_ while host samples next token).
     bool run_adaptive_swap_now = false;
     int adaptive_max_swaps = 4;
-    if (adaptive_cache_.IsAllocated() && cold_epoch_enabled_) {
+    if (expert_cache().IsAllocated() && cold_epoch_enabled_) {
         static const int s_adaptive_swap_freq = aila::env::read_int_raw("AILA_Q4E_ADAPTIVE_SWAP_FREQ", 8);
         static const int s_max_swaps = aila::env::read_int_raw("AILA_Q4E_MAX_SWAPS", 4);
         static const int s_swap_min_pos = aila::env::read_int_raw("AILA_Q4E_ADAPTIVE_SWAP_MIN_POS", 48);
@@ -1722,18 +1722,18 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
             pending_adaptive_max_swaps_ = adaptive_max_swaps;
         } else {
             static const int s_max_per_layer = std::max(1, aila::env::read_int_raw("AILA_Q4E_MAX_SWAPS_PER_LAYER", 2));
-            auto swap_plans = adaptive_cache_.PlanSwaps(s_max_per_layer, adaptive_max_swaps);
+            auto swap_plans = expert_cache().PlanSwaps(s_max_per_layer, adaptive_max_swaps);
             if (!swap_plans.empty()) {
                 sycl::queue& dma_q = copy_q_ ? *copy_q_ : ctx.queue();
                 if (copy_q_) {
-                    adaptive_cache_.BeginSwapsAsync(host_arena_, dma_q, swap_plans, direct_arena_stage_);
+                    expert_cache().BeginSwapsAsync(host_arena_, dma_q, swap_plans, direct_arena_stage_);
                 } else {
-                    adaptive_cache_.ExecuteSwapsAsync(host_arena_, dma_q, swap_plans, direct_arena_stage_);
+                    expert_cache().ExecuteSwapsAsync(host_arena_, dma_q, swap_plans, direct_arena_stage_);
                 }
             }
             static const bool s_adaptive_swap_decay = aila::env::read_flag("AILA_Q4E_ADAPTIVE_SWAP_DECAY", true);
             if (s_adaptive_swap_decay) {
-                adaptive_cache_.Decay(0.85f);
+                expert_cache().Decay(0.85f);
             }
         }
     }
@@ -1752,7 +1752,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     last_forward_was_l0_ = (count == 1 && !used_sycl_tail);
 
     if (s_work_summary) {
-        const auto& a = adaptive_cache_.Stats();
+        const auto& a = expert_cache().Stats();
         const auto& c = expert_executor_.stats();
         const double submitted_ms_now = prof_ms(prof_t0, prof_clock::now());
         AILA_LOG_INFO("[Q4E AdaptiveWork] pos=%d count=%d ple_reused=0 "
