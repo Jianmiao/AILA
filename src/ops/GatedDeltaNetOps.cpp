@@ -1,5 +1,6 @@
 #include "GatedDeltaNetOps.hpp"
 #include "utils/EnvUtils.hpp"
+#include "profile/Profiling.hpp"
 #include <aurex/aurex.hpp>
 
 namespace ops {
@@ -130,6 +131,12 @@ void run_linear_delta_decode_gpu_impl(
     const int head_v_dim = geom.head_v_dim;
     const int kernel = geom.kernel;
     const int conv_rows = geom.conv_rows;
+    static const bool s_geom_trace = aila::env::read_flag("AILA_Q4E_GDN_TRACE", false);
+    if (s_geom_trace) {
+        AILA_LOG_INFO("[GdnGeom] decode q_heads=%d v_heads=%d hk=%d hv=%d kernel=%d conv=%d state=%p",
+                      q_heads, num_heads, head_k_dim, head_v_dim, kernel, conv_rows,
+                      static_cast<void*>(state.state));
+    }
     const bool use_device_conv_head = state.conv_head_dev != nullptr && conv_rows > 0;
     const int conv_head = use_device_conv_head
         ? 0
@@ -644,10 +651,12 @@ void run_linear_delta_prefill_gpu_batched_impl(
     const bf16* dt_bias_ptr = weights.dt_bias;
 
     static const bool s_gqa_fastpath_cached = aila::env::read_flag("AILA_Q35_EXPERIMENTAL_GQA_FASTPATH", false);
+    static const bool s_gdn_gqa_fastpath_ok = aila::env::read_flag("AILA_Q4E_GDN_GQA_FASTPATH", true);
     bool experimental_gqa_fastpath = s_gqa_fastpath_cached;
     bool default_grouped_fastpath = supports_default_grouped_linear_delta_fastpath(
         q_heads, num_heads, head_k_dim, head_v_dim, kernel, conv_rows);
-    bool allow_grouped_fastpath = experimental_gqa_fastpath || default_grouped_fastpath;
+    bool allow_grouped_fastpath =
+        (experimental_gqa_fastpath || default_grouped_fastpath) && s_gdn_gqa_fastpath_ok;
 
     if (supports_linear_delta_gqa_fastpath(q_heads, num_heads, head_k_dim, head_v_dim, kernel, conv_rows,
                                            allow_grouped_fastpath)) {
@@ -954,6 +963,7 @@ void run_linear_delta_prefill_gpu_batched_impl(
     }
 
     // Fallback: per-token iteration for non-standard shapes
+    static const bool s_gdn_trace = aila::env::read_flag("AILA_Q4E_GDN_TRACE", false);
     if (state_in_override && state_in_override != state.state) {
         ctx.queue().memcpy(state.state, state_in_override,
                            static_cast<size_t>(num_heads) * head_k_dim * head_v_dim * sizeof(float));
@@ -967,6 +977,10 @@ void run_linear_delta_prefill_gpu_batched_impl(
         bf16* out_view = out_ptr + static_cast<size_t>(t) * kv_dim;
         run_linear_delta_decode_gpu_impl<Act>(ctx, geom, weights, state,
                                              qkv_view, z_view, a_view, b_view, out_view);
+        if (s_gdn_trace) {
+            ctx.queue().wait_and_throw();
+            AILA_LOG_INFO("[GdnTrace] tok=%d/%d heads=%d q_heads=%d ok", t, seq_len, num_heads, q_heads);
+        }
     }
 }
 
@@ -979,6 +993,12 @@ void run_linear_delta_prefill_gpu_batched(
     bf16* out_ptr,
     int seq_len, bool decode_order, bool force_prefetch, bool defer_grouped_history,
     const float* state_in_override) {
+    static const bool s_geom_trace = aila::env::read_flag("AILA_Q4E_GDN_TRACE", false);
+    if (s_geom_trace) {
+        AILA_LOG_INFO("[GdnGeom] prefill seq=%d q_heads=%d v_heads=%d hk=%d hv=%d kernel=%d conv=%d state=%p",
+                      seq_len, geom.q_heads, geom.v_heads, geom.head_k_dim, geom.head_v_dim,
+                      geom.kernel, geom.conv_rows, static_cast<void*>(state.state));
+    }
     if (decode_order && seq_len >= 1 && seq_len <= 4) {
         if (state_in_override && state_in_override != state.state) {
             ctx.queue().memcpy(state.state, state_in_override,

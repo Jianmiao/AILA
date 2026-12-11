@@ -1,6 +1,7 @@
 #include "GdnChunkOps.hpp"
 #include "core/AurexBridge.hpp"
 #include "utils/EnvUtils.hpp"
+#include "profile/Profiling.hpp"
 #include <algorithm>
 #include <sycl/sycl.hpp>
 
@@ -220,7 +221,15 @@ bool try_linear_delta_prefill_chunked(Context& ctx,const DeltaNetGeometry& g,
        !input || !output || !state.state || !state.conv_state || !w.conv_weight || !w.norm_weight || !w.a_log || !w.dt_bias)
         return false;
     const int head=((state.conv_head%3)+3)%3;
+    static const bool s_step_trace = aila::env::read_flag("AILA_Q4E_GDN_TRACE", false);
+    auto step=[&](const char* what) {
+        if (!s_step_trace) return;
+        ctx.queue().wait_and_throw();
+        ::aila::log(::aila::LogLevel::Info, "[GdnChunk] %s ok count=%d heads=%d state=%p", what, count,
+                    g.v_heads, static_cast<void*>(state.state));
+    };
     prepare_inputs(ctx,g,w,state.conv_state,head,input,s.prepared.data_as<float>(),count);
+    step("prepare");
     // AILA_Q4E_GDN_FUSED_SCAN=0 restores the per-chunk solve_chunk/product_f32
     // launches, which is the A/B arm for this kernel. Read per call (not cached)
     // so a test can flip it inside one process. Mode 2 keeps the XMX product and
@@ -228,6 +237,7 @@ bool try_linear_delta_prefill_chunked(Context& ctx,const DeltaNetGeometry& g,
     const bool s_fused_scan=aila::env::read_flag("AILA_Q4E_GDN_FUSED_SCAN",true);
     if(s_fused_scan) {
         chunk_scan(ctx,s.prepared.data_as<float>(),state.state,s.raw.data_as<float>(),g.v_heads,count,xmx);
+        step("scan");
     } else {
         for(int start=0;start<count;start+=T) {
             const int n=std::min(T,count-start);
@@ -238,7 +248,9 @@ bool try_linear_delta_prefill_chunked(Context& ctx,const DeltaNetGeometry& g,
         }
     }
     commit_linear_conv_history(ctx,input,g.all_dim,state.conv_state,g.qkv_dim,3,head,count);
+    step("history");
     finish(ctx,g,w,input,s.raw.data_as<float>(),output,count);
+    step("finish");
     state.conv_head=(head+count)%3; state.device_state_dirty=true;
     return true;
 }

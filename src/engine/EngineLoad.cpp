@@ -28,16 +28,35 @@ bool InferenceEngine::init(const std::string& model_dir, int max_seq_len,
                 AILA_LOG_WARN("[TP] AILA_TP_ATTN 已打开，但只枚举到 %zu 张 GPU，回退单卡",
                               tp_devices.size());
             } else {
-                sycl::context shared_context(tp_devices);
-                ctx_ = std::make_unique<Context>(nullptr, profile_cold_device,
-                                                 shared_context, tp_devices[0]);
-                tp_peer_ = std::make_unique<Context>(nullptr, false,
-                                                     shared_context, tp_devices[1]);
-                tp_group_ = std::make_unique<TpGroup>(*ctx_, *tp_peer_);
-                AILA_LOG_INFO("[TP] 双卡就绪: primary=%s peer=%s 中转块=%zu MB",
-                              TpGroup::describe_device(tp_devices[0]).c_str(),
-                              TpGroup::describe_device(tp_devices[1]).c_str(),
-                              tp_group_->chunk_bytes() >> 20);
+                // 层切走两张卡各自的单设备 context：L0 的多设备 context 下，
+                // 主卡上 GDN（2 个 KV head）的内核会直接把 GPU 打到固件复位
+                // （UR_RESULT_ERROR_DEVICE_LOST，GSCx64 成对事件）。
+                const bool layer_split_mode =
+                    aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0;
+                if (layer_split_mode) {
+                    sycl::context primary_context(tp_devices[0]);
+                    sycl::context peer_only_context(tp_devices[1]);
+                    ctx_ = std::make_unique<Context>(nullptr, profile_cold_device,
+                                                     primary_context, tp_devices[0]);
+                    tp_peer_ = std::make_unique<Context>(nullptr, false,
+                                                         peer_only_context, tp_devices[1]);
+                    tp_group_ = std::make_unique<TpGroup>(*ctx_, *tp_peer_, 8u << 20, true);
+                    AILA_LOG_INFO("[LayerSplit] 两张卡各自独立 context: primary=%s peer=%s 中转块=%zu MB",
+                                  TpGroup::describe_device(tp_devices[0]).c_str(),
+                                  TpGroup::describe_device(tp_devices[1]).c_str(),
+                                  tp_group_->chunk_bytes() >> 20);
+                } else {
+                    sycl::context shared_context(tp_devices);
+                    ctx_ = std::make_unique<Context>(nullptr, profile_cold_device,
+                                                     shared_context, tp_devices[0]);
+                    tp_peer_ = std::make_unique<Context>(nullptr, false,
+                                                         shared_context, tp_devices[1]);
+                    tp_group_ = std::make_unique<TpGroup>(*ctx_, *tp_peer_);
+                    AILA_LOG_INFO("[TP] 双卡就绪: primary=%s peer=%s 中转块=%zu MB",
+                                  TpGroup::describe_device(tp_devices[0]).c_str(),
+                                  TpGroup::describe_device(tp_devices[1]).c_str(),
+                                  tp_group_->chunk_bytes() >> 20);
+                }
             }
         }
 

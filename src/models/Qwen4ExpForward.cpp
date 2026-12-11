@@ -1038,11 +1038,14 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     static const bool s_qsa_block_native = aila::env::read_flag("AILA_QSA_BLOCK_NATIVE", true);
 
     // 2. 48 Transformer Layers
+    static const bool s_peer_exec = aila::env::read_int("AILA_Q4E_PEER_EXEC", 1) != 0;
+    const bool layer_split_live = layer_split_at_ > 0 && peer_ctx_ != nullptr && s_peer_exec;
     for (int L = 0; L < cfg_.num_hidden_layers; ++L) {
         auto& layer = layers_[L];
         auto& cache = session.layerCaches_[L];
         // Layer split: hand the running activation to the peer device once.
-        if (layer_split_at_ > 0 && peer_ctx_ != nullptr && L == layer_split_at_) {
+        if (layer_split_live && L == layer_split_at_) {
+            complete_deferred_cpu_join();
             pending_mlp.Materialize();
             ctx.synchronize();
             const size_t hc_bytes = size_t(count) * hc_hidden_stride * sizeof(bf16);
@@ -1052,6 +1055,10 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             hidden4_ptr = static_cast<bf16*>(buf().hidden4.data());
             AILA_LOG_INFO("[LayerSplit] prefill handed to peer at L=%d bytes=%zu", L, hc_bytes);
         }
+        // Layer split: layers owned by the peer shard must launch their kernels
+        // on the peer device queue; every buffer they touch lives on that device.
+        Context& lctx = (layer_split_live && L >= layer_split_at_) ? *peer_ctx_ : ctx;
+        if (layer_split_at_ > 0) AILA_LOG_INFO("[LayerSplit] enter L=%d shard=%d count=%d", L, active_shard_, count);
         if (!s_dump_dir.empty() || s_stages || dev_trace ||
             (!layer.is_linear && (start_pos + count) > 2051 &&
              (!s_qsa_block_native || count > 4 || verify_rows_alignment_))) {
@@ -1067,11 +1074,11 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             pending_mlp.Materialize();
             if (!PleTicketEpochMatches(session, ple_ticket_) ||
                 ple_ticket_.start_pos != start_pos) {
-                ple_ticket_ = ple_.prepare(ctx, session.ple_state_, ple_ids_ptr, count,
+                ple_ticket_ = ple_.prepare(lctx, session.ple_state_, ple_ids_ptr, count,
                                            &session, session.generation(), start_pos,
                                            session.ple_ticket_epoch());
             }
-            ple_.consume(ctx, ple_ticket_, session.ple_state_,
+            ple_.consume(lctx, ple_ticket_, session.ple_state_,
                          hidden4_ptr, nullptr, hidden4_ptr, checkpoint_after,
                          interior ? &interior->ple_snapshot : nullptr,
                          buf().phase_scratch.valid() ? buf().phase_scratch.data() : nullptr,
@@ -1088,14 +1095,14 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         if (verification_hidden_in_for_test_ &&
             count <= verification_stage_rows_for_test_) {
             pending_mlp.Materialize();
-            ctx.queue().memcpy(
+            lctx.queue().memcpy(
                 verification_hidden_in_for_test_ + size_t(L) * verification_stage_rows_for_test_ * hc_hidden_stride,
                 buf().hidden4.data(), size_t(count) * hc_hidden_stride * sizeof(bf16));
         }
         if (pending_mlp.pending)
-            RunHyperConnectionCombined(ctx, layer.attn_hc, count, true, nullptr, nullptr, &pending_mlp);
+            RunHyperConnectionCombined(lctx, layer.attn_hc, count, true, nullptr, nullptr, &pending_mlp);
         else
-            RunHyperConnection(ctx, layer.attn_hc, count, true);
+            RunHyperConnection(lctx, layer.attn_hc, count, true);
         if (dflash2_capture_.aux_hidden_concat_dev &&
             dflash2_capture_.capture_layer_indices &&
             dflash2_capture_.aux_row_offset >= 0 &&
@@ -1107,7 +1114,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             for (int tap_idx = 0; tap_idx < static_cast<int>(caps.size()); ++tap_idx) {
                 if (caps[static_cast<size_t>(tap_idx)] == L) {
                     ::ops::dflash2_scatter_tap_bf16(
-                        ctx, buf().x.data_as<bf16>() + static_cast<size_t>(cap_off) * static_cast<size_t>(hidden_size_),
+                        lctx, buf().x.data_as<bf16>() + static_cast<size_t>(cap_off) * static_cast<size_t>(hidden_size_),
                         dflash2_capture_.aux_hidden_concat_dev,
                         cap_rows, hidden_size_,
                         static_cast<int>(caps.size()), tap_idx);
@@ -1116,22 +1123,39 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             }
         }
         if (verification_attn_in_for_test_ && count <= verification_stage_rows_for_test_) {
-            ctx.queue().memcpy(
+            lctx.queue().memcpy(
                 verification_attn_in_for_test_ + size_t(L) * verification_stage_rows_for_test_ * hidden_size_,
                 buf().x.data(), size_t(count) * hidden_size_ * sizeof(bf16));
         }
         stage(kStageHc);
         dev_mark(kDevHc);
+        if (layer_split_at_ > 0 && L == 0) {
+            lctx.synchronize();
+            const char* peer_state = "n/a";
+            if (peer_ctx_ != nullptr) {
+                try {
+                    peer_ctx_->synchronize();
+                    peer_state = "alive";
+                } catch (const std::exception&) {
+                    peer_state = "dead";
+                }
+            }
+            AILA_LOG_INFO("[LayerSplit] L0 attn-hc ok peer=%s", peer_state);
+        }
 
         // Attention tiles advance this layer's state before routing the whole window.
-        RunAttentionWindow(ctx, session, L, count, start_pos, interior, checkpoint_after, !is_prefill);
+        RunAttentionWindow(lctx, session, L, count, start_pos, interior, checkpoint_after, !is_prefill);
+        if (layer_split_at_ > 0 && L == 0) {
+            lctx.synchronize();
+            AILA_LOG_INFO("[LayerSplit] L0 attn ok");
+        }
         if (verification_attn_raw_for_test_ && count <= verification_stage_rows_for_test_) {
-            ctx.queue().memcpy(
+            lctx.queue().memcpy(
                 verification_attn_raw_for_test_ + size_t(L) * verification_stage_rows_for_test_ * static_cast<size_t>(full_q_dim_),
                 buf().attn_out.data(), size_t(count) * static_cast<size_t>(full_q_dim_) * sizeof(bf16));
         }
         if (verification_attn_out_for_test_ && count <= verification_stage_rows_for_test_) {
-            ctx.queue().memcpy(
+            lctx.queue().memcpy(
                 verification_attn_out_for_test_ + size_t(L) * verification_stage_rows_for_test_ * hidden_size_,
                 buf().y.data(), size_t(count) * hidden_size_ * sizeof(bf16));
         }
@@ -1143,15 +1167,15 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         static const bool s_fuse_attn_mlp_gr = aila::env::read_flag("AILA_Q4E_FUSE_ATTN_MLP_GR", true);
         std::optional<sycl::event> mlp_hc_ev;
         if (s_fuse_attn_mlp_gr) {
-            mlp_hc_ev = RunHyperConnectionCombined(ctx, layer.mlp_hc, count, true,
+            mlp_hc_ev = RunHyperConnectionCombined(lctx, layer.mlp_hc, count, true,
                                                    static_cast<const bf16*>(buf().y.data()),
                                                    static_cast<const float*>(buf().hc_inject_f32.data()));
         } else {
-            ops::hc_inject_add(ctx, static_cast<bf16*>(buf().hidden4.data()),
+            ops::hc_inject_add(lctx, static_cast<bf16*>(buf().hidden4.data()),
                                static_cast<const bf16*>(buf().y.data()),
                                static_cast<const float*>(buf().hc_inject_f32.data()),
                                count, hidden_size_, 4);
-            mlp_hc_ev = RunHyperConnection(ctx, layer.mlp_hc, count, true);
+            mlp_hc_ev = RunHyperConnection(lctx, layer.mlp_hc, count, true);
         }
         stage(kStageHc);
         dev_mark(kDevHc);
@@ -1197,7 +1221,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         const auto t_moe_front = hsplit_begin();
         if (moe_front_fused) {
             aurex::moe_front_fused_bf16(
-                ctx.aurex(), layer.router_w->data_as<bf16>(), layer.shared_expert_gate_w->data_as<bf16>(),
+                lctx.aurex(), layer.router_w->data_as<bf16>(), layer.shared_expert_gate_w->data_as<bf16>(),
                 buf().x.data_as<bf16>(), buf().router_scores.data_as<bf16>(), buf().shared_gate_buf.data_as<bf16>(),
                 fused_x_stagein ? expert_executor_.x_host_ptr() : nullptr,
                 hidden_size_, cfg_.num_experts, count);
@@ -1212,10 +1236,10 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
         hsplit_add(host_moe_front_ms, t_moe_front);
         if (verification_router_inputs_for_test_ && options.decode_verification && count == 2)
-            ctx.queue().memcpy(verification_router_inputs_for_test_ + size_t(L) * 2 * hidden_size_,
+            lctx.queue().memcpy(verification_router_inputs_for_test_ + size_t(L) * 2 * hidden_size_,
                 buf().x.data(), size_t(2) * hidden_size_ * sizeof(bf16));
         if (verification_router_x_for_test_ && count <= verification_stage_rows_for_test_) {
-            ctx.queue().memcpy(
+            lctx.queue().memcpy(
                 verification_router_x_for_test_ + size_t(L) * verification_stage_rows_for_test_ * hidden_size_,
                 buf().x.data(), size_t(count) * hidden_size_ * sizeof(bf16));
         }
@@ -1227,15 +1251,15 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             (!decodeHcReferenceForTest_ && !gpuNf4Q8ReferenceForTest_ &&
              cfg_.num_experts == 512 && top_k >= 1 && top_k <= 16)
             ? aurex::router_softmax_topk512_bf16(
-                  ctx.aurex(), static_cast<const bf16*>(buf().router_scores.data()),
+                  lctx.aurex(), static_cast<const bf16*>(buf().router_scores.data()),
                   router_host_ids_, router_host_weights_, count, top_k, true)
             : ((!decodeHcReferenceForTest_ && !gpuNf4Q8ReferenceForTest_ &&
                 cfg_.num_experts == 256 && top_k >= 1 && top_k <= 16)
                ? aurex::router_softmax_topk256_bf16(
-                     ctx.aurex(), static_cast<const bf16*>(buf().router_scores.data()),
+                     lctx.aurex(), static_cast<const bf16*>(buf().router_scores.data()),
                      router_host_ids_, router_host_weights_, count, top_k, true)
                : ops::router_softmax_topk_device(
-                     ctx, static_cast<const bf16*>(buf().router_scores.data()), nullptr,
+                     lctx, static_cast<const bf16*>(buf().router_scores.data()), nullptr,
                      router_host_ids_, router_host_weights_,
                      count, cfg_.num_experts, top_k, true));
         if (s_profile && L == 0) {
@@ -1335,33 +1359,33 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                        1, hidden_size_);
         if (count == 1 || ((verify_decode_kernels_ || verify_rows_alignment_) && count >= 2 && count <= 4)) {
             bool fused_ok = Bnb4BitLinear::try_forward_decode_gate_up_swiglu(
-                ctx, layer.shared_gate_up_proj, buf().x, buf().shared_inter_buf, cfg_.shared_expert_intermediate_size, count);
+                lctx, layer.shared_gate_up_proj, buf().x, buf().shared_inter_buf, cfg_.shared_expert_intermediate_size, count);
             if (!fused_ok) {
-                layer.shared_gate_up_proj.ForwardDecodeRows(ctx, linear_scratch_, buf().x, buf().shared_gate_up_buf, count);
-                ops::moe_silu_gate_up_mul_flat(ctx, static_cast<const bf16*>(buf().shared_gate_up_buf.data()),
+                layer.shared_gate_up_proj.ForwardDecodeRows(lctx, linear_scratch_, buf().x, buf().shared_gate_up_buf, count);
+                ops::moe_silu_gate_up_mul_flat(lctx, static_cast<const bf16*>(buf().shared_gate_up_buf.data()),
                                                static_cast<bf16*>(buf().shared_inter_buf.data()), count, cfg_.shared_expert_intermediate_size);
             }
-            layer.shared_down_proj.ForwardDecodeRows(ctx, linear_scratch_, buf().shared_inter_buf, buf().shared_out_buf, count);
+            layer.shared_down_proj.ForwardDecodeRows(lctx, linear_scratch_, buf().shared_inter_buf, buf().shared_out_buf, count);
         } else if (verify_rows_alignment_) {
             for (int r = 0; r < count; ++r) {
-                auto x_row = Tensor::view(ctx, buf().x.data_as<bf16>() + size_t(r) * hidden_size_, {1, hidden_size_});
-                auto gu_row = Tensor::view(ctx, buf().shared_gate_up_buf.data_as<bf16>() + size_t(r) * cfg_.shared_expert_intermediate_size,
+                auto x_row = Tensor::view(lctx, buf().x.data_as<bf16>() + size_t(r) * hidden_size_, {1, hidden_size_});
+                auto gu_row = Tensor::view(lctx, buf().shared_gate_up_buf.data_as<bf16>() + size_t(r) * cfg_.shared_expert_intermediate_size,
                                            {1, cfg_.shared_expert_intermediate_size});
-                auto si_row = Tensor::view(ctx, buf().shared_inter_buf.data_as<bf16>() + size_t(r) * cfg_.shared_expert_intermediate_size,
+                auto si_row = Tensor::view(lctx, buf().shared_inter_buf.data_as<bf16>() + size_t(r) * cfg_.shared_expert_intermediate_size,
                                            {1, cfg_.shared_expert_intermediate_size});
-                auto so_row = Tensor::view(ctx, buf().shared_out_buf.data_as<bf16>() + size_t(r) * hidden_size_, {1, hidden_size_});
+                auto so_row = Tensor::view(lctx, buf().shared_out_buf.data_as<bf16>() + size_t(r) * hidden_size_, {1, hidden_size_});
                 bool fused_ok = Bnb4BitLinear::try_forward_decode_gate_up_swiglu(
-                    ctx, layer.shared_gate_up_proj, x_row, si_row, cfg_.shared_expert_intermediate_size);
+                    lctx, layer.shared_gate_up_proj, x_row, si_row, cfg_.shared_expert_intermediate_size);
                 if (!fused_ok) {
-                    layer.shared_gate_up_proj.ForwardDecodeRows(ctx, linear_scratch_, x_row, gu_row, 1);
-                    ops::moe_silu_gate_up_mul_flat(ctx, static_cast<const bf16*>(gu_row.data()),
+                    layer.shared_gate_up_proj.ForwardDecodeRows(lctx, linear_scratch_, x_row, gu_row, 1);
+                    ops::moe_silu_gate_up_mul_flat(lctx, static_cast<const bf16*>(gu_row.data()),
                                                    static_cast<bf16*>(si_row.data()), 1, cfg_.shared_expert_intermediate_size);
                 }
-                layer.shared_down_proj.ForwardDecodeRows(ctx, linear_scratch_, si_row, so_row, 1);
+                layer.shared_down_proj.ForwardDecodeRows(lctx, linear_scratch_, si_row, so_row, 1);
             }
         } else {
             project_prefill(layer.shared_gate_up_proj, buf().x, buf().shared_gate_up_buf);
-            ops::moe_silu_gate_up_mul_flat(ctx, static_cast<const bf16*>(buf().shared_gate_up_buf.data()),
+            ops::moe_silu_gate_up_mul_flat(lctx, static_cast<const bf16*>(buf().shared_gate_up_buf.data()),
                                            static_cast<bf16*>(buf().shared_inter_buf.data()), count, cfg_.shared_expert_intermediate_size);
             project_prefill(layer.shared_down_proj, buf().shared_inter_buf, buf().shared_out_buf);
         }
@@ -1372,13 +1396,22 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             complete_deferred_cpu_join();
             after_route();
         }
+        if (layer_split_at_ > 0 && L == 0 && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false)) {
+            AILA_LOG_INFO("[L0Trace] route ok");
+        }
         stage(kStageRouter);
         if (expert_cache().IsAllocated()) {
             const uint64_t misses_before_moe = static_cast<uint64_t>(expert_cache().Stats().cache_misses);
             if (count > 4) {
-                RunAdaptivePrefill(ctx, L, s_fuse_shared, count);
+                RunAdaptivePrefill(lctx, L, s_fuse_shared, count);
             } else {
-                RunResidentDecode(ctx, L, s_fuse_shared, count, options.decode_verification);
+                RunResidentDecode(lctx, L, s_fuse_shared, count, options.decode_verification);
+            }
+            if (layer_split_at_ > 0 && L == 0 && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false)) {
+                AILA_LOG_INFO("[L0Trace] experts ok misses=%llu slots=%d",
+                              static_cast<unsigned long long>(
+                                  expert_cache().Stats().cache_misses),
+                              expert_cache().NumGpuSlots());
             }
             const uint64_t misses_after_moe = static_cast<uint64_t>(expert_cache().Stats().cache_misses);
             if (misses_after_moe > misses_before_moe) {
@@ -1394,7 +1427,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
 
         const auto t_shared_add = hsplit_begin();
         if (!s_fuse_shared) {
-            add_shared_expert_to_y(ctx, buf().y, buf().shared_out_buf, buf().shared_gate_buf,
+            add_shared_expert_to_y(lctx, buf().y, buf().shared_out_buf, buf().shared_gate_buf,
                                    count, hidden_size_);
         }
         hsplit_add(host_shared_add_ms, t_shared_add);
@@ -1407,7 +1440,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             // hidden stack here. Ordinary decode consumes it in the next norm.
             if (!s_dump_dir.empty() || s_stages) pending_mlp.Materialize();
         } else {
-            ops::hc_inject_add(ctx, static_cast<bf16*>(buf().hidden4.data()),
+            ops::hc_inject_add(lctx, static_cast<bf16*>(buf().hidden4.data()),
                                static_cast<const bf16*>(buf().y.data()),
                                static_cast<const float*>(buf().hc_inject_f32.data()),
                                count, hidden_size_, 4);
@@ -1418,11 +1451,15 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
 
         if (!s_dump_dir.empty()) {
             std::string dump_path = s_dump_dir + "/layer_" + std::to_string(L) + ".bin";
-            dump_hidden_row(ctx, dump_path, buf().hidden4, count - 1, 4 * hidden_size_);
+            dump_hidden_row(lctx, dump_path, buf().hidden4, count - 1, 4 * hidden_size_);
+        }
+        if (layer_split_live) {
+            lctx.synchronize();
+            AILA_LOG_INFO("[LayerSplit] L=%d shard=%d count=%d ok", L, active_shard_, count);
         }
     }
 
-    if (active_shard_ == 1) {
+    if (layer_split_live && active_shard_ == 1) {
         ctx.synchronize();
         const size_t hc_bytes = size_t(count) * hc_hidden_stride * sizeof(bf16);
         TpGroup::active()->peer_to_primary(bufs_[1].hidden4.data(), bufs_[0].hidden4.data(), hc_bytes);

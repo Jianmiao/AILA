@@ -226,7 +226,8 @@ bool Qwen4ExpBnb4Backend::load(
         prefill_attention_tile_ != 256 && prefill_attention_tile_ != 512)
         throw std::invalid_argument("AILA_Q4E_PREFILL_ATTN_TILE must be 0, 128, 256 or 512");
     expert_histogram_enabled_ = aila::env::read_flag("AILA_Q4E_EXPERT_HISTOGRAM", false);
-    gdn_chunk_mode_ = std::clamp(aila::env::read_int("AILA_Q4E_GDN_CHUNK_MODE", 1), 0, 1);
+    gdn_chunk_mode_ = 0;  // TEMP: force the recurrent GDN prefill path
+    (void)aila::env::read_int("AILA_Q4E_GDN_CHUNK_MODE", 1);
     spec_ = spec;
     cfg_ = spec.qwen4exp_text;
     // Layer split: the peer device hosts the upper half of the stack.
@@ -976,22 +977,47 @@ bool Qwen4ExpBnb4Backend::load(
     // Layer split: the peer arena holds every expert of its own layers resident,
     // so it never swaps and needs no host staging of its own.
     std::vector<uint8_t*> peer_owners;
-    if (layer_split_at_ > 0 && peer_ctx_ != nullptr) {
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
+        aila::env::read_int("AILA_Q4E_PEER_ARENA", 1) != 0) {
         aila::AdaptiveCacheConfig peer_cfg = cache_cfg;
         const int peer_layer_count = cfg_.num_hidden_layers - layer_split_at_;
         peer_cfg.num_gpu_slots = std::min(total_model_experts, peer_layer_count * cfg_.num_experts);
+        const int peer_slot_cap = aila::env::read_int("AILA_Q4E_PEER_SLOTS", 0);
+        if (peer_slot_cap > 0) peer_cfg.num_gpu_slots = std::min(peer_cfg.num_gpu_slots, peer_slot_cap);
+        {
+            const auto dev = peer_ctx_->device();
+            const size_t gmem = dev.get_info<sycl::info::device::global_mem_size>();
+            size_t max_alloc = 0;
+            try {
+                max_alloc = dev.get_info<sycl::info::device::max_mem_alloc_size>();
+            } catch (...) {
+            }
+            AILA_LOG_INFO("[LayerSplit] peer mem before arena: used=%.1fMB global=%.1fMB max_alloc=%.1fMB want=%.1fMB",
+                peer_ctx_->current_allocated_bytes() / double(1ULL << 20),
+                gmem / double(1ULL << 20),
+                max_alloc / double(1ULL << 20),
+                double(peer_cfg.num_gpu_slots) * double(slot_bytes) / double(1ULL << 20));
+        }
         active_cache_ = 1;
         if (!expert_cache().Allocate(*peer_ctx_, peer_cfg, error_message)) {
             active_cache_ = 0;
             return false;
         }
+        peer_ctx_->synchronize();
+        AILA_LOG_INFO("[LayerSplit] mark peer alloc ok");
         std::vector<std::pair<int,int>> peer_profile;
         peer_profile.reserve(static_cast<size_t>(peer_cfg.num_gpu_slots));
-        for (int pl = layer_split_at_; pl < cfg_.num_hidden_layers; ++pl)
-            for (int pe = 0; pe < cfg_.num_experts; ++pe)
+        for (int pl = layer_split_at_; pl < cfg_.num_hidden_layers; ++pl) {
+            for (int pe = 0; pe < cfg_.num_experts; ++pe) {
+                if (static_cast<int>(peer_profile.size()) >= peer_cfg.num_gpu_slots) break;
                 peer_profile.emplace_back(pl, pe);
+            }
+            if (static_cast<int>(peer_profile.size()) >= peer_cfg.num_gpu_slots) break;
+        }
         peer_owners = expert_cache().InitializeResidency(&peer_profile);
         active_cache_ = 0;
+        peer_ctx_->synchronize();
+        AILA_LOG_INFO("[LayerSplit] mark peer residency ok");
         AILA_LOG_INFO("[LayerSplit] peer expert arena: layers=%d slots=%d",
                       peer_layer_count, peer_cfg.num_gpu_slots);
     }
@@ -1001,14 +1027,24 @@ bool Qwen4ExpBnb4Backend::load(
     arena_cfg.hidden_size=hidden_size_; arena_cfg.moe_intermediate_size=cfg_.moe_intermediate_size;
     if (!host_arena_.Allocate(CX(),arena_cfg,error_message,gpu_owners)) return false;
     load_mark("host_arena.Allocate");
+    if (layer_split_at_ > 0) AILA_LOG_INFO("[LayerSplit] mark host arena ok");
     AILA_LOG_INFO("[Qwen4Exp] Loading native RAM complement: %zu experts, %.2f GiB; GPU-only experts=%d",
         host_arena_.ResidentExperts(),host_arena_.TotalAllocatedBytes()/double(1ULL<<30),expert_cache().NumGpuSlots());
     if (!host_arena_.LoadFromModelWeights(weights,error_message)) return false;
     load_mark("host_arena.LoadFromModelWeights");
+    if (layer_split_at_ > 0) AILA_LOG_INFO("[LayerSplit] mark host load ok");
     if (ple_.maybe_offload_shards_to_host_ram()) {
         load_mark("ple.offload_shards_to_host_ram");
     }
     expert_cache().FinishInitialLoad(CX().queue());
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
+        aila::env::read_int("AILA_Q4E_PEER_ARENA", 1) != 0) {
+        active_cache_ = 1;
+        expert_cache().FinishInitialLoad(peer_ctx_->queue());
+        active_cache_ = 0;
+        peer_ctx_->synchronize();
+        AILA_LOG_INFO("[LayerSplit] mark peer table ok");
+    }
     load_mark("FinishInitialLoad");
     copy_q_=std::make_unique<sycl::queue>(CX().queue().get_context(),CX().queue().get_device(),
         [](sycl::exception_list exceptions) noexcept {
@@ -1031,6 +1067,11 @@ bool Qwen4ExpBnb4Backend::load(
 
     ensure_runtime_buffers(CX(), 1);
     load_mark("runtime buffers (ensure_runtime_buffers)");
+    if (layer_split_at_ > 0) {
+        CX().synchronize();
+        if (peer_ctx_ != nullptr) peer_ctx_->synchronize();
+        AILA_LOG_INFO("[LayerSplit] mark runtime buffers ok");
+    }
     static const int s_resident_decode = aila::env::read_int("AILA_Q4E_RESIDENT_DECODE", 0);
     cold_mode_ = aila::env::read_int("AILA_Q4E_COLD_MODE",0);
     if(profile_hotset && !cold_mode_)cold_mode_=1;
@@ -1094,7 +1135,8 @@ bool Qwen4ExpBnb4Backend::load(
 
 void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
     ensure_runtime_buffers_into(ctx, buf(), runtime_seq_capacity_, runtime_generation_, seq_len);
-    if (layer_split_at_ > 0 && peer_ctx_ != nullptr) {
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
+        aila::env::read_int("AILA_Q4E_PEER_BUFS", 1) != 0) {
         const int saved = active_shard_;
         active_shard_ = 1;
         ensure_runtime_buffers_into(*peer_ctx_, buf(), peer_seq_capacity_, runtime_generation_, seq_len);

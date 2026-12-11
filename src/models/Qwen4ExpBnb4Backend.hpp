@@ -1,6 +1,7 @@
 #pragma once
 
 #include "IModelBackend.hpp"
+#include "../utils/EnvUtils.hpp"
 #include "../ops/Bnb4BitLinear.hpp"
 #include "../ops/GatedDeltaNetOps.hpp"
 #include "../ops/GdnChunkOps.hpp"
@@ -831,7 +832,10 @@ private:
     int peer_seq_capacity_ = 0;
     Context* peer_ctx_ = nullptr;
     Context& layer_ctx_for(int L) {
-        if (layer_split_at_ > 0 && peer_ctx_ != nullptr && L >= layer_split_at_) return *peer_ctx_;
+        static const bool s_peer_weights = aila::env::read_int("AILA_Q4E_PEER_WEIGHTS", 1) != 0;
+        if (s_peer_weights && layer_split_at_ > 0 && peer_ctx_ != nullptr && L >= layer_split_at_) {
+            return *peer_ctx_;
+        }
         return *context_;
     }
     Qwen4ExpBuffers bufs_[2];

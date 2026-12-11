@@ -34,7 +34,8 @@ public:
     // "Intel(R) Arc(TM) A770 Graphics @0000:05:00.0" 形式的日志描述。
     static std::string describe_device(const sycl::device& device);
 
-    TpGroup(Context& primary, Context& peer, size_t chunk_bytes = 8u << 20);
+    TpGroup(Context& primary, Context& peer, size_t chunk_bytes = 8u << 20,
+            bool allow_separate_contexts = false);
     ~TpGroup();
 
     TpGroup(const TpGroup&) = delete;
@@ -59,5 +60,8 @@ private:
     Context& primary_;
     Context* peer_ctx_ = nullptr;
     void* stage_[2] = {nullptr, nullptr};
+    // 两张卡各自独立的 sycl::context 时，中转缓冲各备一份，中间靠 host memcpy 对接。
+    void* bounce_peer_ = nullptr;
+    bool separate_contexts_ = false;
     size_t stage_bytes_ = 0;
 };

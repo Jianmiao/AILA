@@ -7,9 +7,12 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <stdexcept>
 
 bool TpGroup::requested() {
+    // 诊断用：临时把双卡彻底摘掉，只看层切代码路径本身在单卡上是否正常。
+    if (aila::env::read_int("AILA_Q4E_PEER_OFF", 0) != 0) return false;
     return aila::env::read_int("AILA_TP_ATTN", 0) >= 2 ||
            aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0;
 }
@@ -50,20 +53,28 @@ std::string TpGroup::describe_device(const sycl::device& device) {
     return text;
 }
 
-TpGroup::TpGroup(Context& primary, Context& peer, size_t chunk_bytes)
+TpGroup::TpGroup(Context& primary, Context& peer, size_t chunk_bytes, bool allow_separate_contexts)
     : primary_(primary), peer_ctx_(&peer), stage_bytes_(chunk_bytes) {
     if (chunk_bytes == 0) {
         throw std::invalid_argument("TpGroup staging chunk must be positive");
     }
-    if (peer_ctx_->context() != primary_.context()) {
-        throw std::runtime_error("TpGroup requires both contexts on one sycl::context");
-    }
     if (peer_ctx_->device() == primary_.device()) {
         throw std::runtime_error("TpGroup requires two distinct devices");
     }
-    // 中转缓冲必须能被两条队列共同访问：用共享 context 的 USM host 分配。
+    separate_contexts_ = peer_ctx_->context() != primary_.context();
+    if (separate_contexts_ && !allow_separate_contexts) {
+        throw std::runtime_error("TpGroup requires both contexts on one sycl::context");
+    }
+    // 中转缓冲必须能被对应队列访问：共享 context 时一块就够；两张卡各有
+    // 独立 context 时（层切走这条，绕开 L0 多设备 context 的挂死）各备一块，
+    // 中间用 CPU memcpy 对接。
     // 不用 Context::alloc_host，那条路径会走大页 + L0 注册，跨队列写入会崩。
-    for (auto& slot : stage_) slot = sycl::malloc_host(stage_bytes_, primary_.context());
+    if (separate_contexts_) {
+        for (auto& slot : stage_) slot = sycl::malloc_host(stage_bytes_, primary_.context());
+        bounce_peer_ = sycl::malloc_host(stage_bytes_, peer_ctx_->context());
+    } else {
+        for (auto& slot : stage_) slot = sycl::malloc_host(stage_bytes_, primary_.context());
+    }
 }
 
 TpGroup::~TpGroup() {
@@ -78,6 +89,10 @@ TpGroup::~TpGroup() {
         sycl::free(slot, primary_.context());
         slot = nullptr;
     }
+    if (bounce_peer_) {
+        sycl::free(bounce_peer_, peer_ctx_->context());
+        bounce_peer_ = nullptr;
+    }
 }
 
 void TpGroup::peer_to_primary(const void* peer_src, void* primary_dst, size_t bytes) {
@@ -91,7 +106,12 @@ void TpGroup::peer_to_primary(const void* peer_src, void* primary_dst, size_t by
         const size_t n = std::min(stage_bytes_, bytes - offset);
         // 先同步实现：跨队列事件依赖在共享 context 下会把 worker 打崩，
         // 等这条路径验证稳定后再做双缓冲异步化。
-        source_queue.memcpy(stage_[0], src + offset, n).wait_and_throw();
+        if (separate_contexts_) {
+            source_queue.memcpy(bounce_peer_, src + offset, n).wait_and_throw();
+            std::memcpy(stage_[0], bounce_peer_, n);
+        } else {
+            source_queue.memcpy(stage_[0], src + offset, n).wait_and_throw();
+        }
         target_queue.memcpy(dst + offset, stage_[0], n).wait_and_throw();
         offset += n;
     }
@@ -107,7 +127,12 @@ void TpGroup::primary_to_peer(const void* primary_src, void* peer_dst, size_t by
     while (offset < bytes) {
         const size_t n = std::min(stage_bytes_, bytes - offset);
         source_queue.memcpy(stage_[0], src + offset, n).wait_and_throw();
-        target_queue.memcpy(dst + offset, stage_[0], n).wait_and_throw();
+        if (separate_contexts_) {
+            std::memcpy(bounce_peer_, stage_[0], n);
+            target_queue.memcpy(dst + offset, bounce_peer_, n).wait_and_throw();
+        } else {
+            target_queue.memcpy(dst + offset, stage_[0], n).wait_and_throw();
+        }
         offset += n;
     }
 }

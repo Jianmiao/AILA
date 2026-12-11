@@ -147,6 +147,10 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
             auto component_start = component_begin();
             project_prefill(layer.linear_all_proj, input, buf().linear_all);
             component_end(0,component_start);
+            if (layer_split_at_ > 0 && L == 0) {
+                ctx.synchronize();
+                AILA_LOG_INFO("[LayerSplit] L0 linear_all ok");
+            }
             if (dflash2_capture_.linear_inputs_dev && count <= dflash2_capture_.linear_inputs_stride && !interior) {
                 int lin_idx = 0;
                 for (int k = 0; k < L; ++k) {
@@ -181,6 +185,12 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 bf16* output = buf().attn_out.data_as<bf16>() + static_cast<size_t>(offset) * linear_kv_dim_;
                 const bool use_gdn_xmx = (length >= 512) && !interior &&
                     aila::env::read_flag("AILA_Q4E_GDN_XMX_SCAN", true);
+                static const bool s_gdn_step_trace = aila::env::read_flag("AILA_Q4E_GDN_TRACE", false);
+                if (s_gdn_step_trace && L == 0) {
+                    AILA_LOG_INFO("[GdnStep] enter chunk_mode=%d cold=%d len=%d count=%d state=%p",
+                                  gdn_chunk_mode_, int(cold_epoch_enabled_), length, count,
+                                  static_cast<void*>(d_state.state));
+                }
                 if (gdn_chunk_mode_ > 0 && (count > 64 || !cold_epoch_enabled_) &&
                     ops::try_linear_delta_prefill_chunked(ctx, layer.geom, d_weights, d_state,
                         gdn_chunk_scratch_, input, output, length, use_gdn_xmx)) {
@@ -237,6 +247,10 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 run_range(0, count, defer_verify_history);
             }
             component_end(1,component_start);
+            if (layer_split_at_ > 0 && L == 0) {
+                ctx.synchronize();
+                AILA_LOG_INFO("[LayerSplit] L0 gdn ok");
+            }
             component_start = component_begin();
             if (defer_verify_history && layer.linear_o_proj.TryForwardDecodeCommitHistory(
                     ctx, buf().attn_out, output, buf().linear_all.data_as<bf16>(), d_state.conv_state,

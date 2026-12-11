@@ -58,9 +58,12 @@ Qwen4ExpBnb4Backend::Session::Session(
     kv_host_int8_ = int8_kv;
     if (auto* tp_group = TpGroup::active()) tp_peer_ctx_ = &tp_group->peer();
     // Layer split owns the peer device instead of the KV-head split.
-    const bool tp_split = tp_peer_ctx_ != nullptr && aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) <= 0;
+    const bool tp_split = tp_peer_ctx_ != nullptr && aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) <= 0 &&
+                          aila::env::read_int("AILA_Q4E_TP_SPLIT", 1) != 0;
     const int layer_split_at = aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0);
-    const bool layer_split = tp_peer_ctx_ != nullptr && aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0;
+    const bool layer_split = tp_peer_ctx_ != nullptr && aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0 &&
+                             aila::env::read_int("AILA_Q4E_PEER_KV", 1) != 0 &&
+                             aila::env::read_int("AILA_Q4E_PEER_EXEC", 1) != 0;
     if (tp_split) {
         AILA_LOG_INFO("[TP] 本会话按 KV head 二分：每卡 1 个 KV head（capacity=%d）", capacity);
     }
@@ -80,7 +83,7 @@ Qwen4ExpBnb4Backend::Session::Session(
     }
     layerCaches_.resize(static_cast<size_t>(numLayers));
     for (int i = 0; i < numLayers; ++i) {
-        Context& lctx = layer_split_at > 0 && i >= layer_split_at ? *tp_peer_ctx_ : ctx;
+        Context& lctx = layer_split && i >= layer_split_at ? *tp_peer_ctx_ : ctx;
         bool is_linear = ((i + 1) % 4 != 0);
         auto& cache = layerCaches_[i];
         if (is_linear) {
@@ -170,6 +173,10 @@ Qwen4ExpBnb4Backend::Session::Session(
         }
     }
     EnsureKvHostCapacity(ctx, 1);
+    if (layer_split && tp_peer_ctx_ != nullptr) {
+        tp_peer_ctx_->synchronize();
+        AILA_LOG_INFO("[LayerSplit] session peer caches ok");
+    }
 }
 
 void Qwen4ExpBnb4Backend::Session::EnsureKvHostCapacity(Context& ctx, int requiredTokens) {
