@@ -28,9 +28,11 @@ struct QsaSelectorPolicy {
 int qsa_selector_mode(Context& ctx, int topk, int ratio, int blocks) {
     static const int mode = aila::env::read_int_raw("AILA_QSA_SELECTOR", -1);
     if (mode >= 0) return mode;
-    // A770/Level Zero, Qwen's 512-block budget, through 262K visible tokens.
+    // A770/Level Zero, Qwen's 512-block budget, through 512K visible tokens
+    // (131072 blocks). Beyond that the histogram path is no longer the tuned
+    // region; fall back to the generic selector.
     // Cache device identification per Context, never in a process-global device flag.
-    if (topk != 512 || ratio != 4 || blocks > 65536) return 0;
+    if (topk != 512 || ratio != 4 || blocks > 131072) return 0;
     return ctx.workspace<QsaSelectorPolicy>().mode;
 }
 

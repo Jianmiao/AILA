@@ -154,8 +154,9 @@ Qwen4ExpBnb4Backend::Session::Session(
                     }
                     if (!tp_k_stage_.valid()) {
                         // 融合 prepare 只能整流写 2 个 KV head，先落这块 bf16 暂存再按 head 分发。
-                        tp_k_stage_ = Tensor::allocate(ctx, {2, capacity, 256}, aila::DType::bf16);
-                        tp_v_stage_ = Tensor::allocate(ctx, {2, capacity, 256}, aila::DType::bf16);
+                        // 放 host 内存：384K 下每卡省约 402MB 显存，直接还给专家缓存。
+                        tp_k_stage_ = Tensor::allocate_host(ctx, {2, capacity, 256}, aila::DType::bf16);
+                        tp_v_stage_ = Tensor::allocate_host(ctx, {2, capacity, 256}, aila::DType::bf16);
                     }
                 }
             }

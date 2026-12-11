@@ -190,3 +190,40 @@ python C:\Aila\src\dual_bench.py 8080 300 C:\Aila\src\dual-pair.json pair
 
 `AILA_TP_DEBUG=1` 可打每层 `local_out/peer_out/peer_k/peer_v` 的绝对值和与 NaN 计数，
 已加入 `EnvCatalog` 白名单。
+
+## 10. 512K 专项：select 内核修复（本轮）
+
+### 10.1 剖析（`AILA_Q4E_PROFILE_QSA=1`，full-attn 层、单 chunk）
+
+| chunk_start | rows | blocks | stage | score | select | attn |
+| --- | --- | --- | --- | --- | --- | --- |
+| 360448 | 364 | 92160 | 62.3 | 2.1 | **74.7** | 6.0 |
+| 507904 | 262 | 127808 | 90.2 | 2.4 | **88.3** | 5.1 |
+
+512K 单卡 admission 健康：`Session State=551MB`（KV 池仅 160MB）、`Expert Cache=10319MB`。
+所以 512K 不是显存问题，是 select / stage 两个内核。
+
+### 10.2 根因
+
+`qsa_selector_mode()` 有一条策略上限：`blocks > 65536`（≈262K token）就从
+radix 选择器退回通用路径。384K/512K 的 block 数是 92K–128K，**全部落在慢路径上**。
+radix 版本本身不依赖 block 数分配全局缓冲（直方图在 local memory），上限只是调优范围。
+
+修法：上限 65536 → 131072（覆盖 512K），并把 `AILA_QSA_SELECTOR`（强制 0/2/3/4）与
+`AILA_Q4E_PROFILE_QSA` 加进 `EnvCatalog` 白名单。
+
+### 10.3 实测
+
+| 场景 | 修复前 | 修复后 | 提升 |
+| --- | --- | --- | --- |
+| select @ 92160 blocks | 74.7 ms | **2.9 ms** | 25× |
+| 384K prefill（单卡） | 318.3s | **210.8s** | -34% |
+| 512K prefill（单卡） | 690.9s（带剖析 849.3s） | **308.0s** | -55% |
+
+### 10.4 stage 是下一个瓶颈（未做）
+
+stage 与可见 block 数**严格线性**：62.4ms/92160 = 87.3ms/127808 ≈ 0.68 µs/block。
+按每个 block 4 token × 2 head × 512B ≈ 4KB 计算，相当于 ~6GB/s，已经是单槽带宽上限。
+也就是说每个 chunk 都会把**可见上下文整体**过一遍，代价随上下文长度二次增长。
+下一步要把它从"整段 stage"改成"只取 top-k ∪ 密集窗口命中的 block"，
+是设计级改动，不是一行参数。`AILA_QSA_KV_STAGE_BULK=1` 已证明更慢，勿重试。
