@@ -578,3 +578,61 @@ full-attn 层轮流覆盖**，按 (ptr,n) 做缓存键会跨层串味，必须�
 
 **305.45s / 511K token ≈ 1674 tok/s prefill**，相对修复前 690.9s 已拿到 2.26x；
 剩余有量级收益的只剩 GDN（64s）与稠密/PLE（52s）两块的内核级改造，均属重写级工作量。
+
+## 18. 用内置 stage 探针重做 512K 全账（推翻第 10/15/16 节的三处归属）
+
+### 18.1 探针本身的纠正
+
+仓库里早就有 `AILA_PROFILE_Q4E_STAGES`（`Qwen4ExpForward.cpp:901`），在 8 个 stage 边界做
+`ctx.synchronize()` 并累加，边界天然干净。**启用它需要同时打开 `AILA_PROFILE_Q4E_DECODE`，
+因为汇总行挂在 `if (s_profile)` 里**（`Qwen4ExpForward.cpp:1728`）。本次把它补进了 `EnvCatalog.cpp` 白名单。
+
+对比第 16 节的 GDN 探针：它在计时起点**之前没有先等队列排空**，`t_gdn0` 取在稠密投影刚提交之后，
+所以量到的是"上游排队 + GDN 本身"，**把 GDN 的份额显著放大了**。凡是用"局部 wait"量的探针
+（GDN、MoE 反量化）都只能看比例，不能当绝对值用。
+
+### 18.2 128K（16 chunk，stage_sum 55.72s / 墙钟 57.91s）
+
+| stage | 合计 | 占比 |
+| --- | --- | --- |
+| full_attn（QKV 投影 + QSA + o_proj） | 19.66s | 35% |
+| experts（路由后的整段 MoE） | 18.33s | 33% |
+| linear_attn（linear_all 投影 + GDN + o_proj） | 11.48s | 21% |
+| hc（4 路超连接混合） | 4.82s | 9% |
+| router | 1.05s | 2% |
+| ple | 0.38s | 0.7% |
+| shared expert | 0.67s | 1.2% |
+
+### 18.3 512K（63 chunk，stage_sum 305.41s / 墙钟 310.72s）
+
+| stage | 合计 | 占比 | 相对 128K 的放大 |
+| --- | --- | --- | --- |
+| full_attn | **157.31s** | 51.5% | 8.0x |
+| experts | **73.00s** | 23.9% | 4.0x |
+| linear_attn | 47.11s | 15.4% | 4.1x |
+| hc | 19.53s | 6.4% | 4.1x |
+| router | 4.27s | 1.4% | 4.1x |
+| shared expert | 2.65s | 0.9% | 3.9x |
+| ple | 1.54s | 0.5% | 4.1x |
+
+token 放大 512/128 = 4.1x、chunk 放大 63/16 = 3.94x。除 full_attn 全部严格线性，
+full_attn 是 8.0x —— **只有它里面有随上下文超线性的成分（QSA 的 score/select），其余模块都被证伪**。
+
+### 18.4 三处必须更正的旧结论
+
+| 旧说法（出处） | 实测 | 错在哪 |
+| --- | --- | --- |
+| 专家 GEMM 42s、占 14%（第 15 节） | 整个 MoE 段 73s，占 24% | 只数了 GEMM，漏掉 q8 量化、路由、scatter、merge、权重回写，漏掉的部分约 31s |
+| GDN 64s、占 21%（第 16 节） | linear_attn 全段只有 47.1s（含两次投影） | 探针起点没等队列，把上游稠密投影的排队时间算进了 GDN |
+| 注意力 148.5s（第 14 节） | full_attn 全段 157.3s，其中还含 QKV/o 投影 | 投影成本被算进注意力，QSA 本体应低于 148.5s |
+
+### 18.5 新的两个可用靶子
+
+1. **MoE 的非 GEMM 部分约 31s（10%）**：GEMM 按 token 线性折算约 41s，73 - 41 = 32s 花在
+   `quantize_moe_input_q8_64`、路由、scatter/merge、权重与输出搬运上。这块从没被单独量过，
+   而它随 token 线性（512K 上 32s），改起来不需要碰 4-bit 内核。
+2. **hc 19.5s（6.4%）**：4 路超连接的读写混合，属于纯带宽算子，40 层 x 63 chunk 每层约 7.7ms，
+   对 8192x2048x4 的数据量（每层约 100MB 读写）偏慢，值得看一眼实现。
+
+注意力仍是第一优先（157s，51.5%），但第 17 节已把 score+select 方向关掉；
+真正能动的是 `attention_prefill_qsa_batched` 本体（第 14 节 62.4s 量级）与 stage 拷贝（28.2s 量级）。

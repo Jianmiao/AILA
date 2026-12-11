@@ -174,6 +174,9 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "Diagnostic: serialise expert NF4 dequant and XMX GEMM per chunk and log the split.", ""},
         {"AILA_Q4E_PROFILE_GDN", "Qwen3.8-Flash-Next", "bool", "0",
          "Diagnostic: serialise each gated DeltaNet prefill call and log accumulated time.", ""},
+        {"AILA_PROFILE_Q4E_STAGES", "Qwen3.8-Flash-Next", "bool", "0",
+         "Diagnostic: synchronise at every Q4E stage boundary and log the per-stage break"
+         "down (PLE/HC/LinearAttn/FullAttn/Router/Experts/Shared/Head).", ""},
         {"AILA_Q4E_DXGI_BUDGET", "Qwen3.8-Flash-Next", "bool", "1",
          "Query DXGI LocalBudget - OtherProcessUsage at load.", ""},
         {"AILA_Q4E_AUTO_DECODE_TRIM", "Qwen3.8-Flash-Next", "bool", "1",
