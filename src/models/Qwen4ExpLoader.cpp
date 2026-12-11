@@ -197,9 +197,11 @@ void Qwen4ExpBnb4Backend::free_pinned_host_buffers() {
 // ============================================================================
 
 bool Qwen4ExpBnb4Backend::load(
-    Context& ctx, ModelWeights& weights, const ModelSpec& spec,
+    Context& ctx0, ModelWeights& weights, const ModelSpec& spec,
     int max_seq_len, std::string* error_message) {
-    context_ = &ctx;
+    Context* cur_ctx = &ctx0;
+    auto CX = [&]() -> Context& { return *cur_ctx; };
+    context_ = &ctx0;
     // Opt-in load-phase timing (C7 deep dive): the ~116 s startup needs a
     // phase breakdown before any fill mechanism (batched reads, DirectStorage)
     // can be judged.
@@ -227,6 +229,18 @@ bool Qwen4ExpBnb4Backend::load(
     gdn_chunk_mode_ = std::clamp(aila::env::read_int("AILA_Q4E_GDN_CHUNK_MODE", 1), 0, 1);
     spec_ = spec;
     cfg_ = spec.qwen4exp_text;
+    // Layer split: the peer device hosts the upper half of the stack.
+    layer_split_at_ = aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0);
+    if (layer_split_at_ > 0) {
+        if (TpGroup::active() && TpGroup::active()->has_peer()) {
+            peer_ctx_ = &TpGroup::active()->peer();
+            layer_split_at_ = std::clamp(layer_split_at_, 1, cfg_.num_hidden_layers - 1);
+            AILA_LOG_INFO("[LayerSplit] peer device hosts layers >= %d", layer_split_at_);
+        } else {
+            AILA_LOG_WARN("[LayerSplit] requested but no peer device available; disabled");
+            layer_split_at_ = 0;
+        }
+    }
     hidden_size_ = cfg_.hidden_size;
     max_seq_len_ = max_seq_len;
 
@@ -248,12 +262,12 @@ bool Qwen4ExpBnb4Backend::load(
     linear_all_dim_ = linear_qkv_dim_ + linear_z_dim_ + 2 * linear_kv_heads_;
 
     auto upload_bnb = [&](const std::string& weight_name) {
-        if (weights.has_host(weight_name)) weights.upload(weight_name, ctx);
-        if (weights.has_host(weight_name + ".absmax")) weights.upload(weight_name + ".absmax", ctx);
-        if (weights.has_host(weight_name + ".quant_map")) weights.upload(weight_name + ".quant_map", ctx);
-        if (weights.has_host(weight_name + ".nested_absmax")) weights.upload(weight_name + ".nested_absmax", ctx);
-        if (weights.has_host(weight_name + ".nested_quant_map")) weights.upload(weight_name + ".nested_quant_map", ctx);
-        if (weights.has_host(weight_name + ".quant_state.bitsandbytes__nf4")) weights.upload(weight_name + ".quant_state.bitsandbytes__nf4", ctx);
+        if (weights.has_host(weight_name)) weights.upload(weight_name, CX());
+        if (weights.has_host(weight_name + ".absmax")) weights.upload(weight_name + ".absmax", CX());
+        if (weights.has_host(weight_name + ".quant_map")) weights.upload(weight_name + ".quant_map", CX());
+        if (weights.has_host(weight_name + ".nested_absmax")) weights.upload(weight_name + ".nested_absmax", CX());
+        if (weights.has_host(weight_name + ".nested_quant_map")) weights.upload(weight_name + ".nested_quant_map", CX());
+        if (weights.has_host(weight_name + ".quant_state.bitsandbytes__nf4")) weights.upload(weight_name + ".quant_state.bitsandbytes__nf4", CX());
     };
 
     auto erase_bnb = [&](const std::string& weight_name) {
@@ -269,11 +283,11 @@ bool Qwen4ExpBnb4Backend::load(
         upload_bnb(name);
         Bnb4BitWeightRef ref;
         std::string local_error;
-        if (!LoadBnb4BitWeightRef(ctx, weights, name, ref, &local_error)) {
+        if (!LoadBnb4BitWeightRef(CX(), weights, name, ref, &local_error)) {
             if (error_message) *error_message = local_error;
             return false;
         }
-        if (!linear.init(ctx, ref, &local_error)) {
+        if (!linear.init(CX(), ref, &local_error)) {
             if (error_message) *error_message = local_error;
             return false;
         }
@@ -294,7 +308,7 @@ bool Qwen4ExpBnb4Backend::load(
 
     auto ensure_f32 = [&](const std::string& name) -> Tensor* {
         if (!weights.has(name)) {
-            weights.upload(name, ctx);
+            weights.upload(name, CX());
         }
         Tensor& src = weights.get(name);
         if (src.dtype() == aila::DType::f32) {
@@ -303,30 +317,30 @@ bool Qwen4ExpBnb4Backend::load(
         size_t n = static_cast<size_t>(src.numel());
         std::vector<bf16> host_bf16(n);
         std::vector<float> host_f32(n);
-        ctx.memcpy_d2h(host_bf16.data(), src.data(), n * sizeof(bf16));
+        CX().memcpy_d2h(host_bf16.data(), src.data(), n * sizeof(bf16));
         for (size_t i = 0; i < n; ++i) {
             host_f32[i] = static_cast<float>(host_bf16[i]);
         }
-        Tensor dst = Tensor::allocate(ctx, src.shape(), aila::DType::f32);
-        ctx.memcpy_h2d(dst.data(), host_f32.data(), n * sizeof(float));
+        Tensor dst = Tensor::allocate(CX(), src.shape(), aila::DType::f32);
+        CX().memcpy_h2d(dst.data(), host_f32.data(), n * sizeof(float));
         weights.replace(name, std::move(dst));
         return &weights.get(name);
     };
 
     auto plus_one_norm = [&](const std::string& name) -> Tensor* {
         if (!weights.has(name)) {
-            weights.upload(name, ctx);
+            weights.upload(name, CX());
         }
         Tensor& src = weights.get(name);
         size_t n = static_cast<size_t>(src.numel());
         std::vector<bf16> host(n);
-        ctx.memcpy_d2h(host.data(), src.data(), n * sizeof(bf16));
+        CX().memcpy_d2h(host.data(), src.data(), n * sizeof(bf16));
         std::vector<float> host_f32(n);
         for (size_t i = 0; i < n; ++i) {
             host[i] = bf16(static_cast<float>(host[i]) + 1.0f);
         }
-        Tensor dst = Tensor::allocate(ctx, src.shape(), aila::DType::bf16);
-        ctx.memcpy_h2d(dst.data(), host.data(), n * sizeof(bf16));
+        Tensor dst = Tensor::allocate(CX(), src.shape(), aila::DType::bf16);
+        CX().memcpy_h2d(dst.data(), host.data(), n * sizeof(bf16));
         weights.replace(name, std::move(dst));
         return &weights.get(name);
     };
@@ -338,7 +352,7 @@ bool Qwen4ExpBnb4Backend::load(
     if (!(embed_host_.valid() && embed_host_.dtype == DT_BF16 && embed_host_.shape.size() == 2 &&
           embed_host_.shape[1] == hidden_size_)) {
         embed_host_ = {};
-        embed_weight_ = &weights.upload(embed_name, ctx);
+        embed_weight_ = &weights.upload(embed_name, CX());
     }
 
     static const bool s_lm_head_nf4 = aila::env::read_flag("AILA_Q4E_LM_HEAD_NF4", false);
@@ -352,21 +366,21 @@ bool Qwen4ExpBnb4Backend::load(
     const bool use_q8_head = !use_nf4_head && s_lm_head_q8 && (hidden_size_ % 64) == 0 && cfg_.vocab_size == 248320 &&
         lm_head_host.valid() && lm_head_host.dtype == DT_BF16 && lm_head_host.shape.size() == 2 &&
         lm_head_host.shape[0] == cfg_.vocab_size && lm_head_host.shape[1] == hidden_size_ &&
-        ops::bf16_q8_head_supported(ctx, hidden_size_, cfg_.vocab_size);
-    Tensor& raw_lm_head = weights.upload("lm_head.weight", ctx);
+        ops::bf16_q8_head_supported(CX(), hidden_size_, cfg_.vocab_size);
+    Tensor& raw_lm_head = weights.upload("lm_head.weight", CX());
     if (use_nf4_head) {
-        if (raw_lm_head.context() != &ctx || raw_lm_head.dtype() != aila::DType::bf16 ||
+        if (raw_lm_head.context() != &CX() || raw_lm_head.dtype() != aila::DType::bf16 ||
             raw_lm_head.ndim() != 2 || raw_lm_head.shape(0) != cfg_.vocab_size || raw_lm_head.shape(1) != hidden_size_)
             throw std::runtime_error("Qwen4Exp NF4 head requires raw BF16 [vocab,hidden] in model Context");
-        lm_head_nf4_weight_ = Tensor::allocate(ctx, {cfg_.vocab_size, hidden_size_ / 2}, aila::DType::u8);
-        lm_head_nf4_absmax_ = Tensor::allocate(ctx, {cfg_.vocab_size, hidden_size_ / 64},
+        lm_head_nf4_weight_ = Tensor::allocate(CX(), {cfg_.vocab_size, hidden_size_ / 2}, aila::DType::u8);
+        lm_head_nf4_absmax_ = Tensor::allocate(CX(), {cfg_.vocab_size, hidden_size_ / 64},
                                                s_bf16_absmax ? aila::DType::bf16 : aila::DType::f32);
         aurex::quantize_bf16_to_nf4_64(
-            ctx.aurex(), raw_lm_head.data_as<bf16>(),
+            CX().aurex(), raw_lm_head.data_as<bf16>(),
             lm_head_nf4_weight_.data_as<uint8_t>(), lm_head_nf4_absmax_.data(),
             s_bf16_absmax ? aurex::DType::BF16 : aurex::DType::F32,
             cfg_.vocab_size, hidden_size_);
-        ctx.synchronize();
+        CX().synchronize();
         weights.erase("lm_head.weight");
         lmHeadNf4Enabled_ = true;
         AILA_LOG_INFO("[Q4E LM Head NF4 Load] enabled=1 hidden=%d vocab=%d block=64 weight_mb=%.1f absmax_mb=%.1f",
@@ -374,23 +388,23 @@ bool Qwen4ExpBnb4Backend::load(
             lm_head_nf4_weight_.size_bytes() / (1024.0 * 1024.0),
             lm_head_nf4_absmax_.size_bytes() / (1024.0 * 1024.0));
     } else if (use_q8_head) {
-        if (raw_lm_head.context() != &ctx || raw_lm_head.dtype() != aila::DType::bf16 ||
+        if (raw_lm_head.context() != &CX() || raw_lm_head.dtype() != aila::DType::bf16 ||
             raw_lm_head.ndim() != 2 || raw_lm_head.shape(0) != cfg_.vocab_size || raw_lm_head.shape(1) != hidden_size_)
             throw std::runtime_error("Qwen4Exp Q8 head requires raw BF16 [vocab,hidden] in model Context");
-        lm_head_q8_weight_ = Tensor::allocate(ctx, {cfg_.vocab_size, hidden_size_}, aila::DType::s8);
-        lm_head_q8_scale_ = Tensor::allocate(ctx, {cfg_.vocab_size, hidden_size_ / 64}, aila::DType::f32);
-        ops::quantize_bf16_weights_q8_64(ctx, raw_lm_head, lm_head_q8_weight_, lm_head_q8_scale_);
+        lm_head_q8_weight_ = Tensor::allocate(CX(), {cfg_.vocab_size, hidden_size_}, aila::DType::s8);
+        lm_head_q8_scale_ = Tensor::allocate(CX(), {cfg_.vocab_size, hidden_size_ / 64}, aila::DType::f32);
+        ops::quantize_bf16_weights_q8_64(CX(), raw_lm_head, lm_head_q8_weight_, lm_head_q8_scale_);
         if (s_bf16_absmax) {
-            Tensor scale_bf16 = Tensor::allocate(ctx, {cfg_.vocab_size, hidden_size_ / 64}, aila::DType::bf16);
+            Tensor scale_bf16 = Tensor::allocate(CX(), {cfg_.vocab_size, hidden_size_ / 64}, aila::DType::bf16);
             const int64_t scale_elems = lm_head_q8_scale_.numel();
             aurex::cast_tensor(
-                ctx.aurex(),
+                CX().aurex(),
                 aurex::TensorView::make_1d(lm_head_q8_scale_.data(), scale_elems, aurex::DType::F32),
                 aurex::TensorView::make_1d(scale_bf16.data(), scale_elems, aurex::DType::BF16));
-            ctx.synchronize();
+            CX().synchronize();
             lm_head_q8_scale_ = std::move(scale_bf16);
         } else {
-            ctx.synchronize(); // Raw BF16 cannot be freed until conversion drains.
+            CX().synchronize(); // Raw BF16 cannot be freed until conversion drains.
         }
         weights.erase("lm_head.weight"); // Keeps host mmap; no transposed BF16 or oneDNN head.
         lmHeadQ8Enabled_ = true;
@@ -402,11 +416,11 @@ bool Qwen4ExpBnb4Backend::load(
                 lm_head_q8_weight_.size_bytes() - lm_head_q8_scale_.size_bytes()));
     } else {
         if (s_lm_head_q8) AILA_LOG_DEBUG("[Q4E LM Head Q8 Load] requested=1 actual_enabled=0 unsupported_shape_or_context=1");
-        lm_head_weight_transposed_ = Tensor::allocate(ctx, {hidden_size_, cfg_.vocab_size}, aila::DType::bf16);
-        ops::transpose(ctx, raw_lm_head, lm_head_weight_transposed_);
-        ctx.synchronize();
+        lm_head_weight_transposed_ = Tensor::allocate(CX(), {hidden_size_, cfg_.vocab_size}, aila::DType::bf16);
+        ops::transpose(CX(), raw_lm_head, lm_head_weight_transposed_);
+        CX().synchronize();
         weights.erase("lm_head.weight");
-        lm_head_.init(ctx, lm_head_weight_transposed_, hidden_size_, cfg_.vocab_size, /*preprocessed=*/true, /*prepare_gemv=*/false);
+        lm_head_.init(CX(), lm_head_weight_transposed_, hidden_size_, cfg_.vocab_size, /*preprocessed=*/true, /*prepare_gemv=*/false);
     }
 
     // Hyper-Connection Mixer
@@ -416,29 +430,29 @@ bool Qwen4ExpBnb4Backend::load(
     static const bool s_hc_w8a16 = aila::env::read_flag("AILA_Q4E_HC_W8A16", true);
     const bool use_hc_w8a16 = s_hc_w8a16 && (hc_hidden % 256) == 0 &&
         (hc_lowrank == 256 || hc_lowrank == 320) &&
-        ops::bf16_q8_head_supported(ctx, hc_hidden, hc_lowrank) &&
-        ops::bf16_q8_head_supported(ctx, hc_lowrank, hc_hidden);
+        ops::bf16_q8_head_supported(CX(), hc_hidden, hc_lowrank) &&
+        ops::bf16_q8_head_supported(CX(), hc_lowrank, hc_hidden);
     auto quantize_hc_proj = [&](const std::string& name, int out_dim, int in_dim,
                                 Tensor& out_q, Tensor& out_s) {
-        Tensor& raw = weights.upload(name, ctx);
-        out_q = Tensor::allocate(ctx, {out_dim, in_dim}, aila::DType::s8);
-        Tensor s_f32 = Tensor::allocate(ctx, {out_dim, in_dim / 64}, aila::DType::f32);
-        ops::quantize_bf16_weights_q8_64(ctx, raw, out_q, s_f32);
+        Tensor& raw = weights.upload(name, CX());
+        out_q = Tensor::allocate(CX(), {out_dim, in_dim}, aila::DType::s8);
+        Tensor s_f32 = Tensor::allocate(CX(), {out_dim, in_dim / 64}, aila::DType::f32);
+        ops::quantize_bf16_weights_q8_64(CX(), raw, out_q, s_f32);
         if (s_bf16_absmax) {
-            out_s = Tensor::allocate(ctx, {out_dim, in_dim / 64}, aila::DType::bf16);
+            out_s = Tensor::allocate(CX(), {out_dim, in_dim / 64}, aila::DType::bf16);
             aurex::cast_tensor(
-                ctx.aurex(),
+                CX().aurex(),
                 aurex::TensorView::make_1d(s_f32.data(), s_f32.numel(), aurex::DType::F32),
                 aurex::TensorView::make_1d(out_s.data(), out_s.numel(), aurex::DType::BF16));
-            ctx.synchronize();
+            CX().synchronize();
         } else {
-            ctx.synchronize();
+            CX().synchronize();
             out_s = std::move(s_f32);
         }
         weights.erase(name);
     };
     auto load_hc = [&](const std::string& hc_prefix, Qwen4ExpHyperConnectionLayer& hc, bool with_inject) {
-        weights.upload(hc_prefix + "hc_norm.weight", ctx);
+        weights.upload(hc_prefix + "hc_norm.weight", CX());
         hc.hc_norm_weight = ensure_f32(hc_prefix + "hc_norm.weight");
         if (use_hc_w8a16) {
             quantize_hc_proj(hc_prefix + "input_mix_weight_down.weight", hc_lowrank, hc_hidden,
@@ -449,15 +463,15 @@ bool Qwen4ExpBnb4Backend::load(
             hc.mix_down_w = nullptr;
             hc.mix_up_w = nullptr;
         } else {
-            hc.mix_down_w = &weights.upload(hc_prefix + "input_mix_weight_down.weight", ctx);
-            hc.input_mix_weight_down.init(ctx, *hc.mix_down_w, hc_hidden, hc_lowrank, false);
-            hc.mix_up_w = &weights.upload(hc_prefix + "input_mix_weight_up.weight", ctx);
-            hc.input_mix_weight_up.init(ctx, *hc.mix_up_w, hc_lowrank, hc_hidden, false);
+            hc.mix_down_w = &weights.upload(hc_prefix + "input_mix_weight_down.weight", CX());
+            hc.input_mix_weight_down.init(CX(), *hc.mix_down_w, hc_hidden, hc_lowrank, false);
+            hc.mix_up_w = &weights.upload(hc_prefix + "input_mix_weight_up.weight", CX());
+            hc.input_mix_weight_up.init(CX(), *hc.mix_up_w, hc_lowrank, hc_hidden, false);
             hc.w8a16 = false;
         }
         if (with_inject) {
-            hc.inject_w = &weights.upload(hc_prefix + "block_inject_weight.weight", ctx);
-            hc.block_inject_weight.init(ctx, *hc.inject_w, hc_hidden, 4, false);
+            hc.inject_w = &weights.upload(hc_prefix + "block_inject_weight.weight", CX());
+            hc.block_inject_weight.init(CX(), *hc.inject_w, hc_hidden, 4, false);
         }
     };
     load_hc("model.language_model.hyper_connection_mixer.", mixer_, false);
@@ -466,6 +480,7 @@ bool Qwen4ExpBnb4Backend::load(
     AILA_LOG_INFO("[Qwen4Exp] Loading %d layers...", cfg_.num_hidden_layers);
     layers_.resize(cfg_.num_hidden_layers);
     for (int i = 0; i < cfg_.num_hidden_layers; ++i) {
+        cur_ctx = &layer_ctx_for(i);
         auto& layer = layers_[i];
         std::string prefix = "model.language_model.layers." + std::to_string(i) + ".";
 
@@ -498,25 +513,25 @@ bool Qwen4ExpBnb4Backend::load(
                 return false;
             }
             std::string fused_error;
-            if (!layer.linear_all_proj.init_fused_rows(ctx, linear_qkv_proj, linear_z_proj, linear_a_proj, linear_b_proj, &fused_error)) {
+            if (!layer.linear_all_proj.init_fused_rows(CX(), linear_qkv_proj, linear_z_proj, linear_a_proj, linear_b_proj, &fused_error)) {
                 if (error_message) *error_message = fused_error;
                 return false;
             }
             if (s_bf16_absmax && !s_attn_nf4_q8_load) {
-                layer.linear_o_proj.compact_absmax_to_bf16(ctx);
-                layer.linear_all_proj.compact_absmax_to_bf16(ctx);
+                layer.linear_o_proj.compact_absmax_to_bf16(CX());
+                layer.linear_all_proj.compact_absmax_to_bf16(CX());
             }
             erase_bnb(prefix + "linear_attn.in_proj_qkv.weight");
             erase_bnb(prefix + "linear_attn.in_proj_z.weight");
             erase_bnb(prefix + "linear_attn.in_proj_a.weight");
             erase_bnb(prefix + "linear_attn.in_proj_b.weight");
 
-            weights.upload(prefix + "linear_attn.norm.weight", ctx);
+            weights.upload(prefix + "linear_attn.norm.weight", CX());
             layer.linear_norm_weight = ensure_f32(prefix + "linear_attn.norm.weight");
-            weights.upload(prefix + "linear_attn.A_log", ctx);
+            weights.upload(prefix + "linear_attn.A_log", CX());
             layer.linear_A_log = ensure_f32(prefix + "linear_attn.A_log");
-            layer.linear_dt_bias = &weights.upload(prefix + "linear_attn.dt_bias", ctx);
-            layer.linear_conv1d_weight = &weights.upload(prefix + "linear_attn.conv1d.weight", ctx);
+            layer.linear_dt_bias = &weights.upload(prefix + "linear_attn.dt_bias", CX());
+            layer.linear_conv1d_weight = &weights.upload(prefix + "linear_attn.conv1d.weight", CX());
         } else {
             if (!init_quant_linear(prefix + "self_attn.o_proj.weight", layer.o_proj)) {
                 return false;
@@ -528,46 +543,46 @@ bool Qwen4ExpBnb4Backend::load(
                 return false;
             }
             std::string fused_error;
-            if (!layer.qkv_proj.init_fused_rows(ctx, q_proj, k_proj, v_proj, &fused_error)) {
+            if (!layer.qkv_proj.init_fused_rows(CX(), q_proj, k_proj, v_proj, &fused_error)) {
                 if (error_message) *error_message = fused_error;
                 return false;
             }
             if (s_bf16_absmax && !s_attn_nf4_q8_load) {
-                layer.o_proj.compact_absmax_to_bf16(ctx);
-                layer.qkv_proj.compact_absmax_to_bf16(ctx);
+                layer.o_proj.compact_absmax_to_bf16(CX());
+                layer.qkv_proj.compact_absmax_to_bf16(CX());
             }
             erase_bnb(prefix + "self_attn.q_proj.weight");
             erase_bnb(prefix + "self_attn.k_proj.weight");
             erase_bnb(prefix + "self_attn.v_proj.weight");
 
-            weights.upload(prefix + "self_attn.q_norm.weight", ctx);
+            weights.upload(prefix + "self_attn.q_norm.weight", CX());
             layer.q_norm_weight = plus_one_norm(prefix + "self_attn.q_norm.weight");
-            weights.upload(prefix + "self_attn.k_norm.weight", ctx);
+            weights.upload(prefix + "self_attn.k_norm.weight", CX());
             layer.k_norm_weight = plus_one_norm(prefix + "self_attn.k_norm.weight");
 
             // QSA Indexer (M2 & W2)
             const std::string index_qk_name = prefix + "self_attn.indexer.index_qk_proj.weight";
             if (weights.has_host(index_qk_name) || weights.has(index_qk_name)) {
                 const int indexer_out_dim = (cfg_.indexer_n_heads + cfg_.indexer_kv_heads) * cfg_.indexer_head_dim;
-                layer.index_qk_weight = &weights.upload(index_qk_name, ctx);
-                layer.index_qk_proj.init(ctx, *layer.index_qk_weight, hidden_size_, indexer_out_dim, false);
+                layer.index_qk_weight = &weights.upload(index_qk_name, CX());
+                layer.index_qk_proj.init(CX(), *layer.index_qk_weight, hidden_size_, indexer_out_dim, false);
                 const int indexer_k_dim = cfg_.indexer_kv_heads * cfg_.indexer_head_dim;
                 const size_t k_offset = static_cast<size_t>(cfg_.indexer_n_heads * cfg_.indexer_head_dim) * hidden_size_;
                 layer.index_k_weight = Tensor::view(
-                    ctx, layer.index_qk_weight->data_as<bf16>() + k_offset,
+                    CX(), layer.index_qk_weight->data_as<bf16>() + k_offset,
                     {indexer_k_dim, hidden_size_});
-                layer.index_k_proj.init(ctx, layer.index_k_weight, hidden_size_, indexer_k_dim, false);
+                layer.index_k_proj.init(CX(), layer.index_k_weight, hidden_size_, indexer_k_dim, false);
                 layer.index_q_norm_weight = plus_one_norm(prefix + "self_attn.indexer.q_layernorm.weight");
                 layer.index_k_norm_weight = plus_one_norm(prefix + "self_attn.indexer.k_layernorm.weight");
             }
         }
 
         // MoE Router & Shared Expert
-        layer.router_w = &weights.upload(prefix + "mlp.gate.weight", ctx);
-        layer.router_gate.init(ctx, *layer.router_w, hidden_size_, cfg_.num_experts, false);
+        layer.router_w = &weights.upload(prefix + "mlp.gate.weight", CX());
+        layer.router_gate.init(CX(), *layer.router_w, hidden_size_, cfg_.num_experts, false);
 
-        layer.shared_expert_gate_w = &weights.upload(prefix + "mlp.shared_expert_gate.weight", ctx);
-        layer.shared_expert_gate.init(ctx, *layer.shared_expert_gate_w, hidden_size_, 1, false);
+        layer.shared_expert_gate_w = &weights.upload(prefix + "mlp.shared_expert_gate.weight", CX());
+        layer.shared_expert_gate.init(CX(), *layer.shared_expert_gate_w, hidden_size_, 1, false);
 
         Bnb4BitLinear shared_gate_proj, shared_up_proj;
         if (!init_quant_linear(prefix + "mlp.shared_expert.gate_proj.weight", shared_gate_proj) ||
@@ -576,13 +591,13 @@ bool Qwen4ExpBnb4Backend::load(
             return false;
         }
         std::string fused_gate_up_error;
-        if (!layer.shared_gate_up_proj.init_fused_rows(ctx, shared_gate_proj, shared_up_proj, &fused_gate_up_error)) {
+        if (!layer.shared_gate_up_proj.init_fused_rows(CX(), shared_gate_proj, shared_up_proj, &fused_gate_up_error)) {
             if (error_message) *error_message = fused_gate_up_error;
             return false;
         }
         if (s_bf16_absmax) {
-            layer.shared_down_proj.compact_absmax_to_bf16(ctx);
-            layer.shared_gate_up_proj.compact_absmax_to_bf16(ctx);
+            layer.shared_down_proj.compact_absmax_to_bf16(CX());
+            layer.shared_gate_up_proj.compact_absmax_to_bf16(CX());
         }
         erase_bnb(prefix + "mlp.shared_expert.gate_proj.weight");
         erase_bnb(prefix + "mlp.shared_expert.up_proj.weight");
@@ -595,7 +610,7 @@ bool Qwen4ExpBnb4Backend::load(
         std::max(8192, aila::env::read_int("AILA_Q35_PREFILL_CHUNK", 8192)));
     const int ple_embed_dim = cfg_.ple_embed_dim > 0 ? cfg_.ple_embed_dim : hidden_size_;
     AILA_LOG_INFO("[Qwen4Exp] Initializing PLE (Layer 1, embed_dim=%d, staging_cap=%d)...", ple_embed_dim, ple_chunk_cap);
-    if (!ple_.init(ctx, weights, 1, ple_chunk_cap, cfg_.rms_norm_eps, error_message, ple_embed_dim, /*defer_host_ram_offload=*/true)) {
+    if (!ple_.init(CX(), weights, 1, ple_chunk_cap, cfg_.rms_norm_eps, error_message, ple_embed_dim, /*defer_host_ram_offload=*/true)) {
         return false;
     }
 
@@ -626,8 +641,8 @@ bool Qwen4ExpBnb4Backend::load(
     if (expert_cache_mb > 0) {
         expert_cache_bytes = static_cast<size_t>(expert_cache_mb) << 20;
     } else {
-        size_t vram = ctx.queue().get_device().get_info<sycl::info::device::global_mem_size>();
-        if (ctx.device_allocation_limit() > 0) vram = std::min(vram, ctx.device_allocation_limit());
+        size_t vram = CX().queue().get_device().get_info<sycl::info::device::global_mem_size>();
+        if (CX().device_allocation_limit() > 0) vram = std::min(vram, CX().device_allocation_limit());
         const size_t full_layers = static_cast<size_t>(
             std::count_if(layers_.begin(), layers_.end(), [](const Qwen4ExpLayer& l) { return !l.is_linear; }));
         const size_t linear_layers = layers_.size() - full_layers;
@@ -764,8 +779,8 @@ bool Qwen4ExpBnb4Backend::load(
         const size_t workspace_reserve = ws_phase_peak + ws_persistent_bufs;
 
         size_t effective_vram_ceiling = vram > max_reserve ? (vram - max_reserve) : 0;
-        if (dxgi_info.valid && ctx.device_allocation_limit() == 0) {
-            const uint64_t own_alloc = ctx.current_allocated_bytes();
+        if (dxgi_info.valid && CX().device_allocation_limit() == 0) {
+            const uint64_t own_alloc = CX().current_allocated_bytes();
             const uint64_t other_used = dxgi_info.currentUsageBytes > own_alloc
                 ? (dxgi_info.currentUsageBytes - own_alloc) : 0;
             const size_t dxgi_avail_proc = dxgi_info.budgetBytes > other_used
@@ -785,7 +800,7 @@ bool Qwen4ExpBnb4Backend::load(
 
         const size_t reserve = total_session_state + mtp_reserve + workspace_reserve;
         const size_t min_bytes = static_cast<size_t>(1024) << 20;
-        const size_t used = ctx.current_allocated_bytes() + reserve;
+        const size_t used = CX().current_allocated_bytes() + reserve;
         expert_cache_bytes = effective_vram_ceiling > used + min_bytes
             ? effective_vram_ceiling - used
             : min_bytes;
@@ -798,7 +813,7 @@ bool Qwen4ExpBnb4Backend::load(
             "IndexerCompressedK=%.1f MB, Recurrent=%.1f MB), MTP=%.1f MB, Workspace=%.1f MB, "
             "Reserve Headroom=%.0f MB, Expert Cache=%.0f MB",
             vram / (1024.0 * 1024.0),
-            ctx.current_allocated_bytes() / (1024.0 * 1024.0),
+            CX().current_allocated_bytes() / (1024.0 * 1024.0),
             total_session_state / (1024.0 * 1024.0),
             kv_bytes / (1024.0 * 1024.0),
             kv_element_bytes,
@@ -829,7 +844,7 @@ bool Qwen4ExpBnb4Backend::load(
         static const bool s_embed_large_pages =
             aila::env::read_flag("AILA_Q4E_EMBED_LARGE_PAGES", false);
         if (s_embed_large_pages) {
-            resident_embedding_ = ctx.alloc_large_host(embed_host_.bytes);
+            resident_embedding_ = CX().alloc_large_host(embed_host_.bytes);
             resident_embedding_large_pages_ = true;
         } else {
 #ifdef _WIN32
@@ -844,6 +859,7 @@ bool Qwen4ExpBnb4Backend::load(
         std::memcpy(resident_embedding_, embed_host_.ptr, embed_host_.bytes);
         embed_host_.ptr = static_cast<const uint8_t*>(resident_embedding_);
     }
+    cur_ctx = &ctx0;  // expert arena and head stay on the primary device
     aila::AdaptiveCacheConfig cache_cfg;
     cache_cfg.num_layers=cfg_.num_hidden_layers;
     cache_cfg.num_experts_per_layer=cfg_.num_experts;
@@ -933,10 +949,10 @@ bool Qwen4ExpBnb4Backend::load(
         }
     }
     load_mark("weights+embedding prep (before adaptive allocate)");
-    if (!adaptive_cache_.Allocate(ctx,cache_cfg,error_message)) return false;
+    if (!adaptive_cache_.Allocate(CX(),cache_cfg,error_message)) return false;
     if (kv_stream_plan.enabled && auto_vram_ceiling > 0 &&
         aila::env::read_string("AILA_Q4E_KV_RESIDENT_TOKENS", "").empty()) {
-        const size_t committed = ctx.current_allocated_bytes() + auto_non_kv_reserve;
+        const size_t committed = CX().current_allocated_bytes() + auto_non_kv_reserve;
         const size_t budget_for_kv = auto_vram_ceiling > committed ? (auto_vram_ceiling - committed) : 0;
         resolved_kv_resident_tokens_ = aila::memory::qwen4exp_kv_stream_select_auto_resident_tokens(
             cfg_, max_seq_len_, budget_for_kv, kv_element_bytes);
@@ -956,7 +972,7 @@ bool Qwen4ExpBnb4Backend::load(
     aila::HostArenaConfig arena_cfg;
     arena_cfg.num_layers=cfg_.num_hidden_layers; arena_cfg.num_experts_per_layer=cfg_.num_experts;
     arena_cfg.hidden_size=hidden_size_; arena_cfg.moe_intermediate_size=cfg_.moe_intermediate_size;
-    if (!host_arena_.Allocate(ctx,arena_cfg,error_message,gpu_owners)) return false;
+    if (!host_arena_.Allocate(CX(),arena_cfg,error_message,gpu_owners)) return false;
     load_mark("host_arena.Allocate");
     AILA_LOG_INFO("[Qwen4Exp] Loading native RAM complement: %zu experts, %.2f GiB; GPU-only experts=%d",
         host_arena_.ResidentExperts(),host_arena_.TotalAllocatedBytes()/double(1ULL<<30),adaptive_cache_.NumGpuSlots());
@@ -965,9 +981,9 @@ bool Qwen4ExpBnb4Backend::load(
     if (ple_.maybe_offload_shards_to_host_ram()) {
         load_mark("ple.offload_shards_to_host_ram");
     }
-    adaptive_cache_.FinishInitialLoad(ctx.queue());
+    adaptive_cache_.FinishInitialLoad(CX().queue());
     load_mark("FinishInitialLoad");
-    copy_q_=std::make_unique<sycl::queue>(ctx.queue().get_context(),ctx.queue().get_device(),
+    copy_q_=std::make_unique<sycl::queue>(CX().queue().get_context(),CX().queue().get_device(),
         [](sycl::exception_list exceptions) noexcept {
             for (const auto& e : exceptions) {
                 try {
@@ -986,7 +1002,7 @@ bool Qwen4ExpBnb4Backend::load(
     AILA_LOG_INFO("[Qwen4Exp] Adaptive residency ready: expert_mmap_fallback=0 small_host_staging_mib=%.1f",
         adaptive_cache_.TotalStagingBytes()/double(1ULL<<20));
 
-    ensure_runtime_buffers(ctx, 1);
+    ensure_runtime_buffers(CX(), 1);
     load_mark("runtime buffers (ensure_runtime_buffers)");
     static const int s_resident_decode = aila::env::read_int("AILA_Q4E_RESIDENT_DECODE", 0);
     cold_mode_ = aila::env::read_int("AILA_Q4E_COLD_MODE",0);
@@ -999,10 +1015,10 @@ bool Qwen4ExpBnb4Backend::load(
         if (error_message) *error_message = "Resident decode currently supports GPU-only mode 0/1/2";
         return false;
     }
-    resident_down_ = Tensor::allocate(ctx, {cfg_.num_experts_per_tok, hidden_size_}, aila::DType::f32);
-    resident_weights_ = Tensor::allocate(ctx, {cfg_.num_experts_per_tok}, aila::DType::f32);
+    resident_down_ = Tensor::allocate(CX(), {cfg_.num_experts_per_tok, hidden_size_}, aila::DType::f32);
+    resident_weights_ = Tensor::allocate(CX(), {cfg_.num_experts_per_tok}, aila::DType::f32);
     AILA_LOG_DEBUG("[Q4E ResidentDecode] mode=%d adaptive_pipeline=1", resident_decode_mode_);
-    expert_executor_.init(ctx,1,cfg_.num_experts_per_tok,hidden_size_,cfg_.moe_intermediate_size);
+    expert_executor_.init(CX(),1,cfg_.num_experts_per_tok,hidden_size_,cfg_.moe_intermediate_size);
     expert_executor_.set_copy_queue(copy_q_.get());
 
     // With K-only indexer projection (A2) the engine's 2-token warmup completes no QSA block, so
@@ -1012,14 +1028,14 @@ bool Qwen4ExpBnb4Backend::load(
         if (layer.is_linear || !layer.index_k_norm_weight) continue;
         const int k_dim = cfg_.indexer_kv_heads * cfg_.indexer_head_dim;
         const int ratio = cfg_.indexer_compress_ratio > 0 ? cfg_.indexer_compress_ratio : 4;
-        Tensor dummy_k = Tensor::allocate(ctx, {ratio, k_dim}, aila::DType::bf16);
-        Tensor dummy_compressed = Tensor::allocate(ctx, {1, k_dim}, aila::DType::bf16);
-        ctx.queue().memset(dummy_k.data(), 0, static_cast<size_t>(ratio) * k_dim * sizeof(bf16));
-        ops::qsa_compress_key_blocks(ctx, dummy_k, *layer.index_k_norm_weight, dummy_compressed,
+        Tensor dummy_k = Tensor::allocate(CX(), {ratio, k_dim}, aila::DType::bf16);
+        Tensor dummy_compressed = Tensor::allocate(CX(), {1, k_dim}, aila::DType::bf16);
+        CX().queue().memset(dummy_k.data(), 0, static_cast<size_t>(ratio) * k_dim * sizeof(bf16));
+        ops::qsa_compress_key_blocks(CX(), dummy_k, *layer.index_k_norm_weight, dummy_compressed,
                                      0, 1, cfg_.rope.rope_theta, false, nullptr, nullptr, nullptr,
                                      0, 0, cfg_.rope.mrope_section[0], cfg_.rope.mrope_section[1],
                                      cfg_.rope.mrope_section[2]);
-        ctx.synchronize();
+        CX().synchronize();
         break;
     }
     const bool s_expert_major = true;
@@ -1051,6 +1067,12 @@ bool Qwen4ExpBnb4Backend::load(
 
 void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
     ensure_runtime_buffers_into(ctx, buf(), runtime_seq_capacity_, runtime_generation_, seq_len);
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr) {
+        const int saved = active_shard_;
+        active_shard_ = 1;
+        ensure_runtime_buffers_into(*peer_ctx_, buf(), peer_seq_capacity_, runtime_generation_, seq_len);
+        active_shard_ = saved;
+    }
 }
 
 void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuffers& buf, int& cap_state, uint64_t& gen, int seq_len) {

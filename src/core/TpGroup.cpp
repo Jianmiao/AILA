@@ -10,7 +10,8 @@
 #include <stdexcept>
 
 bool TpGroup::requested() {
-    return aila::env::read_int("AILA_TP_ATTN", 0) >= 2;
+    return aila::env::read_int("AILA_TP_ATTN", 0) >= 2 ||
+           aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0;
 }
 
 namespace {

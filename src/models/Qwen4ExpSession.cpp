@@ -57,7 +57,8 @@ Qwen4ExpBnb4Backend::Session::Session(
                          aila::env::kv_quant_format_is_int8();
     kv_host_int8_ = int8_kv;
     if (auto* tp_group = TpGroup::active()) tp_peer_ctx_ = &tp_group->peer();
-    const bool tp_split = tp_peer_ctx_ != nullptr;
+    // Layer split owns the peer device instead of the KV-head split.
+    const bool tp_split = tp_peer_ctx_ != nullptr && aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) <= 0;
     if (tp_split) {
         AILA_LOG_INFO("[TP] 本会话按 KV head 二分：每卡 1 个 KV head（capacity=%d）", capacity);
     }

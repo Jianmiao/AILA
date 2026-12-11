@@ -767,7 +767,7 @@ void DFlash2Runtime::RestoreAndReplayQwen4ExpState(Context& ctx,
                 aurex::gdn_decode_esimd_bf16(
                     ctx.aurex(), lin_in, d_weights.conv_weight, d_weights.norm_weight,
                     d_weights.a_log, d_weights.dt_bias, lc.linear_state.data_as<float>(),
-                    lc.linear_conv_state.data_as<float>(), target.buf_.attn_out.data_as<bf16>(),
+                    lc.linear_conv_state.data_as<float>(), target.buf().attn_out.data_as<bf16>(),
                     d_state.conv_head, nullptr, layer.geom.q_heads, layer.geom.v_heads,
                     layer.geom.eps, layer.geom.scale, /*sigmoid_gate=*/true,
                     /*commit_history=*/true, ckpt_state);
@@ -775,7 +775,7 @@ void DFlash2Runtime::RestoreAndReplayQwen4ExpState(Context& ctx,
                 aurex::gdn_decode_2step_esimd_bf16(
                     ctx.aurex(), lin_in, d_weights.conv_weight, d_weights.norm_weight,
                     d_weights.a_log, d_weights.dt_bias, lc.linear_state.data_as<float>(),
-                    lc.linear_conv_state.data_as<float>(), target.buf_.attn_out.data_as<bf16>(),
+                    lc.linear_conv_state.data_as<float>(), target.buf().attn_out.data_as<bf16>(),
                     d_state.conv_head, nullptr, layer.geom.q_heads, layer.geom.v_heads,
                     layer.geom.eps, layer.geom.scale, /*sigmoid_gate=*/true,
                     /*commit_history=*/true, ckpt_state);
@@ -783,7 +783,7 @@ void DFlash2Runtime::RestoreAndReplayQwen4ExpState(Context& ctx,
                 aurex::gdn_decode_3step_esimd_bf16(
                     ctx.aurex(), lin_in, d_weights.conv_weight, d_weights.norm_weight,
                     d_weights.a_log, d_weights.dt_bias, lc.linear_state.data_as<float>(),
-                    lc.linear_conv_state.data_as<float>(), target.buf_.attn_out.data_as<bf16>(),
+                    lc.linear_conv_state.data_as<float>(), target.buf().attn_out.data_as<bf16>(),
                     d_state.conv_head, nullptr, layer.geom.q_heads, layer.geom.v_heads,
                     layer.geom.eps, layer.geom.scale, /*sigmoid_gate=*/true,
                     /*commit_history=*/true, ckpt_state);
@@ -792,7 +792,7 @@ void DFlash2Runtime::RestoreAndReplayQwen4ExpState(Context& ctx,
         } else {
             ::ops::run_linear_delta_prefill_gpu_batched(
                 ctx, layer.geom, d_weights, d_state,
-                lin_in, target.buf_.attn_out.data_as<bf16>(),
+                lin_in, target.buf().attn_out.data_as<bf16>(),
                 commit_len, /*verify_order=*/false, /*skip_state_out=*/false,
                 /*skip_conv_update=*/false, ckpt_state);
             lc.linear_conv_head = d_state.conv_head;
@@ -1006,7 +1006,7 @@ DFlash2StepResult DFlash2Runtime::StepGreedyQwen4Exp(
                 target.embed_h2d_event_.wait_and_throw();
                 target.embed_h2d_event_ = sycl::event{};
             }
-            draft_input_embeds = target.buf_.x.data_as<bf16>();
+            draft_input_embeds = target.buf().x.data_as<bf16>();
         }
         t1 = Clock::now();
 

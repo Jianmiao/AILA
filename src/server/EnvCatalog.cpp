@@ -174,6 +174,8 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "Diagnostic: serialise expert NF4 dequant and XMX GEMM per chunk and log the split.", ""},
         {"AILA_Q4E_PROFILE_GDN", "Qwen3.8-Flash-Next", "bool", "0",
          "Diagnostic: serialise each gated DeltaNet prefill call and log accumulated time.", ""},
+        {"AILA_Q4E_LAYER_SPLIT", "Qwen3.8-Flash-Next", "int", "0",
+         "Diagnostic: the peer GPU hosts the upper half of the transformer stack (first peer layer index; 0 = disabled). Requires two visible GPUs."},
         {"AILA_PROFILE_Q4E_STAGES", "Qwen3.8-Flash-Next", "bool", "0",
          "Diagnostic: synchronise at every Q4E stage boundary and log the per-stage break"
          "down (PLE/HC/LinearAttn/FullAttn/Router/Experts/Shared/Head).", ""},

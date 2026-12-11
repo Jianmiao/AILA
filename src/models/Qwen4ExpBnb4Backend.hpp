@@ -347,8 +347,6 @@ public:
         Context* context_ = nullptr;
         // 双卡时指向 peer 卡的 Context（AILA_TP_ATTN>=2 才有），否则为空。
         Context* tp_peer_ctx_ = nullptr;
-        // TP 专用：融合 prepare 只能整流写 2 个 KV head，故先落到这块 bf16
-        // 暂存（[2][capacity][256]，主卡），再按 head 拷到各卡。
         Tensor tp_k_stage_, tp_v_stage_;
         std::shared_ptr<const SessionOwner> owner_;
         uint64_t session_instance_id_ = 0;
@@ -824,6 +822,14 @@ private:
     Tensor unusedLogits_; // Invalid output for forwards that only advance cached state.
 
     // Layer-split: one workspace set per device shard (0 = primary, 1 = peer).
+    // Layer split: upper layers (>= layer_split_at_) live on the peer device.
+    int layer_split_at_ = 0;
+    int peer_seq_capacity_ = 0;
+    Context* peer_ctx_ = nullptr;
+    Context& layer_ctx_for(int L) {
+        if (layer_split_at_ > 0 && peer_ctx_ != nullptr && L >= layer_split_at_) return *peer_ctx_;
+        return *context_;
+    }
     Qwen4ExpBuffers bufs_[2];
     int active_shard_ = 0;
     Qwen4ExpBuffers& buf() noexcept { return bufs_[active_shard_]; }
