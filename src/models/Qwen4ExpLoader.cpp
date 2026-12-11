@@ -886,6 +886,11 @@ bool Qwen4ExpBnb4Backend::load(
     cache_cfg.num_gpu_slots=std::min(
         total_model_experts,
         std::min(max_gpu_slots, int(expert_cache_bytes/slot_bytes)-staging_reserve_slots));
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr) {
+        // Each shard only ever needs its own layers resident.
+        cache_cfg.num_gpu_slots = std::min(cache_cfg.num_gpu_slots,
+                                           layer_split_at_ * cfg_.num_experts);
+    }
     if (cache_cfg.num_gpu_slots<=0) {
         if (error_message) *error_message="Qwen4Exp resident cache exceeds the admitted VRAM budget";
         return false;
@@ -994,10 +999,6 @@ bool Qwen4ExpBnb4Backend::load(
     aila::HostArenaConfig arena_cfg;
     arena_cfg.num_layers=cfg_.num_hidden_layers; arena_cfg.num_experts_per_layer=cfg_.num_experts;
     arena_cfg.hidden_size=hidden_size_; arena_cfg.moe_intermediate_size=cfg_.moe_intermediate_size;
-    if (!peer_owners.empty()) {
-        for (size_t ok = 0; ok < peer_owners.size(); ++ok)
-            if (peer_owners[ok] != nullptr && gpu_owners[ok] == nullptr) gpu_owners[ok] = peer_owners[ok];
-    }
     if (!host_arena_.Allocate(CX(),arena_cfg,error_message,gpu_owners)) return false;
     load_mark("host_arena.Allocate");
     AILA_LOG_INFO("[Qwen4Exp] Loading native RAM complement: %zu experts, %.2f GiB; GPU-only experts=%d",
