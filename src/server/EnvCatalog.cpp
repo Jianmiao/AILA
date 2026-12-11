@@ -168,6 +168,8 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "Compute QSA indexer block scores with oneDNN bf16 matmul instead of the MQ SIMD kernel.", ""},
         {"AILA_QSA_SCORES_MQ", "Qwen3.8-Flash-Next", "bool", "0",
          "Force the MQ SIMD kernel for QSA indexer block scores (overrides the oneDNN path).", ""},
+        {"AILA_QSA_KV_STAGE_SKIP", "Qwen3.8-Flash-Next", "bool", "0",
+         "Diagnostic: skip the per-chunk host-to-device KV stage copy (wrong outputs, timing bound only).", ""},
         {"AILA_Q4E_DXGI_BUDGET", "Qwen3.8-Flash-Next", "bool", "1",
          "Query DXGI LocalBudget - OtherProcessUsage at load.", ""},
         {"AILA_Q4E_AUTO_DECODE_TRIM", "Qwen3.8-Flash-Next", "bool", "1",

@@ -353,3 +353,52 @@ stage 与可见 block 数**严格线性**：62.4ms/92160 = 87.3ms/127808 ≈ 0.6
 
 `EnvCatalog` 顺带补了 `AILA_QSA_SCORES_DNNL`(bool,1) 与 `AILA_QSA_SCORES_MQ`(bool,0)，
 以后可以直接用环境变量复现这条 A/B，不必改代码。
+
+## 13. 512K 分阶段总账（修正第 10 节里对 stage 的高估）
+
+### 13.1 为什么之前的 stage 估计偏高
+
+第 10 节按"每个 chunk 每层重传整段可见上下文"推 stage 占 20–35%，那是在假设
+chunk≈500 行的前提下算的。实际 `--prefill-chunk-size` 对 qwen4exp_nf4 的默认值是
+**8192**（`ServerConfig.cpp:2114`），512K 只有 63 个 chunk，stage 总量因此小得多。
+
+`AILA_Q4E_PROFILE_QSA` 的打印只覆盖 `L == 3` 一层，且 `stage` 值在同一个 chunk 的
+每个 query tile 里被重复打印（每 chunk 约 16.5 个 tile），所以直接对日志求和会把
+stage 放大 16 倍、把 score/select/attn 放大 10 倍（层数）。按 chunk 去重后：
+
+单层合计（512K，63 chunk）：
+
+| 阶段 | 单层 | ×10 个 full-attn 层 | 占比 |
+| --- | --- | --- | --- |
+| stage（host→device KV） | 2.82s | 28.2s | 9.1% |
+| score（oneDNN 打点） | 2.61s | 26.1s | 8.4% |
+| select（radix 选块） | 3.19s | 31.9s | 10.3% |
+| attn（QSA 注意力） | 6.24s | 62.4s | 20.1% |
+| 其余（MoE/稠密/GDN/LM head/PLE） | — | **161.3s** | 52.1% |
+
+结论：注意力四段合计 148.5s（48%），MoE 与稠密线性 161.3s（52%）。
+**stage 只有 9%**，不是主战场；但 score+select 合计 58s（19%）比预期大，
+它们都是随 block 数线性增长的"每 chunk 全量重算"，和 stage 是同一类结构问题。
+
+### 13.2 chunk 大小的实测（已到上限）
+
+| 配置 | 128K | 512K | 显存账本 |
+| --- | --- | --- | --- |
+| 默认 8192 | 56.67s | 305.45s | Workspace 1708MB / Expert 10319MB |
+| 16384（env 绕过上限） | 57.67s | 309.80s | Workspace 2736MB / Expert 9472MB |
+| 512（显式 CLI） | >300s（6× 慢） | — | Workspace 842MB / Expert 11430MB |
+
+- 16384 与默认持平：说明这一层**不是权重搬运受限，而是算力受限**。
+  128K = 124842 token × 6 GFLOP ≈ 750 TFLOP / 56.67s ≈ **13.2 TFLOP/s**；
+  512K ≈ 3067 TFLOP / 305.45s ≈ **10 TFLOP/s**。相对 A770 bf16 XMX 峰值约 39 TFLOP/s，
+  有效率 26–34%（此前"10–20%"的估计偏低）。
+- 显式把 chunk 调小会同时缩小 workspace，专家 staging 现成块变少，
+  立刻退化成 6 倍慢——**不要再往小调**。上限 8192 目前够用，没必要改。
+
+### 13.3 一次失败的探针（记下来避免重试）
+
+想用 `AILA_QSA_KV_STAGE_SKIP=1`（跳过 stage 拷贝、保留缓冲分配）给 stage 划时间上界，
+结果 318.77s，比基准还慢。原因是 stage 被跳过时 attention 读到**脏 KV**，
+select 的打分与选块随之改变，工作量本身变了，时间不可比；输出也变成
+` highly-qualified in the essay, but`。要测 stage 只能用剖析去重法（13.1）。
+探针代码保留在 `AILA_QSA_KV_STAGE_SKIP` 后面，默认关闭，不影响正常路径。

@@ -701,17 +701,21 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                     // before the first timestamp, otherwise the stage interval
                     // absorbs that tile's attention and reads far too slow.
                     if (s_qsa_prof) ctx.queue().wait();
+                    static const bool s_kv_stage_skip =
+                        aila::env::read_flag("AILA_QSA_KV_STAGE_SKIP", false);
                     if (cache.kv_stream_enabled && !use_verify_decode_attn) {
                         const auto t_stage0 = qsa_now();
                         const bool int8_kv = (cache.k.dtype() == aila::DType::s8);
                         PrepareKvStagingBuffers(ctx, start_pos + count, int8_kv, true,
                                                 stage_k, stage_v, stage_k_scale, stage_v_scale);
-                        ops::qsa_kv_stream_stage_from_host(
-                            ctx, stage_k, stage_v,
-                            int8_kv ? &stage_k_scale : nullptr,
-                            int8_kv ? &stage_v_scale : nullptr,
-                            stream_write_target.segments,
-                            start_pos + count);
+                        if (!s_kv_stage_skip) {
+                            ops::qsa_kv_stream_stage_from_host(
+                                ctx, stage_k, stage_v,
+                                int8_kv ? &stage_k_scale : nullptr,
+                                int8_kv ? &stage_v_scale : nullptr,
+                                stream_write_target.segments,
+                                start_pos + count);
+                        }
                         if (s_qsa_prof) { ctx.queue().wait(); stage_ms = qsa_ms(t_stage0, qsa_now()); }
                     }
                     const int query_tile = s_qsa_query_tile_env > 0
