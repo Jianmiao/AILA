@@ -170,6 +170,8 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "Force the MQ SIMD kernel for QSA indexer block scores (overrides the oneDNN path).", ""},
         {"AILA_QSA_KV_STAGE_SKIP", "Qwen3.8-Flash-Next", "bool", "0",
          "Diagnostic: skip the per-chunk host-to-device KV stage copy (wrong outputs, timing bound only).", ""},
+        {"AILA_Q4E_PROFILE_MOE", "Qwen3.8-Flash-Next", "bool", "0",
+         "Diagnostic: serialise expert NF4 dequant and XMX GEMM per chunk and log the split.", ""},
         {"AILA_Q4E_DXGI_BUDGET", "Qwen3.8-Flash-Next", "bool", "1",
          "Query DXGI LocalBudget - OtherProcessUsage at load.", ""},
         {"AILA_Q4E_AUTO_DECODE_TRIM", "Qwen3.8-Flash-Next", "bool", "1",

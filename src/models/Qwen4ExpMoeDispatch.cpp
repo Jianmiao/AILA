@@ -13,6 +13,7 @@
 #include <sycl/sycl.hpp>
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -1128,6 +1129,25 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExpertsXmx(Context& ctx, int layer, i
         chunk.slots = reinterpret_cast<const ops::MoeExpertSlotDev*>(dev_base + slt_off);
         last = ops::moe_expert_xmx_prefill_chunk(ctx, xmx_scratch_, chunk, bank, x_dev, down_dev,
                                                  hidden, intermediate, 64, &ready, &last_dequant);
+        static const bool s_prof_moe = aila::env::read_flag("AILA_Q4E_PROFILE_MOE", false);
+        if (s_prof_moe) {
+            // Diagnostic only: serialise dequant then GEMM so the split is visible.
+            const auto t_dq0 = std::chrono::steady_clock::now();
+            last_dequant.wait_and_throw();
+            const auto t_dq1 = std::chrono::steady_clock::now();
+            last.wait_and_throw();
+            const auto t_gm1 = std::chrono::steady_clock::now();
+            static std::atomic<long long> acc_dq_us{0}, acc_gm_us{0}, acc_chunks{0};
+            acc_dq_us += std::chrono::duration_cast<std::chrono::microseconds>(t_dq1 - t_dq0).count();
+            acc_gm_us += std::chrono::duration_cast<std::chrono::microseconds>(t_gm1 - t_dq1).count();
+            const long long n = ++acc_chunks;
+            if ((n % 500) == 0) {
+                AILA_LOG_INFO("[MoeProf] chunks=%lld dequant=%.1fs gemm=%.1fs dq_share=%.1f%%",
+                              n, double(acc_dq_us.load()) / 1e6, double(acc_gm_us.load()) / 1e6,
+                              100.0 * double(acc_dq_us.load()) /
+                                  double(acc_dq_us.load() + acc_gm_us.load() + 1));
+            }
+        }
         xmx_bank_ ^= 1;
     }
     if (staging_consumer_out != nullptr) *staging_consumer_out = last_dequant;
