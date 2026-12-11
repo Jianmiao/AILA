@@ -257,3 +257,24 @@ stage 与可见 block 数**严格线性**：62.4ms/92160 = 87.3ms/127808 ≈ 0.6
 - 其余（MoE 专家 + GDN 层 + 稠密注意力）已是大头。
 - 下一步若要继续压 512K：把 stage 从"整段"改成"只取 top-k ∪ 密集窗口命中的 block"
   （设计级改动），或增大 prefill chunk 以减少整段重传次数（受 workspace 显存限制）。
+
+### 10.8 稀疏 stage 试验：失败（已回退）
+
+想法：`attention_prefill_qsa_batched` 是按 `active_blocks` 里的 block id 索引 stage 缓冲的，
+理论上只需把被选中的 block 搬到各自的绝对偏移，其余不用碰。实现上加了
+`qsa_kv_stream_stage_blocks`（seen 去重表 + 只搬命中块 + 补标当前 chunk 的尾部块），
+挂在 `AILA_QSA_KV_STAGE_SPARSE` 后面做 A/B。
+
+实测（278K、同 prompt、temperature=0、maxNew=8）：
+
+| 版本 | 耗时 | 输出 |
+| --- | --- | --- |
+| 全量 stage | 133.56s | The old clockmaker in the northern valley |
+| 稀疏 stage | 146.85s | The old clockmaker, who lived in |
+
+两个问题：**更慢**（去重/标记的额外开销大于省下的拷贝），且**输出变了**——
+说明 attention 实际读到的 token 不止 top-k 选中的块（尾部/对角线块覆盖不足），
+等价性不成立。代码已回退，结论记在这里，避免以后重走。
+
+要真正做稀疏化，得先让 attention 内核显式接受"块→紧凑槽位"的映射，
+而不是隐式的绝对位置索引；那是一次 kernel 接口改造，不是搬运层的局部优化。
