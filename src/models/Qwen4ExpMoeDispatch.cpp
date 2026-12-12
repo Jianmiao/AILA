@@ -930,7 +930,7 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
         expert_map_rank_host_[pos] = i % top_k;
         expert_map_slot_host_[pos] = adaptive_prefill_slots_[e];
     }
-    if (s_moe_in) AILA_LOG_INFO("[MoeEnter] L=%d staging done alu=%d nx=%d tileStart=%d", layer, alu, nx, tileStart);
+    if (aila::env::read_flag("AILA_Q4E_MOE_TRACE", false)) AILA_LOG_INFO("[MoeEnter] L=%d staging done alu=%d nx=%d tileStart=%d", layer, alu, nx, tileStart);
     const int acts = alu + nx, tiles = tileStart - tileBegin;
     const bool mtrace = aila::env::read_flag("AILA_Q4E_MOE_TRACE", false);
     const bool mtr = mtrace || (layer == 0 && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false));
