@@ -850,3 +850,23 @@ L20–39 的 KV/GDN 状态仍被分到卡 1、前向却在卡 0 跑。现在对�
 - 下一步不再是猜：在 `Qwen4ExpMoeDispatch.cpp` 的 experts 入口前打印 `buf().*`、`expert_tiles_dev_`、
   `staging` 视图、`expert_cache().StagingSlotsPerBuffer()` 的实际地址与水印，让 `INVALID_NULL_POINTER`
   指名的那个空指针自己报出来；同时把 peer arena 建成后主卡的 `expert_cache()` 槽位表导出对比一次。
+### 21.9 续：故障是"时间型"，不是"某一层"
+
+给每一层都加 `[PtrAddr]` 逐层打印后（`AILA_Q4E_LS_PTR_ALL=1`），死亡点从 L5 **前移**到 L3；
+把 `QSA_COMPRESSED_K` 关掉又换回 L3。所有打印出来的指针（`expert_map_token_dev_`、`expert_tiles_dev_`、
+`batch_weights_dev_`、`xmx_plan_dev_[0]`、`phase_scratch`、`hidden4`、`x`）在死亡前一层全部非空、
+且 `get_pointer_device` 判定都属于主卡。
+
+也就是说：
+- 死亡层号随"每层耗时"漂移，约等于**第一个主卡内核开始后 0.9–1.2 秒**——这恰好是
+  `src/inference/Model.cpp` 注释里记录的窗口。
+- 只要加载期在**第二个 Level Zero context 里做过任何 device 分配**（哪怕 8 个专家槽），
+  主卡在约 1 秒后必崩；报错码在 `INVALID_NULL_POINTER` / `UNKNOWN` / `DEVICE_LOST` 之间抖动，
+  取决于崩溃时正在做哪类操作。加载期"零分配 + 零同步"（`PEER_CTX=0`）则完全正常。
+
+结论：这不是层切逻辑的缺陷，而是这台机器上**双 context + 双卡 device USM 的驱动级限制**。
+层切要落地，必须避免"加载期在对端 context 里分配"，两条可行路线：
+1. **惰性分配**：对端 arena/权重/bufs 全部推迟到第一次进入 L20 时再建（窗口从"加载后 1s"变成
+   "L20 前 1s"，若仍崩则说明窗口跟"主卡是否在跑"绑定，此路不通）。
+2. **单 context 双队列**：确认 `Context::allocate` 在共享 context 下是否真的按 device 分配；
+   若是 context 范围分配，则对端内存其实在主卡上，需要显式用 `sycl::malloc_device(size, dev, ctx)`。
