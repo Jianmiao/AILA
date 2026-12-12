@@ -1064,3 +1064,172 @@ input / output 全部与传入 ctx 同源。所以故障被夹在**GEMM 内部�
 `tools\server\build.ps1 -WorkerBuildDir build -BuildRoot build-server -DependencyRoot build-server-deps -SkipDependencies`。
 手工编译 server 需要 `INCLUDE/LIB` 里带 MSVC + Windows Kits UCRT 路径，否则报
 `cstddef/stddef.h not found`。
+
+## 21.13 2026-12-13 凌晨：20/20 层切 4K→512K 逐字一致，512K prefill 仍超时（363.41s）
+
+本节取代 21.12.6（"层切必须强制 GDN mode 0"）与 21.12.8（4K 快照）里的层切结论：
+GDN 强制归零是掩盖 bug 的补丁，真因是 chunk scratch 只分配了一份，见 21.13.2 第 3 条。
+
+### 21.13.1 四级验收（全部在同一对二进制上实跑）
+
+构建身份 `aila-0.4.0-abi1-7686b65a989f9cc29405e7fb95178aeebb1ef495`（worker 与
+server 一致），产物 `cc-z3_*` / `cc-z4_*`。
+
+| 级别 | 命令 | 层切 | 单卡 | 判定 |
+| --- | --- | --- | --- | --- |
+| 4K | `-ctx 1024 -repeat 40 -maxNew 1` | sec=**1.62** prompt=1002 `The` | sec=1.64 `The` | 逐字一致 ✅ |
+| 解码 | `-ctx 4096 -repeat 100 -maxNew 8` | sec=3.64 `The old clockmaker, who lived in` | sec=2.34 同串 | 逐字一致 ✅ |
+| 512K | `-ctx 524288 -repeat 21300 -maxNew 1` | sec=**363.41** prompt=511242 `The` | sec=**297.78** `The` | 输出一致 ✅ / 性能 ❌ |
+| 收尾 | 开关/探针/docs/commit | 见 21.13.5 | — | ✅ |
+
+三点口径说明：
+
+- 目标里写的 `-ctx 16384 -repeat 21300` 跑不出 512K：prompt 是 511242 token，ctx 必须
+  ≥524288，`-ctx 16384` 直接 400（21.12.7 已记过）。本表按 524288 跑。
+- 4K 上 20/20 已经**不再比单卡慢**（1.62 vs 1.64s）：GDN chunk 路径修好后，层切的
+  每 token 同步开销在 1K prompt 上已经摊平。21.12.8 的"慢 5.5×"只属于强制 mode 0 那一版。
+- **本表的"解码 / 512K 输出一致"只到 `maxNew 1`。** 补测 `maxNew 8` 后，≥128K 区间
+  层切与单卡第 2 个 token 起分叉，详见 **21.14**；4K 的 `maxNew 8` 仍然逐字一致。
+
+### 21.13.2 五个根因（修在 7686b65）
+
+1. **peer 常驻槽位从来没上传过权重（L≥20 全错的真因）**。`nested_absmax` 与
+   `GetExpertPointer(20,223)` 都有正常数据、指针确实属于 peer 且可读写，但
+   `adaptive_prefill_slots_[e0]` 的 `gate_up_packed`/`down_packed` **100% 全零**；
+   `stage_chunk` 显示 `num_chunks==0`（全判 hit 走 resident），所以 staging 路径也不会救。
+   `Qwen4ExpLoader.cpp` 里 peer 侧只有 `Allocate` + `InitializeResidency`（建映射），
+   5120 个 resident 槽没人填。修复：`FinishInitialLoad(peer_ctx_->queue())` 之前
+   `active_cache_=1` 后遍历 `NumGpuSlots()`，按 `GetResidentEntry` 取 (layer,expert)、
+   从 `host_arena_.GetExpertPointer` 逐槽 `memcpy`，最后一次 `wait_and_throw()`；
+   日志 `[LayerSplit] peer resident upload slots=5120 bytes/slot=1622016`。
+2. **会话记账把 40 层全算在 primary 头上**：512K 时 Session=6862.8MB → Expert Cache 只剩
+   5125MB（20 层要 7920MB）→ `primary_layer_major` 不成立 → 主卡退化正交 profile，每次
+   prefill 全走 staging，随后在 L=5/L=6 报 `UR_RESULT_ERROR_UNKNOWN`。真相是 peer 层的
+   会话状态经 `alloc_state` 落在 **primary context 的 pinned host USM**，不占 primary 显存。
+   修复：`device_session_state = total_session_state * layer_split_at_ / num_hidden_layers`
+   （仅 `layer_split_at_>0 && peer_ctx_`），reserve 与日志都用它。改后 512K：Session=3431.4、
+   Expert Cache=8361MB、`primary residency is layer-major: layers=0..19 slots=5120`。
+3. **GDN chunk scratch 是单份共享成员**：`ops::GdnChunkScratch gdn_chunk_scratch_` 的
+   `Reserve()` 容量够就早退，peer 先 Reserve 后 primary 复用 peer 的指针 → 主卡送 peer
+   指针，~1.5s 后 UNKNOWN。之前把 `gdn_chunk_mode_` 硬编码 0 就是在掩盖它。修复：
+   `ShardScratch` 增加 `ops::GdnChunkScratch gdn_chunk_scratch{}`，`swap_shard_scratch()`
+   末尾 `std::swap`；`gdn_chunk_mode_` 恢复 `read_int_raw("AILA_Q4E_GDN_CHUNK_MODE", 1)`。
+   4K LS 用默认 mode 1 跑出 1.62s（强制 mode 0 时是 2.14s）。
+4. **peer 层的 KV stream map 在 peer Level Zero context 做 device 分配**：`capacity≥131072`
+   且 `kvElementBytes==1` 时启用 KV 流式，`qsa_kv_stream_init_map` 内部 7 个
+   `Tensor::allocate(lctx,…)`，对 peer 层就是在 peer context 里分配 → 128K/512K 层切必挂
+   （4K 不启用流式，所以一直没暴露；128K 重试时失败点在 arena/upload/L5 之间随机漂移）。
+   修复：`Qwen4ExpSession.cpp` 对 `&lctx == tp_peer_ctx_` 分支改 7 个
+   `Tensor::allocate_host(ctx, …)`（primary context 的 pinned host USM）+ `qsa_kv_stream_reset`。
+5. **两处 reservation 口径不一致导致 503**：`Model.cpp` 先按 `kvResidentTokens` 算一次，后面
+   又按 `resolvedKvResident = TpGroup::active() ? maxSequenceLength : ResolvedKvResidentTokens()`
+   权威重算一次。只改前者时 128K 仍报
+   `reservation=1848737792 actual=322589312`（worker `CacheBytes()!=reservation` → RuntimeFault）。
+   修复：两处都引入 `layer_split_kv` / `layerSplitKvResident`，按 per-shard 口径一致。
+
+### 21.13.3 512K 层切的内存账（每卡）
+
+Total VRAM=15933MB、Static=562.1、Session=3431.4（KV 5120 / IndexerK 1280 /
+IndexerCompressedK 320 / Recurrent 62.8）、Workspace=1708.6、Reserve=1400、
+Expert Cache=**8361MB → 5120 槽**。5120 = 20 层 × 256 专家，即层切下**每个 shard 的专家
+100% 常驻**，prefill 完全不 staging（对比单卡 5120 槽只覆盖 40 层的 128/256）。
+
+### 21.13.4 为什么 512K 是 363s 而不是 ≤200s
+
+- 每 chunk 平摊：单卡 297.78/63 = **4.73s**，层切 363.41/63 = **5.77s**，差 1.04s/chunk。
+- 20/20 是**串行两级**：主卡跑 L0–19 → 交接 33MB → peer 跑 L20–39 → 再交接回来。总 flops
+  与单卡相同，所以"只优化交接"最多追平单卡，结构上不可能拿到 1.5×。
+- 交接成本：`TpGroup::primary_to_peer` 在 `separate_contexts_` 下走 pinned host 中转
+  （主卡→host、host memcpy、host→peer 三段，每段 `wait_and_throw`），自检 20MB 往返 45ms ≈
+  单向 ~1GB/s；再加两次整队 drain 与 `swap_shard_scratch()`，实测合计 ~0.6–1.0s/chunk。
+- 剩下的重头仍是 full-attn 的 qsa 选块：单卡 stages 口径 `full_attn=2306ms/chunk`（62%）、
+  `experts=792ms`。层切把 experts 变全常驻只省掉 staging，不改变注意力成本。
+
+### 21.13.5 收尾状态
+
+- `AILA_Q4E_LAYER_SPLIT` 默认 **0**（`EnvCatalog.cpp:177`）。peer 相关解引用全部在
+  `layer_split_at_ > 0 && peer_ctx_ != nullptr` 分支内；`swap_shard_scratch()` 只在
+  `peer_bufs` 分支被调用，因此单卡时 `gdn_chunk_scratch_` 保持原值，TP 路径完全没碰
+  （`device_session_state` 折算也带 `layer_split_at_>0`）。
+- 单卡回归：4K 1.64s、512K 297.78s，与改动前同量级（历史 306.45s 是 21.12 那版二进制）。
+- 探针：本轮为定位 L=20 加的 5 个文件改动（`Qwen4ExpForward.cpp` +122、
+  `Qwen4ExpMoeDispatch.cpp` +14、`Qwen4ExpPrefill.cpp` +60、`Bnb4BitLinear.cpp` +21、
+  `EnvCatalog.cpp` +2，全是 `H4pre/H4post/MoeDump/Aimm/Limm/Ypre/WPath/StageChunk/
+  LS_DUMP_W`）已整体回退到 `61d147c`，白名单条目一并消失。`[LSB3]/[LSB4]/[PtrL]/[ExpTrace]`
+  这些是 61d147c 之前就存在的层切诊断，仍随层切开关打印，不在本轮清理范围。
+- 构建：worker 与 server 都在 7686b65 上重建；改 `AILA_WORKER_BUILD_ID` 后 server 只需
+  重链（改 `build-server/CMakeCache.txt` 走 `cmake -S tools/server -B build-server -D…`）。
+
+### 21.13.6 达到 ≤200s 的下一步：chunk 级两级流水（设计已定，未实施）
+
+- 结构：主卡算 chunk k+1 的 L0–19，**同时** peer 算 chunk k 的 L20–39；hidden 用双缓冲
+  ping-pong（2×33MB pinned host），最后一 chunk 串行补齐后回搬做 head。
+- 为什么可行：跨 chunk 唯一依赖就是 hidden 这一条——KV/GDN/PLE 都按位置寻址，L0–19 的
+  注意力只读 L0–19 自己那 20 层的 KV，而那是上一个 chunk 早就写完的；`bufs_[2]` 本来就是
+  每卡一套完整 workspace，显存不再翻倍。
+- 预估：`max(主卡半程, peer 半程) + 交接` ≈ 2.4s/chunk + 0.3s → 512K 约 **165–190s**，
+  正好压到 200s 以内（对照 21.13.4 的 4.73s/chunk 单卡半程 2.4s）。
+- 实施要点（踩坑预警）：
+  1. ~35 个 per-shard 成员必须线程局部：raw pointer（`router_host_ids_`、`expert_*_host_`、
+     `xmx_plan_*` 等）可直接 `inline static thread_local`；`xmx_scratch_`/`gdn_chunk_scratch_`
+     这类**持有 Tensor** 的不能直接 thread_local——线程退出时 `Tensor::~Tensor` 会把设备内存
+     释放掉，必须 move-in/out 到 `ShardScratch` 里。
+  2. `Forward` 入口按 role 绑定 shard（`active_shard_`/`active_cache_` 也要线程局部），
+     role=1 的 `start_pos` 必须用它自己那个 chunk 的 ring 元数据，不能读 `session.currentLength_`。
+  3. 两个队列并发提交时，`copy_q_`、自适应 swap 记账、`ple_` 是共享可变状态，先确认在
+     prefill + 全常驻下都是 no-op，否则要加锁或按 role 关掉。
+  4. 验收顺序必须是 4K 逐字一致 → 128K → 512K 性能，任何一步数值不对就回退。
+
+### 21.13.7 commit
+
+`7686b65 exp(layer-split): 20/20 shard runs 4K..512K byte-identical against single-card`
+（仅本地，**未 push**）。
+
+## 21.14 2026-12-13 凌晨补测：≥128K 的 KV 流式 + peer 解码从第 2 个 token 起分叉（未修复）
+
+21.13 的"输出一致"只覆盖到 `maxNew 1`。补做 `maxNew 8` 对拍后，同一对二进制
+（`aila-0.4.0-abi1-7686b65…`）暴露一个**真实正确性缺陷**：4K 上完全一致，但只要是
+`capacity>=131072` 启用 KV 流式的区间，层切与单卡在第 2 个 token 之后分叉。
+
+### 21.14.1 实测（temp=0，产物 cc-z3/z5/z6）
+
+| 场景 | 层切 | 单卡 | 判定 |
+| --- | --- | --- | --- |
+| 4K `-ctx 4096 -repeat 100 -maxNew 8` | 3.64s `The old clockmaker, who lived in` | 2.34s 同串 | 逐字一致 ✅ |
+| 128K `-ctx 131072 -repeat 5300 -maxNew 8` | 66.53s `The old clockmaker, who lived in` | 56.61s `The old clockmaker in the northern valley` | **分叉** ❌ |
+| 512K `-ctx 524288 -repeat 21300 -maxNew 8` | 362.92s `The old clockmaker, who lived in` | 297.91s `The old clockmaker in the northern valley` | **分叉** ❌ |
+| 512K 同上 `maxNew 1` | 363.41s `The` | 297.78s `The` | 首 token 一致（掩蔽了问题） |
+
+关键观察：层切在 128K 与 512K 给出的续写**完全相同**，且恰好等于 4K 上下文下的续写。
+说明层切在流式区间里的**有效上下文被截短了**（解码阶段几乎退回 4K 窗口），而不是随机噪声。
+
+### 21.14.2 定位范围（已排除/已确认）
+
+- 开关口径：`kv_stream_enabled` 条件是 `capacity>=131072 && kvElementBytes==1`，所以
+  4K 不走流式、128K/512K 走流式 —— 与"只有 128K/512K 错"完全吻合。
+- prefill 末行 logits 仍正确（首 token `The` 一致），错在**解码步**：`count=1` 走
+  `qsa_kv_stream_stage_from_host` 把 host 段搬进常驻槽后再做 decode 注意力。
+- peer 层在流式下的内存分布：`cache.k/v/k_scale/v_scale`、`kv_stream_map`（7 个 map 张量）、
+  `host_k_segs/host_v_segs/*_scale_segs` 全部在 **primary context 的 pinned host USM**
+  （见 21.13.2 第 4 条与 `Qwen4ExpSession.cpp::EnsureKvHostCapacity`）。
+- `qsa_kv_stream_init_map` = 7 个 `Tensor::allocate` + `qsa_kv_stream_reset`；
+  peer 分支 = 7 个 `Tensor::allocate_host` + 同一个 `qsa_kv_stream_reset`，语义等价，已核对。
+- 段存储是**按层独立**的（`layerCaches_` 每层各自 `host_*_segs`），不存在两个 shard 共用同一段。
+
+### 21.14.3 待查方向（按可能性排序）
+
+1. `stage_from_host` 对 peer 层的"段→常驻槽"搬移是否真的跑了：若 peer 层的
+   `kv_stream_map.page_table` 在 decode 时全 `-1`（未命中）而 fallback 分支不读 host 段，
+   就等于把历史丢掉 → 正好解释"上下文退回 4K"。
+2. `slot_stamp/slot_ref` 的驱逐记账是否只在 primary 队列上推进；peer 层 host 槽的
+   `slot_stamp` 若一直是初值，decode 每次都会把同一批槽当"未命中"重复搬移或直接跳过。
+3. `indexer_k_tail_only` 分支（`Qwen4ExpSession.cpp:954`）在 peer 层上的 tail 指针计算。
+4. decode 专用 kernel 是否有"假定 resident 槽是 device 指针"的快速路径。
+
+### 21.14.4 结论
+
+- 4K（含 `maxNew 8`）是可信的、逐字一致；**128K/512K 目前只验证到 `maxNew 1`**。
+- 该缺陷与性能目标独立：即便 21.13.6 的 chunk 级流水做到 ≤200s，也必须先修掉它
+  才能宣称 512K"可交付"。
+- 因此本轮交付状态应表述为：**4K 可交付；128K/512K 首 token 一致、多 token 待修；
+  512K prefill 363.41s 未达 ≤200s。**
