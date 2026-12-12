@@ -894,3 +894,36 @@ L20–39 的 KV/GDN 状态仍被分到卡 1、前向却在卡 0 跑。现在对�
 下一步（不再做 A/B，直接抓现场）：给 worker 打开本地转储 / 用 cdb 附加，取 `INVALID_NULL_POINTER`
 抛出时的调用栈；同时检查 `AdaptiveCache::Allocate` 在 peer 上除了 `malloc_device` 之外还做了哪些
 队列操作（memset/表初始化），逐个用 probe3 的方式在最小程序里复现。
+
+## 21.11 2026-12-12 21.7–21.10 结论修正：日志假象与"每 shard 上下文归属"根因
+
+**重要方法学修正**：worker 的 stderr 经管道转发到服务器时，进程 abort 会丢失末尾数十行，
+此前所有"崩溃层号"（L3/L5/L18...）都不可信。改用**逐点 fflush 到文件的 checkpoint**
+（C:\Aila\tmp\lsmark.txt，由 AILA_Q4E_LS_STAGE_SYNC 打开）后，真实进度才显示：
+primary 20 层全部通过（0..19，每层 q.wait_and_throw 均 OK），直到 L=20 才失败。
+
+**本次实测得到的真实失败链**：
+
+1. PEER_BUFS=0 的实验配置本身非法（对端 shard 无 workspace），手递手 memcpy 目标为空指针，
+   这解释了早期"NULL pointer argument in memory copy operation"。该项排除后不再出现。
+2. L=20 handoff 正常：primary_to_peer 双向自检通过（4KB/20MB），[LSHand] 打印 src/dst 非空。
+3. L=20 的 attn-hc / attn / mlp-hc / router / topk 全部在 peer 上跑通。
+4. **第一个真根因**：Bnb4BitLinear::forward 收到的 ctx 是 primary，而 input/output/weight
+   全在 peer。原因是 Forward 里的 project_prefill lambda 捕获了函数参数 ctx 而不是逐层
+   lctx。已改为显式传 Context&，shared 专家两处调用传 lctx。
+   —— 修掉后 L=20 的 shared gate_up / silu / down 全部在 peer 通过。
+5. **第二个真根因（对应资源）**：Bnb4BitLinearScratch 是 context 绑定的单一成员，
+   primary warmup 之后容量已满足，peer 复用时拿到的仍是主卡指针。已新增
+   linear_scratch_peer_ + linear_scratch_for(Context&)，按传入 ctx 选择。
+6. **第三个真根因（host 缓冲）**：top-k 直写 pinned host（outer_host_ids_/weights_）属于
+   primary context。已加 peer 侧的按需 host 缓冲（[LSHand] peer router host）。
+7. 新增诊断：Bnb4BitLinear::forward 在 AILA_Q4E_LS_STAGE_SYNC=1 时会向 mark 文件写
+   CTXBAD ...，列出与传入 ctx 不同源的张量（w / a32 / a16 / qmap / in / out）及 ctx 地址。
+   这是定位"跨 context 资源"最快的工具，后续收尾可保留为调试开关。
+
+**当前卡点（L=20 experts）**：RunAdaptivePrefill 返回后，lctx.queue().wait_and_throw()
+抛 UR_RESULT_ERROR_UNKNOWN，即专家内核在 peer 上出错。下一步按 CTXBAD 同样的思路，
+把 MoE 分发链（xpert_map_*_dev_、atch_weights_dev_、xpert_tiles_dev_、
+xmx_plan_dev_、xmx_scratch_、xpert_executor_ 自身缓冲）逐项确认归属 shard。
+
+提交：cc472c3（peer 资源上下文归属 + mark 检查点）。
