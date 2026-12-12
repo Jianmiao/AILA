@@ -1268,6 +1268,15 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
         const int p1e = owner_ok(peer_scratch_.expert_map_token_dev, *peer_ctx_);
         AILA_LOG_INFO("[PtrDiag] primary x=%d y=%d h4=%d emap=%d tiles=%d xmx=%d | peer x=%d emap=%d",
                       p0x, p0y, p0h, p0e, p0t, p0m, p1x, p1e);
+        if (aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false)) {
+            FILE* f = nullptr;
+            if (fopen_s(&f, "C:\\Aila\\tmp\\lsmark.txt", "a") == 0 && f != nullptr) {
+                std::fprintf(f, "PtrDiag p0x=%d p0y=%d p0h=%d p0e=%d p0t=%d p0m=%d p1x=%d p1e=%d\\n",
+                             p0x, p0y, p0h, p0e, p0t, p0m, p1x, p1e);
+                std::fflush(f);
+                std::fclose(f);
+            }
+        }
     }
 }
 

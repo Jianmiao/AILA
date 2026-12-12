@@ -1557,6 +1557,24 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             const uint64_t misses_before_moe = static_cast<uint64_t>(expert_cache().Stats().cache_misses);
             if (count > 4) {
                 ls_mark_file("m_exp_begin", L);
+                if (aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false)) {
+                    auto own = [&](const void* p) -> int {
+                        if (p == nullptr) return -1;
+                        try {
+                            auto& q = lctx.queue();
+                            return sycl::get_pointer_device(const_cast<void*>(p), q.get_context()) == q.get_device() ? 1 : 0;
+                        } catch (...) { return 0; }
+                    };
+                    FILE* f = nullptr;
+                    if (fopen_s(&f, "C:\\Aila\\tmp\\lsmark.txt", "a") == 0 && f != nullptr) {
+                        std::fprintf(f, "ExPtr emap=%d tiles=%d bw=%d plan0=%d x=%d y=%d h4=%d\\n",
+                                     own(expert_map_token_dev_), own(expert_tiles_dev_.data()),
+                                     own(batch_weights_dev_), own(xmx_plan_dev_[0]),
+                                     own(buf().x.data()), own(buf().y.data()), own(buf().hidden4.data()));
+                        std::fflush(f);
+                        std::fclose(f);
+                    }
+                }
                 RunAdaptivePrefill(lctx, L, s_fuse_shared, count);
                 ls_mark_file("m_exp_end", L);
             } else {
