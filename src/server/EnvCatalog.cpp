@@ -176,7 +176,11 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "Diagnostic: serialise each gated DeltaNet prefill call and log accumulated time.", ""},
         {"AILA_Q4E_LAYER_SPLIT", "Qwen3.8-Flash-Next", "int", "0",
          "Diagnostic: the peer GPU hosts the upper half of the transformer stack (first peer layer index; 0 = disabled). Requires two visible GPUs."},
-        {"AILA_Q4E_PEER_SLOTS", "Qwen3.8-Flash-Next", "int", "0",
+        {"AILA_Q4E_LAYER_SPLIT_SEPCTX", "Qwen3.8-Flash-Next", "int", "1",
+     "Diagnostic: layer split builds a per-device sycl::context (1) instead of the "
+     "multi-device shared context (0). AOT/ESIMD kernel images are registered on the "
+     "default context, so a standalone single-device context cannot launch them."},
+    {"AILA_Q4E_PEER_SLOTS", "Qwen3.8-Flash-Next", "int", "0",
          "Diagnostic: cap the peer GPU expert resident slots under layer split (0 = every expert of the peer layers)."},
         {"AILA_Q4E_PEER_KV", "Qwen3.8-Flash-Next", "int", "1",
          "Diagnostic: keep the peer layers' KV/GDN state on the peer device under layer split (0 = keep it on the primary)."},
@@ -198,6 +202,17 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "Diagnostic: keep AILA_TP_ATTN's per-head state split (0 = second GPU present but full state on the primary)."},
         {"AILA_Q4E_PEER_ARENA", "Qwen3.8-Flash-Next", "int", "1",
          "Diagnostic: build the peer expert arena at load (0 = peer device holds no arena at all)."},
+        {"AILA_Q4E_PEER_ALLOC_MASK", "Qwen3.8-Flash-Next", "int", "15",
+         "Diagnostic bisect mask for the peer buffer pass: 1 buf tensors, 2 pinned host arrays,"
+         " 4 device scratch, 8 xmx plan (15 = allocate everything)."},
+        {"AILA_Q4E_PEER_SYNC", "Qwen3.8-Flash-Next", "int", "1",
+         "Diagnostic: keep the load-time peer-context synchronise calls (0 = never touch the peer queue)."},
+        {"AILA_Q4E_PEER_CTX", "Qwen3.8-Flash-Next", "int", "1",
+         "Diagnostic: attach the peer device context under layer split (0 = layer-split"
+         " bookkeeping with every layer running on the primary)."},
+        {"AILA_Q4E_LS_STAGE_SYNC", "Qwen3.8-Flash-Next", "bool", "0",
+         "Diagnostic: synchronise the layer-split queue after every sub-stage so the first"
+         " faulting kernel is identified by the last [LSSync] line."},
         {"AILA_PROFILE_Q4E_STAGES", "Qwen3.8-Flash-Next", "bool", "0",
          "Diagnostic: synchronise at every Q4E stage boundary and log the per-stage break"
          "down (PLE/HC/LinearAttn/FullAttn/Router/Experts/Shared/Head).", ""},

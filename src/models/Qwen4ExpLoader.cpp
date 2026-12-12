@@ -234,9 +234,16 @@ bool Qwen4ExpBnb4Backend::load(
     layer_split_at_ = aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0);
     if (layer_split_at_ > 0) {
         if (TpGroup::active() && TpGroup::active()->has_peer()) {
-            peer_ctx_ = &TpGroup::active()->peer();
             layer_split_at_ = std::clamp(layer_split_at_, 1, cfg_.num_hidden_layers - 1);
-            AILA_LOG_INFO("[LayerSplit] peer device hosts layers >= %d", layer_split_at_);
+            if (aila::env::read_int_raw("AILA_Q4E_PEER_CTX", 1) != 0) {
+                peer_ctx_ = &TpGroup::active()->peer();
+                AILA_LOG_INFO("[LayerSplit] peer device hosts layers >= %d", layer_split_at_);
+            } else {
+                // Control: keep every split-aware structure but run all layers on
+                // the primary (isolates my bookkeeping from the second device).
+                AILA_LOG_INFO("[LayerSplit] bookkeeping-only, all layers on primary, split=%d",
+                              layer_split_at_);
+            }
         } else {
             AILA_LOG_WARN("[LayerSplit] requested but no peer device available; disabled");
             layer_split_at_ = 0;
@@ -611,7 +618,13 @@ bool Qwen4ExpBnb4Backend::load(
         std::max(8192, aila::env::read_int("AILA_Q35_PREFILL_CHUNK", 8192)));
     const int ple_embed_dim = cfg_.ple_embed_dim > 0 ? cfg_.ple_embed_dim : hidden_size_;
     AILA_LOG_INFO("[Qwen4Exp] Initializing PLE (Layer 1, embed_dim=%d, staging_cap=%d)...", ple_embed_dim, ple_chunk_cap);
-    if (!ple_.init(CX(), weights, 1, ple_chunk_cap, cfg_.rms_norm_eps, error_message, ple_embed_dim, /*defer_host_ram_offload=*/true)) {
+    // PLE lives on layer 1, so it must be created in that layer's shard context.
+    // Using CX() here is wrong under layer-split: the layer loop has already
+    // finished and left cur_ctx on the last layer's (peer) context, which put
+    // every PLE device buffer in the peer context and made the first L==1
+    // kernel launch fail with UR_RESULT_ERROR_UNKNOWN.
+    Context& ple_ctx = layer_ctx_for(1);
+    if (!ple_.init(ple_ctx, weights, 1, ple_chunk_cap, cfg_.rms_norm_eps, error_message, ple_embed_dim, /*defer_host_ram_offload=*/true)) {
         return false;
     }
 
@@ -887,8 +900,11 @@ bool Qwen4ExpBnb4Backend::load(
     cache_cfg.num_gpu_slots=std::min(
         total_model_experts,
         std::min(max_gpu_slots, int(expert_cache_bytes/slot_bytes)-staging_reserve_slots));
-    if (layer_split_at_ > 0 && peer_ctx_ != nullptr) {
-        // Each shard only ever needs its own layers resident.
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
+        aila::env::read_int_raw("AILA_Q4E_PEER_ARENA", 1) != 0) {
+        // Each shard only ever needs its own layers resident. Only valid when the
+        // peer really owns the other half; otherwise the primary stays hot-set
+        // complete and needs no streaming at all.
         cache_cfg.num_gpu_slots = std::min(cache_cfg.num_gpu_slots,
                                            layer_split_at_ * cfg_.num_experts);
     }
@@ -972,13 +988,31 @@ bool Qwen4ExpBnb4Backend::load(
             auto_plan.residentTokens, auto_plan.slotCount,
             auto_kv_bytes / (1024.0 * 1024.0));
     }
+    // Layer split: the primary arena is sized for layers [0, split) only, so it
+    // must hold exactly those layers' experts and nothing else. A hotset-shaped
+    // profile would leave part of layer 0 cold and drag every prefill layer
+    // through the staging banks for no reason.
+    std::vector<std::pair<int,int>> primary_layer_profile;
+    const bool primary_layer_major =
+        layer_split_at_ > 0 && layer_split_at_ * cfg_.num_experts <= expert_cache().NumGpuSlots();
+    if (primary_layer_major) {
+        primary_layer_profile.reserve(static_cast<size_t>(layer_split_at_) * cfg_.num_experts);
+        for (int pl = 0; pl < layer_split_at_; ++pl)
+            for (int pe = 0; pe < cfg_.num_experts; ++pe)
+                primary_layer_profile.emplace_back(pl, pe);
+    }
     auto gpu_owners=expert_cache().InitializeResidency(
-        profile_hotset ? &initial_ranked_profile : nullptr);
+        primary_layer_major ? &primary_layer_profile
+                            : (profile_hotset ? &initial_ranked_profile : nullptr));
+    if (primary_layer_major) {
+        AILA_LOG_INFO("[LayerSplit] primary residency is layer-major: layers=0..%d slots=%d",
+                      layer_split_at_ - 1, expert_cache().NumGpuSlots());
+    }
     // Layer split: the peer arena holds every expert of its own layers resident,
     // so it never swaps and needs no host staging of its own.
     std::vector<uint8_t*> peer_owners;
     if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
-        aila::env::read_int("AILA_Q4E_PEER_ARENA", 1) != 0) {
+        aila::env::read_int_raw("AILA_Q4E_PEER_ARENA", 1) != 0) {
         aila::AdaptiveCacheConfig peer_cfg = cache_cfg;
         const int peer_layer_count = cfg_.num_hidden_layers - layer_split_at_;
         peer_cfg.num_gpu_slots = std::min(total_model_experts, peer_layer_count * cfg_.num_experts);
@@ -1003,7 +1037,7 @@ bool Qwen4ExpBnb4Backend::load(
             active_cache_ = 0;
             return false;
         }
-        peer_ctx_->synchronize();
+        if (aila::env::read_int_raw("AILA_Q4E_PEER_SYNC", 1) != 0) peer_ctx_->synchronize();
         AILA_LOG_INFO("[LayerSplit] mark peer alloc ok");
         std::vector<std::pair<int,int>> peer_profile;
         peer_profile.reserve(static_cast<size_t>(peer_cfg.num_gpu_slots));
@@ -1038,7 +1072,7 @@ bool Qwen4ExpBnb4Backend::load(
     }
     expert_cache().FinishInitialLoad(CX().queue());
     if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
-        aila::env::read_int("AILA_Q4E_PEER_ARENA", 1) != 0) {
+        aila::env::read_int_raw("AILA_Q4E_PEER_ARENA", 1) != 0) {
         active_cache_ = 1;
         expert_cache().FinishInitialLoad(peer_ctx_->queue());
         active_cache_ = 0;
@@ -1069,7 +1103,7 @@ bool Qwen4ExpBnb4Backend::load(
     load_mark("runtime buffers (ensure_runtime_buffers)");
     if (layer_split_at_ > 0) {
         CX().synchronize();
-        if (peer_ctx_ != nullptr) peer_ctx_->synchronize();
+        if (peer_ctx_ != nullptr && aila::env::read_int_raw("AILA_Q4E_PEER_SYNC", 1) != 0) peer_ctx_->synchronize();
         AILA_LOG_INFO("[LayerSplit] mark runtime buffers ok");
     }
     static const int s_resident_decode = aila::env::read_int("AILA_Q4E_RESIDENT_DECODE", 0);
@@ -1133,14 +1167,99 @@ bool Qwen4ExpBnb4Backend::load(
 // Runtime Buffers
 // ============================================================================
 
+void Qwen4ExpBnb4Backend::swap_shard_scratch() {
+    auto& p = peer_scratch_;
+    std::swap(router_host_ids_, p.router_host_ids);
+    std::swap(router_host_weights_, p.router_host_weights);
+    std::swap(esimd_moe_slots_host_, p.esimd_moe_slots_host);
+    std::swap(esimd_moe_ranks_host_, p.esimd_moe_ranks_host);
+    std::swap(esimd_moe_tokens_host_, p.esimd_moe_tokens_host);
+    std::swap(esimd_moe_r2r_host_, p.esimd_moe_r2r_host);
+    std::swap(esimd_moe_weights_host_, p.esimd_moe_weights_host);
+    std::swap(embed_host_ids_, p.embed_host_ids);
+    std::swap(embed_host_rows_, p.embed_host_rows);
+    std::swap(batch_weights_dev_, p.batch_weights_dev);
+    std::swap(batch_slots_host_, p.batch_slots_host);
+    std::swap(batch_slots_dev_, p.batch_slots_dev);
+    std::swap(expert_offsets_host_, p.expert_offsets_host);
+    std::swap(expert_counts_host_, p.expert_counts_host);
+    std::swap(expert_tiles_host_, p.expert_tiles_host);
+    std::swap(expert_tiles_dev_, p.expert_tiles_dev);
+    std::swap(expert_curr_pos_host_, p.expert_curr_pos_host);
+    std::swap(expert_eight_pos_host_, p.expert_eight_pos_host);
+    std::swap(expert_quad_pos_host_, p.expert_quad_pos_host);
+    std::swap(expert_pair_pos_host_, p.expert_pair_pos_host);
+    std::swap(expert_single_pos_host_, p.expert_single_pos_host);
+    std::swap(expert_map_token_host_, p.expert_map_token_host);
+    std::swap(expert_map_rank_host_, p.expert_map_rank_host);
+    std::swap(expert_map_slot_host_, p.expert_map_slot_host);
+    std::swap(expert_map_token_dev_, p.expert_map_token_dev);
+    std::swap(expert_map_rank_dev_, p.expert_map_rank_dev);
+    std::swap(expert_map_slot_dev_, p.expert_map_slot_dev);
+    for (int i = 0; i < 2; ++i) {
+        std::swap(xmx_plan_pinned_[i], p.xmx_plan_pinned[i]);
+        std::swap(xmx_plan_dev_[i], p.xmx_plan_dev[i]);
+    }
+    std::swap(xmx_scratch_, p.xmx_scratch);
+}
+
 void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
-    ensure_runtime_buffers_into(ctx, buf(), runtime_seq_capacity_, runtime_generation_, seq_len);
-    if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
-        aila::env::read_int("AILA_Q4E_PEER_BUFS", 1) != 0) {
+    // Layer split runs the peer pass first so the primary pass, which runs last,
+    // leaves its own pointers in the live members. Both passes are swapped into
+    // the same members in turn; the peer keeps its copy in peer_scratch_.
+    const int peer_bufs_mode =
+        aila::env::read_int_raw("AILA_Q4E_PEER_BUFS", 1);
+    const bool peer_bufs = layer_split_at_ > 0 && peer_ctx_ != nullptr &&
+        peer_bufs_mode != 0;
+    if (peer_bufs) {
+        swap_shard_scratch();
         const int saved = active_shard_;
         active_shard_ = 1;
-        ensure_runtime_buffers_into(*peer_ctx_, buf(), peer_seq_capacity_, runtime_generation_, seq_len);
+        scratch_free_suppressed_ = true;
+        // mode 2: peer activations live in pinned host USM instead of device USM.
+        runtime_host_usm_ = (peer_bufs_mode == 2);
+        // mode 5: allocate normally but never free the pinned host arrays again.
+        if (peer_bufs_mode == 5) no_free_pinned_ = true;
+        peer_alloc_mask_ = aila::env::read_int_raw("AILA_Q4E_PEER_ALLOC_MASK", 15) & 15;
+        // mode 3: keep device USM but clamp the peer side to a tiny capacity, to
+        // separate "how big the peer allocation is" from "the peer pass runs".
+        const int peer_seq = (peer_bufs_mode == 3) ? std::min(seq_len, 128) : seq_len;
+        // mode 4: run the whole peer buffer pass on the PRIMARY context. Isolates
+        // my swap/generation bookkeeping from any second-device involvement.
+        ensure_runtime_buffers_into((peer_bufs_mode == 4) ? ctx : *peer_ctx_, buf(),
+                                    peer_seq_capacity_, runtime_generation_, peer_seq);
+        runtime_host_usm_ = false;
+        peer_alloc_mask_ = 15;
+        scratch_free_suppressed_ = false;
         active_shard_ = saved;
+        swap_shard_scratch();
+    }
+    ensure_runtime_buffers_into(ctx, buf(), runtime_seq_capacity_, runtime_generation_, seq_len);
+    // [PtrDiag] Verify every runtime buffer/scratch pointer actually belongs to the
+    // device of the context that will submit the kernels. A pointer owned by the
+    // other card launched on this queue wedges the engine for ~1.2 s and then
+    // reports UR_RESULT_ERROR_UNKNOWN, which is exactly the symptom under study.
+    if (peer_ctx_ != nullptr) {
+        auto owner_ok = [](void* p, Context& c) -> int {
+            if (p == nullptr) return -1;
+            try {
+                auto& q = c.queue();
+                sycl::device d = sycl::get_pointer_device(p, q.get_context());
+                return d == q.get_device() ? 1 : 0;
+            } catch (...) {
+                return 0;
+            }
+        };
+        const int p0x = owner_ok(bufs_[0].x.data(), ctx);
+        const int p0y = owner_ok(bufs_[0].y.data(), ctx);
+        const int p0h = owner_ok(bufs_[0].hidden4.data(), ctx);
+        const int p0e = owner_ok(expert_map_token_dev_, ctx);
+        const int p0t = owner_ok(expert_tiles_dev_.data(), ctx);
+        const int p0m = owner_ok(xmx_plan_dev_[0], ctx);
+        const int p1x = owner_ok(bufs_[1].x.data(), *peer_ctx_);
+        const int p1e = owner_ok(peer_scratch_.expert_map_token_dev, *peer_ctx_);
+        AILA_LOG_INFO("[PtrDiag] primary x=%d y=%d h4=%d emap=%d tiles=%d xmx=%d | peer x=%d emap=%d",
+                      p0x, p0y, p0h, p0e, p0t, p0m, p1x, p1e);
     }
 }
 
@@ -1152,6 +1271,11 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
         std::max(0, aila::env::read_int("AILA_Q4E_RUNTIME_MIN_CAP", 0));
     if (s_runtime_min_cap > seq_len) seq_len = std::min(s_runtime_min_cap, max_seq_len_);
     if (seq_len <= cap_state) return;
+    // Peer shard can be forced onto pinned host USM: on this driver any device USM
+    // allocation made for the second card wedges the primary queue a few layers later.
+    auto A = [&](const std::vector<int64_t>& shp, aila::DType dt = aila::DType::bf16) {
+        return runtime_host_usm_ ? Tensor::allocate_host(ctx, shp, dt) : Tensor::allocate(ctx, shp, dt);
+    };
     // The resize replaces resident scratch pointers. Invalidate before the
     // first mutation so even a failed allocation cannot leave an old key valid.
     ++gen;
@@ -1170,9 +1294,9 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
     const int down_rows = moe_compact_tile_ ? std::max(moe_compact_tile_, std::min(cap,4)*cfg_.num_experts_per_tok)
                                              : cap*cfg_.num_experts_per_tok;
     if (moe_compact_tile_) {
-        buf.moe_window_sum = Tensor::allocate(ctx,{int64_t(cap)*hidden_size_*int64_t(sizeof(int64_t))},aila::DType::u8);
-        if(!buf.moe_compact_invalid.valid())buf.moe_compact_invalid=Tensor::allocate(ctx,{1},aila::DType::s32);
-        buf.moe_inverse_map = Tensor::allocate(ctx,{cap,cfg_.num_experts_per_tok},aila::DType::s32);
+        buf.moe_window_sum = A({int64_t(cap)*hidden_size_*int64_t(sizeof(int64_t))},aila::DType::u8);
+        if(!buf.moe_compact_invalid.valid())buf.moe_compact_invalid=A({1},aila::DType::s32);
+        buf.moe_inverse_map = A({cap,cfg_.num_experts_per_tok},aila::DType::s32);
     } else { buf.moe_window_sum=Tensor{};buf.moe_inverse_map=Tensor{}; }
     const auto align256 = [](size_t n) { return (n + 255u) & ~size_t(255u); };
     const bool alias_prefill_phases = s_phase_scratch && cap > 64;
@@ -1252,29 +1376,29 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
             alias_prefill_phases ? hc_phase_bytes : 0,
             alias_prefill_phases ? (qsa_base_bytes + qsa_tail_bytes + qsa_stage_tail_bytes) : 0};
         size_t peak=0,total=0;for(size_t n:bytes){peak=std::max(peak,n);total+=n;}
-        buf.phase_scratch=Tensor::allocate(ctx,{int64_t(peak)},aila::DType::u8);
+        buf.phase_scratch=A({int64_t(peak)},aila::DType::u8);
         AILA_LOG_DEBUG("[Q4E PhaseScratch] cap=%d bytes=%zu separate_bytes=%zu saved_bytes=%zu",
             cap,peak,total,total-peak);
     }
     auto phase = [&](const std::vector<int64_t>& shape,aila::DType type) {
         return s_phase_scratch ? Tensor::view(ctx,buf.phase_scratch.data(),shape,type)
-                               : Tensor::allocate(ctx,shape,type);
+                               : A(shape,type);
     };
     auto phase_at = [&](size_t byte_offset, const std::vector<int64_t>& shape, aila::DType type) {
         return alias_prefill_phases
             ? Tensor::view(ctx, buf.phase_scratch.data_as<uint8_t>() + byte_offset, shape, type)
-            : Tensor::allocate(ctx, shape, type);
+            : A( shape, type);
     };
 
-    buf.hidden4 = Tensor::allocate(ctx, {cap, hc_hidden}, aila::DType::bf16);
+    buf.hidden4 = A( {cap, hc_hidden}, aila::DType::bf16);
     buf.hc_N = phase_at(0, {cap, hc_hidden}, aila::DType::bf16);
     buf.hc_mix_down = phase_at(hc_n_bytes, {cap, hc_lowrank}, aila::DType::bf16);
     buf.hc_mix_up = phase_at(hc_n_bytes + hc_down_bytes, {cap, hc_hidden}, aila::DType::bf16);
-    buf.hc_inject_buf = Tensor::allocate(ctx, {cap, 4}, aila::DType::bf16);
-    buf.hc_inject_f32 = Tensor::allocate(ctx, {cap, 4}, aila::DType::f32);
-    buf.hc_inject_prev_f32 = Tensor::allocate(ctx, {cap, 4}, aila::DType::f32);
-    buf.x = Tensor::allocate(ctx, {cap, hidden_size_}, aila::DType::bf16);
-    buf.y = Tensor::allocate(ctx, {cap, hidden_size_}, aila::DType::bf16);
+    buf.hc_inject_buf = A( {cap, 4}, aila::DType::bf16);
+    buf.hc_inject_f32 = A( {cap, 4}, aila::DType::f32);
+    buf.hc_inject_prev_f32 = A( {cap, 4}, aila::DType::f32);
+    buf.x = A( {cap, hidden_size_}, aila::DType::bf16);
+    buf.y = A( {cap, hidden_size_}, aila::DType::bf16);
 
     // Full Attention buffers
     const size_t off_qsa_q = qsa_base_bytes;
@@ -1288,14 +1412,14 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
     buf.z = phase_at(off_qsa_z, {attn_cap, full_q_dim_}, aila::DType::bf16);
     buf.k = phase_at(off_qsa_k, {attn_cap, full_kv_dim_}, aila::DType::bf16);
     buf.v = phase_at(off_qsa_v, {attn_cap, full_kv_dim_}, aila::DType::bf16);
-    buf.attn_out = Tensor::allocate(ctx, {attn_cap, full_q_dim_}, aila::DType::bf16);
+    buf.attn_out = A( {attn_cap, full_q_dim_}, aila::DType::bf16);
     const bool has_qsa_buf = layers_.size() > 3 && layers_[3].index_qk_weight != nullptr;
     const int buf_comp_ratio = cfg_.indexer_compress_ratio > 0 ? cfg_.indexer_compress_ratio : 4;
     const int buf_block_topk = (cfg_.indexer_budget > 0 ? cfg_.indexer_budget : 2048) / buf_comp_ratio;
     const int decode_scores_cap = has_qsa_buf
         ? std::min(max_seq_len_, std::max(4096, buf_block_topk * buf_comp_ratio + 128))
         : max_seq_len_;
-    buf.decode_scores = Tensor::allocate(ctx, {full_q_heads_, decode_scores_cap}, aila::DType::f32);
+    buf.decode_scores = A( {full_q_heads_, decode_scores_cap}, aila::DType::f32);
     constexpr int kDecodeExactTile = 128;
     const int partial_stride = (full_head_dim_ == 256) ? 272 : 144;
     const int max_tiles = has_qsa_buf
@@ -1315,15 +1439,15 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
     buf.indexer_qk = phase_at(off_qsa_idx_qk, {attn_cap, indexer_out_dim}, aila::DType::bf16);
     buf.indexer_q = phase_at(off_qsa_idx_q, {attn_cap, indexer_q_dim}, aila::DType::bf16);
     if (kv_stream_plan.enabled && aila::env::read_flag("AILA_QSA_COMPRESSED_K", true)) {
-        buf.indexer_k_stage = Tensor::allocate(ctx, {attn_cap + 4, cfg_.indexer_head_dim}, aila::DType::bf16);
+        buf.indexer_k_stage = A( {attn_cap + 4, cfg_.indexer_head_dim}, aila::DType::bf16);
     } else {
         buf.indexer_k_stage = Tensor{};
     }
     const int max_complete_blocks = (max_seq_len_ + 3) / 4;
-    buf.indexer_block_scores = Tensor::allocate(ctx, {max_complete_blocks}, aila::DType::f32);
-    buf.indexer_active_tokens = Tensor::allocate(ctx, {std::max(max_seq_len_, cfg_.indexer_budget + cfg_.indexer_compress_ratio)}, aila::DType::s32);
+    buf.indexer_block_scores = A( {max_complete_blocks}, aila::DType::f32);
+    buf.indexer_active_tokens = A( {std::max(max_seq_len_, cfg_.indexer_budget + cfg_.indexer_compress_ratio)}, aila::DType::s32);
     const int block_topk = (cfg_.indexer_budget > 0 ? cfg_.indexer_budget : 2048) / (cfg_.indexer_compress_ratio > 0 ? cfg_.indexer_compress_ratio : 4);
-    buf.indexer_active_blocks = Tensor::allocate(ctx, {block_topk + 4}, aila::DType::s32);
+    buf.indexer_active_blocks = A( {block_topk + 4}, aila::DType::s32);
     // Round 3 measurements on tools/prefill-bench.ps1 at 7878 tokens show the tile size is
     // worth real time because each tile is three kernel launches (block scores, top-k, sparse
     // attention) and a 64-row tile makes 123 launches per QSA layer:
@@ -1348,17 +1472,17 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
         default_tile = std::clamp(static_cast<int>(s_qsa_logits_budget / row_bytes), 16, 1024);
     }
     qsa_query_tile_ = aila::env::read_int("AILA_QSA_QUERY_TILE", default_tile);
-    buf.qsa_tile_block_scores = Tensor::allocate(ctx, {qsa_query_tile_, max_complete_blocks}, aila::DType::f32);
+    buf.qsa_tile_block_scores = A( {qsa_query_tile_, max_complete_blocks}, aila::DType::f32);
     // The per-tile selector buffers are sized for the largest query tile the
     // prefill loop may derive from the score budget (<= 1024 rows), not just for
     // the configured tile: at long context the score fit shrinks the tile, but
     // the buffer row count must stay independent of that choice.
     const int max_qsa_tile_rows = std::max(qsa_query_tile_, 2048);
-    buf.qsa_tile_active_blocks = Tensor::allocate(ctx, {max_qsa_tile_rows, block_topk + 4}, aila::DType::s32);
-    buf.qsa_tile_valid_counts = Tensor::allocate(ctx, {max_qsa_tile_rows, 2}, aila::DType::s32);
+    buf.qsa_tile_active_blocks = A( {max_qsa_tile_rows, block_topk + 4}, aila::DType::s32);
+    buf.qsa_tile_valid_counts = A( {max_qsa_tile_rows, 2}, aila::DType::s32);
     if (kv_stream_plan.enabled && !buf.qsa_resolved_blocks.valid()) {
-        buf.qsa_resolved_blocks = Tensor::allocate(ctx, {4, block_topk + 4}, aila::DType::s32);
-        buf.qsa_resolved_tail_indices = Tensor::allocate(ctx, {16}, aila::DType::s32);
+        buf.qsa_resolved_blocks = A( {4, block_topk + 4}, aila::DType::s32);
+        buf.qsa_resolved_tail_indices = A( {16}, aila::DType::s32);
     }
 
 
@@ -1372,8 +1496,8 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
         if (!buf.attn_xq.valid() || buf.attn_xq.numel() < quantized_capacity) {
             // Shared by successive decode projections on the in-order queue;
             // retain these fixed-size banks through prefill growth and trimming.
-            buf.attn_xq = Tensor::allocate(ctx, {quantized_capacity}, aila::DType::u8);
-            buf.attn_xs = Tensor::allocate(ctx, {quantized_capacity / 64}, aila::DType::f32);
+            buf.attn_xq = A( {quantized_capacity}, aila::DType::u8);
+            buf.attn_xs = A( {quantized_capacity / 64}, aila::DType::f32);
         }
     }
     if (gdn_chunk_mode_ > 0) {
@@ -1397,7 +1521,9 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
     const size_t off_sh_in = off_sh_gu + moe_sh_gu_bytes;
     const size_t off_sh_out = off_sh_in + moe_sh_in_bytes;
     buf.router_scores = phase_at(off_router, {cap, cfg_.num_experts}, aila::DType::bf16);
-    free_pinned_host_buffers();
+    if (!scratch_free_suppressed_ && !no_free_pinned_) free_pinned_host_buffers();
+    const int pm = peer_alloc_mask_;
+    if (pm & 2) {
     router_host_ids_ = static_cast<int*>(ctx.alloc_host(static_cast<size_t>(cap) * cfg_.num_experts_per_tok * sizeof(int)));
     router_host_weights_ = static_cast<float*>(ctx.alloc_host(static_cast<size_t>(cap) * cfg_.num_experts_per_tok * sizeof(float)));
     const size_t n_layers = std::max<size_t>(1, static_cast<size_t>(cfg_.num_hidden_layers));
@@ -1411,9 +1537,10 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
     if (embed_host_.valid()) {
         embed_host_rows_ = static_cast<uint8_t*>(ctx.alloc_host(static_cast<size_t>(cap) * hidden_size_ * sizeof(bf16)));
     }
+    }
     const bool s_moe_rows = aila::env::read_flag("AILA_Q4E_PREFILL_MOE_ROWS", false);
 
-    if (s_expert_major || s_moe_rows) {
+    if ((s_expert_major || s_moe_rows) && (pm & 4)) {
         batch_weights_dev_ = static_cast<float*>(
             ctx.alloc_device(static_cast<size_t>(cap) * cfg_.num_experts_per_tok * sizeof(float)));
     }
@@ -1434,12 +1561,12 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
     if (gpuNf4Q8Supported_ && !buf.moe_x_q8.valid()) {
         // Independent of the prefill capacity: these tiny buffers persist through
         // prompt growth/trim and introduce no steady-state decode allocations.
-        buf.moe_x_q8 = Tensor::allocate(ctx, {hidden_size_}, aila::DType::u8);
-        buf.moe_x_q8_scale = Tensor::allocate(ctx, {hidden_size_ / 64}, aila::DType::f32);
-        buf.moe_h_q8 = Tensor::allocate(ctx, {cfg_.num_experts_per_tok, cfg_.moe_intermediate_size}, aila::DType::u8);
-        buf.moe_h_q8_scale = Tensor::allocate(ctx, {cfg_.num_experts_per_tok, cfg_.moe_intermediate_size / 64}, aila::DType::f32);
+        buf.moe_x_q8 = A( {hidden_size_}, aila::DType::u8);
+        buf.moe_x_q8_scale = A( {hidden_size_ / 64}, aila::DType::f32);
+        buf.moe_h_q8 = A( {cfg_.num_experts_per_tok, cfg_.moe_intermediate_size}, aila::DType::u8);
+        buf.moe_h_q8_scale = A( {cfg_.num_experts_per_tok, cfg_.moe_intermediate_size / 64}, aila::DType::f32);
     }
-    buf.shared_gate_buf = Tensor::allocate(ctx, {cap, 1}, aila::DType::bf16);
+    buf.shared_gate_buf = A( {cap, 1}, aila::DType::bf16);
     buf.shared_gate_up_buf = phase_at(off_sh_gu, {cap, 2 * shared_inter}, aila::DType::bf16);
     buf.shared_inter_buf = phase_at(off_sh_in, {cap, shared_inter}, aila::DType::bf16);
     buf.shared_out_buf = phase_at(off_sh_out, {cap, hidden_size_}, aila::DType::bf16);
@@ -1447,12 +1574,13 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
     if (s_expert_major) {
         buf.moe_down_acc = phase({down_rows, hidden_size_}, aila::DType::f32);
 
+        expert_tiles_dev_ = (pm & 4) ? A( {cap, cfg_.num_experts_per_tok, 2}, aila::DType::s32) : Tensor{};
+        if (pm & 2) {
         expert_offsets_host_ = static_cast<int*>(ctx.alloc_host((cfg_.num_experts + 1) * sizeof(int)));
         expert_counts_host_ = static_cast<int*>(ctx.alloc_host(cfg_.num_experts * sizeof(int)));
         // At most one descriptor per activation, including every padded expert tail.
         expert_tiles_host_ = static_cast<ops::MoeExpertTile*>(ctx.alloc_host(
             static_cast<size_t>(cap) * cfg_.num_experts_per_tok * sizeof(ops::MoeExpertTile)));
-        expert_tiles_dev_ = Tensor::allocate(ctx, {cap, cfg_.num_experts_per_tok, 2}, aila::DType::s32);
         expert_curr_pos_host_ = static_cast<int*>(ctx.alloc_host(cfg_.num_experts * sizeof(int)));
         expert_eight_pos_host_ = static_cast<int*>(ctx.alloc_host(cfg_.num_experts * sizeof(int)));
         expert_quad_pos_host_ = static_cast<int*>(ctx.alloc_host(cfg_.num_experts * sizeof(int)));
@@ -1464,12 +1592,15 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
             ctx.alloc_host(static_cast<size_t>(cap) * cfg_.num_experts_per_tok * sizeof(int)));
         expert_map_slot_host_ = static_cast<ops::MoeExpertSlotDev*>(
             ctx.alloc_host(static_cast<size_t>(cap) * cfg_.num_experts_per_tok * sizeof(ops::MoeExpertSlotDev)));
+        }
+        if (pm & 4) {
         expert_map_token_dev_ = static_cast<int*>(
             ctx.alloc_device(static_cast<size_t>(cap) * cfg_.num_experts_per_tok * sizeof(int)));
         expert_map_rank_dev_ = static_cast<int*>(
             ctx.alloc_device(static_cast<size_t>(cap) * cfg_.num_experts_per_tok * sizeof(int)));
         expert_map_slot_dev_ = static_cast<ops::MoeExpertSlotDev*>(
             ctx.alloc_device(static_cast<size_t>(cap) * cfg_.num_experts_per_tok * sizeof(ops::MoeExpertSlotDev)));
+        }
 
         // R1 expert-XMX path (docs/plans/qwen38-r1-prefill-expert-xmx-plan-2026-10-16.md):
         // per-chunk plan staging (double buffered so host rewrites cannot race
@@ -1505,7 +1636,7 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
             xmx_tokens_off_ = int(bases_bytes);
             xmx_ranks_off_ = int(ranks_off);
             xmx_slots_off_ = int(slots_off);
-            if (s_prefill_expert_xmx) {
+            if (s_prefill_expert_xmx && ((pm & 10) == 10)) {
                 xmx_plan_pinned_[0] = static_cast<unsigned char*>(ctx.alloc_host(size_t(xmx_plan_bytes_)));
                 xmx_plan_pinned_[1] = static_cast<unsigned char*>(ctx.alloc_host(size_t(xmx_plan_bytes_)));
                 if (!xmx_plan_pinned_[0]) xmx_plan_host_[0].assign(size_t(xmx_plan_bytes_), 0);
@@ -1536,7 +1667,7 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
     }
 
     if (!buf.logits.valid()) {
-        buf.logits = Tensor::allocate(ctx, {1, cfg_.vocab_size}, aila::DType::bf16);
+        buf.logits = A( {1, cfg_.vocab_size}, aila::DType::bf16);
     }
 
     cap_state = cap;

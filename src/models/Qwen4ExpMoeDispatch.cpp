@@ -739,14 +739,37 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
     const int min_rows = std::numeric_limits<int>::max();
     int act_start=0,tile_start=0;
     sycl::event last{};
-    if (hits) {
-        const auto* ready=expert_cache().ResidentReady();
-        last=RunGroupedExperts(ctx,layer,count,0,hits,act_start,tile_start,min_rows,ready ? *ready : sycl::event{});
-        expert_cache().RecordResidentConsumer(last);
-    }
     const int staging_banks=expert_cache().StagingBanks();
     const int lookahead=std::max(1,staging_banks-1);
     const int slots_per_chunk=expert_cache().StagingSlotsPerBuffer();
+    const bool l0tr = (layer == 0 && layer_split_at_ > 0 &&
+                       aila::env::read_flag("AILA_Q4E_GDN_TRACE", false));
+    if (l0tr) {
+        const auto dev_name = ctx.queue().get_device().get_info<sycl::info::device::name>();
+        const void* a0 = adaptive_caches_[0].IsAllocated() ? adaptive_caches_[0].GetSlotDevicePtr(0) : nullptr;
+        const void* a1 = adaptive_caches_[1].IsAllocated() ? adaptive_caches_[1].GetSlotDevicePtr(0) : nullptr;
+        const void* s0 = hits ? static_cast<const void*>(
+            adaptive_prefill_slots_[prefill_unique_[0]].gate_up_packed) : nullptr;
+        AILA_LOG_INFO("[ExpTrace] enter count=%d hits=%d uniq=%d banks=%d spc=%d direct=%d dev=%s cache=%d usm=%.1fMB",
+                      count, hits, int(prefill_unique_.size()), staging_banks, slots_per_chunk,
+                      direct_arena_stage_ ? 1 : 0, dev_name.c_str(), active_cache_,
+                      ctx.current_allocated_bytes() / double(1ULL << 20));
+        AILA_LOG_INFO("[ExpTrace] ptrs x=%p h=%p down=%p arena0=%p arena1=%p slot=%p",
+                      static_cast<const void*>(buf().x.data()),
+                      static_cast<const void*>(buf().moe_h.data()),
+                      static_cast<const void*>(buf().moe_down_acc.data()), a0, a1, s0);
+    }
+    if (hits) {
+        const auto* ready=expert_cache().ResidentReady();
+        if (l0tr) {
+            ctx.queue().wait_and_throw();
+            AILA_LOG_INFO("[ExpTrace] pre-gemm sync ok");
+        }
+        if (l0tr) AILA_LOG_INFO("[ExpTrace] hits begin n=%d", hits);
+        last=RunGroupedExperts(ctx,layer,count,0,hits,act_start,tile_start,min_rows,ready ? *ready : sycl::event{});
+        if (l0tr) AILA_LOG_INFO("[ExpTrace] hits done");
+        expert_cache().RecordResidentConsumer(last);
+    }
     static const bool staging_pump_logged=[&](){
         AILA_LOG_DEBUG("[Q4E PrefillStage] banks=%d lookahead=%d slots_per_bank=%d",staging_banks,lookahead,slots_per_chunk);
         return true;
@@ -760,8 +783,10 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
     auto chunk_count=[&](int c){ return std::min(slots_per_chunk,total_unique-chunk_begin(c)); };
     auto stage_chunk=[&](int c){
         const int s=chunk_begin(c),n=chunk_count(c);
+        if (l0tr) AILA_LOG_INFO("[ExpTrace] stage begin c=%d s=%d n=%d", c, s, n);
         auto batch=expert_cache().StageColdExpertsAsync(host_arena_,*copy_q_,layer,
             prefill_unique_.data()+s,n,ping_pong_index_,&expert_executor_, direct_arena_stage_);
+        if (l0tr) AILA_LOG_INFO("[ExpTrace] stage done c=%d pp=%d", c, batch.ping_pong_index);
         ping_pong_index_=(ping_pong_index_+1)%staging_banks;
         for (int j=0;j<n;++j)
             adaptive_prefill_slots_[prefill_unique_[s+j]]=expert_cache().GetStagingSlotDev(batch.ping_pong_index,j,&metadata);
@@ -784,6 +809,7 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
         sycl::event staging_consumer{};
         last=RunGroupedExperts(ctx,layer,count,chunk_begin(c),chunk_count(c),act_start,tile_start,min_rows,batch.ready_event,
                                0,0,nullptr,nullptr,nullptr,nullptr,&staging_consumer);
+        if (l0tr) AILA_LOG_INFO("[ExpTrace] gemm done c=%d", c);
         const double gemm_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - t_gemm0).count();
         expert_cache().RecordStagingConsumer(
@@ -902,13 +928,31 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
         expert_map_slot_host_[pos] = adaptive_prefill_slots_[e];
     }
     const int acts = alu + nx, tiles = tileStart - tileBegin;
+    const bool mtr = (layer == 0 && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false));
+    if (mtr) AILA_LOG_INFO("[ExpTrace] copy begin acts=%d tiles=%d alu=%d nx=%d", acts, tiles, alu, nx);
     // Microbatches use disjoint slices: host descriptors remain immutable until
     // their DMA is done. The next layer's router wait drains these consumers.
-    ctx.queue().memcpy(expert_map_token_dev_ + actStart, expert_map_token_host_ + actStart, size_t(acts) * sizeof(int));
+    {
+        sycl::queue& q = ctx.queue();
+        if (mtr) AILA_LOG_INFO("[ExpTrace] queue acquired dev=%s",
+                               q.get_device().get_info<sycl::info::device::name>().c_str());
+        try {
+            q.memcpy(expert_map_token_dev_ + actStart, expert_map_token_host_ + actStart,
+                     size_t(acts) * sizeof(int));
+        } catch (const sycl::exception& ex) {
+            AILA_LOG_INFO("[ExpTrace] memcpy1 threw: %s", ex.what());
+            throw;
+        }
+        if (mtr) AILA_LOG_INFO("[ExpTrace] memcpy1 submitted");
+    }
+    if (mtr) AILA_LOG_INFO("[ExpTrace] copy token done");
     ctx.queue().memcpy(expert_map_rank_dev_ + actStart, expert_map_rank_host_ + actStart, size_t(acts) * sizeof(int));
+    if (mtr) AILA_LOG_INFO("[ExpTrace] copy rank done");
     ctx.queue().memcpy(expert_map_slot_dev_ + actStart, expert_map_slot_host_ + actStart, size_t(acts) * sizeof(ops::MoeExpertSlotDev));
+    if (mtr) AILA_LOG_INFO("[ExpTrace] copy slot done");
     auto* tilesDev = reinterpret_cast<ops::MoeExpertTile*>(expert_tiles_dev_.data());
     if (tiles) ctx.queue().memcpy(tilesDev + tileBegin, expert_tiles_host_ + tileBegin, size_t(tiles) * sizeof(ops::MoeExpertTile));
+    if (mtr) AILA_LOG_INFO("[ExpTrace] copy tiles done");
     sycl::event last = ready;
     const bool nested = true;
     const bool nested_fixed256 = true;

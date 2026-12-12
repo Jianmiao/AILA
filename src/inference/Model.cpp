@@ -64,10 +64,31 @@ Context MakeDeviceContext(ExecutionTrace* trace) {
 // 双卡 TP 的设备计划：先建共享 sycl::context，再让两个 Context 各绑一张卡。
 // 只有 AILA_TP_ATTN>=2 且枚举到两张 GPU 时才存在。
 struct TpDevicePlan {
-    explicit TpDevicePlan(std::vector<sycl::device> selected)
-        : devices(std::move(selected)), shared(devices) {}
+    TpDevicePlan(std::vector<sycl::device> selected, bool separate_contexts)
+        : devices(std::move(selected)), separate(separate_contexts) {
+        if (separate) {
+            // 层切：两张卡各走自己的单设备 context。共享（多设备）context 下
+            // 主卡上的 GDN 内核会把 GPU 打到固件复位（UR_RESULT_ERROR_DEVICE_LOST
+            // + GSCx64 成对事件）。主卡特意取设备默认 context：ESIMD/AOT 专家
+            // 内核与 Aurex 的 GDN 内核都绑进程默认 context。
+            sycl::queue primary_queue(devices[0],
+                sycl::property_list{sycl::property::queue::in_order()});
+            primary_context.emplace(primary_queue.get_context());
+            sycl::queue peer_queue(devices[1],
+                sycl::property_list{sycl::property::queue::in_order()});
+            peer_context.emplace(peer_queue.get_context());
+        } else {
+            shared.emplace(devices);
+        }
+    }
+    sycl::context context_for(int which) const {
+        return separate ? (which == 0 ? *primary_context : *peer_context) : *shared;
+    }
     std::vector<sycl::device> devices;
-    sycl::context shared;
+    bool separate = false;
+    std::optional<sycl::context> shared;
+    std::optional<sycl::context> primary_context;
+    std::optional<sycl::context> peer_context;
 };
 
 std::shared_ptr<TpDevicePlan> MakeTpDevicePlan() {
@@ -78,8 +99,17 @@ std::shared_ptr<TpDevicePlan> MakeTpDevicePlan() {
                       devices.size());
         return nullptr;
     }
-    auto plan = std::make_shared<TpDevicePlan>(std::move(devices));
-    AILA_LOG_INFO("[TP] 共享 context 建立: %s + %s",
+    // Layer split MUST NOT use a multi-device shared context: the primary's GDN
+    // kernels reset the GPU firmware there (UR_RESULT_ERROR_DEVICE_LOST at the
+    // first linear layer). Each card therefore gets its own single-device
+    // context; the primary one is the process default context, which is what the
+    // AOT/ESIMD expert kernels are bound to. TP keeps the shared context.
+    const bool separate =
+        aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0 &&
+        aila::env::read_int_raw("AILA_Q4E_LAYER_SPLIT_SEPCTX", 1) != 0;
+    auto plan = std::make_shared<TpDevicePlan>(std::move(devices), separate);
+    AILA_LOG_INFO(separate ? "[LayerSplit] 两张卡各自独立 context: %s + %s"
+                           : "[TP] 共享 context 建立: %s + %s",
                   TpGroup::describe_device(plan->devices[0]).c_str(),
                   TpGroup::describe_device(plan->devices[1]).c_str());
     return plan;
@@ -91,7 +121,7 @@ struct DeviceState {
     std::shared_ptr<TpDevicePlan> tp_plan = MakeTpDevicePlan();
     // Device spans need the opt-in profiling queue; see MakeDeviceContext.
     Context context = tp_plan
-                          ? Context(trace.get(), false, tp_plan->shared, tp_plan->devices[0])
+                          ? Context(trace.get(), false, tp_plan->context_for(0), tp_plan->devices[0])
                           : MakeDeviceContext(trace.get());
     // 双卡 TP：peer 卡上下文与中转组，单卡时都为空。
     std::unique_ptr<Context> tp_peer;
@@ -102,11 +132,13 @@ struct DeviceState {
 
     DeviceState() {
         if (!tp_plan) return;
-        tp_peer = std::make_unique<Context>(nullptr, false, tp_plan->shared,
+        tp_peer = std::make_unique<Context>(nullptr, false, tp_plan->context_for(1),
                                             tp_plan->devices[1]);
-        tp_group = std::make_unique<TpGroup>(context, *tp_peer);
+        tp_group = std::make_unique<TpGroup>(context, *tp_peer, 8u << 20);
         TpGroup::set_active(tp_group.get());
-        AILA_LOG_INFO("[TP] 双卡就绪: primary=%s peer=%s 中转块=%zu MB",
+        AILA_LOG_INFO("%s: primary=%s peer=%s 中转块=%zu MB",
+                      tp_plan->separate ? "[LayerSplit] 双卡就绪(独立 context)"
+                                        : "[TP] 双卡就绪",
                       TpGroup::describe_device(tp_plan->devices[0]).c_str(),
                       TpGroup::describe_device(tp_plan->devices[1]).c_str(),
                       tp_group->chunk_bytes() >> 20);
@@ -129,6 +161,30 @@ struct DeviceState {
                               static_cast<long long>(tp_ms));
             } else {
                 AILA_LOG_ERROR("[TP] 中转自检失败: %s", tp_error.c_str());
+            }
+        }
+        // Layer split needs peer kernels, so prove the peer queue can launch one
+        // before the first request. memcpy alone passing (the TP self-test above)
+        // does not imply kernel submissions work on that device/context.
+        if (aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0) {
+            try {
+                auto& pq = tp_peer->queue();
+                float* probe = sycl::malloc_device<float>(256, pq);
+                if (!probe) {
+                    AILA_LOG_ERROR("[LayerSplit] peer kernel probe: malloc_device failed");
+                } else {
+                    pq.memset(probe, 0, 256 * sizeof(float));
+                    pq.single_task([=]() { probe[0] = 42.0f; });
+                    pq.wait_and_throw();
+                    float host_value = -1.0f;
+                    pq.memcpy(&host_value, probe, sizeof(float)).wait_and_throw();
+                    sycl::free(probe, pq);
+                    AILA_LOG_INFO("[LayerSplit] peer kernel probe ok value=%.1f", host_value);
+                }
+            } catch (const std::exception& error) {
+                AILA_LOG_ERROR("[LayerSplit] peer kernel probe FAILED: %s", error.what());
+            } catch (...) {
+                AILA_LOG_ERROR("[LayerSplit] peer kernel probe FAILED: unknown exception");
             }
         }
     }

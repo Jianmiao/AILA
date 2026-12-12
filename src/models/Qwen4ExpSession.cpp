@@ -62,8 +62,8 @@ Qwen4ExpBnb4Backend::Session::Session(
                           aila::env::read_int("AILA_Q4E_TP_SPLIT", 1) != 0;
     const int layer_split_at = aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0);
     const bool layer_split = tp_peer_ctx_ != nullptr && aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0 &&
-                             aila::env::read_int("AILA_Q4E_PEER_KV", 1) != 0 &&
-                             aila::env::read_int("AILA_Q4E_PEER_EXEC", 1) != 0;
+                             aila::env::read_int_raw("AILA_Q4E_PEER_KV", 1) != 0 &&
+                             aila::env::read_int_raw("AILA_Q4E_PEER_EXEC", 1) != 0;
     if (tp_split) {
         AILA_LOG_INFO("[TP] 本会话按 KV head 二分：每卡 1 个 KV head（capacity=%d）", capacity);
     }
@@ -82,16 +82,29 @@ Qwen4ExpBnb4Backend::Session::Session(
                            gdn_conv_heads_dev_.size_bytes());
     }
     layerCaches_.resize(static_cast<size_t>(numLayers));
+    // On this driver a device-USM allocation made in the peer (second) Level Zero
+    // context wedges the primary's kernels ~1.5 s later (UR_RESULT_ERROR_UNKNOWN,
+    // sometimes DEVICE_LOST, no firmware reset). Session state for the peer layers
+    // therefore lives in pinned host USM allocated from the *primary* context:
+    // the shared multi-device context lets peer kernels read and write it while
+    // no peer-context device allocation is ever made. Measured: with
+    // AILA_Q4E_PEER_KV=1 and this path the whole 40-layer stack runs.
+    auto alloc_state = [&](Context& c, const std::vector<int64_t>& shape, aila::DType dt) {
+        if (tp_peer_ctx_ != nullptr && &c == tp_peer_ctx_) {
+            return Tensor::allocate_host(ctx, shape, dt);
+        }
+        return Tensor::allocate(c, shape, dt);
+    };
     for (int i = 0; i < numLayers; ++i) {
         Context& lctx = layer_split && i >= layer_split_at ? *tp_peer_ctx_ : ctx;
         bool is_linear = ((i + 1) % 4 != 0);
         auto& cache = layerCaches_[i];
         if (is_linear) {
-            cache.linear_state = Tensor::allocate(lctx, {linearValueHeads, 128, 128}, aila::DType::f32);
+            cache.linear_state = alloc_state(lctx, {linearValueHeads, 128, 128}, aila::DType::f32);
             lctx.queue().memset(cache.linear_state.data(), 0, cache.linear_state.size_bytes());
             cache.host_linear_state.assign(static_cast<size_t>(linearValueHeads) * 128 * 128, 0.0f);
 
-            cache.linear_conv_state = Tensor::allocate(lctx, {3, linearConvChannels}, aila::DType::f32);
+            cache.linear_conv_state = alloc_state(lctx, {3, linearConvChannels}, aila::DType::f32);
             lctx.queue().memset(cache.linear_conv_state.data(), 0, cache.linear_conv_state.size_bytes());
             cache.host_linear_conv_state.assign(static_cast<size_t>(3) * linearConvChannels, 0.0f);
             cache.linear_conv_head = 0;
@@ -117,8 +130,8 @@ Qwen4ExpBnb4Backend::Session::Session(
                 cache.kv_stream_enabled = true;
                 kv_host_int8_ = int8_kv;
                 const int slot_tokens = kv_stream_plan.residentTokens;
-                cache.k = Tensor::allocate(lctx, {2, slot_tokens, 256}, kv_dtype);
-                cache.v = Tensor::allocate(lctx, {2, slot_tokens, 256}, kv_dtype);
+                cache.k = alloc_state(lctx, {2, slot_tokens, 256}, kv_dtype);
+                cache.v = alloc_state(lctx, {2, slot_tokens, 256}, kv_dtype);
                 int seg_tokens = std::clamp(
                     aila::env::read_int("AILA_Q4E_KV_HOST_SEGMENT_TOKENS", 16384),
                     4096, std::max(4096, capacity));
@@ -132,25 +145,25 @@ Qwen4ExpBnb4Backend::Session::Session(
                 cache.kv_host_total_segments = total_segs;
                 cache.kv_host_last_segment_tokens = capacity - (total_segs - 1) * seg_tokens;
                 if (int8_kv) {
-                    cache.k_scale = Tensor::allocate(lctx, {2, slot_tokens}, aila::DType::f32);
-                    cache.v_scale = Tensor::allocate(lctx, {2, slot_tokens}, aila::DType::f32);
+                    cache.k_scale = alloc_state(lctx, {2, slot_tokens}, aila::DType::f32);
+                    cache.v_scale = alloc_state(lctx, {2, slot_tokens}, aila::DType::f32);
                 }
                 ops::qsa_kv_stream_init_map(lctx, cache.kv_stream_map, capacity, kv_stream_plan.slotCount);
                 if (aila::env::read_flag("AILA_QSA_COMPRESSED_K", true)) {
                     cache.indexer_k_tail_only = true;
-                    cache.indexer_k = Tensor::allocate(lctx, {8, 128}, aila::DType::bf16);
+                    cache.indexer_k = alloc_state(lctx, {8, 128}, aila::DType::bf16);
                 } else {
                     cache.indexer_k = Tensor::allocate_host(lctx, {capacity, 128}, aila::DType::bf16);
                 }
             } else {
                 const int64_t kv_heads_local = tp_split ? 1 : 2;
-                cache.k = Tensor::allocate(lctx, {kv_heads_local, capacity, 256}, kv_dtype);
-                cache.v = Tensor::allocate(lctx, {kv_heads_local, capacity, 256}, kv_dtype);
+                cache.k = alloc_state(lctx, {kv_heads_local, capacity, 256}, kv_dtype);
+                cache.v = alloc_state(lctx, {kv_heads_local, capacity, 256}, kv_dtype);
                 if (int8_kv) {
-                    cache.k_scale = Tensor::allocate(lctx, {kv_heads_local, capacity}, aila::DType::f32);
-                    cache.v_scale = Tensor::allocate(lctx, {kv_heads_local, capacity}, aila::DType::f32);
+                    cache.k_scale = alloc_state(lctx, {kv_heads_local, capacity}, aila::DType::f32);
+                    cache.v_scale = alloc_state(lctx, {kv_heads_local, capacity}, aila::DType::f32);
                 }
-                cache.indexer_k = Tensor::allocate(lctx, {capacity, 128}, aila::DType::bf16);
+                cache.indexer_k = alloc_state(lctx, {capacity, 128}, aila::DType::bf16);
                 if (tp_split) {
                     // peer 卡的半边 KV：同样只存 1 个 KV head。
                     cache.k_peer = Tensor::allocate(*tp_peer_ctx_, {1, capacity, 256}, kv_dtype);
@@ -168,7 +181,7 @@ Qwen4ExpBnb4Backend::Session::Session(
                 }
             }
             const int max_blocks = std::max(1, capacity / 4);
-            cache.indexer_compressed_k = Tensor::allocate(lctx, {max_blocks, 128}, aila::DType::bf16);
+            cache.indexer_compressed_k = alloc_state(lctx, {max_blocks, 128}, aila::DType::bf16);
             cache.num_compressed_blocks = 0;
         }
     }

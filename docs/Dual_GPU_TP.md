@@ -800,3 +800,37 @@ A 送完即可继续，不等 B；B 按序消费。两者速率相近（157s vs 
 ### 21.6 状态
 
 在分支 `exp/layer-split` 上做，主线 `local/1m-context` 保持可构建、可测速。
+
+### 21.7 2026-12-12 实测：层切机制已通过，双卡执行仍卡在"打开对端"这一步
+
+全部走 `lsrun.ps1` 硬超时（`-ctx 4096 -repeat 100 -maxNew 1 -readySec 260 -reqSec 160`）。
+
+| 配置 | 结果 |
+| --- | --- |
+| `PEER_CTX=0` + `PEER_KV=0`（只保留层切记账，40 层全在主卡） | **通过 3.24s，输出 `The`** |
+| `PEER_CTX=0` + `PEER_KV=1`，对端会话状态改主 context 的 pinned host USM | **通过 3.29s，输出 `The`** |
+| `PEER_CTX=1` + `PEER_KV=1`（默认形态） | L5 experts 阶段 `UR_RESULT_ERROR_UNKNOWN` |
+| `PEER_CTX=1` + `PEER_ALLOC_MASK=0` + `PEER_ARENA=0` + `PEER_WEIGHTS=0` | L5 UNKNOWN（独立 context 同样） |
+| `PEER_CTX=1` + 上一条 + `PEER_SYNC=0` + `PEER_BUFS=0` + `PEER_ALLOC_MASK=0`（对端零分配、零同步） | L5 `INVALID_NULL_POINTER` |
+| `PEER_CTX=1` + `PEER_KV=0` + `PEER_SLOTS=2560` + `BUFS=1`（只开对端 arena/bufs） | L5 `DEVICE_LOST(20)` |
+
+结论一：**层切这套机制本身是通的**。只要对端不参与，40 层能从头跑到尾、输出与单卡逐字一致，
+速度 3.2s 与单卡基线 3.12s 基本持平——per-shard buffers、`swap_shard_scratch`、逐层 `lctx`、
+交接/回传块都不再有结构性问题。
+
+结论二：**故障不在"层切运行期"，而在"对端被打开"这件事本身**。把对端的 arena、bufs、
+逐层权重、会话 KV 全部关掉（连同步都关），只要 `peer_ctx_` 非空，主卡仍在 L5 的 experts
+阶段崩；同一份二进制把 `PEER_CTX=0` 就全通。这与 `src/inference/Model.cpp` 里那条注释同源：
+"第二个 Level Zero context 一参与，主卡第一批 AOT 内核会在约 1.1–1.5s 后集体报错"。
+
+已修的真 bug：`Qwen4ExpSession.cpp` 的 `layer_split` 判据不看 `PEER_CTX`，导致"仅记账"模式下
+L20–39 的 KV/GDN 状态仍被分到卡 1、前向却在卡 0 跑。现在对端层的会话状态统一走 `alloc_state()`，
+一律用**主 context 的 pinned host USM**，不再产生对端 context 的 device 分配。
+
+下一步（按优先级）：
+1. 查对端 pass 是否覆盖了**全局 scratch 指针**（`peer_scratch_` 与全局成员共用一套指针，
+   `swap_shard_scratch()` 只在交接时调用，加载期 peer pass 之后主卡指针可能已指向对端/空）。
+   `INVALID_NULL_POINTER` 出现在 L5 experts 正好符合"主卡拿了空/对端指针做 memcpy"。
+2. 若属实，把 `peer_scratch_` 彻底私有化（peer pass 不碰任何全局成员），或改为"首次进入对端层时
+   惰性分配"，把对端 device 分配整体推到主卡第一批内核之后。
+3. 再不行就退一步：对端权重也放 pinned host，逐层 DMA（先求通，再谈 165–180s）。

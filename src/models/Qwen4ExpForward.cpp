@@ -1038,7 +1038,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     static const bool s_qsa_block_native = aila::env::read_flag("AILA_QSA_BLOCK_NATIVE", true);
 
     // 2. 48 Transformer Layers
-    static const bool s_peer_exec = aila::env::read_int("AILA_Q4E_PEER_EXEC", 1) != 0;
+    static const bool s_peer_exec = aila::env::read_int_raw("AILA_Q4E_PEER_EXEC", 1) != 0;
     const bool layer_split_live = layer_split_at_ > 0 && peer_ctx_ != nullptr && s_peer_exec;
     for (int L = 0; L < cfg_.num_hidden_layers; ++L) {
         auto& layer = layers_[L];
@@ -1052,6 +1052,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             TpGroup::active()->primary_to_peer(bufs_[0].hidden4.data(), bufs_[1].hidden4.data(), hc_bytes);
             active_shard_ = 1;
             active_cache_ = 1;
+            swap_shard_scratch();
             hidden4_ptr = static_cast<bf16*>(buf().hidden4.data());
             AILA_LOG_INFO("[LayerSplit] prefill handed to peer at L=%d bytes=%zu", L, hc_bytes);
         }
@@ -1059,6 +1060,11 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         // on the peer device queue; every buffer they touch lives on that device.
         Context& lctx = (layer_split_live && L >= layer_split_at_) ? *peer_ctx_ : ctx;
         if (layer_split_at_ > 0) AILA_LOG_INFO("[LayerSplit] enter L=%d shard=%d count=%d", L, active_shard_, count);
+        // Stage probes cover L0/L1 (primary shard head) and the first peer layer,
+        // which is where every layer-split defect so far has surfaced.
+        const bool ls_probe_layer = layer_split_at_ > 0 &&
+            (L == 0 || L == 1 || L == layer_split_at_ ||
+             (L >= 18 && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false)));
         if (!s_dump_dir.empty() || s_stages || dev_trace ||
             (!layer.is_linear && (start_pos + count) > 2051 &&
              (!s_qsa_block_native || count > 4 || verify_rows_alignment_))) {
@@ -1070,20 +1076,40 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
 
         // 2.0. PLE on Layer 1 (Epilogue Residual Fused via P0 PleTicket)
         if (L == 1) {
+            const bool lsdbg = layer_split_at_ > 0 &&
+                aila::env::read_flag("AILA_Q4E_GDN_TRACE", false);
+            if (lsdbg) AILA_LOG_INFO("[LSDBG] L1 ple begin");
+            try {
             // PLE reads the residual stack before this layer's HC norm.
+            if (lsdbg) AILA_LOG_INFO("[LSDBG] L1 mat begin pending=%d", (int)pending_mlp.pending);
             pending_mlp.Materialize();
+            if (lsdbg) AILA_LOG_INFO("[LSDBG] L1 mat ok");
             if (!PleTicketEpochMatches(session, ple_ticket_) ||
                 ple_ticket_.start_pos != start_pos) {
+                if (lsdbg) AILA_LOG_INFO("[LSDBG] L1 prepare begin");
                 ple_ticket_ = ple_.prepare(lctx, session.ple_state_, ple_ids_ptr, count,
                                            &session, session.generation(), start_pos,
                                            session.ple_ticket_epoch());
+                if (lsdbg) AILA_LOG_INFO("[LSDBG] L1 prepare ok");
+            } else if (lsdbg) {
+                AILA_LOG_INFO("[LSDBG] L1 prepare skipped ticket hit");
             }
+            if (lsdbg) AILA_LOG_INFO("[LSDBG] L1 consume begin");
             ple_.consume(lctx, ple_ticket_, session.ple_state_,
                          hidden4_ptr, nullptr, hidden4_ptr, checkpoint_after,
                          interior ? &interior->ple_snapshot : nullptr,
                          buf().phase_scratch.valid() ? buf().phase_scratch.data() : nullptr,
                          buf().phase_scratch.valid() ? buf().phase_scratch.size_bytes() : 0);
+            if (lsdbg) AILA_LOG_INFO("[LSDBG] L1 consume ok");
             ple_.commit(ple_ticket_, session.ple_state_);
+            } catch (const std::exception& ex) {
+                AILA_LOG_INFO("[LSDBG] L1 ple threw: %s", ex.what());
+                throw;
+            }
+            if (lsdbg) {
+                lctx.synchronize();
+                AILA_LOG_INFO("[LSDBG] L1 ple ok");
+            }
         }
 
         stage(kStagePle);
@@ -1129,7 +1155,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
         stage(kStageHc);
         dev_mark(kDevHc);
-        if (layer_split_at_ > 0 && L == 0) {
+        if (ls_probe_layer) {
             lctx.synchronize();
             const char* peer_state = "n/a";
             if (peer_ctx_ != nullptr) {
@@ -1140,14 +1166,16 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                     peer_state = "dead";
                 }
             }
-            AILA_LOG_INFO("[LayerSplit] L0 attn-hc ok peer=%s", peer_state);
+            AILA_LOG_INFO("[LayerSplit] L=%d attn-hc ok peer=%s", L, peer_state);
         }
 
         // Attention tiles advance this layer's state before routing the whole window.
+        if (layer_split_at_ > 0) AILA_LOG_INFO("[LSB3] L=%d pre-attn", L);
         RunAttentionWindow(lctx, session, L, count, start_pos, interior, checkpoint_after, !is_prefill);
-        if (layer_split_at_ > 0 && L == 0) {
+        if (layer_split_at_ > 0) AILA_LOG_INFO("[LSB3] L=%d post-attn", L);
+        if (ls_probe_layer) {
             lctx.synchronize();
-            AILA_LOG_INFO("[LayerSplit] L0 attn ok");
+            AILA_LOG_INFO("[LayerSplit] L=%d attn ok", L);
         }
         if (verification_attn_raw_for_test_ && count <= verification_stage_rows_for_test_) {
             lctx.queue().memcpy(
@@ -1179,6 +1207,23 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
         stage(kStageHc);
         dev_mark(kDevHc);
+        if (layer_split_at_ > 0) AILA_LOG_INFO("[LSB4] L=%d mlp-hc done", L);
+        if (layer_split_at_ > 0) {
+            auto ownp = [&](const void* p) -> int {
+                if (p == nullptr) return -1;
+                try {
+                    auto& q = lctx.queue();
+                    return sycl::get_pointer_device(const_cast<void*>(p), q.get_context()) == q.get_device() ? 1 : 0;
+                } catch (...) { return 0; }
+            };
+            const int p_emap = ownp(expert_map_token_dev_);
+            const int p_tiles = ownp(expert_tiles_dev_.data());
+            const int p_bw = ownp(batch_weights_dev_);
+            const int p_xmx = ownp(xmx_plan_dev_[0]);
+            const int p_ps = ownp(buf().phase_scratch.data());
+            AILA_LOG_INFO("[PtrL] L=%d shard=%d emap=%d tiles=%d bw=%d xmx=%d ps=%d",
+                          L, active_shard_, p_emap, p_tiles, p_bw, p_xmx, p_ps);
+        }
 
         const bool moe_front_fused = s_moe_front_fused && s_front_native_gemv && moeFrontFusedGpu_ &&
             !decodeHcReferenceForTest_ && !gpuNf4Q8ReferenceForTest_ &&
@@ -1396,8 +1441,20 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             complete_deferred_cpu_join();
             after_route();
         }
-        if (layer_split_at_ > 0 && L == 0 && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false)) {
-            AILA_LOG_INFO("[L0Trace] route ok");
+        if (ls_probe_layer && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false)) {
+            lctx.queue().wait_and_throw();
+            AILA_LOG_INFO("[L0Trace] L=%d pre-route sync ok", L);
+        }
+        if (ls_probe_layer && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false)) {
+            AILA_LOG_INFO("[L0Trace] L=%d route ok", L);
+        }
+        if (layer_split_at_ > 0) {
+            static const bool s_ls_stage_sync =
+                aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false);
+            if (s_ls_stage_sync) {
+                lctx.queue().wait_and_throw();
+                AILA_LOG_INFO("[LSSync] L=%d attn+router done", L);
+            }
         }
         stage(kStageRouter);
         if (expert_cache().IsAllocated()) {
@@ -1407,8 +1464,8 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             } else {
                 RunResidentDecode(lctx, L, s_fuse_shared, count, options.decode_verification);
             }
-            if (layer_split_at_ > 0 && L == 0 && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false)) {
-                AILA_LOG_INFO("[L0Trace] experts ok misses=%llu slots=%d",
+            if (ls_probe_layer && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false)) {
+                AILA_LOG_INFO("[L0Trace] L=%d experts ok misses=%llu slots=%d", L,
                               static_cast<unsigned long long>(
                                   expert_cache().Stats().cache_misses),
                               expert_cache().NumGpuSlots());
@@ -1424,6 +1481,15 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
         stage(kStageExperts);
         dev_mark(kDevExperts);
+        if (layer_split_at_ > 0) {
+            static const bool s_ls_stage_sync2 =
+                aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false);
+            if (s_ls_stage_sync2) {
+                lctx.queue().wait_and_throw();
+                AILA_LOG_INFO("[LSSync] L=%d experts done", L);
+            }
+        }
+        if (layer_split_at_ > 0) AILA_LOG_INFO("[LSB4] L=%d experts done", L);
 
         const auto t_shared_add = hsplit_begin();
         if (!s_fuse_shared) {
@@ -1465,6 +1531,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         TpGroup::active()->peer_to_primary(bufs_[1].hidden4.data(), bufs_[0].hidden4.data(), hc_bytes);
         active_shard_ = 0;
         active_cache_ = 0;
+        swap_shard_scratch();
         hidden4_ptr = static_cast<bf16*>(buf().hidden4.data());
         AILA_LOG_INFO("[LayerSplit] prefill returned to primary bytes=%zu", hc_bytes);
     }

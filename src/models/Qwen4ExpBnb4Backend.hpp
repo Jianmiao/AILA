@@ -895,6 +895,60 @@ private:
     int xmx_bank_ = 0;
     bool prefill_expert_xmx_ = false;
     ops::MoeExpertXmxScratch xmx_scratch_{};
+    // Layer split: every context-bound scratch allocation that
+    // ensure_runtime_buffers_into() creates belongs to exactly one card, because
+    // device USM (and pinned host USM used as a DMA source) is scoped to its
+    // Level Zero context. The peer shard therefore owns a second copy of the
+    // whole set; swapping this struct in and out of the live members is what
+    // keeps layers 0-19 on the primary's pointers and layers 20-39 on the
+    // peer's. Without it the peer pass overwrites the primary's device maps and
+    // the first expert DMA fails with UR_RESULT_ERROR_OUT_OF_DEVICE_MEMORY(39).
+    struct ShardScratch {
+        int* router_host_ids = nullptr;
+        float* router_host_weights = nullptr;
+        aurex::MoeNf4NestedSlotDesc* esimd_moe_slots_host = nullptr;
+        int* esimd_moe_ranks_host = nullptr;
+        int* esimd_moe_tokens_host = nullptr;
+        int* esimd_moe_r2r_host = nullptr;
+        float* esimd_moe_weights_host = nullptr;
+        int* embed_host_ids = nullptr;
+        uint8_t* embed_host_rows = nullptr;
+        float* batch_weights_dev = nullptr;
+        ops::MoeExpertSlotDev* batch_slots_host = nullptr;
+        ops::MoeExpertSlotDev* batch_slots_dev = nullptr;
+        int* expert_offsets_host = nullptr;
+        int* expert_counts_host = nullptr;
+        ops::MoeExpertTile* expert_tiles_host = nullptr;
+        Tensor expert_tiles_dev;
+        int* expert_curr_pos_host = nullptr;
+        int* expert_eight_pos_host = nullptr;
+        int* expert_quad_pos_host = nullptr;
+        int* expert_pair_pos_host = nullptr;
+        int* expert_single_pos_host = nullptr;
+        int* expert_map_token_host = nullptr;
+        int* expert_map_rank_host = nullptr;
+        ops::MoeExpertSlotDev* expert_map_slot_host = nullptr;
+        int* expert_map_token_dev = nullptr;
+        int* expert_map_rank_dev = nullptr;
+        ops::MoeExpertSlotDev* expert_map_slot_dev = nullptr;
+        unsigned char* xmx_plan_pinned[2] = {nullptr, nullptr};
+        unsigned char* xmx_plan_dev[2] = {nullptr, nullptr};
+        ops::MoeExpertXmxScratch xmx_scratch{};
+    };
+    ShardScratch peer_scratch_;
+    // Set while the peer's buffer pass runs so it cannot free the primary's
+    // pinned host arrays (free_pinned_host_buffers() frees the live members).
+    bool scratch_free_suppressed_ = false;
+    // When true, ensure_runtime_buffers_into allocates via Tensor::allocate_host
+    // instead of device USM. Used for the peer shard on this driver.
+    bool runtime_host_usm_ = false;
+    // Bisect mask for the peer buffer pass: bit0 buf tensors, bit1 pinned host
+    // arrays, bit2 device scratch, bit3 xmx plan + scratch. 15 = allocate all.
+    int peer_alloc_mask_ = 15;
+    // PEER_BUFS=5 diagnostic: leaked pinned host arrays (never freed) to tell a
+    // mismatched free apart from a poisoned allocation.
+    bool no_free_pinned_ = false;
+    void swap_shard_scratch();
     // Test-only override permits paired scheduling trials in one loaded model.
     int small_rows_resident_split_override_ = -1;
     bool expert_histogram_enabled_ = false;

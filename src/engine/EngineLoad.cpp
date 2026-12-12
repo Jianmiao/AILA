@@ -34,16 +34,57 @@ bool InferenceEngine::init(const std::string& model_dir, int max_seq_len,
                 const bool layer_split_mode =
                     aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0;
                 if (layer_split_mode) {
-                    sycl::context primary_context(tp_devices[0]);
-                    sycl::context peer_only_context(tp_devices[1]);
-                    ctx_ = std::make_unique<Context>(nullptr, profile_cold_device,
-                                                     primary_context, tp_devices[0]);
-                    tp_peer_ = std::make_unique<Context>(nullptr, false,
-                                                         peer_only_context, tp_devices[1]);
+                    // 主卡必须复用进程默认 context（ctx_ 在第 24 行已经用默认
+                    // context 建好）：ESIMD/AOT 专家内核与 Aurex 的 GDN 内核都
+                    // 绑定进程默认 context，另建一个单设备 context 会让第一次
+                    // 专家核提交直接报 OOM(39)，GDN 融合核更是把卡打到固件复位。
+                    sycl::device primary_device = tp_devices[0];
+                    sycl::context primary_context = ctx_->context();
+                    if (ctx_->device() != primary_device) {
+                        AILA_LOG_WARN("[LayerSplit] 默认设备与 tp_devices[0] 不一致: %s vs %s",
+                                      TpGroup::describe_device(ctx_->device()).c_str(),
+                                      TpGroup::describe_device(primary_device).c_str());
+                        primary_device = ctx_->device();
+                    }
+                    // 关键：不要给对端另建 ze_context。实测在第二个 context 里
+                    // 分配 device USM 后，主卡第一批 AOT 内核会在 ~1.1s 后集体
+                    // UR_RESULT_ERROR_UNKNOWN（UE 看门狗超时，无固件复位），
+                    // 与分配大小/时机无关。这里把对端 queue 建在主卡 context 上：
+                    // 默认 context 已覆盖同平台的两张卡，指针两家都可用，
+                    // AOT/ESIMD 内核绑定默认 context 的问题也一并规避。
+                    sycl::queue peer_queue(tp_devices[1],
+                        sycl::property_list{sycl::property::queue::in_order()});
+                    sycl::context peer_only_context = peer_queue.get_context();
+                    bool peer_shares_primary_ctx = false;
+                    try {
+                        sycl::queue shared_peer_q(primary_context, tp_devices[1],
+                            sycl::property_list{sycl::property::queue::in_order()});
+                        peer_shares_primary_ctx = true;
+                        (void)shared_peer_q;
+                    } catch (const std::exception& e) {
+                        AILA_LOG_WARN("[LayerSplit] 主卡 context 不能容纳对端设备(%s)，回退独立 context",
+                                      e.what());
+                    }
+                    if (peer_shares_primary_ctx) {
+                        sycl::queue pq(primary_context, tp_devices[1],
+                            sycl::property_list{sycl::property::queue::in_order()});
+                        peer_only_context = primary_context;
+                        ctx_ = std::make_unique<Context>(nullptr, profile_cold_device,
+                                                         primary_context, primary_device);
+                        tp_peer_ = std::make_unique<Context>(nullptr, false,
+                                                             peer_only_context, tp_devices[1]);
+                        (void)pq;
+                    } else {
+                        ctx_ = std::make_unique<Context>(nullptr, profile_cold_device,
+                                                         primary_context, primary_device);
+                        tp_peer_ = std::make_unique<Context>(nullptr, false,
+                                                             peer_only_context, tp_devices[1]);
+                    }
                     tp_group_ = std::make_unique<TpGroup>(*ctx_, *tp_peer_, 8u << 20, true);
-                    AILA_LOG_INFO("[LayerSplit] 两张卡各自独立 context: primary=%s peer=%s 中转块=%zu MB",
-                                  TpGroup::describe_device(tp_devices[0]).c_str(),
+                    AILA_LOG_INFO("[LayerSplit] primary=%s peer=%s ctx=%s 中转块=%zu MB",
+                                  TpGroup::describe_device(primary_device).c_str(),
                                   TpGroup::describe_device(tp_devices[1]).c_str(),
+                                  peer_shares_primary_ctx ? "shared(primary)" : "peer-only",
                                   tp_group_->chunk_bytes() >> 20);
                 } else {
                     sycl::context shared_context(tp_devices);
