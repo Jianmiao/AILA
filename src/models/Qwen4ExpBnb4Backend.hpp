@@ -978,6 +978,11 @@ private:
     // AILA_Q4E_PREDICT_STATS diagnostic counters (no buffers are owned here).
     uint64_t pred_total_ = 0, pred_overlap_ = 0, pred_miss_total_ = 0, pred_miss_hit_ = 0;
     Bnb4BitLinearScratch linear_scratch_;
+    // Layer split: projection scratch is context-bound, so the peer shard keeps its own.
+    Bnb4BitLinearScratch linear_scratch_peer_;
+    Bnb4BitLinearScratch& linear_scratch_for(Context& c) noexcept {
+        return (peer_ctx_ != nullptr && &c == peer_ctx_) ? linear_scratch_peer_ : linear_scratch_;
+    }
     int runtime_seq_capacity_ = 0;
     uint64_t runtime_generation_ = 0;
     uint64_t topology_generation_ = 0;

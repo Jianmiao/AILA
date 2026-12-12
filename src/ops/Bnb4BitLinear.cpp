@@ -1141,6 +1141,30 @@ void Bnb4BitLinear::forward(Context& ctx,
         throw std::runtime_error("Bnb4BitLinear::forward: seq_len must be positive");
     }
 
+    // Layer-split diagnostics: report tensors that live in another context
+    // instead of throwing, so load-time warmup and inference can both record.
+    if (aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false)) {
+        auto where = [](const Tensor& t) -> const void* { return t.valid() ? t.context() : nullptr; };
+        std::string bad;
+        if (weight_.packed_weight && weight_.packed_weight->valid() && where(*weight_.packed_weight) != &ctx) bad += "w ";
+        if (absmax_f32_.valid() && where(absmax_f32_) != &ctx) bad += "a32 ";
+        if (absmax_bf16_.valid() && where(absmax_bf16_) != &ctx) bad += "a16 ";
+        if (weight_.quant_map && weight_.quant_map->valid() && where(*weight_.quant_map) != &ctx) bad += "qmap ";
+        if (input.valid() && where(input) != &ctx) bad += "in ";
+        if (output.valid() && where(output) != &ctx) bad += "out ";
+        if (!bad.empty()) {
+            FILE* f = nullptr;
+            if (fopen_s(&f, "C:\\Aila\\tmp\\lsmark.txt", "a") == 0 && f != nullptr) {
+                std::fprintf(f, "CTXBAD seq=%d in=%d out=%d ctx=%p wctx=%p inctx=%p outctx=%p %s\n", seq_len, in_features_,
+                             out_features_, (void*)&ctx,
+                             (void*)(weight_.packed_weight ? weight_.packed_weight->context() : nullptr),
+                             (void*)input.context(), (void*)output.context(), bad.c_str());
+                std::fflush(f);
+                std::fclose(f);
+            }
+        }
+    }
+
     const bool use_packed_decode_fastpath =
         can_use_packed_decode_fastpath(weight_, seq_len);
     if (use_packed_decode_fastpath) {

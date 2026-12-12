@@ -32,8 +32,8 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
         (s_small_rows_decode || verify_rows_alignment_ || verify_decode_kernels_) &&
         count >= 2 && count <= 4;
     auto project_prefill = [&](Bnb4BitLinear& projection, Tensor& x, Tensor& y) {
-        if (small_rows_decode) projection.ForwardDecodeRows(ctx, linear_scratch_, x, y, count);
-        else projection.forward(ctx, linear_scratch_, x, y, count);
+        if (small_rows_decode) projection.ForwardDecodeRows(ctx, linear_scratch_for(ctx), x, y, count);
+        else projection.forward(ctx, linear_scratch_for(ctx), x, y, count);
     };
     const bool attention_q8 = allowQ8 && count == 1 && !interior && attentionNf4Q8Enabled_ &&
         !gpuNf4Q8ReferenceForTest_ && !decodeHcReferenceForTest_;
@@ -55,7 +55,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 return;
             }
         }
-        projection.ForwardDecodeRows(ctx, linear_scratch_, x, y, 1);
+        projection.ForwardDecodeRows(ctx, linear_scratch_for(ctx), x, y, 1);
     };
     // 2.2. Attention Computation
     if (layer.is_linear) {
