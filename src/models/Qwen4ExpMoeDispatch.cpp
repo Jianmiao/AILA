@@ -928,7 +928,8 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
         expert_map_slot_host_[pos] = adaptive_prefill_slots_[e];
     }
     const int acts = alu + nx, tiles = tileStart - tileBegin;
-    const bool mtr = (layer == 0 && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false));
+    const bool mtrace = aila::env::read_flag("AILA_Q4E_MOE_TRACE", false);
+    const bool mtr = mtrace || (layer == 0 && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false));
     if (mtr) AILA_LOG_INFO("[ExpTrace] copy begin acts=%d tiles=%d alu=%d nx=%d", acts, tiles, alu, nx);
     // Microbatches use disjoint slices: host descriptors remain immutable until
     // their DMA is done. The next layer's router wait drains these consumers.
@@ -945,13 +946,17 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
         }
         if (mtr) AILA_LOG_INFO("[ExpTrace] memcpy1 submitted");
     }
+    if (mtrace) { ctx.queue().wait_and_throw(); AILA_LOG_INFO("[ExpTrace] L=%d token copy ok", layer); }
     if (mtr) AILA_LOG_INFO("[ExpTrace] copy token done");
     ctx.queue().memcpy(expert_map_rank_dev_ + actStart, expert_map_rank_host_ + actStart, size_t(acts) * sizeof(int));
+    if (mtrace) { ctx.queue().wait_and_throw(); AILA_LOG_INFO("[ExpTrace] L=%d rank copy ok", layer); }
     if (mtr) AILA_LOG_INFO("[ExpTrace] copy rank done");
     ctx.queue().memcpy(expert_map_slot_dev_ + actStart, expert_map_slot_host_ + actStart, size_t(acts) * sizeof(ops::MoeExpertSlotDev));
+    if (mtrace) { ctx.queue().wait_and_throw(); AILA_LOG_INFO("[ExpTrace] L=%d slot copy ok", layer); }
     if (mtr) AILA_LOG_INFO("[ExpTrace] copy slot done");
     auto* tilesDev = reinterpret_cast<ops::MoeExpertTile*>(expert_tiles_dev_.data());
     if (tiles) ctx.queue().memcpy(tilesDev + tileBegin, expert_tiles_host_ + tileBegin, size_t(tiles) * sizeof(ops::MoeExpertTile));
+    if (mtrace) { ctx.queue().wait_and_throw(); AILA_LOG_INFO("[ExpTrace] L=%d tiles copy ok acts=%d tiles=%d", layer, acts, tiles); }
     if (mtr) AILA_LOG_INFO("[ExpTrace] copy tiles done");
     sycl::event last = ready;
     const bool nested = true;
