@@ -961,6 +961,11 @@ private:
         unsigned char* xmx_plan_pinned[2] = {nullptr, nullptr};
         unsigned char* xmx_plan_dev[2] = {nullptr, nullptr};
         ops::MoeExpertXmxScratch xmx_scratch{};
+        // Chunked GDN prefill scratch is per shard: Reserve() keeps the first
+        // allocation that is large enough, so a single shared struct would hand
+        // the peer's pointers to the primary's L=5 kernel (measured: the queue
+        // wedges for ~1.5 s and the next kernel reports UR_RESULT_ERROR_UNKNOWN).
+        ops::GdnChunkScratch gdn_chunk_scratch{};
     };
     ShardScratch peer_scratch_;
     // Set while the peer's buffer pass runs so it cannot free the primary's

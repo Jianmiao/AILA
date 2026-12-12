@@ -1664,9 +1664,13 @@ std::shared_ptr<LoadedModel> LoadedModel::Load(
             const size_t kvElementBytes =
                 (quantizedCache && aila::env::kv_quant_format_is_int8()) ? 1 : 2;
             // 双卡 TP 下会话强制常驻 KV（每卡 1 个 head），预留必须按常驻口径算，
-            // 否则 worker 的 CacheBytes == reservation 校验会失败。
+            // 否则 worker 的 CacheBytes == reservation 校验会失败。层切不是 TP：
+            // 每张卡仍按 host 流式 KV 布局分配自己的 20 层，预留必须和单卡一致地
+            // 走流式口径，否则同样会在 CreateSession 处被拒绝。
+            const bool layer_split_kv =
+                aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0;
             const int kvResidentTokens =
-                TpGroup::active() ? options.maxSequenceLength : 0;
+                (TpGroup::active() && !layer_split_kv) ? options.maxSequenceLength : 0;
             reservation = aila::memory::qwen4exp_session_memory(
                 config, options.maxSequenceLength, options.maxRecurrentSnapshots,
                 kvElementBytes, kvResidentTokens);
@@ -1830,8 +1834,11 @@ std::shared_ptr<LoadedModel> LoadedModel::Load(
         if (qwen4exp) {
             const size_t kvElementBytes =
                 (quantizedCache && aila::env::kv_quant_format_is_int8()) ? 1 : 2;
+            // 层切不是 TP：即便 TpGroup 活跃，KV 也走 host 流式，预留口径必须和单卡一致。
+            const bool layerSplitKvResident =
+                aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0;
             const int resolvedKvResident =
-                TpGroup::active()
+                (TpGroup::active() && !layerSplitKvResident)
                     ? options.maxSequenceLength
                     : static_cast<const Qwen4ExpBnb4Backend&>(*loaded->backend).ResolvedKvResidentTokens();
             auto updatedRes = aila::memory::qwen4exp_session_memory(

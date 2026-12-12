@@ -148,7 +148,29 @@ Qwen4ExpBnb4Backend::Session::Session(
                     cache.k_scale = alloc_state(lctx, {2, slot_tokens}, aila::DType::f32);
                     cache.v_scale = alloc_state(lctx, {2, slot_tokens}, aila::DType::f32);
                 }
-                ops::qsa_kv_stream_init_map(lctx, cache.kv_stream_map, capacity, kv_stream_plan.slotCount);
+                if (tp_peer_ctx_ != nullptr && &lctx == tp_peer_ctx_) {
+                    // Peer layers must not make any device allocation in the peer
+                    // Level Zero context: the driver wedges the primary ~1.5 s later
+                    // (UR_RESULT_ERROR_UNKNOWN, sometimes DEVICE_LOST). The stream
+                    // map is control-plane state that peer kernels read and write,
+                    // so keep it in pinned host USM from the primary context - the
+                    // shared multi-device context still lets the peer reach it.
+                    const int map_blocks = (capacity + 3) / 4;
+                    const int map_slots = kv_stream_plan.slotCount;
+                    auto& map = cache.kv_stream_map;
+                    map.n_blocks = map_blocks;
+                    map.n_slots = map_slots;
+                    map.page_table = Tensor::allocate_host(ctx, {map_blocks}, aila::DType::s32);
+                    map.slot_block = Tensor::allocate_host(ctx, {map_slots}, aila::DType::s32);
+                    map.slot_stamp = Tensor::allocate_host(ctx, {map_slots}, aila::DType::s32);
+                    map.slot_ref = Tensor::allocate_host(ctx, {map_slots}, aila::DType::s32);
+                    map.miss_block = Tensor::allocate_host(ctx, {map_slots}, aila::DType::s32);
+                    map.miss_slot = Tensor::allocate_host(ctx, {map_slots}, aila::DType::s32);
+                    map.ctl = Tensor::allocate_host(ctx, {16}, aila::DType::s32);
+                    ops::qsa_kv_stream_reset(lctx, map);
+                } else {
+                    ops::qsa_kv_stream_init_map(lctx, cache.kv_stream_map, capacity, kv_stream_plan.slotCount);
+                }
                 if (aila::env::read_flag("AILA_QSA_COMPRESSED_K", true)) {
                     cache.indexer_k_tail_only = true;
                     cache.indexer_k = alloc_state(lctx, {8, 128}, aila::DType::bf16);

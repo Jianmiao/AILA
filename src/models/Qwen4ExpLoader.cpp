@@ -268,14 +268,13 @@ bool Qwen4ExpBnb4Backend::load(
     }
     hidden_size_ = cfg_.hidden_size;
     max_seq_len_ = max_seq_len;
-    // The chunked GDN prefill writes its intermediate banks through the primary
-    // shard's workspace; with the layer split the shard-scoped buffers diverge and
-    // the first primary-tile kernel faults (observed as DEVICE_LOST at L=5). Keep
-    // the recurrent path for layer split only; single-card and TP are untouched.
-    if (layer_split_at_ > 0 && gdn_chunk_mode_ > 0) {
-        gdn_chunk_mode_ = 0;
-        AILA_LOG_INFO("[LayerSplit] GDN chunked prefill disabled for layer split (recurrent path)");
-    }
+    // Layer split used to force the recurrent GDN path here: while the peer
+    // resident slots were still unmapped the chunked kernel faulted with
+    // DEVICE_LOST at L=5 and the recurrence looked like the safe choice. With the
+    // peer resident upload in place the chunked path runs, and it has to stay on:
+    // the recurrence is token-serial, so a 512K single-card prefill degrades from
+    // 306 s to >500 s on it. Kept as a comment instead of a silent override so
+    // the layer-split and single-card shards run the same GDN numerics.
 
     full_q_heads_ = cfg_.num_attention_heads;
     full_kv_heads_ = cfg_.num_key_value_heads;
@@ -323,6 +322,28 @@ bool Qwen4ExpBnb4Backend::load(
         if (!linear.init(CX(), ref, &local_error)) {
             if (error_message) *error_message = local_error;
             return false;
+        }
+        // Layer-split weight dump: byte-compare the shard's copy of one projection
+        // against the single-card run. A wrong-but-same-typed weight buffer keeps
+        // output magnitudes plausible while decorrelating every element, so the
+        // packed codes / absmax must be diffed directly.
+        if (aila::env::read_flag("AILA_Q4E_LS_DUMP_W", false) &&
+            name.find("layers.20.linear_attn.out_proj") != std::string::npos) {
+            auto dump_t = [&](const char* suffix, Tensor* t) {
+                if (t == nullptr || !t->valid()) {
+                    AILA_LOG_INFO("[Wdump] %s missing", suffix);
+                    return;
+                }
+                std::vector<char> host(static_cast<size_t>(t->size_bytes()));
+                CX().memcpy_d2h(host.data(), t->data(), host.size());
+                std::ofstream os(std::string("C:\\Aila\\tmp\\w20_") + suffix + ".bin", std::ios::binary);
+                if (os) os.write(host.data(), static_cast<std::streamsize>(host.size()));
+                AILA_LOG_INFO("[Wdump] %s bytes=%zu dtype=%d ctx=%p", suffix, host.size(),
+                              static_cast<int>(t->dtype()), static_cast<void*>(t->context()));
+            };
+            dump_t("packed", ref.packed_weight);
+            dump_t("absmax", ref.absmax);
+            dump_t("qmap", ref.quant_map);
         }
         if (s_q4e_async_dequant) {
             linear.set_allow_async_dequant(true);
@@ -837,7 +858,19 @@ bool Qwen4ExpBnb4Backend::load(
                 effective_vram_ceiling / (1024.0 * 1024.0));
         }
 
-        const size_t reserve = total_session_state + mtp_reserve + workspace_reserve;
+        // Layer split: the peer layers' session state is allocated as pinned host
+        // USM by Session (alloc_state routes tp_peer_ctx_ there because a device
+        // allocation in the peer Level Zero context wedges the primary ~1.5 s
+        // later). Charging all 40 layers to the primary device budget starved the
+        // expert cache at 512K - 5125 MB instead of the 7920 MB its own 20 layers
+        // need - which silently dropped the shard out of layer-major residency and
+        // pushed every prefill through the staging banks.
+        size_t device_session_state = total_session_state;
+        if (layer_split_at_ > 0 && peer_ctx_ != nullptr && cfg_.num_hidden_layers > 0) {
+            device_session_state = total_session_state * size_t(layer_split_at_) /
+                                   size_t(cfg_.num_hidden_layers);
+        }
+        const size_t reserve = device_session_state + mtp_reserve + workspace_reserve;
         const size_t min_bytes = static_cast<size_t>(1024) << 20;
         const size_t used = CX().current_allocated_bytes() + reserve;
         expert_cache_bytes = effective_vram_ceiling > used + min_bytes
@@ -853,7 +886,7 @@ bool Qwen4ExpBnb4Backend::load(
             "Reserve Headroom=%.0f MB, Expert Cache=%.0f MB",
             vram / (1024.0 * 1024.0),
             CX().current_allocated_bytes() / (1024.0 * 1024.0),
-            total_session_state / (1024.0 * 1024.0),
+            device_session_state / (1024.0 * 1024.0),
             kv_bytes / (1024.0 * 1024.0),
             kv_element_bytes,
             kv_scale_bytes / (1024.0 * 1024.0),
@@ -1110,6 +1143,25 @@ bool Qwen4ExpBnb4Backend::load(
     if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
         aila::env::read_int_raw("AILA_Q4E_PEER_ARENA", 1) != 0) {
         active_cache_ = 1;
+        {
+            // Layer split: InitializeResidency only maps the peer slots - the bytes stay in
+            // the native arena. Without this upload every peer-resident expert reads back as
+            // zeros (measured 100% zero gate_up_packed/down_packed), which silently poisons
+            // the first peer layer while the attention half still matches bit for bit.
+            int uploaded = 0;
+            const size_t bytes = slot_bytes;
+            for (int s = 0; s < expert_cache().NumGpuSlots(); ++s) {
+                const auto key = expert_cache().GetResidentEntry(s);
+                if (key.layer < 0 || key.expert_id < 0) continue;
+                const uint8_t* src = host_arena_.GetExpertPointer(key.layer, key.expert_id);
+                uint8_t* dst = expert_cache().GetSlotDevicePtr(s);
+                if (!src || !dst) continue;
+                peer_ctx_->queue().memcpy(dst, src, bytes);
+                ++uploaded;
+            }
+            peer_ctx_->queue().wait_and_throw();
+            AILA_LOG_INFO("[LayerSplit] peer resident upload slots=%d bytes/slot=%zu", uploaded, bytes);
+        }
         if (aila::env::read_int_raw("AILA_Q4E_PEER_TABLE_FINISH", 1) != 0)
             expert_cache().FinishInitialLoad(peer_ctx_->queue());
         active_cache_ = 0;
@@ -1264,6 +1316,7 @@ void Qwen4ExpBnb4Backend::swap_shard_scratch() {
         std::swap(xmx_plan_dev_[i], p.xmx_plan_dev[i]);
     }
     std::swap(xmx_scratch_, p.xmx_scratch);
+    std::swap(gdn_chunk_scratch_, p.gdn_chunk_scratch);
 }
 
 bool Qwen4ExpBnb4Backend::build_peer_nested_metadata(std::string* error_message) {
