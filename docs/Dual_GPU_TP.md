@@ -834,3 +834,19 @@ L20–39 的 KV/GDN 状态仍被分到卡 1、前向却在卡 0 跑。现在对�
 2. 若属实，把 `peer_scratch_` 彻底私有化（peer pass 不碰任何全局成员），或改为"首次进入对端层时
    惰性分配"，把对端 device 分配整体推到主卡第一批内核之后。
 3. 再不行就退一步：对端权重也放 pinned host，逐层 DMA（先求通，再谈 165–180s）。
+### 21.8 续：把"5120 槽位"和"对端存在"分开之后（同日 10:00–10:25）
+
+| 配置 | 结果 |
+| --- | --- |
+| `LAYER_SPLIT=20` + `PEER_CTX=0` + `PEER_KV=0` + **`MAX_GPU_SLOTS=5120`**（layer-major 驻留、只有 5120 槽） | ✅ 3.62s，`The`，日志确认 `primary residency is layer-major: layers=0..19 slots=5120` |
+| `PEER_CTX=1` + `PEER_SLOTS=8` + `PEER_WEIGHTS=0` + `PEER_BUFS=0` + `MASK=0` + `PEER_SYNC=0` | ❌ L5 `INVALID_NULL_POINTER` |
+| 同上，且在 peer arena 的 Allocate/InitializeResidency/FinishInitialLoad 前后各加一次 `swap_shard_scratch()` | ❌ 依旧 L5 `INVALID_NULL_POINTER` |
+
+结论：
+- **5120 槽位 + layer-major 驻留本身完全正常**，所以"槽位被砍"不是死因，之前把 5120 当嫌疑可以排除。
+- 死因收敛到"只要对端 arena 真的建起来（哪怕只有 8 槽）"，主卡在**第 5 层**的 experts 阶段
+  拿到空指针做 memcpy。给 peer arena 加 scratch 交换**没有改善**，说明被污染的全局指针不在
+  `swap_shard_scratch()` 覆盖的那批成员里（或不是全局指针，而是 cache 内部 staging 视图）。
+- 下一步不再是猜：在 `Qwen4ExpMoeDispatch.cpp` 的 experts 入口前打印 `buf().*`、`expert_tiles_dev_`、
+  `staging` 视图、`expert_cache().StagingSlotsPerBuffer()` 的实际地址与水印，让 `INVALID_NULL_POINTER`
+  指名的那个空指针自己报出来；同时把 peer arena 建成后主卡的 `expert_cache()` 槽位表导出对比一次。
