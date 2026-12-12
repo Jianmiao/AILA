@@ -1080,7 +1080,8 @@ bool Qwen4ExpBnb4Backend::load(
     if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
         aila::env::read_int_raw("AILA_Q4E_PEER_ARENA", 1) != 0) {
         active_cache_ = 1;
-        expert_cache().FinishInitialLoad(peer_ctx_->queue());
+        if (aila::env::read_int_raw("AILA_Q4E_PEER_TABLE_FINISH", 1) != 0)
+            expert_cache().FinishInitialLoad(peer_ctx_->queue());
         active_cache_ = 0;
         peer_ctx_->synchronize();
         AILA_LOG_INFO("[LayerSplit] mark peer table ok");
