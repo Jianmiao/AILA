@@ -1156,6 +1156,12 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExpertsXmx(Context& ctx, int layer, i
             }
         }
 
+        static const bool s_xmx_trace = aila::env::read_flag("AILA_Q4E_MOE_TRACE", false);
+        if (s_xmx_trace) {
+            AILA_LOG_INFO("[XmxTrace] b=%d packed=%d compact=%d host_base=%p bases=%p tok=%p rnk=%p slt=%p dev=%p",
+                          b_count, packed, int(use_compact_pinned), (void*)host_base, (void*)bases,
+                          (void*)tokens, (void*)ranks, (void*)slots, (void*)dev_base);
+        }
         if (use_compact_pinned) {
             ctx.queue().memcpy(dev_base, host_base, c_slots_off + c_slots_bytes);
             xmx_plan_cursor_ += int(c_total_bytes);
@@ -1167,6 +1173,7 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExpertsXmx(Context& ctx, int layer, i
                                size_t(b_count) * sizeof(ops::MoeExpertSlotDev));
         }
 
+        if (s_xmx_trace) { ctx.queue().wait_and_throw(); AILA_LOG_INFO("[XmxTrace] copies ok"); }
         ops::MoeExpertXmxChunk chunk{};
         chunk.num_experts = b_count;
         chunk.top_k = top_k;
