@@ -1011,6 +1011,12 @@ bool Qwen4ExpBnb4Backend::load(
     // Layer split: the peer arena holds every expert of its own layers resident,
     // so it never swaps and needs no host staging of its own.
     std::vector<uint8_t*> peer_owners;
+    // The peer arena's Allocate/InitializeResidency/FinishInitialLoad write the
+    // shared staging members (expert_tiles_dev_, xmx_plan_dev_, batch_weights_dev_
+    // ...). Without a swap those writes stay live and the primary later launches
+    // kernels with peer-owned or null staging pointers - measured as
+    // INVALID_NULL_POINTER inside the first layer that stages experts.
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr) swap_shard_scratch();
     if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
         aila::env::read_int_raw("AILA_Q4E_PEER_ARENA", 1) != 0) {
         aila::AdaptiveCacheConfig peer_cfg = cache_cfg;
@@ -1079,6 +1085,7 @@ bool Qwen4ExpBnb4Backend::load(
         peer_ctx_->synchronize();
         AILA_LOG_INFO("[LayerSplit] mark peer table ok");
     }
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr) swap_shard_scratch();
     load_mark("FinishInitialLoad");
     copy_q_=std::make_unique<sycl::queue>(CX().queue().get_context(),CX().queue().get_device(),
         [](sycl::exception_list exceptions) noexcept {
