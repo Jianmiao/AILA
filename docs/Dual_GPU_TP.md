@@ -870,3 +870,27 @@ L20–39 的 KV/GDN 状态仍被分到卡 1、前向却在卡 0 跑。现在对�
    "L20 前 1s"，若仍崩则说明窗口跟"主卡是否在跑"绑定，此路不通）。
 2. **单 context 双队列**：确认 `Context::allocate` 在共享 context 下是否真的按 device 分配；
    若是 context 范围分配，则对端内存其实在主卡上，需要显式用 `sycl::malloc_device(size, dev, ctx)`。
+### 21.10 关键反证：不是驱动的问题（probe3 对照实验）
+
+写了 `tools/dual_gpu_probe/probe3.cpp`，在主卡跑持续负载的同时，让**第二个 Level Zero context**
+按不同时机做 256MB device 分配，甚至在其中提交第一个内核：
+
+| 模式 | 内容 | 结果 |
+| --- | --- | --- |
+| 1 | 只建 peer context，不分配 | 4s 内 33635 次主卡内核，全部正常 |
+| 2 | 起跑前在 peer 分配 256MB | 43420 次，全部正常 |
+| 3 | 主卡跑到 1s 时在 peer 分配 256MB | 36253 次，全部正常 |
+| 4 | 同上 + peer memset + sync | 42243 次，全部正常 |
+| 5（AOT 版） | 同上 + 在 peer 队列提交并等待第一个内核 | 40845 次，全部正常 |
+
+**所以"第二个 context 一分配就毒死主卡"这个推断是错的**——至少在纯 SYCL 内核 + USM 分配层面
+完全复现不出来。之前所有"对端一碰就崩"的现象，只能说明我们的代码里确实有一个空指针 memcpy，
+它恰好在 `peer_ctx_` 非空的那条路径上被触发，与驱动无关。
+
+同轮新增的一个数据点支持这个判断：`PEER_CTX=1` + **`PEER_EXEC=0`**（Forward 完全不做交接，
+层切等价关闭，但加载期仍建 8 槽 peer arena）时，连 warmup 都没过就 `DEVICE_LOST`（`count=16 ok` 为 0），
+说明故障点在**加载期 peer arena 的建立**，而不在层切的执行路径上。
+
+下一步（不再做 A/B，直接抓现场）：给 worker 打开本地转储 / 用 cdb 附加，取 `INVALID_NULL_POINTER`
+抛出时的调用栈；同时检查 `AdaptiveCache::Allocate` 在 peer 上除了 `malloc_device` 之外还做了哪些
+队列操作（memset/表初始化），逐个用 probe3 的方式在最小程序里复现。
