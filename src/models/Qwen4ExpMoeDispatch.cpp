@@ -685,6 +685,8 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
 }
 
 sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool fuse_shared,int count) {
+    static const bool s_moe_in = aila::env::read_flag("AILA_Q4E_MOE_TRACE", false);
+    if (s_moe_in) AILA_LOG_INFO("[MoeEnter] L=%d count=%d", layer, count);
     const int top_k=cfg_.num_experts_per_tok;
     // Synthetic load-time warmup must not steer the adaptive hotset.
     if (cold_epoch_enabled_) {
@@ -723,6 +725,7 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
         }
         xmx_route_bucketed_ = true;
     }
+    if (s_moe_in) AILA_LOG_INFO("[MoeEnter] L=%d routing ok cursor=%d", layer, xmx_plan_cursor_);
     const auto& metadata=host_arena_.GetLayerNestedMetadata(layer);
     for (int e=0;e<cfg_.num_experts;++e) {
         const int slot=expert_cache().GetSlot(layer,e);
@@ -927,6 +930,7 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
         expert_map_rank_host_[pos] = i % top_k;
         expert_map_slot_host_[pos] = adaptive_prefill_slots_[e];
     }
+    if (s_moe_in) AILA_LOG_INFO("[MoeEnter] L=%d staging done alu=%d nx=%d tileStart=%d", layer, alu, nx, tileStart);
     const int acts = alu + nx, tiles = tileStart - tileBegin;
     const bool mtrace = aila::env::read_flag("AILA_Q4E_MOE_TRACE", false);
     const bool mtr = mtrace || (layer == 0 && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false));
