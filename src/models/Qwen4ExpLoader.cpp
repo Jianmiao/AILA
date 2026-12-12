@@ -1,4 +1,5 @@
 #include "Qwen4ExpBnb4Backend.hpp"
+#include "Qwen4ExpHostArena.hpp"
 #include "Qwen4ExpL0Decode.hpp"
 #include "Qwen4ExpMtpRuntime.hpp"
 #include "../core/AurexBridge.hpp"
@@ -82,10 +83,25 @@ Qwen4ExpBnb4Backend::~Qwen4ExpBnb4Backend() {
     expert_executor_.AbortResidentCold();
     free_pinned_host_buffers();
     if (resident_selected_host_ && context_) context_->free_host(resident_selected_host_);
+    if (copy_q_peer_) {
+        try { copy_q_peer_->wait(); } catch (...) {}
+        copy_q_peer_.reset();
+    }
     if (copy_q_) {
         try { copy_q_->wait(); } catch (...) {}
         copy_q_.reset();
     }
+    active_shard_ = 0;
+    if (!peer_nested_allocs_.empty()) {
+        if (peer_ctx_ != nullptr) {
+            try { peer_ctx_->drain_noexcept(); } catch (...) {}
+            for (void* p : peer_nested_allocs_) {
+                try { peer_ctx_->free_device(p); } catch (...) {}
+            }
+        }
+        peer_nested_allocs_.clear();
+    }
+    peer_nested_.clear();
     expert_cache().Release();
     host_arena_.Release();
     if (resident_embedding_) {
@@ -226,8 +242,9 @@ bool Qwen4ExpBnb4Backend::load(
         prefill_attention_tile_ != 256 && prefill_attention_tile_ != 512)
         throw std::invalid_argument("AILA_Q4E_PREFILL_ATTN_TILE must be 0, 128, 256 or 512");
     expert_histogram_enabled_ = aila::env::read_flag("AILA_Q4E_EXPERT_HISTOGRAM", false);
-    gdn_chunk_mode_ = 0;  // TEMP: force the recurrent GDN prefill path
-    (void)aila::env::read_int("AILA_Q4E_GDN_CHUNK_MODE", 1);
+    // Chunked GDN prefill is on by default; AILA_Q4E_GDN_CHUNK_MODE=0 selects the
+    // recurrent path. read_int_raw keeps an explicit 0 instead of falling back.
+    gdn_chunk_mode_ = aila::env::read_int_raw("AILA_Q4E_GDN_CHUNK_MODE", 1);
     spec_ = spec;
     cfg_ = spec.qwen4exp_text;
     // Layer split: the peer device hosts the upper half of the stack.
@@ -1073,6 +1090,11 @@ bool Qwen4ExpBnb4Backend::load(
     if (!host_arena_.LoadFromModelWeights(weights,error_message)) return false;
     load_mark("host_arena.LoadFromModelWeights");
     if (layer_split_at_ > 0) AILA_LOG_INFO("[LayerSplit] mark host load ok");
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
+        aila::env::read_int_raw("AILA_Q4E_PEER_ARENA", 1) != 0) {
+        if (!build_peer_nested_metadata(error_message)) return false;
+        load_mark("build_peer_nested_metadata");
+    }
     if (ple_.maybe_offload_shards_to_host_ram()) {
         load_mark("ple.offload_shards_to_host_ram");
     }
@@ -1101,6 +1123,20 @@ bool Qwen4ExpBnb4Backend::load(
             }
         },
         sycl::property_list{sycl::property::queue::in_order()});
+    // Layer split: give the peer shard its own in-order H2D staging queue.
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr) {
+        copy_q_peer_ = std::make_unique<sycl::queue>(peer_ctx_->queue().get_context(),
+            peer_ctx_->queue().get_device(),
+            [](sycl::exception_list exceptions) noexcept {
+                for (const auto& e : exceptions) {
+                    try { if (e) std::rethrow_exception(e); }
+                    catch (const std::exception& ex) { std::fprintf(stderr, "[copy_q_peer_ async exception] %s\n", ex.what()); }
+                    catch (...) { std::fprintf(stderr, "[copy_q_peer_ async exception] unknown\n"); }
+                }
+            },
+            sycl::property_list{sycl::property::queue::in_order()});
+        AILA_LOG_INFO("[LayerSplit] peer staging copy queue ready");
+    }
     prefill_expert_uses_.assign(cfg_.num_experts,0);
     prefill_unique_.reserve(cfg_.num_experts);
     adaptive_prefill_slots_.resize(cfg_.num_experts);
@@ -1127,6 +1163,15 @@ bool Qwen4ExpBnb4Backend::load(
     }
     resident_down_ = Tensor::allocate(CX(), {cfg_.num_experts_per_tok, hidden_size_}, aila::DType::f32);
     resident_weights_ = Tensor::allocate(CX(), {cfg_.num_experts_per_tok}, aila::DType::f32);
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
+        !resident_down_peer_.valid()) {
+        // Decode accumulators must exist per card: the peer default path
+        // (RunResidentDecode) writes this tensor from peer kernels.
+        resident_down_peer_ = Tensor::allocate(*peer_ctx_, {cfg_.num_experts_per_tok, hidden_size_}, aila::DType::f32);
+        resident_weights_peer_ = Tensor::allocate(*peer_ctx_, {cfg_.num_experts_per_tok}, aila::DType::f32);
+        AILA_LOG_INFO("[LayerSplit] peer decode accumulator down=%p wts=%p",
+                      resident_down_peer_.data(), resident_weights_peer_.data());
+    }
     AILA_LOG_DEBUG("[Q4E ResidentDecode] mode=%d adaptive_pipeline=1", resident_decode_mode_);
     expert_executor_.init(CX(),1,cfg_.num_experts_per_tok,hidden_size_,cfg_.moe_intermediate_size);
     expert_executor_.set_copy_queue(copy_q_.get());
@@ -1177,6 +1222,8 @@ bool Qwen4ExpBnb4Backend::load(
 
 void Qwen4ExpBnb4Backend::swap_shard_scratch() {
     auto& p = peer_scratch_;
+    std::swap(resident_down_, resident_down_peer_);
+    std::swap(resident_weights_, resident_weights_peer_);
     std::swap(router_host_ids_, p.router_host_ids);
     std::swap(router_host_weights_, p.router_host_weights);
     std::swap(esimd_moe_slots_host_, p.esimd_moe_slots_host);
@@ -1211,6 +1258,53 @@ void Qwen4ExpBnb4Backend::swap_shard_scratch() {
     std::swap(xmx_scratch_, p.xmx_scratch);
 }
 
+bool Qwen4ExpBnb4Backend::build_peer_nested_metadata(std::string* error_message) {
+    for (void* p : peer_nested_allocs_) {
+        try { peer_ctx_->free_device(p); } catch (...) {}
+    }
+    peer_nested_allocs_.clear();
+    peer_nested_.assign(static_cast<size_t>(cfg_.num_hidden_layers), aila::LayerNestedMetadata{});
+    if (layer_split_at_ <= 0 || peer_ctx_ == nullptr) return true;
+    try {
+        for (int l = layer_split_at_; l < cfg_.num_hidden_layers; ++l) {
+            const auto& src = host_arena_.GetLayerNestedMetadata(l);
+            if (!src.valid) continue;
+            auto& dst = peer_nested_[static_cast<size_t>(l)];
+            dst.gu_nested_absmax = src.gu_nested_absmax;
+            dst.dn_nested_absmax = src.dn_nested_absmax;
+            dst.gu_nested_quant_map = src.gu_nested_quant_map;
+            dst.dn_nested_quant_map = src.dn_nested_quant_map;
+            dst.gu_nested_offset = src.gu_nested_offset;
+            dst.dn_nested_offset = src.dn_nested_offset;
+            dst.gu_nested_blocksize = src.gu_nested_blocksize;
+            dst.dn_nested_blocksize = src.dn_nested_blocksize;
+            const size_t gu_bytes = dst.gu_nested_absmax.size() * sizeof(float);
+            const size_t dn_bytes = dst.dn_nested_absmax.size() * sizeof(float);
+            const size_t map_bytes = 256 * sizeof(float);
+            const size_t total = gu_bytes + dn_bytes + 2 * map_bytes;
+            auto* dev = static_cast<uint8_t*>(peer_ctx_->alloc_device(total));
+            if (!dev) throw std::bad_alloc();
+            peer_nested_allocs_.push_back(dev);
+            dst.gu_nested_absmax_dev = reinterpret_cast<float*>(dev);
+            dst.dn_nested_absmax_dev = reinterpret_cast<float*>(dev + gu_bytes);
+            dst.gu_nested_quant_map_dev = reinterpret_cast<float*>(dev + gu_bytes + dn_bytes);
+            dst.dn_nested_quant_map_dev = reinterpret_cast<float*>(dev + gu_bytes + dn_bytes + map_bytes);
+            peer_ctx_->queue().memcpy(dev, dst.gu_nested_absmax.data(), gu_bytes);
+            peer_ctx_->queue().memcpy(dev + gu_bytes, dst.dn_nested_absmax.data(), dn_bytes);
+            peer_ctx_->queue().memcpy(dev + gu_bytes + dn_bytes, dst.gu_nested_quant_map.data(), map_bytes);
+            peer_ctx_->queue().memcpy(dev + gu_bytes + dn_bytes + map_bytes,
+                                      dst.dn_nested_quant_map.data(), map_bytes);
+            dst.valid = true;
+        }
+        peer_ctx_->synchronize();
+    } catch (const std::exception& e) {
+        if (error_message) *error_message = std::string("peer nested metadata: ") + e.what();
+        return false;
+    }
+    AILA_LOG_INFO("[LayerSplit] peer nested metadata mirrored for layers %d..%d (%zu allocs)",
+                  layer_split_at_, cfg_.num_hidden_layers - 1, peer_nested_allocs_.size());
+    return true;
+}
 void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
     // Layer split runs the peer pass first so the primary pass, which runs last,
     // leaves its own pointers in the live members. Both passes are swapped into
@@ -1818,7 +1912,7 @@ void Qwen4ExpBnb4Backend::WarmupPrefillKernels(Context& ctx) {
                 plan_tokens[0] = 0;
                 plan_ranks[0] = 0;
                 plan_slots[0] = expert_cache().GetResidentSlotDev(
-                    warm_slot, &host_arena_.GetLayerNestedMetadata(warm_layer));
+                    warm_slot, &nested_meta_for(warm_layer));
                 ctx.queue().memcpy(xmx_plan_dev_[0], plan_host, plan_bytes);
                 ops::MoeExpertXmxChunk chunk{};
                 chunk.num_experts = 1;

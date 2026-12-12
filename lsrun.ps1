@@ -18,6 +18,7 @@ try {
     '--model','C:\Aila\models\Qwen4-35B-A3B-BNB-NF4',
     '--worker','C:\Aila\src\build\AilaWorker.exe',
     '--context',"$ctx",'--sessions','1','--no-mtp','--ple-host-ram',
+    '--max-body-bytes','33554432',
     '--host','127.0.0.1','--port','8080','--log-level','info'
   )
   $p = Start-Process -FilePath 'C:\Aila\src\build-server\AilaServer.exe' -ArgumentList $sargs `

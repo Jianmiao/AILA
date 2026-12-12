@@ -250,7 +250,7 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
     for (int L = 0; L < cfg_.num_hidden_layers; ++L) {
         const auto& layer = layers_[L];
         const auto& cache = session.layerCaches_[L];
-        const auto& nested_meta = host_arena_.GetLayerNestedMetadata(L);
+        const auto& nested_meta = nested_meta_for(L);
         if (!hc_l0_ready(layer.attn_hc, true) || !hc_l0_ready(layer.mlp_hc, true) ||
             !layer.router_w || !layer.shared_expert_gate_w ||
             !bnb4_l0_eligible(layer.shared_gate_up_proj) ||
@@ -591,7 +591,7 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
 
     auto record_post_attn = [&](ze_command_list_handle_t cl, int L) {
         const auto& layer = layers_[L];
-        const auto& nested_meta = host_arena_.GetLayerNestedMetadata(L);
+        const auto& nested_meta = nested_meta_for(L);
         const int32_t* layer_slot_map =
             expert_cache().DeviceSlotTable() + static_cast<size_t>(L) * cfg_.num_experts;
 
@@ -1243,7 +1243,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         for (int s = 0; s < plan.num_resident_slots; ++s) {
             const auto entry = expert_cache().GetResidentEntry(s);
             if (entry.layer >= 0 && entry.expert_id >= 0) {
-                const auto& meta = host_arena_.GetLayerNestedMetadata(entry.layer);
+                const auto& meta = nested_meta_for(entry.layer);
                 const auto dev = expert_cache().GetResidentSlotDev(s, &meta);
                 std::memcpy(&plan.h_resident_slots[s], &dev, sizeof(dev));
             } else {
@@ -1521,7 +1521,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
 
         // 3c. Rare GPU cold staging overflow path (reuses h_base safely after layer_cl[L] on in-order comp_q).
         if (staging.count > 0) {
-            const auto& nested_meta = host_arena_.GetLayerNestedMetadata(L);
+            const auto& nested_meta = nested_meta_for(L);
             ze_command_list_handle_t dcl = plan.dyn_hot_cl[L];
             l0_check(zeCommandListReset(dcl), "zeCommandListReset(dyn_hot_cl)");
             staging.ready_event.wait_and_throw();

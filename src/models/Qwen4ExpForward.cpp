@@ -30,6 +30,7 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+#include <io.h>
 #endif
 
 namespace fs = std::filesystem;
@@ -46,6 +47,9 @@ void ls_mark_file(const char* tag, int L) {
     if (fopen_s(&f, "C:\\Aila\\tmp\\lsmark.txt", "a") == 0 && f != nullptr) {
         std::fprintf(f, "%s L=%d\n", tag, L);
         std::fflush(f);
+        // A hard GPU freeze never returns to user space, so the OS page cache
+        // would swallow the last marks. Force them to disk before closing.
+        if (int fd = _fileno(f); fd >= 0) _commit(fd);
         std::fclose(f);
     }
 }
@@ -57,6 +61,7 @@ void ls_mark_fmt(int L, const char* tag, const void* a, const void* b, int v) {
     if (fopen_s(&f, "C:\\Aila\\tmp\\lsmark.txt", "a") == 0 && f != nullptr) {
         std::fprintf(f, "%s L=%d a=%p b=%p v=%d\n", tag, L, a, b, v);
         std::fflush(f);
+        if (int fd = _fileno(f); fd >= 0) _commit(fd);
         std::fclose(f);
     }
 }
@@ -888,13 +893,16 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             self.ple_.set_rows_decode(prev);
         }
     } verifyRowsAlignScope{*this, verify_rows_alignment, verify_decode_kernels};
+    // Layer split: every dense projection below has to run on the shard that owns
+    // the layer; dense_ctx is repointed at lctx right after the shard is selected.
+    Context* dense_ctx = &ctx;
     auto project_prefill = [&](Bnb4BitLinear& projection, Tensor& input, Tensor& output,
                                Context& pctx) {
         if (small_rows_decode) projection.ForwardDecodeRows(pctx, linear_scratch_for(pctx), input, output, count);
         else projection.forward(pctx, linear_scratch_for(pctx), input, output, count);
     };
     auto project_prefill_default = [&](Bnb4BitLinear& projection, Tensor& input, Tensor& output) {
-        project_prefill(projection, input, output, ctx);
+        project_prefill(projection, input, output, *dense_ctx);
     };
     // Verify-path alignment: a raw-weight BF16 GEMV per row so router/shared
     // gate projections in a 2..4 row window match sequential B1 decode. Inert
@@ -902,13 +910,13 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     auto dense_rows = [&](Linear& linear, Tensor* raw_weight, Tensor& input, Tensor& output,
                           int out_features, int in_features) {
         if (!verify_rows_alignment_) {
-            DenseLinear(ctx, linear, raw_weight, input, output, count, out_features, in_features);
+            DenseLinear(*dense_ctx, linear, raw_weight, input, output, count, out_features, in_features);
             return;
         }
         for (int r = 0; r < count; ++r) {
-            auto in_row = Tensor::view(ctx, input.data_as<bf16>() + size_t(r) * in_features, {1, in_features});
+            auto in_row = Tensor::view(*dense_ctx, input.data_as<bf16>() + size_t(r) * in_features, {1, in_features});
             auto out_row = Tensor::view(ctx, output.data_as<bf16>() + size_t(r) * out_features, {1, out_features});
-            DenseLinear(ctx, linear, raw_weight, in_row, out_row, 1, out_features, in_features);
+            DenseLinear(*dense_ctx, linear, raw_weight, in_row, out_row, 1, out_features, in_features);
         }
     };
     static const std::string s_dump_dir = aila::env::read_string("AILA_DEBUG_Q4E_DUMP_DIR", "");
@@ -952,7 +960,11 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     cold_split_this_forward_ = cold_split_num_ > 0 && direct_arena_stage_ &&
         count == 1 && !is_prefill && copy_q_ != nullptr;
     static const bool s_decode_pending_mlp = aila::env::read_flag("AILA_Q4E_DECODE_PENDING_MLP_RESIDUAL", true);
+    // Layer split: the deferred residual is bound to one Context and one buffer
+    // set for the whole forward, so on the peer shard it would inject a primary
+    // pointer from a peer kernel (DEVICE_LOST). Keep the residual inline there.
     const bool decode_pending_mlp = !decodeHcReferenceForTest_ && s_decode_pending_mlp &&
+        layer_split_at_ == 0 &&
         (count == 1 || (options.decode_verification && count >= 2 && count <= 4)) &&
         !is_prefill && !interior;
     DecodePendingMlpResidual pending_mlp(ctx, buf().hidden4.data_as<bf16>(),
@@ -1102,6 +1114,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         // Layer split: layers owned by the peer shard must launch their kernels
         // on the peer device queue; every buffer they touch lives on that device.
         Context& lctx = (layer_split_live && L >= layer_split_at_) ? *peer_ctx_ : ctx;
+        dense_ctx = &lctx;
         ls_mark_file("loop_head", L);
         if (layer_split_at_ > 0) AILA_LOG_INFO("[LayerSplit] enter L=%d shard=%d count=%d", L, active_shard_, count);
         // Stage probes cover L0/L1 (primary shard head) and the first peer layer,
@@ -1319,8 +1332,10 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             expert_executor_.StageResidentInput(buf().x.data_as<bf16>(), count,
                 mlp_hc_ev ? &*mlp_hc_ev : nullptr);
         }
+        ls_mark_file("m_stagein_done", L);
         dev_mark(kDevStageIn);
         dev_mark(kDevPreRouter);
+        ls_mark_file("m_prerouter", L);
         const auto t_moe_front = hsplit_begin();
         if (moe_front_fused) {
             aurex::moe_front_fused_bf16(
@@ -1334,6 +1349,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                 moeFrontFusedLogged_ = true;
             }
         } else {
+            ls_mark_file("m_router_proj_begin", L);
             dense_rows(layer.router_gate, layer.router_w, buf().x, buf().router_scores,
                        cfg_.num_experts, hidden_size_);
         }
@@ -1396,6 +1412,15 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
         hsplit_add(host_topk_submit_ms, t_topk);
         ls_sync_pt(lctx, "s_topk", L);
+        // Layer split: the peer top-k kernel writes the shard-local host mirror
+        // chosen above. Every consumer below (miss classification, expert map,
+        // decoders) reads router_host_ids_/weights_, so publish it here once the
+        // queue is drained instead of leaving the primary's stale rows in place.
+        if (active_shard_ == 1 && peer_ctx_ != nullptr &&
+            route_ids_out != router_host_ids_) {
+            std::memcpy(router_host_ids_, route_ids_out, size_t(count) * top_k * sizeof(int));
+            std::memcpy(router_host_weights_, route_wts_out, size_t(count) * top_k * sizeof(float));
+        }
         dev_mark(kDevRouter);
         auto bind_actual_route = [&] {
             if (s_route_replay_count && count == 1 && L >= 0 && L < 64 &&
@@ -1544,12 +1569,49 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         if (ls_probe_layer && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false)) {
             AILA_LOG_INFO("[L0Trace] L=%d route ok", L);
         }
+        if (layer_split_at_ > 0 && count <= 1 && L == layer_split_at_ &&
+            aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false)) {
+            auto own2 = [&](const void* p) -> int {
+                if (p == nullptr) return -1;
+                try {
+                    auto& q0 = ctx.queue();
+                    auto d = sycl::get_pointer_device(const_cast<void*>(p), q0.get_context());
+                    if (d == q0.get_device()) return 1;
+                    if (peer_ctx_ != nullptr) {
+                        auto& q1 = peer_ctx_->queue();
+                        if (d == q1.get_device()) return 2;
+                    }
+                    return 0;
+                } catch (...) { return 0; }
+            };
+            FILE* f = nullptr;
+            if (fopen_s(&f, "C:\\Aila\\tmp\\lsmark.txt", "a") == 0 && f != nullptr) {
+                std::fprintf(f,
+                    "DecOwn t=%d x=%d y=%d h4=%d mh=%d mda=%d sho=%d shg=%d rs=%d | rd=%d rw=%d vd=%d vw=%d | emap=%d erank=%d eslot=%d tiles=%d bw=%d xp=%d | conv=%d\n",
+                    count, own2(buf().x.data()), own2(buf().y.data()), own2(buf().hidden4.data()),
+                    own2(buf().moe_h.data()), own2(buf().moe_down_acc.data()),
+                    own2(buf().shared_out_buf.data()), own2(buf().shared_gate_buf.data()),
+                    own2(buf().router_scores.data()),
+                    own2(resident_down_.data()), own2(resident_weights_.data()),
+                    own2(verify_down_.valid() ? verify_down_.data() : nullptr),
+                    own2(verify_weights_.valid() ? verify_weights_.data() : nullptr),
+                    own2(expert_map_token_dev_), own2(expert_map_rank_dev_), own2(expert_map_slot_dev_),
+                    own2(expert_tiles_dev_.data()), own2(batch_weights_dev_),
+                    own2(xmx_plan_dev_[0]),
+                    own2(cache.linear_conv_state.valid() ? cache.linear_conv_state.data() : nullptr));
+                std::fflush(f);
+                if (int fd = _fileno(f); fd >= 0) _commit(fd);
+                std::fclose(f);
+            }
+        }
+        ls_mark_file("pre_ls_drain", L);
         if (layer_split_at_ > 0) {
             static const bool s_ls_stage_sync =
                 aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false);
             if (s_ls_stage_sync) {
                 lctx.queue().wait_and_throw();
                 AILA_LOG_INFO("[LSSync] L=%d attn+router done", L);
+                ls_mark_file("post_ls_drain", L);
             }
         }
         stage(kStageRouter);
@@ -1578,7 +1640,9 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                 RunAdaptivePrefill(lctx, L, s_fuse_shared, count);
                 ls_mark_file("m_exp_end", L);
             } else {
+                ls_mark_file("m_resident_begin", L);
                 RunResidentDecode(lctx, L, s_fuse_shared, count, options.decode_verification);
+                ls_mark_file("m_resident_end", L);
             }
             if (ls_probe_layer && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false)) {
                 AILA_LOG_INFO("[L0Trace] L=%d experts ok misses=%llu slots=%d", L,
@@ -1645,6 +1709,40 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             lctx.synchronize();
             ls_mark_file("post_layer_sync", L);
             AILA_LOG_INFO("[LayerSplit] L=%d shard=%d count=%d ok", L, active_shard_, count);
+        }
+        // Layer-by-layer equivalence dump (opt-in via AILA_Q4E_LS_STAGE_SYNC):
+        // dump the last row of every multi-token pass; later chunks overwrite earlier
+        // ones, so the files hold the final prefill positions for single-card and
+        // layer-split runs and can be diffed to the first divergent layer.
+        static int s_row_dump_layers = 0;
+        if (count > 1 && aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false)) {
+            ++s_row_dump_layers;
+            const int row = count - 1;
+            try {
+                lctx.queue().wait_and_throw();
+                char path[96];
+                std::snprintf(path, sizeof(path), "C:\\Aila\\tmp\\hd_L%02d.bin", L);
+                dump_hidden_row(lctx, path, buf().hidden4, row, hc_hidden_stride);
+                std::snprintf(path, sizeof(path), "C:\\Aila\\tmp\\xr_L%02d.bin", L);
+                dump_hidden_row(lctx, path, buf().x, row, hidden_size_);
+                std::snprintf(path, sizeof(path), "C:\\Aila\\tmp\\yr_L%02d.bin", L);
+                dump_hidden_row(lctx, path, buf().y, row, hidden_size_);
+                if (L == 20) {
+                    auto& lc = session.layerCaches_[static_cast<size_t>(L)];                    auto dump_raw = [&](const char* name, const void* src, size_t bytes) {
+                        std::vector<char> hb(bytes);
+                        lctx.memcpy_d2h(hb.data(), src, bytes);
+                        std::ofstream os(std::string("C:\\Aila\\tmp\\") + name + ".bin", std::ios::binary);
+                        if (os) os.write(hb.data(), static_cast<std::streamsize>(bytes));
+                    };
+                    if (lc.linear_state.valid()) dump_raw("st20", lc.linear_state.data(), lc.linear_state.size_bytes());
+                    if (lc.linear_conv_state.valid()) dump_raw("cv20", lc.linear_conv_state.data(), lc.linear_conv_state.size_bytes());
+                    std::snprintf(path, sizeof(path), "C:\\Aila\\tmp\\ao_L%02d.bin", L);
+                    dump_hidden_row(lctx, path, buf().attn_out, row, linear_kv_dim_);
+                }
+                if (L == cfg_.num_hidden_layers - 1) {
+                    AILA_LOG_INFO("[RowDump] count=%d start=%d shard=%d layers=%d", count, start_pos, active_shard_, s_row_dump_layers);
+                }
+            } catch (...) {}
         }
     }
 
@@ -1736,6 +1834,12 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             std::string mixer_path = s_dump_dir + "/mixer.bin";
             dump_hidden_row(ctx, mixer_path, buf().x, count - 1, hidden_size_);
         }
+        if (aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false) && count > 1) {
+            try {
+                ctx.queue().wait_and_throw();
+                dump_hidden_row(ctx, "C:\\Aila\\tmp\\mx_last.bin", buf().x, count - 1, hidden_size_);
+            } catch (...) {}
+        }
 
         // 4. LM Head (Compute for last token)
         if (lastTokenOnly) {
@@ -1758,6 +1862,13 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         if (!s_dump_dir.empty()) {
             std::string logits_path = s_dump_dir + "/logits.bin";
             dump_hidden_row(ctx, logits_path, buf().logits, 0, cfg_.vocab_size);
+        }
+        if (aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false) && count > 1) {
+            try {
+                ctx.queue().wait_and_throw();
+                const int row = lastTokenOnly ? 0 : (count - 1);
+                dump_hidden_row(ctx, "C:\\Aila\\tmp\\lg_last.bin", buf().logits, row, cfg_.vocab_size);
+            } catch (...) {}
         }
     }
     complete_deferred_cpu_join();

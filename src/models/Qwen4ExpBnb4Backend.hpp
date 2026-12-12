@@ -387,6 +387,10 @@ public:
 
     bool load(Context& ctx, ModelWeights& weights, const ModelSpec& spec,
               int max_seq_len, std::string* error_message) override;
+    // Layer split: mirror the arena-wide nested quant metadata onto the peer
+    // device for the layers that shard owns. Must run after
+    // host_arena_.LoadFromModelWeights(). Frees the earlier mirror, if any.
+    bool build_peer_nested_metadata(std::string* error_message);
     Tensor& forward(Context& ctx, const int* token_ids_device, int seq_len) override;
     bool supports_interior_checkpoint(int count, int checkpoint_after) const override;
     Tensor& forward(Context& ctx, const int* token_ids_device, int seq_len,
@@ -784,6 +788,10 @@ private:
     bool resident_prefill_ = false;
     bool cold_epoch_enabled_ = true; // disabled explicitly during synthetic engine warmup
     Tensor resident_down_, resident_weights_, resident_route_ids_, resident_selected_;
+    // Layer split: the peer shard writes its own decode accumulator. A peer
+    // kernel may only touch device USM of its own Level Zero context, so the
+    // primary copy must never be handed to layer-split decode.
+    Tensor resident_down_peer_, resident_weights_peer_;
     // Opt-in adaptive multi-row verification scratch: device [4*top_k, hidden]
     // rank rows and [4*top_k] routed weights. Allocated only by
     // PrepareDecodeVerification, so ordinary decode never grows device memory.
@@ -842,7 +850,26 @@ private:
     int active_shard_ = 0;
     Qwen4ExpBuffers& buf() noexcept { return bufs_[active_shard_]; }
     const Qwen4ExpBuffers& buf() const noexcept { return bufs_[active_shard_]; }
+    // Layer split: H2D staging for the peer shard must be submitted on a queue
+    // bound to the peer device. The primary copy queue cannot touch peer USM.
+    std::unique_ptr<sycl::queue> copy_q_peer_;
+    sycl::queue& staging_copy_queue() noexcept {
+        return (active_shard_ == 1 && copy_q_peer_) ? *copy_q_peer_ : *copy_q_;
+    }
     Qwen4ExpBuffers buf_peer_;   // peer device workspace (layer-split only)
+    // Layer split: the arena-wide NF4 nested metadata (per-expert absmax tables
+    // and the 256-entry quant maps) is allocated by host_arena_ on the primary
+    // device. The peer shard cannot dereference those pointers, so it keeps a
+    // mirrored copy on its own device. Indexed by the global layer id.
+    std::vector<aila::LayerNestedMetadata> peer_nested_;
+    std::vector<void*> peer_nested_allocs_;
+    const aila::LayerNestedMetadata& nested_meta_for(int layer) const noexcept {
+        if (active_shard_ == 1 && layer >= 0 && layer < static_cast<int>(peer_nested_.size()) &&
+            peer_nested_[static_cast<size_t>(layer)].valid) {
+            return peer_nested_[static_cast<size_t>(layer)];
+        }
+        return host_arena_.GetLayerNestedMetadata(layer);
+    }
     ops::GdnChunkScratch gdn_chunk_scratch_;
     int gdn_chunk_mode_ = 0; // 0 recurrence, 1 FP32 chunk control, 2 BF16 XMX products
     uint64_t gdn_chunk_calls_ = 0;

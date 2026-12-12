@@ -39,16 +39,23 @@ using aila::Qwen4ExpHostArena;
 
 using namespace aila::q4e_detail;
 
+namespace {
+void moe_mark(const char* tag, int layer);
+void moe_markf(const char* tag, int layer, const char* msg);
+void moe_sync(Context& ctx, const char* tag, int layer);
+}
+
 sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool fuse_shared, int count,
                                                    bool verify_rows) {
     if (expert_cache().IsAllocated()) {
+        moe_mark("dec_enter", layer);
         constexpr int kMaxTopK = 16;
         const int top_k = cfg_.num_experts_per_tok, intermediate = cfg_.moe_intermediate_size;
         const bool nested = true;
         // Adaptive descriptors are produced only by MakeResidentSlot, which
         // stamps nested blocksize 256; the kernels drop the runtime division.
         const bool nested_fixed256 = true;
-        const auto& nested_meta = host_arena_.GetLayerNestedMetadata(layer);
+        const auto& nested_meta = nested_meta_for(layer);
 
         auto* h_base = buf().moe_h.data_as<bf16>();
         auto* down = resident_down_.data_as<float>();
@@ -334,12 +341,18 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
             cpu_work.active=verify_cpu_batch || cpu_count>0;
             const int gpu_cold_count=miss_count-cpu_count;
             StagingBatch staging{};
+            if (t == 0)
+                moe_markf("dec_classified", layer,
+                    (std::string("hit=") + std::to_string(hit_count) + " miss=" + std::to_string(miss_count) +
+                     " cpu=" + std::to_string(cpu_count)).c_str());
             if (gpu_cold_count>0) {
-                sycl::queue& dma_q = copy_q_ ? *copy_q_ : ctx.queue();
+                moe_sync(ctx, "dec_sync_prestage", layer);
+                sycl::queue& dma_q = copy_q_ ? staging_copy_queue() : ctx.queue();
                 staging = expert_cache().StageColdExpertsAsync(
                     host_arena_, dma_q, layer, miss_experts.data()+cpu_count, gpu_cold_count, ping_pong_index_,
                     &expert_executor_, direct_stage_for_row);
                 ping_pong_index_ ^= 1;
+                moe_sync(ctx, "dec_sync_poststage", layer);
             }
 
             // 4. Build GPU descriptors and launch XMX fused kernels
@@ -519,7 +532,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
             } else {
                 if (aila::q4e::moe_copy_via_copyq() && copy_q_) {
                     const sycl::event* weights_order = copy_order;
-                    last = aila::q4e::submit_host_copy(ctx, copy_q_.get(), resident_weights_.data(),
+                    last = aila::q4e::submit_host_copy(ctx, &staging_copy_queue(), resident_weights_.data(),
                         t_weights, top_k * sizeof(float), weights_order);
                 } else {
                     ctx.queue().memcpy(resident_weights_.data(), t_weights, top_k * sizeof(float));
@@ -665,7 +678,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                         ? (verify_weights_.data_as<float>() + static_cast<size_t>(t) * top_k)
                         : resident_weights_.data_as<float>();
                     if (aila::q4e::moe_copy_via_copyq() && copy_q_) {
-                        last = aila::q4e::submit_host_copy(ctx, copy_q_.get(), row_weights_dev,
+                        last = aila::q4e::submit_host_copy(ctx, &staging_copy_queue(), row_weights_dev,
                             t_weights, top_k * sizeof(float), copy_order);
                     } else {
                         ctx.queue().memcpy(row_weights_dev, t_weights, top_k * sizeof(float));
@@ -684,7 +697,43 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
     return sycl::event{};
 }
 
+namespace {
+void moe_mark(const char* tag, int layer);
+void moe_markf(const char* tag, int layer, const char* msg) {
+    static const bool on = aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false);
+    if (!on) return;
+    FILE* f = nullptr;
+    if (fopen_s(&f, "C:\\Aila\\tmp\\lsmark.txt", "a") == 0 && f != nullptr) {
+        std::fprintf(f, "%s L=%d %s\n", tag, layer, msg ? msg : "");
+        std::fflush(f);
+        std::fclose(f);
+    }
+}
+void moe_sync(Context& ctx, const char* tag, int layer) {
+    if (!aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false)) return;
+    try {
+        ctx.queue().wait_and_throw();
+        moe_mark(tag, layer);
+    } catch (const std::exception& e) {
+        const std::string m = std::string(tag) + ": " + e.what();
+        moe_markf("EXC", layer, m.c_str());
+        throw;
+    }
+}
+void moe_mark(const char* tag, int layer) {
+    static const bool on = aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false);
+    if (!on) return;
+    FILE* f = nullptr;
+    if (fopen_s(&f, "C:\\Aila\\tmp\\lsmark.txt", "a") == 0 && f != nullptr) {
+        std::fprintf(f, "%s L=%d\n", tag, layer);
+        std::fflush(f);
+        std::fclose(f);
+    }
+}
+}
+
 sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool fuse_shared,int count) {
+    moe_mark("moe_enter", layer);
     static const bool s_moe_in = aila::env::read_flag("AILA_Q4E_MOE_TRACE", false);
     if (s_moe_in) AILA_LOG_INFO("[MoeEnter] L=%d count=%d", layer, count);
     const int top_k=cfg_.num_experts_per_tok;
@@ -726,7 +775,7 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
         xmx_route_bucketed_ = true;
     }
     if (s_moe_in) AILA_LOG_INFO("[MoeEnter] L=%d routing ok cursor=%d", layer, xmx_plan_cursor_);
-    const auto& metadata=host_arena_.GetLayerNestedMetadata(layer);
+    const auto& metadata=nested_meta_for(layer);
     for (int e=0;e<cfg_.num_experts;++e) {
         const int slot=expert_cache().GetSlot(layer,e);
         if (prefill_expert_uses_[e] && slot>=0) {
@@ -787,7 +836,7 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
     auto stage_chunk=[&](int c){
         const int s=chunk_begin(c),n=chunk_count(c);
         if (l0tr) AILA_LOG_INFO("[ExpTrace] stage begin c=%d s=%d n=%d", c, s, n);
-        auto batch=expert_cache().StageColdExpertsAsync(host_arena_,*copy_q_,layer,
+        auto batch=expert_cache().StageColdExpertsAsync(host_arena_,staging_copy_queue(),layer,
             prefill_unique_.data()+s,n,ping_pong_index_,&expert_executor_, direct_arena_stage_);
         if (l0tr) AILA_LOG_INFO("[ExpTrace] stage done c=%d pp=%d", c, batch.ping_pong_index);
         ping_pong_index_=(ping_pong_index_+1)%staging_banks;
@@ -930,6 +979,7 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
         expert_map_rank_host_[pos] = i % top_k;
         expert_map_slot_host_[pos] = adaptive_prefill_slots_[e];
     }
+    moe_mark("moe_staged", layer);
     if (aila::env::read_flag("AILA_Q4E_MOE_TRACE", false)) AILA_LOG_INFO("[MoeEnter] L=%d staging done alu=%d nx=%d tileStart=%d", layer, alu, nx, tileStart);
     const int acts = alu + nx, tiles = tileStart - tileBegin;
     const bool mtrace = aila::env::read_flag("AILA_Q4E_MOE_TRACE", false);
@@ -949,15 +999,19 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
             throw;
         }
         if (mtr) AILA_LOG_INFO("[ExpTrace] memcpy1 submitted");
+        moe_sync(ctx, "moe_c1_token", layer);
     }
     if (mtrace) { ctx.queue().wait_and_throw(); AILA_LOG_INFO("[ExpTrace] L=%d token copy ok", layer); }
     if (mtr) AILA_LOG_INFO("[ExpTrace] copy token done");
+    moe_sync(ctx, "moe_c2_rank", layer);
     ctx.queue().memcpy(expert_map_rank_dev_ + actStart, expert_map_rank_host_ + actStart, size_t(acts) * sizeof(int));
     if (mtrace) { ctx.queue().wait_and_throw(); AILA_LOG_INFO("[ExpTrace] L=%d rank copy ok", layer); }
     if (mtr) AILA_LOG_INFO("[ExpTrace] copy rank done");
+    moe_sync(ctx, "moe_c3_slot", layer);
     ctx.queue().memcpy(expert_map_slot_dev_ + actStart, expert_map_slot_host_ + actStart, size_t(acts) * sizeof(ops::MoeExpertSlotDev));
     if (mtrace) { ctx.queue().wait_and_throw(); AILA_LOG_INFO("[ExpTrace] L=%d slot copy ok", layer); }
     if (mtr) AILA_LOG_INFO("[ExpTrace] copy slot done");
+    moe_sync(ctx, "moe_c4_tiles", layer);
     auto* tilesDev = reinterpret_cast<ops::MoeExpertTile*>(expert_tiles_dev_.data());
     if (tiles) ctx.queue().memcpy(tilesDev + tileBegin, expert_tiles_host_ + tileBegin, size_t(tiles) * sizeof(ops::MoeExpertTile));
     if (mtrace) { ctx.queue().wait_and_throw(); AILA_LOG_INFO("[ExpTrace] L=%d tiles copy ok acts=%d tiles=%d", layer, acts, tiles); }
@@ -965,6 +1019,24 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
     sycl::event last = ready;
     const bool nested = true;
     const bool nested_fixed256 = true;
+    {
+        char amsg[256];
+        int v[4] = {-1, -1, -1, -1};
+        if (!prefill_unique_.empty()) {
+            const auto& sl0 = adaptive_prefill_slots_[prefill_unique_[0]];
+            const void* ptrs[4] = { (const void*)sl0.gate_up_packed, (const void*)sl0.gate_up_absmax,
+                                    (const void*)sl0.gate_up_nested.codes, (const void*)sl0.down_packed };
+            for (int k = 0; k < 4; ++k) {
+                if (ptrs[k] == nullptr) { v[k] = 7; continue; }
+                try {
+                    v[k] = (sycl::get_pointer_device(ptrs[k], ctx.queue().get_context()) == ctx.device()) ? 1 : 0;
+                } catch (...) { v[k] = 9; }
+            }
+        }
+        std::snprintf(amsg, sizeof(amsg), "alu=%d acts=%d uq=%d gp=%d ga=%d ncod=%d dp=%d", alu, acts,
+                      int(prefill_unique_.size()), v[0], v[1], v[2], v[3]);
+        moe_markf("moe_alu_begin", layer, amsg);
+    }
     if (alu) {
         // P9: one-shot evidence that an AILA_Q4E_PREFILL_ACT_SLM arm really took
         // the SLM-staged expert kernels. The ops layer owns the routing rule; this
@@ -984,10 +1056,12 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
             expert_map_token_dev_ + actStart, expert_map_rank_dev_ + actStart, nullptr,
             x_dev, h_dev, alu, top_k,
             hidden_size_, cfg_.moe_intermediate_size, 64, &last, nested, np, nq, ne, nested_fixed256);
+        moe_sync(ctx, "moe_alu_gu_ok", layer);
         last = ops::moe_expert_major_prefill_down(ctx, expert_map_slot_dev_ + actStart,
             expert_map_token_dev_ + actStart, expert_map_rank_dev_ + actStart, nullptr,
             h_dev, down_dev, alu, top_k,
             cfg_.moe_intermediate_size, hidden_size_, 64, &last, nested, np, nq, ne, false, nested_fixed256);
+        moe_sync(ctx, "moe_alu_ok", layer);
     }
     (void)tiles;
     (void)tilesDev;
@@ -1160,6 +1234,7 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExpertsXmx(Context& ctx, int layer, i
             }
         }
 
+        moe_sync(ctx, "moe_c5_plan", layer);
         static const bool s_xmx_trace = aila::env::read_flag("AILA_Q4E_MOE_TRACE", false);
         if (s_xmx_trace) {
             AILA_LOG_INFO("[XmxTrace] b=%d packed=%d compact=%d host_base=%p bases=%p tok=%p rnk=%p slt=%p dev=%p",
@@ -1177,6 +1252,7 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExpertsXmx(Context& ctx, int layer, i
                                size_t(b_count) * sizeof(ops::MoeExpertSlotDev));
         }
 
+        moe_sync(ctx, "moe_c6_copies", layer);
         if (s_xmx_trace) { ctx.queue().wait_and_throw(); AILA_LOG_INFO("[XmxTrace] copies ok"); }
         ops::MoeExpertXmxChunk chunk{};
         chunk.num_experts = b_count;
@@ -1187,6 +1263,7 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExpertsXmx(Context& ctx, int layer, i
         chunk.member_token_ids = reinterpret_cast<const int*>(dev_base + tok_off);
         chunk.member_ranks = reinterpret_cast<const int*>(dev_base + rnk_off);
         chunk.slots = reinterpret_cast<const ops::MoeExpertSlotDev*>(dev_base + slt_off);
+        moe_mark("moe_kern_begin", layer);
         last = ops::moe_expert_xmx_prefill_chunk(ctx, xmx_scratch_, chunk, bank, x_dev, down_dev,
                                                  hidden, intermediate, 64, &ready, &last_dequant);
         static const bool s_prof_moe = aila::env::read_flag("AILA_Q4E_PROFILE_MOE", false);
@@ -1208,6 +1285,7 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExpertsXmx(Context& ctx, int layer, i
                                   double(acc_dq_us.load() + acc_gm_us.load() + 1));
             }
         }
+        if (aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false)) { last.wait_and_throw(); moe_mark("moe_kern_sync_ok", layer); }
         xmx_bank_ ^= 1;
     }
     if (staging_consumer_out != nullptr) *staging_consumer_out = last_dequant;
@@ -1223,7 +1301,7 @@ void Qwen4ExpBnb4Backend::RunPendingAdaptiveSwap(Context& ctx) {
     static const int s_max_per_layer = std::max(1, aila::env::read_int_raw("AILA_Q4E_MAX_SWAPS_PER_LAYER", 2));
     auto swap_plans = expert_cache().PlanSwaps(s_max_per_layer, max_swaps);
     if (!swap_plans.empty()) {
-        sycl::queue& dma_q = copy_q_ ? *copy_q_ : ctx.queue();
+        sycl::queue& dma_q = copy_q_ ? staging_copy_queue() : ctx.queue();
         if (copy_q_) {
             expert_cache().BeginSwapsAsync(host_arena_, dma_q, swap_plans, direct_arena_stage_);
         } else {

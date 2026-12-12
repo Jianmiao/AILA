@@ -927,3 +927,119 @@ primary 20 层全部通过（0..19，每层 q.wait_and_throw 均 OK），直到 
 xmx_plan_dev_、xmx_scratch_、xpert_executor_ 自身缓冲）逐项确认归属 shard。
 
 提交：cc472c3（peer 资源上下文归属 + mark 检查点）。
+
+## 21.12 层切端到端跑通、L=20 的 o_proj 是唯一分歧点、512K 被主卡专家槽位挡住
+
+（2026-12-12 深夜，续 21.11。本轮所有实跑都在 `lsrun.ps1` 硬超时壳里完成。）
+
+### 21.12.1 四条修复让 decode 通、40 层全通
+
+21.11 结尾的"L=20 experts 后 wait_and_throw 抛 UNKNOWN"实际是**第二次 forward（decode）**
+卡住，不是 prefill 专家内核坏。四条修复（均在本轮之前的提交里）：
+
+1. **peer decode 累加缓冲**：`resident_down_/weights_` 是主卡 scratch，decode 的分发累加
+   会踩到主卡指针。新增 `resident_down_peer_/resident_weights_peer_`，`swap_shard_scratch()`
+   开头两行 `std::swap` 成对切换。
+2. **peer H2D 走 peer 拷贝队列**：`Qwen4ExpMoeDispatch.cpp` 两处 `submit_host_copy` 改传
+   `&staging_copy_queue()`。
+3. **层切下禁用 `decode_pending_mlp`**（条件加 `layer_split_at_ == 0`），改走内联
+   `ops::hc_inject_add(lctx, …)`。这是 decode 从 `DEVICE_LOST` 变成全通的关键。
+4. **peer 路由回读一致性**：top-k 同步后把 `s_peer_ids/s_peer_wts` memcpy 回
+   `router_host_ids_/router_host_weights_`。
+
+修复后：40 层 prefill + 1 token decode 全部跑完，结果**确定性可重复**（连跑两次文本一致），
+但输出错误：层切 `ernererner…`，单卡 `The`。→ 不是采样噪声，是真 bug。
+
+另：`AILA_Q4E_LS_STAGE_SYNC` 的 mark 文件原先看起来"整机卡死"，是因为 `fflush` 没落盘；
+`ls_mark_file/ls_mark_fmt` 在 `fflush` 后补 `_commit(_fileno(f))`（并 `#include <io.h>`）后，
+progress 才真实。
+
+### 21.12.2 逐层等价性 dump 的方法学（可复用）
+
+- 复用现成的 `dump_hidden_row(Context&, path, Tensor, row, dim)`（内部走 `ctx.memcpy_d2h`）。
+  **不要**手写 `fopen/fwrite` 直接写 device USM 指针——那样只会生成 0 字节文件，会误判"全一致"。
+- 触发条件用 `count > 1`（每个多 token pass 的末行，后 chunk 覆盖前 chunk），这样每次运行
+  落盘的都是**最后一个 prefill chunk 的末行**，两路参数一致即可逐层比。
+- 落盘：`hd_L*.bin`(hidden4, hc_hidden_stride) / `xr_L*.bin`(x) / `yr_L*.bin`(y)，
+  `L==20` 额外 `st20/cv20`（linear_state / conv_state 原始字节）与 `ao_L20.bin`(attn_out)，
+  另有 `mx_last.bin` / `lg_last.bin`。
+- 比较用独立 python 脚本（PowerShell 里 `[BitConverter]::ToSingle` 重载绑定会失败，
+  heredoc `<<'PY'` 不支持）：`C:\Aila\tmp\cmp.py`（`layers` / `state` 两种模式）、
+  `cmp_ao.py`、`cmp_y.py`、`cmp_hd.py`、`cmp_y2.py`。
+
+### 21.12.3 结论：只有 L=20 的 y 错，前面一切逐位一致
+
+`-ctx 1024 -repeat 40 -maxNew 1`，`d2h_ls` vs `d2h_sc`：
+
+| 项 | 结果 |
+| --- | --- |
+| L=0..19 的 `hd` / `xr` / `yr` | ndiff = 0，逐位一致 |
+| L=20 的 `xr` | 一致（handoff 只传 hidden4 是够的） |
+| L=20 的 `ao`（attn_out） | 一致 ⇒ GDN 的 conv + delta-rule + `linear_all_proj` 在 peer 上是精确的 |
+| L=20 的 `st`(524288 f32) / `cv`(24576 f32) | maxdiff = 0，逐位一致 |
+| **L=20 的 `yr`** | **maxdiff 0.976562，ndiff 2047/2048** |
+| L=20 的 `hd` | maxdiff 0.857803，ndiff 8006/8192 |
+| L=21 / 22 / 23 / 24 的 `hd` | 6592 / 16064 / 20736 / 22016（MoE top-k 翻转后爆炸） |
+| `mx_last` / `lg_last` | maxdiff 40.34 / 2047，14.94 / 247382 |
+
+输入一致、输出不一致、状态一致 ⇒ 分歧**只**在 `layer.linear_o_proj` 这一步
+（`Bnb4BitLayer::forward` → 反量化 → BF16 XMX GEMM）。
+
+### 21.12.4 行位置探针：y 不只是"数值偏"，而是逐行量级都不物理
+
+对 L=20 的 `y` 加 dump（row 0 / row 500 / row 1001，pre-attn 与 post-attn 各一次）：
+
+| 位置 | min | max | mean | std |
+| --- | --- | --- | --- | --- |
+| pre-attn row0 / row500 | 0 | 0 | 0 | 0 |
+| post row 0 | -0.0972 | 0.2236 | -0.0074 | 0.0142 |
+| **post row 500** | **19.375** | **406.0** | **144.26** | **90.46**（全正） |
+| post row 1001 | -0.8516 | 0.3633 | -0.5463 | 0.2188 |
+
+pre 全 0 说明 GEMM 确实写了（不是 no-op），但 post 的行间量级差 4 个数量级、
+row 500 还全为正——这是"输入/反量化权重不是同一份有效数据"的形态，不是浮点噪声，
+也不是整体缩放（row1001 的 mean|y| 与单卡接近但逐元素无关）。
+
+同时 `CTXBAD` 计数为 0：`forward` 里 weight / absmax_f32 / absmax_bf16 / quant_map /
+input / output 全部与传入 ctx 同源。所以故障被夹在**GEMM 内部取数**这一层，而不是
+21.11 那一类"资源归属"问题。已排除：`project_prefill_default` 用主卡 ctx（已改
+`*dense_ctx`，输出不变）、`tile_n` 差异（只依赖 in/out_features）、`direct_io`
+（默认 false）、`PEER_BUFS=1` → device USM。
+
+下一步首选：用 `tools/dual_gpu_probe/probe3.cpp` 增加一个模式，在 peer 上单独跑
+`Bnb4BitLinear::forward`（4096→2048 NF4，M=1002）并与主卡同输入结果对拍；若对拍失败，
+再决定是补 peer 侧 dense 权重镜像，还是修 fused / tiled 两条预填 GEMM 的取数路径。
+
+### 21.12.5 512K：先被 body 限制、再被主卡专家槽位挡住
+
+- `-ctx 16384` + 511K token prompt 会被 400 拒（`Rendered prompt token count exceeds the
+  server limit`），必须 `-ctx 524288`。另 413 是 body 上限，已在 `lsrun.ps1` 加
+  `--max-body-bytes 33554432`。
+- `-ctx 524288` 的真实内存账：`Session State 6862.8MB`（KV 5120 + IndexerK 1280 +
+  IndexerCompressedK 320 + Recurrent 62.8）、`Expert Cache 只剩 5125MB`
+  → `num_gpu_slots ≈ 3300 < 20*256 = 5120` → `primary_layer_major = false`。
+- 后果：主卡 20 层不能全驻留，冷专家要走 host staging；而层切下 host arena 没有这些
+  专家的 RAM owner，启动第一个 prefill tile 就抛
+  `Cold expert is missing its RAM owner`（`Qwen4ExpAdaptiveCache.cpp:985`）。
+- 结论：512K 的层切计时**必须排在 P2b（peer 侧 KV 分摊）之后**——把 5 个 full-attn 层
+  的 KV 放到各自卡上，主卡能腾出 ≈2.5GB，再配合 headroom 调整才够 5120 槽位；
+  在此之前跑 512K 层切没有意义。
+
+### 21.12.6 开关状态
+
+- `gdn_chunk_mode_` 已从临时硬编码恢复为 `aila::env::read_int_raw("AILA_Q4E_GDN_CHUNK_MODE", 1)`
+  （`read_int` 的 0 值陷阱会让显式 0 静默变 1，故用 `read_int_raw`）。本轮所有层切验证
+  都是在 `AILA_Q4E_GDN_CHUNK_MODE=0`（recurrent 路径）下做的，默认值仍是 1。
+- 探针：`[LSDBG]/[LSB3]/[LSB4]/[ExpTrace]/[PtrDiag]/[PtrL]/[PtrAddr]/[MoeEnter]/[XmxTrace]/
+  [LSSync]/[LSHand]/[ExPtr]/[RowDump]/CTXBAD` 与逐层 dump 块仍在（由
+  `AILA_Q4E_LS_STAGE_SYNC` 等开关门控），**尚未清零**——收尾须在正确性通过后再做，
+  否则会丢掉唯一的定位手段。
+
+### 21.12.7 本轮实跑记录
+
+- `cc-rep_sc1/sc2`：单卡 `The passage is the same sentence repeated over`（两次一致）
+- `cc-rep_ls1/ls2`：层切 `ernerernerernerernerulyernerernererner`（两次一致）
+- `cc-d2h_ls/d2h_sc`：逐层 dump 主证据（122 文件 / 1.48MB）
+- `cc-s20_ls/s20c_sc`、`cc-ao_ls/ao_sc`：state 与 attn_out 对拍
+- `cc-rp_ls/rp_ls2`：row 位置探针（pre/post），及其与 21.12.4 一致的量级
+- `cc-ls512a`：413；`cc-ls512b`：400（ctx 16384 太小）；`cc-ls512c`：512K 槽位阻断
