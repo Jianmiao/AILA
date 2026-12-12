@@ -1043,3 +1043,24 @@ input / output 全部与传入 ctx 同源。所以故障被夹在**GEMM 内部�
 - `cc-s20_ls/s20c_sc`、`cc-ao_ls/ao_sc`：state 与 attn_out 对拍
 - `cc-rp_ls/rp_ls2`：row 位置探针（pre/post），及其与 21.12.4 一致的量级
 - `cc-ls512a`：413；`cc-ls512b`：400（ctx 16384 太小）；`cc-ls512c`：512K 槽位阻断
+
+### 21.12.8 现状快照（4K 口径，2026-12-12 23:00）
+
+| 配置 | 耗时 | 输出 |
+| --- | --- | --- |
+| 单卡 `-ctx 4096 -repeat 100 -maxNew 1` | 1.62s（prompt 2442） | `The` |
+| `LAYER_SPLIT=20` 同参数 | 8.99s | `erner`（40 层全跑完） |
+
+4K 上 20/20 层切比单卡慢 5.5×：单请求小 batch 下每 token 的跨卡同步开销远大于算力收益，
+量级收益只可能出现在 512K 这类算力受限场景。**性能口径不要拿 4K 判断。**
+
+另：恢复 `gdn_chunk_mode_` 的默认值 1 后，层切在 ctx 4096 上 L=5 直接
+`DEVICE_LOST`；已在 loader 里对层切强制走 recurrent 路径（`layer_split_at_ > 0` 时
+`gdn_chunk_mode_ = 0` 并打印日志），单卡/TP 不受影响。
+
+**构建身份**：提交后 worker 与 server 的 `AILA_BUILD_ID` 必须一致。server 侧由
+`build-server/CMakeCache.txt` 的 `AILA_WORKER_BUILD_ID` 决定（可用 `-D` 覆盖后
+`cmake --build build-server --target AilaServer`），或重跑
+`tools\server\build.ps1 -WorkerBuildDir build -BuildRoot build-server -DependencyRoot build-server-deps -SkipDependencies`。
+手工编译 server 需要 `INCLUDE/LIB` 里带 MSVC + Windows Kits UCRT 路径，否则报
+`cstddef/stddef.h not found`。

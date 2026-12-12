@@ -268,6 +268,14 @@ bool Qwen4ExpBnb4Backend::load(
     }
     hidden_size_ = cfg_.hidden_size;
     max_seq_len_ = max_seq_len;
+    // The chunked GDN prefill writes its intermediate banks through the primary
+    // shard's workspace; with the layer split the shard-scoped buffers diverge and
+    // the first primary-tile kernel faults (observed as DEVICE_LOST at L=5). Keep
+    // the recurrent path for layer split only; single-card and TP are untouched.
+    if (layer_split_at_ > 0 && gdn_chunk_mode_ > 0) {
+        gdn_chunk_mode_ = 0;
+        AILA_LOG_INFO("[LayerSplit] GDN chunked prefill disabled for layer split (recurrent path)");
+    }
 
     full_q_heads_ = cfg_.num_attention_heads;
     full_kv_heads_ = cfg_.num_key_value_heads;
