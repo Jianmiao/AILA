@@ -1063,7 +1063,8 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         // Stage probes cover L0/L1 (primary shard head) and the first peer layer,
         // which is where every layer-split defect so far has surfaced.
         const bool ls_probe_layer = layer_split_at_ > 0 &&
-            (L == 0 || L == 1 || L == layer_split_at_ ||
+            (aila::env::read_flag("AILA_Q4E_LS_PTR_ALL", false) ||
+             L == 0 || L == 1 || L == layer_split_at_ ||
              (L >= 18 && aila::env::read_flag("AILA_Q4E_GDN_TRACE", false)));
         if (!s_dump_dir.empty() || s_stages || dev_trace ||
             (!layer.is_linear && (start_pos + count) > 2051 &&
@@ -1223,6 +1224,13 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             const int p_ps = ownp(buf().phase_scratch.data());
             AILA_LOG_INFO("[PtrL] L=%d shard=%d emap=%d tiles=%d bw=%d xmx=%d ps=%d",
                           L, active_shard_, p_emap, p_tiles, p_bw, p_xmx, p_ps);
+            if (aila::env::read_flag("AILA_Q4E_LS_PTR_ALL", false)) {
+                AILA_LOG_INFO("[PtrAddr] L=%d shard=%d emap=%p tiles=%p bw=%p xmx=%p ps=%p h4=%p x=%p",
+                              L, active_shard_, (void*)expert_map_token_dev_,
+                              (void*)expert_tiles_dev_.data(), (void*)batch_weights_dev_,
+                              (void*)xmx_plan_dev_[0], (void*)buf().phase_scratch.data(),
+                              (void*)buf().hidden4.data(), (void*)buf().x.data());
+            }
         }
 
         const bool moe_front_fused = s_moe_front_fused && s_front_native_gemv && moeFrontFusedGpu_ &&

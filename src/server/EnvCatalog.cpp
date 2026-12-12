@@ -205,6 +205,8 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
         {"AILA_Q4E_PEER_ALLOC_MASK", "Qwen3.8-Flash-Next", "int", "15",
          "Diagnostic bisect mask for the peer buffer pass: 1 buf tensors, 2 pinned host arrays,"
          " 4 device scratch, 8 xmx plan (15 = allocate everything)."},
+        {"AILA_Q4E_LS_PTR_ALL", "Qwen3.8-Flash-Next", "bool", "0",
+         "Diagnostic: log every layer-split layer as a probe layer and dump raw scratch addresses."},
         {"AILA_Q4E_PEER_TABLE_FINISH", "Qwen3.8-Flash-Next", "int", "1",
          "Diagnostic: upload the peer expert table at load (0 = skip it and let the peer layers fill it on first use)."},
         {"AILA_Q4E_PEER_SYNC", "Qwen3.8-Flash-Next", "int", "1",
