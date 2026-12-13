@@ -1319,3 +1319,18 @@ prefill 的流式写入和解码的 resolve 都按这张段表偏移取 host KV�
 仍未定位的是：单卡默认（KV 流式稀疏解码）与 20/20 层切在同一 128K 输入下的续写差异，
 下一步应直接在 `Qwen4ExpL0Decode.cpp` 的 plan 构建处打印每层
 `kv_stream_enabled / capacity / page_table[0..3] / resolved ctrl` 再对拍。
+
+### 21.14.8 池大小也排除了：同一 KV 计划下，层切仍按稠密口径解码
+
+- 单卡 128K 默认：`KV Streaming: enabled=1 initial_resident_tokens=16384`，
+  AutoTier 仍给 16384（`device_kv_mb=162.5`），输出 `The old clockmaker in the northern valley`。
+- 层切 128K 强制 `AILA_Q4E_KV_RESIDENT_TOKENS=16384`：日志同样是
+  `enabled=1 initial_resident_tokens=16384 n_slots=4096 logical_blocks=32768`，
+  输出仍是 `The old clockmaker, who lived in`（67.45s）。
+
+即：**同一份 KV 流式计划（16384 常驻 / 4096 槽 / 32768 逻辑块）下，单卡吐稀疏解码的续写，
+层切吐的等于稠密（关流式）的续写。** 常驻池大小、预算、段表都已排除，
+问题锁定在 `Qwen4ExpL0Decode.cpp` 的解码计划：层切会话里 `c0->kv_stream_enabled`
+或 `page_table_ptr0 / qsa_resolved_ptr` 在解码时退化，使注意力实际走了稠密路径。
+下一步只需在该文件 plan 构建处按层打印这四个值（门控用已白名单的 `AILA_QSA_PROF`），
+跑一次 128K 层切即可定论。
