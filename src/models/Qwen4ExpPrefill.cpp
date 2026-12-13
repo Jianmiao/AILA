@@ -296,13 +296,6 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
         }
         const ops::QsaKvStreamWriteTarget* stream_write_ptr =
             cache.kv_stream_enabled ? &stream_write_target : nullptr;
-        static const bool s_kvdbg = aila::env::read_flag("AILA_QSA_PROF", false);
-        if (s_kvdbg) {
-            AILA_LOG_INFO("[KVD] L=%d count=%d cached=%d stream=%d cap=%d k1=%d",
-                          L, count, session.currentLength_,
-                          cache.kv_stream_enabled ? 1 : 0, session.Capacity(),
-                          static_cast<int>(cache.k.shape(1)));
-        }
         if (count == 1) {
             project_decode(layer.qkv_proj, input, buf().full_qkv, 2);
             bf16* fused_ptr = static_cast<bf16*>(buf().full_qkv.data());
