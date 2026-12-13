@@ -1305,6 +1305,8 @@ void Qwen4ExpBnb4Backend::swap_shard_scratch() {
     std::swap(embed_host_ids_, p.embed_host_ids);
     std::swap(embed_host_rows_, p.embed_host_rows);
     std::swap(batch_weights_dev_, p.batch_weights_dev);
+    std::swap(batch_slots_host_, p.batch_slots_host);
+    std::swap(batch_slots_dev_, p.batch_slots_dev);
     std::swap(expert_offsets_host_, p.expert_offsets_host);
     std::swap(expert_counts_host_, p.expert_counts_host);
     std::swap(expert_tiles_host_, p.expert_tiles_host);
@@ -1345,6 +1347,8 @@ void Qwen4ExpBnb4Backend::bind_shard(int shard) {
     std::swap(embed_host_ids_, p.embed_host_ids);
     std::swap(embed_host_rows_, p.embed_host_rows);
     std::swap(batch_weights_dev_, p.batch_weights_dev);
+    std::swap(batch_slots_host_, p.batch_slots_host);
+    std::swap(batch_slots_dev_, p.batch_slots_dev);
     std::swap(expert_offsets_host_, p.expert_offsets_host);
     std::swap(expert_counts_host_, p.expert_counts_host);
     std::swap(expert_tiles_host_, p.expert_tiles_host);

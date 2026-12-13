@@ -1447,3 +1447,36 @@ CPU 在 peer 半程里逐层等地等 GPU1，于是 CPU 根本走不到下一个
    thread_local：线程退出时析构会释放设备内存，必须在退出前 move 回 `shard_state_[s]`。
 
 转换后必须立刻用单线程路径回归（4K 逐字 + 128K 输出），确认行为不变，再加线程。
+
+### 21.15.5 Per-shard state is thread_local: the swap was handing back freed buffers
+
+The 26 pointer-valued per-shard members are now `inline static thread_local`, so a
+thread that did not run `load()` sees its own copy instead of another thread's
+buffers. Getting there took four wrong turns, all recorded here because each one
+looked correct:
+
+1. Batch-replacing the declarations by member name also rewrote the body of
+   `staging_copy_queue()` (`... return (active_shard_ == 1 ...` ), because the
+   rewrite only looked for a trailing semicolon. Multi-member declaration lines
+   (`Tensor resident_down_, resident_weights_, ...`) were split first for the same
+   reason.
+2. TLS alone crashes at the first request: `load()` runs on the loading thread and
+   the request is served on another one, so every member is null there. Measured:
+   4K returns 502 `worker_connection_failed` with **no** error line, both in
+   layer-split and in single-card — that single-card failure is the tell that the
+   problem is the thread boundary, not the shard split.
+3. A value guard (`if (primary_scratch_.router_host_ids != nullptr) bind(0)`) is
+   useless: these buffers are allocated lazily across several passes, so probing
+   one field says nothing about the other 25.
+4. **The real defect was the capture itself.** Capturing by `std::swap` moves the
+   live values into the canonical struct and leaves the members holding the
+   previous canonical contents. The buffer passes free and reallocate these
+   pointers (`ensure_runtime_buffers_into`, `free_pinned_host_buffers`), so the
+   value that came back on the next swap was already freed. `capture`/`bind` now
+   *copy* instead of swapping, and `AILA_Q4E_LS_NULL_AUDIT=1` reports
+   `[LSNull] ... null=0 []` at both `forward-entry` and `pre-layer`.
+
+Result after the copy fix (`0322037`): single-card 4K `sec=1.64 The`, layer-split
+20/20 4K `sec=1.59 The`. `batch_slots_host_`/`batch_slots_dev_` stay shared members:
+they are allocated per request in `ensure_runtime_buffers_into`, so they are not
+per-shard state.
