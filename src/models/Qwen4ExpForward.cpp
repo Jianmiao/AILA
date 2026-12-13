@@ -1705,10 +1705,18 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             dump_hidden_row(lctx, dump_path, buf().hidden4, count - 1, 4 * hidden_size_);
         }
         if (layer_split_live) {
-            ls_mark_file("pre_layer_sync", L);
-            lctx.synchronize();
-            ls_mark_file("post_layer_sync", L);
-            AILA_LOG_INFO("[LayerSplit] L=%d shard=%d count=%d ok", L, active_shard_, count);
+            // Bring-up probe: per-layer device drains keep the peer queue at most
+            // one layer ahead, which serializes the two shards. Off by default so
+            // chunk k's L20-39 can still be running while chunk k+1's L0-19 is
+            // submitted (the two-stage pipeline).
+            static const bool s_ls_layer_sync =
+                aila::env::read_flag("AILA_Q4E_LS_LAYER_SYNC", false);
+            if (s_ls_layer_sync) {
+                ls_mark_file("pre_layer_sync", L);
+                lctx.synchronize();
+                ls_mark_file("post_layer_sync", L);
+                AILA_LOG_INFO("[LayerSplit] L=%d shard=%d count=%d ok", L, active_shard_, count);
+            }
         }
         // Layer-by-layer equivalence dump (opt-in via AILA_Q4E_LS_STAGE_SYNC):
         // dump the last row of every multi-token pass; later chunks overwrite earlier
@@ -1747,14 +1755,24 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     }
 
     if (layer_split_live && active_shard_ == 1) {
-        ctx.synchronize();
-        const size_t hc_bytes = size_t(count) * hc_hidden_stride * sizeof(bf16);
-        TpGroup::active()->peer_to_primary(bufs_[1].hidden4.data(), bufs_[0].hidden4.data(), hc_bytes);
+        // Only the last chunk of a prefill consumes the peer's activation. A
+        // chunk that still has tokens behind it leaves its hidden state on the
+        // peer device on purpose: L0-19 of the next chunk never reads it, so the
+        // peer queue can keep crunching chunk k while the primary starts k+1.
+        // Draining here would put the two shards back in lockstep and cost the
+        // whole overlap (measured: 366s vs 302s single-card at 512K).
+        const bool need_peer_hidden = options.need_logits || options.prefill_remaining <= 0;
+        if (need_peer_hidden) {
+            ctx.synchronize();
+            const size_t hc_bytes = size_t(count) * hc_hidden_stride * sizeof(bf16);
+            TpGroup::active()->peer_to_primary(bufs_[1].hidden4.data(), bufs_[0].hidden4.data(), hc_bytes);
+        }
         active_shard_ = 0;
         active_cache_ = 0;
         swap_shard_scratch();
         hidden4_ptr = static_cast<bf16*>(buf().hidden4.data());
-        AILA_LOG_INFO("[LayerSplit] prefill returned to primary bytes=%zu", hc_bytes);
+        AILA_LOG_INFO("[LayerSplit] prefill returned to primary copied=%d bytes=%zu",
+                      need_peer_hidden ? 1 : 0, size_t(count) * hc_hidden_stride * sizeof(bf16));
     }
     if (s_route_replay_count && count > 1) s_route_prev_valid.fill(0);
     if (s_route_replay_count && count == 1 && rr_slots > 0) {
