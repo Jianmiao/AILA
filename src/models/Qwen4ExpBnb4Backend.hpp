@@ -974,6 +974,17 @@ private:
         ops::GdnChunkScratch gdn_chunk_scratch{};
     };
     ShardScratch peer_scratch_;
+    // Layer split: the chunked GDN prefill scratch is per shard, but unlike the
+    // pointer members above it is never swapped into the live member. Reserve()
+    // keeps the first allocation large enough, so a single shared struct would
+    // hand the peer's pointers to the primary's L=5 kernel (measured: the queue
+    // wedges ~1.5 s and the next kernel reports UR_RESULT_ERROR_UNKNOWN). It is
+    // resolved by the context that runs the layers instead, which also makes it
+    // safe for two shards to be in flight on two threads at the same time.
+    ops::GdnChunkScratch& gdn_scratch_for(Context& c) noexcept {
+        return (peer_ctx_ != nullptr && &c == peer_ctx_) ? peer_scratch_.gdn_chunk_scratch
+                                                        : gdn_chunk_scratch_;
+    }
     // Canonical copy of the primary shard's per-shard scratch. Captured at the end
     // of load(); bind_shard(0) swaps it into the (thread_local) live members so an
     // inference thread that did not run the load can still see them.

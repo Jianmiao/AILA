@@ -193,7 +193,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 }
                 if (gdn_chunk_mode_ > 0 && (count > 64 || !cold_epoch_enabled_) &&
                     ops::try_linear_delta_prefill_chunked(ctx, layer.geom, d_weights, d_state,
-                        gdn_chunk_scratch_, input, output, length, use_gdn_xmx)) {
+                        gdn_scratch_for(ctx), input, output, length, use_gdn_xmx)) {
                     ++gdn_chunk_calls_;
                 } else if (length == 2 && !interior && !verify_gdn_order &&
                            !gpuNf4Q8ReferenceForTest_ && !decodeHcReferenceForTest_ &&

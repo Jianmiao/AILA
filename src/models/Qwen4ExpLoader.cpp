@@ -1327,7 +1327,8 @@ void Qwen4ExpBnb4Backend::swap_shard_scratch() {
         std::swap(xmx_plan_dev_[i], p.xmx_plan_dev[i]);
     }
     std::swap(xmx_scratch_, p.xmx_scratch);
-    std::swap(gdn_chunk_scratch_, p.gdn_chunk_scratch);
+    // gdn_chunk_scratch is deliberately NOT swapped: gdn_scratch_for(ctx)
+    // resolves it by context, so both shards stay addressable at once.
 }
 
 // The 27 pointer-valued per-shard members are `inline static thread_local`: a
@@ -1831,7 +1832,7 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
             ext_raw = buf.phase_scratch.data_as<uint8_t>() + lin_bytes;
             ext_prep = buf.phase_scratch.data_as<uint8_t>() + lin_bytes + raw_bytes;
         }
-        gdn_chunk_scratch_.Reserve(ctx, attn_cap, linear_kv_heads_, ext_raw, ext_prep);
+        gdn_scratch_for(ctx).Reserve(ctx, attn_cap, linear_kv_heads_, ext_raw, ext_prep);
     }
 
     // MoE buffers (aliased into the upper tail of phase_scratch after moe_down_acc when cap > 64)
