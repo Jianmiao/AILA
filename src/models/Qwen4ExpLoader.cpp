@@ -691,7 +691,13 @@ bool Qwen4ExpBnb4Backend::load(
                              (aila::env::read_flag("AILA_Q4E_MTP_DRAFT", false) ||
                               aila::env::read_flag("AILA_Q4E_SERVER_MTP", false));
     // 双卡 TP 下会话强制 KV 常驻（每卡 1 个 head），预算也要按常驻口径，否则会超支挤爆专家缓存。
-    const int kv_plan_resident_hint = TpGroup::active() ? max_seq_len_ : 0;
+    // 层切不是 TP：每张卡的 20 层仍按 host 流式 KV 布局（与单卡同一套算法），
+    // 若这里按 TpGroup 活跃就直接常驻，层切会退化成 dense 解码注意力，
+    // 和单卡的 KV 流式稀疏解码算出不同的续写（128K/512K 多 token 对拍分叉即此）。
+    const bool layer_split_kv_plan =
+        aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0) > 0;
+    const int kv_plan_resident_hint =
+        (TpGroup::active() && !layer_split_kv_plan) ? max_seq_len_ : 0;
     const auto kv_stream_plan = aila::memory::qwen4exp_kv_stream_plan(max_seq_len_, kv_plan_resident_hint, kv_element_bytes);
     const bool dxgi_budget_enabled = aila::env::read_flag("AILA_Q4E_DXGI_BUDGET", true);
     const auto dxgi_info = dxgi_budget_enabled ? aila::QueryDxgiLocalVram() : aila::DxgiLocalVramInfo{};

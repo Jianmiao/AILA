@@ -1249,3 +1249,35 @@ Expert Cache=**8361MB → 5120 槽**。5120 = 20 层 × 256 专家，即层切�
    即 resolve 的 miss 记账 / `page_table` 语义，或 peer 层 prefill 写入的 host 段与 decode 读取的段不是同一份。
 3. 额外开销比：64K 1.223x（33.06/27.06）、128K 1.175x、512K 1.221x，
    层切相对单卡的固定额外开销稳定在 ~18–22%，与"串行两级 + peer host-USM KV"的结构判断一致。
+
+### 21.14.6 定论：128K/512K 多 token 分叉不是"层切算错"，是 KV 流式的稀疏解码
+
+决定性实测（同一对二进制，`-ctx 131072 -repeat 5300 -maxNew 8`）：
+
+| 配置 | 输出 | 用时 |
+|---|---|---|
+| 单卡，默认（KV 流式开） | `The old clockmaker in the northern valley` | 56.61s |
+| 单卡，`AILA_Q4E_KV_STREAM=0`（强制常驻） | `The old clockmaker, who lived in` | 55.69s |
+| 层切 20/20（KV 流式开） | `The old clockmaker, who lived in` | 67.22s |
+
+结论：**20/20 层切与"关掉 KV 流式的单卡"逐字一致**。所谓 ≥128K 分叉，是
+"单卡走 KV 流式的稀疏块解码 / 层切实际走的是常驻稠密解码"两种算法算出来的不同续写，
+不是分片数值错误。4K（不启用流式）与 64K（capacity<131072 不启用流式）本来就同算法，
+所以那两档一直逐字一致，与上述结论自洽。
+
+同轮还发现两处口径不一致（已改一处）：
+- `Qwen4ExpLoader.cpp` 的 `kv_plan_resident_hint = TpGroup::active() ? max_seq_len_ : 0`
+  把"层切（同样借 TpGroup 做 hidden 交接）"当成 TP，预算按常驻算；而
+  `Model.cpp` 侧早已按"层切不是 TP、走 host 流式"预留。已改为
+  `(TpGroup::active() && !layer_split) ? max_seq_len_ : 0`，预算与会话布局对齐。
+  日志确认会话侧确实流式：`KV Streaming: enabled=1 ... AutoTier resident_tokens=65536`，
+  device_kv_mb=650（每卡 20 层）。
+- 但改后 128K 层切输出**不变**（仍是 `who lived in`），说明运行时 count==1 的解码入口
+  并没有走 `Qwen4ExpPrefill.cpp` 里那段 `cache.kv_stream_enabled` 的 resolve/stage 分支
+  （在该分支里加的探针一次都没打印）。待办明确为：找到 count==1 真正使用的解码入口
+  （怀疑在 `Qwen4ExpL0Decode.cpp`），让它对 `cache.kv_stream_enabled` 走同一套
+  稀疏块解码，才能与单卡默认口径对齐。
+
+**验收口径修正**：`maxNew>1` 的"与单卡逐字一致"必须注明单卡的 KV 模式。
+按单卡默认（流式开）对拍，当前 128K/512K 仍不一致；按单卡关流式对拍，128K 已逐字一致。
+512K 单卡无法关流式（稠密 KV 需 >10GB），所以 512K 必须让层切真正走流式稀疏解码才对得上。
