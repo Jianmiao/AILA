@@ -219,6 +219,12 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
         {"AILA_Q4E_LS_STAGE_SYNC", "Qwen3.8-Flash-Next", "bool", "0",
          "Diagnostic: synchronise the layer-split queue after every sub-stage so the first"
          " faulting kernel is identified by the last [LSSync] line."},
+        {"AILA_Q4E_LS_LAYER_SYNC", "Qwen3.8-Flash-Next", "bool", "0",
+         "Diagnostic: drain the active device queue after every layer. Forces the two"
+         " shards back into lockstep, so leave it off when measuring the pipeline."},
+        {"AILA_Q4E_LS_PIPE_STATS", "Qwen3.8-Flash-Next", "bool", "0",
+         "Diagnostic: per-chunk timing of the layer-split halves (primary submit+sync,"
+         " peer half, return copy) on one [LSPipe] line."},
         {"AILA_PROFILE_Q4E_STAGES", "Qwen3.8-Flash-Next", "bool", "0",
          "Diagnostic: synchronise at every Q4E stage boundary and log the per-stage break"
          "down (PLE/HC/LinearAttn/FullAttn/Router/Experts/Shared/Head).", ""},

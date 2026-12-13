@@ -715,6 +715,13 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
 
     int start_pos = session.currentLength_;
     int cached_len = start_pos + count;
+    // Two-stage pipeline accounting. ls_primary_ms is the wall time this chunk
+    // needed for the primary half plus the handoff copy; everything after it on
+    // the same chunk is the peer half. If the pipeline overlaps, the per-chunk
+    // total approaches the slower half instead of their sum.
+    static const bool s_ls_pipe_stats = aila::env::read_flag("AILA_Q4E_LS_PIPE_STATS", false);
+    const auto ls_pipe_t0 = std::chrono::steady_clock::now();
+    double ls_primary_ms = -1.0;
     if (cached_len > max_seq_len_) {
         throw std::runtime_error("Qwen4ExpBnb4Backend: context length " +
                                  std::to_string(cached_len) + " exceeds max_seq_len " +
@@ -1101,6 +1108,10 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                           L, bufs_[0].hidden4.data(), bufs_[1].hidden4.data(), hc_bytes,
                           bufs_[1].x.data(), bufs_[1].y.data(), bufs_[1].hidden4.data());
             TpGroup::active()->primary_to_peer(bufs_[0].hidden4.data(), bufs_[1].hidden4.data(), hc_bytes);
+            if (s_ls_pipe_stats) {
+                ls_primary_ms = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - ls_pipe_t0).count();
+            }
             ls_mark_file("handoff_copy", L);
             active_shard_ = 1;
             active_cache_ = 1;
@@ -1926,6 +1937,13 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
     }
     session.currentLength_ = cached_len;
+    if (s_ls_pipe_stats && layer_split_at_ > 0) {
+        const double ls_total_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - ls_pipe_t0).count();
+        AILA_LOG_INFO("[LSPipe] pos=%d count=%d primary_ms=%.1f peer_ms=%.1f total_ms=%.1f",
+                      start_pos, count, ls_primary_ms,
+                      ls_primary_ms >= 0.0 ? ls_total_ms - ls_primary_ms : -1.0, ls_total_ms);
+    }
     if (options.prefill_remaining == 0 && !options.defer_decode_trim) TrimDecodeRuntimeBuffers(ctx);
 
     if (expert_histogram_enabled_ && count > 1) {
