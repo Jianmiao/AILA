@@ -58,7 +58,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
         const auto& nested_meta = nested_meta_for(layer);
 
         auto* h_base = buf().moe_h.data_as<bf16>();
-        auto* down = resident_down_.data_as<float>();
+        auto* down = (*resident_down_cur_).data_as<float>();
         auto* x_base = buf().x.data_as<bf16>();
         auto* y_base = buf().y.data_as<bf16>();
         auto* sh_out_base = fuse_shared ? buf().shared_out_buf.data_as<bf16>() : nullptr;
@@ -532,12 +532,12 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
             } else {
                 if (aila::q4e::moe_copy_via_copyq() && copy_q_) {
                     const sycl::event* weights_order = copy_order;
-                    last = aila::q4e::submit_host_copy(ctx, &staging_copy_queue(), resident_weights_.data(),
+                    last = aila::q4e::submit_host_copy(ctx, &staging_copy_queue(), (*resident_weights_cur_).data(),
                         t_weights, top_k * sizeof(float), weights_order);
                 } else {
-                    ctx.queue().memcpy(resident_weights_.data(), t_weights, top_k * sizeof(float));
+                    ctx.queue().memcpy((*resident_weights_cur_).data(), t_weights, top_k * sizeof(float));
                 }
-                last = ops::moe_ordered_accumulate_down_rows(ctx,down,resident_weights_.data_as<float>(),
+                last = ops::moe_ordered_accumulate_down_rows(ctx,down,(*resident_weights_cur_).data_as<float>(),
                     y_t,1,top_k,hidden_size_,sh_out_t,sh_gate_t,&last,expert_executor_.ResidentCpuResultPacket());
             }
             expert_executor_.FinishResidentCpuRead(last);
@@ -676,7 +676,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                 } else {
                     float* row_weights_dev = verify_weights_.valid()
                         ? (verify_weights_.data_as<float>() + static_cast<size_t>(t) * top_k)
-                        : resident_weights_.data_as<float>();
+                        : (*resident_weights_cur_).data_as<float>();
                     if (aila::q4e::moe_copy_via_copyq() && copy_q_) {
                         last = aila::q4e::submit_host_copy(ctx, &staging_copy_queue(), row_weights_dev,
                             t_weights, top_k * sizeof(float), copy_order);

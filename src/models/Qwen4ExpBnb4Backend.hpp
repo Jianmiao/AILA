@@ -792,6 +792,12 @@ private:
     // kernel may only touch device USM of its own Level Zero context, so the
     // primary copy must never be handed to layer-split decode.
     Tensor resident_down_peer_, resident_weights_peer_;
+    // Shard-agnostic handles for the decode accumulators: the layer-split peer
+    // half gets its own pair, so the two threads must never share one Tensor.
+    Tensor* resident_down_cur_ = &resident_down_;
+    Tensor* resident_down_cur_peer_ = &resident_down_peer_;
+    Tensor* resident_weights_cur_ = &resident_weights_;
+    Tensor* resident_weights_cur_peer_ = &resident_weights_peer_;
     // Opt-in adaptive multi-row verification scratch: device [4*top_k, hidden]
     // rank rows and [4*top_k] routed weights. Allocated only by
     // PrepareDecodeVerification, so ordinary decode never grows device memory.

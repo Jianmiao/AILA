@@ -1293,8 +1293,8 @@ bool Qwen4ExpBnb4Backend::load(
 
 void Qwen4ExpBnb4Backend::swap_shard_scratch() {
     auto& p = peer_scratch_;
-    std::swap(resident_down_, resident_down_peer_);
-    std::swap(resident_weights_, resident_weights_peer_);
+    std::swap(resident_down_cur_, resident_down_cur_peer_);
+    std::swap(resident_weights_cur_, resident_weights_cur_peer_);
     std::swap(router_host_ids_, p.router_host_ids);
     std::swap(router_host_weights_, p.router_host_weights);
     std::swap(esimd_moe_slots_host_, p.esimd_moe_slots_host);
