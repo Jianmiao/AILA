@@ -1100,6 +1100,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     // 2. 48 Transformer Layers
     static const bool s_peer_exec = aila::env::read_int_raw("AILA_Q4E_PEER_EXEC", 1) != 0;
     const bool layer_split_live = layer_split_at_ > 0 && peer_ctx_ != nullptr && s_peer_exec;
+    AuditNullScratch("pre-layer");
     for (int L = 0; L < cfg_.num_hidden_layers; ++L) {
         auto& layer = layers_[L];
         auto& cache = session.layerCaches_[L];

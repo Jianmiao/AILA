@@ -1305,8 +1305,6 @@ void Qwen4ExpBnb4Backend::swap_shard_scratch() {
     std::swap(embed_host_ids_, p.embed_host_ids);
     std::swap(embed_host_rows_, p.embed_host_rows);
     std::swap(batch_weights_dev_, p.batch_weights_dev);
-    std::swap(batch_slots_host_, p.batch_slots_host);
-    std::swap(batch_slots_dev_, p.batch_slots_dev);
     std::swap(expert_offsets_host_, p.expert_offsets_host);
     std::swap(expert_counts_host_, p.expert_counts_host);
     std::swap(expert_tiles_host_, p.expert_tiles_host);
@@ -1347,8 +1345,6 @@ void Qwen4ExpBnb4Backend::bind_shard(int shard) {
     std::swap(embed_host_ids_, p.embed_host_ids);
     std::swap(embed_host_rows_, p.embed_host_rows);
     std::swap(batch_weights_dev_, p.batch_weights_dev);
-    std::swap(batch_slots_host_, p.batch_slots_host);
-    std::swap(batch_slots_dev_, p.batch_slots_dev);
     std::swap(expert_offsets_host_, p.expert_offsets_host);
     std::swap(expert_counts_host_, p.expert_counts_host);
     std::swap(expert_tiles_host_, p.expert_tiles_host);
@@ -1398,8 +1394,6 @@ void Qwen4ExpBnb4Backend::AuditNullScratch(const char* where) {
     note("embed_ids", embed_host_ids_ == nullptr);
     note("embed_rows", embed_host_rows_ == nullptr);
     note("batch_w", batch_weights_dev_ == nullptr);
-    note("batch_slots_h", batch_slots_host_ == nullptr);
-    note("batch_slots_d", batch_slots_dev_ == nullptr);
     note("e_off", expert_offsets_host_ == nullptr);
     note("e_cnt", expert_counts_host_ == nullptr);
     note("e_tiles", expert_tiles_host_ == nullptr);

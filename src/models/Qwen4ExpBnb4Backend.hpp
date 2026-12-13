@@ -883,8 +883,8 @@ private:
     inline static thread_local int* esimd_moe_r2r_host_ = nullptr;
     inline static thread_local float* esimd_moe_weights_host_ = nullptr;
     // S1 Batched prefill MoE slot descriptors and weights (host pinned buffers and device mirrors).
-    inline static thread_local ops::MoeExpertSlotDev* batch_slots_host_ = nullptr;
-    inline static thread_local ops::MoeExpertSlotDev* batch_slots_dev_ = nullptr;
+    ops::MoeExpertSlotDev* batch_slots_host_ = nullptr;
+    ops::MoeExpertSlotDev* batch_slots_dev_ = nullptr;
     inline static thread_local float* batch_weights_dev_ = nullptr;
 
     // Phase S4, W4 & G3: Expert-major prefill bucket sort and mapping tables (host pinned and device mirrors).
