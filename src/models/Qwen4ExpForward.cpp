@@ -1940,9 +1940,16 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     if (s_ls_pipe_stats && layer_split_at_ > 0) {
         const double ls_total_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - ls_pipe_t0).count();
-        AILA_LOG_INFO("[LSPipe] pos=%d count=%d primary_ms=%.1f peer_ms=%.1f total_ms=%.1f",
-                      start_pos, count, ls_primary_ms,
-                      ls_primary_ms >= 0.0 ? ls_total_ms - ls_primary_ms : -1.0, ls_total_ms);
+        // The server's log pump drops lines under load, so pipeline timings go to
+        // their own file where every chunk is guaranteed to land.
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_pipe.txt", "a") == 0 && f) {
+            std::fprintf(f, "pos=%d count=%d primary_ms=%.1f peer_ms=%.1f total_ms=%.1f\n",
+                         start_pos, count, ls_primary_ms,
+                         ls_primary_ms >= 0.0 ? ls_total_ms - ls_primary_ms : -1.0, ls_total_ms);
+            std::fflush(f);
+            if (int fd = _fileno(f); fd >= 0) _commit(fd);
+            std::fclose(f);
+        }
     }
     if (options.prefill_remaining == 0 && !options.defer_decode_trim) TrimDecodeRuntimeBuffers(ctx);
 
