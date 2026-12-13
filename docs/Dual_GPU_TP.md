@@ -1434,3 +1434,16 @@ CPU 在 peer 半程里逐层等地等 GPU1，于是 CPU 根本走不到下一个
    count)` 三元组，跑 L20–39；主线程跑 L0–19 并在 chunk 间 ping-pong 两个 pinned 槽。
 3. 最后一 chunk 仍走现有「整段跑完 + 回搬 + 采样头」路径，避免动 head 的语义。
 4. 验收顺序：4K 逐字一致 → 128K 探针 → 512K 计时。任何一步不对就回退到 `71e97ae`。
+#### 21.15.4.1 第一次动手的记录（已回退，避免半成品）
+
+按成员名批量加 `inline static thread_local` 时踩到三个坑，动手时按这个顺序做：
+
+1. **多声明行**：`Tensor resident_down_, resident_weights_, resident_route_ids_, resident_selected_;`
+   是一行四个成员，按名字替换会把 `resident_route_ids_/resident_selected_` 一起变成线程局部——
+   这两个是解码累加器、跟 shard 无关，必须先把该行拆成四行再逐条处理。
+2. **行尾注释**：`int* embed_host_ids_ = nullptr;      // pinned [runtime_seq_capacity_]`
+   带注释的行匹配不到「以分号结尾」，会漏掉；`embed_host_rows_` 就是这样漏的。
+3. **持有 Tensor 的成员**（`xmx_scratch_`、`gdn_chunk_scratch_`、`expert_tiles_dev_`）不能只加
+   thread_local：线程退出时析构会释放设备内存，必须在退出前 move 回 `shard_state_[s]`。
+
+转换后必须立刻用单线程路径回归（4K 逐字 + 128K 输出），确认行为不变，再加线程。
