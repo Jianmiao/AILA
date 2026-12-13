@@ -50,6 +50,11 @@ public:
     void peer_to_primary(const void* peer_src, void* primary_dst, size_t bytes);
     // 卡 A → 卡 B（hidden states 广播）
     void primary_to_peer(const void* primary_src, void* peer_dst, size_t bytes);
+    // 卡 A → 卡 B，双缓冲异步版：源侧拷贝完成即返回，目标侧拷贝留在 peer
+    // 队列里不等待，调用方随后可以直接提交这一块的 peer 层。返回 slab 号；
+    // 再次使用同一 slab 之前必须先 wait_bounce_slot()。
+    int begin_primary_to_peer(const void* primary_src, void* peer_dst, size_t bytes);
+    void wait_bounce_slot(int slot);
     // 等两张卡都排空
     void synchronize();
 
@@ -59,9 +64,15 @@ public:
 private:
     Context& primary_;
     Context* peer_ctx_ = nullptr;
-    void* stage_[2] = {nullptr, nullptr};
+    // 中转缓冲 4 段环形：目标侧拷贝不等，一次 handoff 会被切成好几段，
+    // 4 段深度才够在别段还在 DMA 时复用同一块 host 缓冲。
+    static constexpr int kStageSlots = 4;
+    void* stage_[kStageSlots] = {nullptr, nullptr, nullptr, nullptr};
     // 两张卡各自独立的 sycl::context 时，中转缓冲各备一份，中间靠 host memcpy 对接。
-    void* bounce_peer_ = nullptr;
+    void* bounce_peer_[kStageSlots] = {nullptr, nullptr, nullptr, nullptr};
+    sycl::event bounce_ev_[kStageSlots];
+    bool bounce_pending_[kStageSlots] = {false, false, false, false};
+    int bounce_next_ = 0;
     bool separate_contexts_ = false;
     size_t stage_bytes_ = 0;
 };

@@ -147,7 +147,8 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
             auto component_start = component_begin();
             project_prefill(layer.linear_all_proj, input, buf().linear_all);
             component_end(0,component_start);
-            if (layer_split_at_ > 0 && (L == 0 || L == 1 || L == layer_split_at_)) {
+            static const bool s_ls_layer_sync = aila::env::read_flag("AILA_Q4E_LS_LAYER_SYNC", false);
+            if (layer_split_at_ > 0 && s_ls_layer_sync && (L == 0 || L == 1 || L == layer_split_at_)) {
                 ctx.synchronize();
                 AILA_LOG_INFO("[LayerSplit] L0 linear_all ok");
             }
@@ -247,7 +248,7 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                 run_range(0, count, defer_verify_history);
             }
             component_end(1,component_start);
-            if (layer_split_at_ > 0 && (L == 0 || L == 1 || L == layer_split_at_)) {
+            if (layer_split_at_ > 0 && s_ls_layer_sync && (L == 0 || L == 1 || L == layer_split_at_)) {
                 ctx.synchronize();
                 AILA_LOG_INFO("[LayerSplit] L0 gdn ok");
             }

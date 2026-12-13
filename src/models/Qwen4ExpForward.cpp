@@ -1115,7 +1115,9 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             AILA_LOG_INFO("[LSHand] L=%d src=%p dst=%p bytes=%zu peer_bufs x=%p y=%p hidden4=%p",
                           L, bufs_[0].hidden4.data(), bufs_[1].hidden4.data(), hc_bytes,
                           bufs_[1].x.data(), bufs_[1].y.data(), bufs_[1].hidden4.data());
-            TpGroup::active()->primary_to_peer(bufs_[0].hidden4.data(), bufs_[1].hidden4.data(), hc_bytes);
+            // 双缓冲异步 handoff：目标侧拷贝不排空就返回，swap 与下一块的
+            // L0-19 只在卡 A 上发生，卡 B 的拷贝+层继续吃上一块，两卡才真重叠。
+            TpGroup::active()->begin_primary_to_peer(bufs_[0].hidden4.data(), bufs_[1].hidden4.data(), hc_bytes);
             if (s_ls_pipe_stats) {
                 ls_primary_ms = std::chrono::duration<double, std::milli>(
                     std::chrono::steady_clock::now() - ls_pipe_t0).count();

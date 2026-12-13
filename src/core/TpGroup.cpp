@@ -71,7 +71,9 @@ TpGroup::TpGroup(Context& primary, Context& peer, size_t chunk_bytes, bool allow
     // 不用 Context::alloc_host，那条路径会走大页 + L0 注册，跨队列写入会崩。
     if (separate_contexts_) {
         for (auto& slot : stage_) slot = sycl::malloc_host(stage_bytes_, primary_.context());
-        bounce_peer_ = sycl::malloc_host(stage_bytes_, peer_ctx_->context());
+        // 双缓冲：begin_primary_to_peer() 在目标侧拷贝还没落地时就返回，
+        // 下一块的 peer 层可以直接排在同一条 in-order 队列后面。
+        for (auto& slot : bounce_peer_) slot = sycl::malloc_host(stage_bytes_, peer_ctx_->context());
     } else {
         for (auto& slot : stage_) slot = sycl::malloc_host(stage_bytes_, primary_.context());
     }
@@ -89,9 +91,12 @@ TpGroup::~TpGroup() {
         sycl::free(slot, primary_.context());
         slot = nullptr;
     }
-    if (bounce_peer_) {
-        sycl::free(bounce_peer_, peer_ctx_->context());
-        bounce_peer_ = nullptr;
+    if (bounce_peer_[0] || bounce_peer_[1]) {
+        for (auto& slot : bounce_peer_) {
+            if (!slot) continue;
+            sycl::free(slot, peer_ctx_->context());
+            slot = nullptr;
+        }
     }
 }
 
@@ -107,7 +112,7 @@ void TpGroup::peer_to_primary(const void* peer_src, void* primary_dst, size_t by
         // 先同步实现：跨队列事件依赖在共享 context 下会把 worker 打崩，
         // 等这条路径验证稳定后再做双缓冲异步化。
         if (separate_contexts_) {
-            source_queue.memcpy(bounce_peer_, src + offset, n).wait_and_throw();
+            source_queue.memcpy(bounce_peer_[0], src + offset, n).wait_and_throw();
             std::memcpy(stage_[0], bounce_peer_, n);
         } else {
             source_queue.memcpy(stage_[0], src + offset, n).wait_and_throw();
@@ -128,7 +133,7 @@ void TpGroup::primary_to_peer(const void* primary_src, void* peer_dst, size_t by
         const size_t n = std::min(stage_bytes_, bytes - offset);
         source_queue.memcpy(stage_[0], src + offset, n).wait_and_throw();
         if (separate_contexts_) {
-            std::memcpy(bounce_peer_, stage_[0], n);
+            std::memcpy(bounce_peer_[0], stage_[0], n);
             target_queue.memcpy(dst + offset, bounce_peer_, n).wait_and_throw();
         } else {
             target_queue.memcpy(dst + offset, stage_[0], n).wait_and_throw();
@@ -140,6 +145,48 @@ void TpGroup::primary_to_peer(const void* primary_src, void* peer_dst, size_t by
 void TpGroup::synchronize() {
     primary_.queue().wait_and_throw();
     if (peer_ctx_) peer_ctx_->queue().wait_and_throw();
+}
+
+// 双缓冲 handoff。源侧拷贝必须等（那张卡上的 L19 刚算完，这是依赖本身），
+// 目标侧拷贝不等：留在这条 in-order peer 队列里，后面同一块的 L20-39 自然
+// 排在其后；下一块的 primary 半程已经在卡 A 上跑起来了，两张卡才真正重叠。
+// 一次 handoff 会被切成 stage_bytes_ 大小的多段，host 中转缓冲用 4 段环形，
+// 复用某段之前只等它自己上一轮的目标侧拷贝（约 4 段之前），不回到 lockstep。
+int TpGroup::begin_primary_to_peer(const void* primary_src, void* peer_dst, size_t bytes) {
+    if (!bytes) return -1;
+    auto& source_queue = primary_.queue();
+    auto& target_queue = peer_ctx_->queue();
+    const auto* src = static_cast<const unsigned char*>(primary_src);
+    auto* dst = static_cast<unsigned char*>(peer_dst);
+    int last_slot = -1;
+    size_t offset = 0;
+    while (offset < bytes) {
+        const int slot = bounce_next_;
+        bounce_next_ = (bounce_next_ + 1) % kStageSlots;
+        wait_bounce_slot(slot);
+        const size_t n = std::min(stage_bytes_, bytes - offset);
+        source_queue.memcpy(stage_[slot], src + offset, n).wait_and_throw();
+        if (separate_contexts_) {
+            std::memcpy(bounce_peer_[slot], stage_[slot], n);
+            bounce_ev_[slot] = target_queue.memcpy(dst + offset, bounce_peer_[slot], n);
+        } else {
+            bounce_ev_[slot] = target_queue.memcpy(dst + offset, stage_[slot], n);
+        }
+        bounce_pending_[slot] = true;
+        last_slot = slot;
+        offset += n;
+    }
+    return last_slot;
+}
+
+void TpGroup::wait_bounce_slot(int slot) {
+    if (slot < 0 || slot >= kStageSlots) return;
+    if (!bounce_pending_[slot]) return;
+    try {
+        bounce_ev_[slot].wait_and_throw();
+    } catch (...) {
+    }
+    bounce_pending_[slot] = false;
 }
 
 bool TpGroup::self_test(std::string* error) {

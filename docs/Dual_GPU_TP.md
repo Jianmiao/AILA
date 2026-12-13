@@ -1480,3 +1480,147 @@ Result after the copy fix (`0322037`): single-card 4K `sec=1.64 The`, layer-spli
 20/20 4K `sec=1.59 The`. `batch_slots_host_`/`batch_slots_dev_` stay shared members:
 they are allocated per request in `ensure_runtime_buffers_into`, so they are not
 per-shard state.
+
+### 21.15.7 Resident accumulators behind per-shard handles (commit 6adf609)
+
+`resident_down_` / `resident_weights_` used to be swapped as whole `Tensor` objects by
+`swap_shard_scratch()`. They are now reached through per-shard handles:
+
+```cpp
+Tensor* resident_down_cur_      = &resident_down_;
+Tensor* resident_down_cur_peer_ = &resident_down_peer_;
+Tensor* resident_weights_cur_      = &resident_weights_;
+Tensor* resident_weights_cur_peer_ = &resident_weights_peer_;
+```
+
+and `swap_shard_scratch()` swaps only the handle pointers, so the `Tensor` objects
+stay bound to the Level Zero context that allocated them and no longer travel
+between threads.
+
+Verified at `6adf609`: 4K decode `maxNew=8` gives
+`The old clockmaker in the northern valley` on both paths
+(layer-split 2.01s, single-card 1.76s); 64K layer-split 32.01s -> `The`
+(unchanged from 31.85s before the refactor).
+
+#### Method note: `not ready` is not a crash
+
+`lsrun.ps1`/`lsprobe.ps1` take `readySec`; with 20s the server was still loading
+(24 log lines, last at `20:16:44`, give-up at `20:17:03`). Read the err log's line
+count and last timestamp before concluding a crash: an empty tail usually means
+"still loading and the client gave up". Use `-readySec 120` for any cold start.
+
+#### Remaining shared scratch, and why they are not all equal
+
+| member | decl | kind | plan |
+|---|---|---|---|
+| `expert_tiles_dev_` | 911 | device tensor | per-shard handle (swap) |
+| `gdn_chunk_scratch_` | 879 | struct value | per-shard copy |
+| `xmx_scratch_` | 930 | struct value | per-shard copy |
+| `xmx_plan_pinned_` / `xmx_plan_dev_` | 920/921 | `[2]` pointer arrays | **already double-buffered**; plan-period resource, not shard-period |
+
+`xmx_plan_*` being `[2]` arrays with `xmx_plan_bytes_`/`xmx_plan_cursor_` bookkeeping
+means they are allocated per plan size, not per shard, so they can stay shared until
+the two-thread pipeline needs per-thread plans.
+
+#### 21.15.8
+
+##### Chunked GDN scratch is resolved by shard context, not by swap (673195c)
+
+`gdn_chunk_scratch_` left the swap ring. It is now addressed through
+
+```cpp
+ops::GdnChunkScratch& gdn_scratch_for(Context& c);   // peer_ctx_ ? peer copy : live member
+```
+
+at the two places that touch it: the `Reserve()` in `ensure_runtime_buffers_into()`
+and the `try_linear_delta_prefill_chunked()` call site in the prefill GDN lambda.
+`swap_shard_scratch()` no longer swaps it, so both shards stay addressable at the
+same time -- which is the precondition for running both halves on two threads.
+Single-card is unchanged (`peer_ctx_ == nullptr` -> always the live member).
+
+Measured with the shipped binaries (`aila-0.4.0-abi1-673195cd...`, both worker and
+server carry it):
+
+| prompt tokens | layer split | single card | text |
+|---|---|---|---|
+| 2442 (`-ctx 4096 -repeat 100`) maxNew=8 | 3.66 s | 2.45 s | `The old clockmaker, who lived in` |
+| 2442 maxNew=1 | 3.25 s | 2.25 s | `The` |
+| 63642 (`-ctx 65536 -repeat 2650`) | 31.94 s | 26.93 s | `The` |
+| 511242 (`-ctx 524288 -repeat 21300`) | 357.3 s | (see below) | `The` |
+
+The 511242 number is unchanged from 21.15.3 (357.27 s), so the refactor cost
+nothing; the <=200 s target still needs the two-thread chunk pipeline.
+
+##### `AILA_Q4E_CPU_OVERLAP` must be 0 whenever layer split is on
+
+Every layer-split run that omitted it died in the first request with
+`UR_RESULT_ERROR_OUT_OF_DEVICE_MEMORY(39)` at `L=0`, and it looks exactly like a
+cache-budget problem. It is not: `AILA_Q4E_EXPERT_CACHE_MB=10240`, `=6000` and
+`AILA_Q4E_VRAM_RESERVE_MB=2200` all still died at the same place, while adding
+`AILA_Q4E_CPU_OVERLAP=0` fixed it on the first try. The default (overlap on) races
+the peer pass for device maps -- the same failure signature the comment on
+`ShardScratch` describes. Treat the pair as one setting:
+
+```powershell
+$env:AILA_Q4E_LAYER_SPLIT='20'; $env:AILA_Q4E_CPU_OVERLAP='0'
+```
+
+Corollary, and a trap: do not carry `CPU_OVERLAP=0` over to the single-card arm at
+long context. A single-card 511242 run with `CPU_OVERLAP=0` came back with
+`nan=248320` (all-logit NaN, `nonfinite=1 idx=2147483647 val=-3.40282e+38`) after
+299 s, while the same run at the default overlap produced `The`. The 4K/64K
+same-shard comparisons were run with `CPU_OVERLAP=0` on both sides; at 512K the
+single-card arm stays on the default, and `The` plus the `ZQ7X-4412` probe remain
+the oracle.
+
+##### Build environment: the `latest` symlink and the missing Worker DLL copy
+
+Reconfiguring from a clean cache failed twice, for reasons unrelated to the model code:
+
+1. CMake finds `icx-cl` on PATH and, because `compiler\latest` is a symlink to
+   `compiler\2026.2`, canonicalises it to the `latest` path. `CMakeLists.txt` then
+   derives `AILA_COMPILER_VERSION = latest` and the shared runtime dir becomes
+   `oneAPI\latest\bin`, which does not exist -> `FATAL_ERROR` at line 2024. A
+   junction `C:\Program Files (x86)\Intel\oneAPI\latest` -> `2026.2` makes that path
+   resolve. Configure inside `vcvars64.bat` + `setvars.bat`; `LIB` must also contain
+   `compiler\2026.2\lib` for `libircmt.lib`.
+2. `copy_runtime_dependencies()` is attached only to target `Aila`. A freshly built
+   `AilaWorker.exe` therefore has no staged DLLs and exits `0xC0000135`
+   (STATUS_DLL_NOT_FOUND) before it ever opens the pipe. Run the script once after
+   building:
+
+```powershell
+cmake "-DTARGET_PATH=C:/Aila/src/build/AilaWorker.exe" "-DTARGET_DIR=C:/Aila/src/build" `
+      "-DTARGET_KIND=EXECUTABLE" -P C:\Aila\src\build\copy_runtime_dependencies.cmake
+```
+
+### 21.15.9 handoff 异步化：缓冲环正确性 + 两个残留串行点
+
+`TpGroup::primary_to_peer` 的三段 `wait_and_throw` 已替换为
+`begin_primary_to_peer()`：源侧拷贝照旧必须等（L19 刚算完，这是真实依赖），
+目标侧拷贝只入 peer 的 in-order 队列就返回，后续 L20-39 自然排在其后。
+
+一次 handoff 会被切成 `stage_bytes_` 大小的多段（4K/2442 就切 5 段，512K 更多），
+所以 host 中转缓冲必须是**环形**：`stage_[4]` + `bounce_peer_[4]`，每段用一格，
+复用某格前只等它自己上一轮的目标侧拷贝。第一版只做 2 格双缓冲，同一 handoff 的
+下一段立刻覆写上一段还在被 peer DMA 读的 host 缓冲，4K 输出从
+`The old clockmaker, who lived in` 变成 `The passage, though repetitive, describes an`；
+换成 4 格环后逐字恢复一致，`sec=3.69` / `The old clockmaker, who lived in`。
+
+同时清掉两处 bring-up 遗留的**每块强制 drain**：`Qwen4ExpPrefill.cpp` 在
+`L==0/1/layer_split_at_` 上的 `ctx.synchronize()`（L20 那次是 peer ctx，等于每块
+把 peer 队列排空一次），改挂 `AILA_Q4E_LS_LAYER_SYNC`（默认关）。
+
+实测（64K/63642，maxNew=1）：`31.68s` / `31.71s`（异步化前后），`The` 一致。
+`AILA_Q4E_LS_PIPE_STATS=1` 逐块仍是 `total ≈ primary + peer`：
+
+```
+pos=8192  count=8192 primary_ms=1365.6 peer_ms=1988.0 total_ms=3353.6
+pos=32768 count=8192 primary_ms=1523.2 peer_ms=2273.9 total_ms=3797.1
+```
+
+结论：阻塞不在 handoff 拷贝。CPU 在**每一半内部**就已经被卡住（专家 cache 的
+staging DMA 在 `AdaptiveCache` 里逐个 `wait_and_throw`），所以 GPU 上没有可重叠的
+窗口。只把拷贝改成异步拿不到收益，下一步必须按 21.15.4 的判断上**两线程 +
+chunk 级双缓冲**：主线程只跑 L0-19 并提交 handoff，peer 线程等事件后跑 L20-39，
+主线程在进入下一块的 handoff 前才回收两块之前的缓冲。
