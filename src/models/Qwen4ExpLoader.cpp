@@ -1279,11 +1279,16 @@ bool Qwen4ExpBnb4Backend::load(
         int(s_dense_xmx), int(s_direct_io), int(aila::env::read_flag("AILA_Q4E_PHASE_SCRATCH", true)),
         expert_cache().StagingSlotsPerBuffer(),
         aila::env::read_string("AILA_Q4E_INLINE_CHECKPOINT", "1").c_str(), prefill_attention_tile_, moe_compact_tile_);
+    // Hand the primary shard's live scratch to primary_scratch_ so that an
+    // inference thread can bind it; load() finished with the members holding the
+    // primary values and peer_scratch_ holding the peer ones.
+    bind_shard(0);
     return true;
 }
 
 // ============================================================================
 // Runtime Buffers
+// ============================================================================
 // ============================================================================
 
 void Qwen4ExpBnb4Backend::swap_shard_scratch() {
@@ -1323,6 +1328,41 @@ void Qwen4ExpBnb4Backend::swap_shard_scratch() {
     }
     std::swap(xmx_scratch_, p.xmx_scratch);
     std::swap(gdn_chunk_scratch_, p.gdn_chunk_scratch);
+}
+
+// The 27 pointer-valued per-shard members are `inline static thread_local`: a
+// thread that did not run load() must not see another thread's buffers. The
+// canonical copies live in primary_scratch_ / peer_scratch_; this swaps one of
+// them into the live members (and the live values back out), so ownership stays
+// unique without an alloc/free per bind.
+void Qwen4ExpBnb4Backend::bind_shard(int shard) {
+    auto& p = (shard == 1) ? peer_scratch_ : primary_scratch_;
+    std::swap(router_host_ids_, p.router_host_ids);
+    std::swap(router_host_weights_, p.router_host_weights);
+    std::swap(esimd_moe_slots_host_, p.esimd_moe_slots_host);
+    std::swap(esimd_moe_ranks_host_, p.esimd_moe_ranks_host);
+    std::swap(esimd_moe_tokens_host_, p.esimd_moe_tokens_host);
+    std::swap(esimd_moe_r2r_host_, p.esimd_moe_r2r_host);
+    std::swap(esimd_moe_weights_host_, p.esimd_moe_weights_host);
+    std::swap(embed_host_ids_, p.embed_host_ids);
+    std::swap(embed_host_rows_, p.embed_host_rows);
+    std::swap(batch_weights_dev_, p.batch_weights_dev);
+    std::swap(batch_slots_host_, p.batch_slots_host);
+    std::swap(batch_slots_dev_, p.batch_slots_dev);
+    std::swap(expert_offsets_host_, p.expert_offsets_host);
+    std::swap(expert_counts_host_, p.expert_counts_host);
+    std::swap(expert_tiles_host_, p.expert_tiles_host);
+    std::swap(expert_curr_pos_host_, p.expert_curr_pos_host);
+    std::swap(expert_eight_pos_host_, p.expert_eight_pos_host);
+    std::swap(expert_quad_pos_host_, p.expert_quad_pos_host);
+    std::swap(expert_pair_pos_host_, p.expert_pair_pos_host);
+    std::swap(expert_single_pos_host_, p.expert_single_pos_host);
+    std::swap(expert_map_token_host_, p.expert_map_token_host);
+    std::swap(expert_map_rank_host_, p.expert_map_rank_host);
+    std::swap(expert_map_slot_host_, p.expert_map_slot_host);
+    std::swap(expert_map_token_dev_, p.expert_map_token_dev);
+    std::swap(expert_map_rank_dev_, p.expert_map_rank_dev);
+    std::swap(expert_map_slot_dev_, p.expert_map_slot_dev);
 }
 
 bool Qwen4ExpBnb4Backend::build_peer_nested_metadata(std::string* error_message) {

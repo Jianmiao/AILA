@@ -715,6 +715,12 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
 
     int start_pos = session.currentLength_;
     int cached_len = start_pos + count;
+    // Per-shard scratch is thread_local; the buffers were allocated by the thread
+    // that ran load(), so the first call on this thread must bind the canonical
+    // copy carried in primary_scratch_. bind_shard() is a swap, so it is only
+    // taken while the canonical still holds a value; after that the members on
+    // this thread own them.
+    if (primary_scratch_.router_host_ids != nullptr) bind_shard(0);
     // Two-stage pipeline accounting. ls_primary_ms is the wall time this chunk
     // needed for the primary half plus the handoff copy; everything after it on
     // the same chunk is the peer half. If the pipeline overlaps, the per-chunk

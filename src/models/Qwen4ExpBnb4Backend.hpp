@@ -816,8 +816,8 @@ private:
     // Otherwise rows are gathered from the mmap per forward: decode needs one 5 KB row, and the
     // 1.3 GB table left in VRAM would displace ~460 expert slots.
     HostTensorView embed_host_{};
-    int* embed_host_ids_ = nullptr;      // pinned [runtime_seq_capacity_]
-    uint8_t* embed_host_rows_ = nullptr; // pinned [runtime_seq_capacity_, hidden] bf16
+    inline static thread_local int* embed_host_ids_ = nullptr;      // pinned [runtime_seq_capacity_]
+    inline static thread_local uint8_t* embed_host_rows_ = nullptr; // pinned [runtime_seq_capacity_, hidden] bf16
     // Async H2D that reads embed_host_ids_ / embed_host_rows_. Their pinned
     // blocks may only be rewritten after it retires, so a host-id forward
     // waits on this event instead of draining the queue with a d2h readback.
@@ -874,34 +874,34 @@ private:
     int gdn_chunk_mode_ = 0; // 0 recurrence, 1 FP32 chunk control, 2 BF16 XMX products
     uint64_t gdn_chunk_calls_ = 0;
     // Pinned host [runtime_seq_capacity_, top_k] router outputs written directly by the top-k kernel.
-    int* router_host_ids_ = nullptr;
-    float* router_host_weights_ = nullptr;
+    inline static thread_local int* router_host_ids_ = nullptr;
+    inline static thread_local float* router_host_weights_ = nullptr;
     // Per-layer pinned host descriptors for Aurex ESIMD Nested256 MoE decode (48 layers x 2 banks hot/cold).
-    aurex::MoeNf4NestedSlotDesc* esimd_moe_slots_host_ = nullptr;
-    int* esimd_moe_ranks_host_ = nullptr;
-    int* esimd_moe_tokens_host_ = nullptr;
-    int* esimd_moe_r2r_host_ = nullptr;
-    float* esimd_moe_weights_host_ = nullptr;
+    inline static thread_local aurex::MoeNf4NestedSlotDesc* esimd_moe_slots_host_ = nullptr;
+    inline static thread_local int* esimd_moe_ranks_host_ = nullptr;
+    inline static thread_local int* esimd_moe_tokens_host_ = nullptr;
+    inline static thread_local int* esimd_moe_r2r_host_ = nullptr;
+    inline static thread_local float* esimd_moe_weights_host_ = nullptr;
     // S1 Batched prefill MoE slot descriptors and weights (host pinned buffers and device mirrors).
-    ops::MoeExpertSlotDev* batch_slots_host_ = nullptr;
-    ops::MoeExpertSlotDev* batch_slots_dev_ = nullptr;
-    float* batch_weights_dev_ = nullptr;
+    inline static thread_local ops::MoeExpertSlotDev* batch_slots_host_ = nullptr;
+    inline static thread_local ops::MoeExpertSlotDev* batch_slots_dev_ = nullptr;
+    inline static thread_local float* batch_weights_dev_ = nullptr;
 
     // Phase S4, W4 & G3: Expert-major prefill bucket sort and mapping tables (host pinned and device mirrors).
-    int* expert_offsets_host_ = nullptr;
-    int* expert_counts_host_ = nullptr;
-    int* expert_curr_pos_host_ = nullptr;
-    int* expert_eight_pos_host_ = nullptr;
-    int* expert_quad_pos_host_ = nullptr;
-    int* expert_pair_pos_host_ = nullptr;
-    int* expert_single_pos_host_ = nullptr;
-    int* expert_map_token_host_ = nullptr;
-    int* expert_map_rank_host_ = nullptr;
-    ops::MoeExpertSlotDev* expert_map_slot_host_ = nullptr;
-    int* expert_map_token_dev_ = nullptr;
-    int* expert_map_rank_dev_ = nullptr;
-    ops::MoeExpertSlotDev* expert_map_slot_dev_ = nullptr;
-    ops::MoeExpertTile* expert_tiles_host_ = nullptr;
+    inline static thread_local int* expert_offsets_host_ = nullptr;
+    inline static thread_local int* expert_counts_host_ = nullptr;
+    inline static thread_local int* expert_curr_pos_host_ = nullptr;
+    inline static thread_local int* expert_eight_pos_host_ = nullptr;
+    inline static thread_local int* expert_quad_pos_host_ = nullptr;
+    inline static thread_local int* expert_pair_pos_host_ = nullptr;
+    inline static thread_local int* expert_single_pos_host_ = nullptr;
+    inline static thread_local int* expert_map_token_host_ = nullptr;
+    inline static thread_local int* expert_map_rank_host_ = nullptr;
+    inline static thread_local ops::MoeExpertSlotDev* expert_map_slot_host_ = nullptr;
+    inline static thread_local int* expert_map_token_dev_ = nullptr;
+    inline static thread_local int* expert_map_rank_dev_ = nullptr;
+    inline static thread_local ops::MoeExpertSlotDev* expert_map_slot_dev_ = nullptr;
+    inline static thread_local ops::MoeExpertTile* expert_tiles_host_ = nullptr;
     Tensor expert_tiles_dev_;
     bool grouped_xmx_supported_ = false;
     int grouped_xmx_min_rows_override_ = -1; // test harness only; -1 uses cached environment
@@ -968,6 +968,10 @@ private:
         ops::GdnChunkScratch gdn_chunk_scratch{};
     };
     ShardScratch peer_scratch_;
+    // Canonical copy of the primary shard's per-shard scratch. Captured at the end
+    // of load(); bind_shard(0) swaps it into the (thread_local) live members so an
+    // inference thread that did not run the load can still see them.
+    ShardScratch primary_scratch_;
     // Set while the peer's buffer pass runs so it cannot free the primary's
     // pinned host arrays (free_pinned_host_buffers() frees the live members).
     bool scratch_free_suppressed_ = false;
@@ -981,6 +985,7 @@ private:
     // mismatched free apart from a poisoned allocation.
     bool no_free_pinned_ = false;
     void swap_shard_scratch();
+    void bind_shard(int shard);
     // Test-only override permits paired scheduling trials in one loaded model.
     int small_rows_resident_split_override_ = -1;
     bool expert_histogram_enabled_ = false;
