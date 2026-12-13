@@ -1361,15 +1361,67 @@ void Qwen4ExpBnb4Backend::bind_shard(int shard) {
     std::swap(expert_map_slot_dev_, p.expert_map_slot_dev);
 }
 
+// Copy-only capture/bind. A swap would leave the previous canonical values in
+// the members, and because these buffers are freed and reallocated by the buffer
+// passes (ensure_runtime_buffers_into), the stale ones come straight back on the
+// next swap and the next kernel dereferences freed host/device memory.
 void Qwen4ExpBnb4Backend::capture_primary_scratch() {
-    bind_shard(0);
+    auto& p = primary_scratch_;
+    p.router_host_ids = router_host_ids_;
+    p.router_host_weights = router_host_weights_;
+    p.esimd_moe_slots_host = esimd_moe_slots_host_;
+    p.esimd_moe_ranks_host = esimd_moe_ranks_host_;
+    p.esimd_moe_tokens_host = esimd_moe_tokens_host_;
+    p.esimd_moe_r2r_host = esimd_moe_r2r_host_;
+    p.esimd_moe_weights_host = esimd_moe_weights_host_;
+    p.embed_host_ids = embed_host_ids_;
+    p.embed_host_rows = embed_host_rows_;
+    p.batch_weights_dev = batch_weights_dev_;
+    p.expert_offsets_host = expert_offsets_host_;
+    p.expert_counts_host = expert_counts_host_;
+    p.expert_tiles_host = expert_tiles_host_;
+    p.expert_curr_pos_host = expert_curr_pos_host_;
+    p.expert_eight_pos_host = expert_eight_pos_host_;
+    p.expert_quad_pos_host = expert_quad_pos_host_;
+    p.expert_pair_pos_host = expert_pair_pos_host_;
+    p.expert_single_pos_host = expert_single_pos_host_;
+    p.expert_map_token_host = expert_map_token_host_;
+    p.expert_map_rank_host = expert_map_rank_host_;
+    p.expert_map_slot_host = expert_map_slot_host_;
+    p.expert_map_token_dev = expert_map_token_dev_;
+    p.expert_map_rank_dev = expert_map_rank_dev_;
+    p.expert_map_slot_dev = expert_map_slot_dev_;
     primary_scratch_valid_ = true;
     scratch_bound_ = false;
 }
 
 void Qwen4ExpBnb4Backend::bind_primary_scratch() {
     if (!primary_scratch_valid_ || scratch_bound_) return;
-    bind_shard(0);
+    auto& p = primary_scratch_;
+    router_host_ids_ = p.router_host_ids;
+    router_host_weights_ = p.router_host_weights;
+    esimd_moe_slots_host_ = p.esimd_moe_slots_host;
+    esimd_moe_ranks_host_ = p.esimd_moe_ranks_host;
+    esimd_moe_tokens_host_ = p.esimd_moe_tokens_host;
+    esimd_moe_r2r_host_ = p.esimd_moe_r2r_host;
+    esimd_moe_weights_host_ = p.esimd_moe_weights_host;
+    embed_host_ids_ = p.embed_host_ids;
+    embed_host_rows_ = p.embed_host_rows;
+    batch_weights_dev_ = p.batch_weights_dev;
+    expert_offsets_host_ = p.expert_offsets_host;
+    expert_counts_host_ = p.expert_counts_host;
+    expert_tiles_host_ = p.expert_tiles_host;
+    expert_curr_pos_host_ = p.expert_curr_pos_host;
+    expert_eight_pos_host_ = p.expert_eight_pos_host;
+    expert_quad_pos_host_ = p.expert_quad_pos_host;
+    expert_pair_pos_host_ = p.expert_pair_pos_host;
+    expert_single_pos_host_ = p.expert_single_pos_host;
+    expert_map_token_host_ = p.expert_map_token_host;
+    expert_map_rank_host_ = p.expert_map_rank_host;
+    expert_map_slot_host_ = p.expert_map_slot_host;
+    expert_map_token_dev_ = p.expert_map_token_dev;
+    expert_map_rank_dev_ = p.expert_map_rank_dev;
+    expert_map_slot_dev_ = p.expert_map_slot_dev;
     scratch_bound_ = true;
 }
 
