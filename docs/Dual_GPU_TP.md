@@ -1334,3 +1334,15 @@ prefill 的流式写入和解码的 resolve 都按这张段表偏移取 host KV�
 或 `page_table_ptr0 / qsa_resolved_ptr` 在解码时退化，使注意力实际走了稠密路径。
 下一步只需在该文件 plan 构建处按层打印这四个值（门控用已白名单的 `AILA_QSA_PROF`），
 跑一次 128K 层切即可定论。
+
+### 21.14.9 探针空跑：解码入口既不是 Prefill.cpp 的 count==1 分支，也不是 L0Decode 的层筛选循环
+
+- 在 `Qwen4ExpL0Decode.cpp` 的逐层可解码性筛选里加了 `[L0DBG]`（门控 `AILA_QSA_PROF`），
+  128K 层切跑完（67.13s）**一行都没打印**；此前在 `Qwen4ExpPrefill.cpp` 的
+  count==1 流式分支加的 `[LSDBG3]`（同轮编译进去）只在 warm 阶段打印、解码阶段同样不打印。
+- 说明这套符号（Qwen4-35B-A3B-BNB-NF4 + `--no-mtp` + int8 KV + 128K）的解码入口
+  是**第三条路径**，两条候选都不是。下一步应从 `Qwen4ExpForward.cpp` 的层循环里
+  定位 count==1 时真正调用注意力/解码 kernel 的位置（或从 `Model.cpp` 每 chunk 调 Forward
+  的入参 `prefill_remaining/next_prefill_*` 反推），在那里按层打印
+  `kv_stream_enabled / page_table / resolved`，再判断层切为什么退化成稠密口径。
+- 本次探针已整体回退，工作区干净。
