@@ -2057,6 +2057,10 @@ void Qwen4ExpBnb4Backend::WarmupPrefillKernels(Context& ctx) {
         AILA_LOG_WARN("[Warmup] Q4E prefill kernel warmup skipped: %s", error.what());
         try { ctx.queue().wait_and_throw(); } catch (...) {}
     }
+    // The prefill scratch is allocated lazily, well after load() returns, so the
+    // capture has to happen here too: hand the now-populated per-shard scratch to
+    // primary_scratch_ for the (thread_local) inference thread to bind.
+    bind_shard(0);
 }
 
 void Qwen4ExpBnb4Backend::PrepareKvStagingBuffers(
