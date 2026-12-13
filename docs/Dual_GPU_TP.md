@@ -1233,3 +1233,19 @@ Expert Cache=**8361MB → 5120 槽**。5120 = 20 层 × 256 专家，即层切�
   才能宣称 512K"可交付"。
 - 因此本轮交付状态应表述为：**4K 可交付；128K/512K 首 token 一致、多 token 待修；
   512K prefill 363.41s 未达 ≤200s。**
+
+### 21.14.5 追加实测：把分叉锁进"KV 流式解码"这一条路径
+
+1. `-ctx 65536 -repeat 2650`（prompt=63642；多 chunk prefill，但 capacity<131072 故 KV 流式**未启用**）
+   配 `maxNew 8`：层切 33.06s 出 `The old clockmaker in the northern valley`，
+   单卡 27.06s 出同串，**逐字一致**。
+   → 多 chunk 的跨 chunk 状态（recurrent/GDN、hidden 交接、currentLength 记账）在层切下是干净的；
+   128K/512K 的分叉不是"多 chunk 累积误差"，而是 `capacity>=131072` 启用的 KV 流式解码路径单独引入。
+   → 同时排除"有效上下文退回 4K 是因为会话长度记错"——64K 同样是多 chunk，长度记账一致。
+2. `-ctx 131072 -repeat 5300` + `maxNew 8` + `AILA_QSA_KV_STAGE_BULK=1`
+   （stage-from-host 从 per-token kernel 换成 per-segment 阻塞 memcpy）：仍出
+   `The old clockmaker, who lived in`，**输出不变**（65.6s）。
+   → 搬运实现（kernel / memcpy）不是变量；问题在"搬什么、搬到哪、按什么索引读"，
+   即 resolve 的 miss 记账 / `page_table` 语义，或 peer 层 prefill 写入的 host 段与 decode 读取的段不是同一份。
+3. 额外开销比：64K 1.223x（33.06/27.06）、128K 1.175x、512K 1.221x，
+   层切相对单卡的固定额外开销稳定在 ~18–22%，与"串行两级 + peer host-USM KV"的结构判断一致。
