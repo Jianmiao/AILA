@@ -1310,3 +1310,12 @@ prefill 的流式写入和解码的 resolve 都按这张段表偏移取 host KV�
 即可看清是"总段数算成 1"还是"分配循环只跑了一次"；修好后 128K `maxNew 8`
 应当从 `The old clockmaker, who lived in` 变成与单卡流式一致的
 `The old clockmaker in the northern valley`。
+
+**21.14.7 更正（同日）**：`nseg=1` 是**惰性分配**的正常结果，不是缺陷。
+`EnsureKvHostCapacity` 按 `needed` 逐段增量分配（`target_segs = min(total_segs, ceil(needed/seg_tokens))`），
+`[LSDBG3]` 那 35 条全部来自 warm 请求（pos=24、cached=25），此时只需要 1 段 16384 token。
+128K 主请求的最后一个 prefill chunk 结束时 `needed≈127242`，会把 8 段全部补齐。
+所以段表不是根因，21.14.7 前半段的推断作废（保留记录以免重复踩）。
+仍未定位的是：单卡默认（KV 流式稀疏解码）与 20/20 层切在同一 128K 输入下的续写差异，
+下一步应直接在 `Qwen4ExpL0Decode.cpp` 的 plan 构建处打印每层
+`kv_stream_enabled / capacity / page_table[0..3] / resolved ctrl` 再对拍。
