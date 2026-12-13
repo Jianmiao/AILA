@@ -239,6 +239,8 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "DXGI available VRAM trigger threshold (MiB) for auto decode trim.", ""},
         {"AILA_Q4E_CPU_OVERLAP", "Qwen3.8-Flash-Next", "bool", "1",
          "Enable CPU/GPU heterogeneous decode MoE execution.", ""},
+        {"AILA_Q4E_WORK_SUMMARY", "Qwen3.8-Flash-Next", "bool", "0",
+         "Emit the per-chunk [Q4E AdaptiveWork] host/device split line.", ""},
         {"AILA_Q4E_CPU_THREADS", "Qwen3.8-Flash-Next", "int", "",
          "CpuTilePool worker thread count (empty=clamp(cores/2, 1, 8)).", ""},
         {"AILA_Q4E_CPU_POOL_PIN", "Qwen3.8-Flash-Next", "bool", "1",

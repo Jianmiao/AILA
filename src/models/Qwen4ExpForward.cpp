@@ -2082,6 +2082,29 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             dev_ms[kDevMisc], dev_ms[kDevHc], dev_ms[kDevLinear], dev_ms[kDevFull], dev_ms[kDevRouter],
             dev_ms[kDevShared], dev_ms[kDevExperts], dev_ms[kDevResid], dev_ms[kDevHead],
             dev_ms[kDevInter], dev_ms[kDevPle], dev_ms[kDevStageIn], dev_ms[kDevPreRouter]);
+        // The [Q4E AdaptiveWork] line overflows the logger's ~1025-char cap and
+        // gets dropped. Mirror the fields that matter for the shard pipeline
+        // into a compact side file so layer-split CPU/GPU split is measurable.
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_work.txt", "a") == 0 && f != nullptr) {
+            std::fprintf(f,
+                "pos=%d count=%d shard=%d submitted_ms=%.3f stage_sum_ms=%.3f "
+                "moe_front=%.3f topk=%.3f shared=%.3f shared_add=%.3f hc_inject=%.3f "
+                "router_other=%.3f shared_other=%.3f "
+                "staging_fill=%.3f staging_wait=%.3f cpu_compute=%.3f cpu_join=%.3f "
+                "dev[lin=%.1f full=%.1f router=%.1f shared=%.1f experts=%.1f head=%.1f]\n",
+                start_pos, count, active_shard_, submitted_ms_now, stage_sum_ms,
+                host_moe_front_ms, host_topk_submit_ms, host_shared_submit_ms,
+                host_shared_add_ms, host_hc_inject_ms,
+                router_other_ms, shared_other_ms,
+                (a.staging_fill_ns - adaptive_stats0.staging_fill_ns) * 1e-6,
+                (a.staging_wait_ns - adaptive_stats0.staging_wait_ns) * 1e-6,
+                (c.cpu_compute_ns - cold_stats0.cpu_compute_ns) * 1e-6,
+                (c.cpu_join_wait_ns - cold_stats0.cpu_join_wait_ns) * 1e-6,
+                dev_ms[kDevLinear], dev_ms[kDevFull], dev_ms[kDevRouter],
+                dev_ms[kDevShared], dev_ms[kDevExperts], dev_ms[kDevHead]);
+            std::fflush(f);
+            std::fclose(f);
+        }
         // Dedicated HC submit/gap line, printed only with
         // AILA_Q4E_HC_SUBMIT_TIMING=1. It is short enough that none of its
         // fields can be cut by the logger's ~1025 char cap; the same values
