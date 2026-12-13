@@ -225,6 +225,9 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
         {"AILA_Q4E_LS_PIPE_STATS", "Qwen3.8-Flash-Next", "bool", "0",
          "Diagnostic: per-chunk timing of the layer-split halves (primary submit+sync,"
          " peer half, return copy) on one [LSPipe] line."},
+        {"AILA_Q4E_LS_NULL_AUDIT", "Qwen3.8-Flash-Next", "bool", "0",
+         "Diagnostic: log which per-shard scratch members are still null when a forward"
+         " pass starts on the serving thread."},
         {"AILA_PROFILE_Q4E_STAGES", "Qwen3.8-Flash-Next", "bool", "0",
          "Diagnostic: synchronise at every Q4E stage boundary and log the per-stage break"
          "down (PLE/HC/LinearAttn/FullAttn/Router/Experts/Shared/Head).", ""},

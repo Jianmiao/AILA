@@ -1282,7 +1282,7 @@ bool Qwen4ExpBnb4Backend::load(
     // Hand the primary shard's live scratch to primary_scratch_ so that an
     // inference thread can bind it; load() finished with the members holding the
     // primary values and peer_scratch_ holding the peer ones.
-    bind_shard(0);
+    capture_primary_scratch();
     return true;
 }
 
@@ -1363,6 +1363,58 @@ void Qwen4ExpBnb4Backend::bind_shard(int shard) {
     std::swap(expert_map_token_dev_, p.expert_map_token_dev);
     std::swap(expert_map_rank_dev_, p.expert_map_rank_dev);
     std::swap(expert_map_slot_dev_, p.expert_map_slot_dev);
+}
+
+void Qwen4ExpBnb4Backend::capture_primary_scratch() {
+    bind_shard(0);
+    primary_scratch_valid_ = true;
+    scratch_bound_ = false;
+}
+
+void Qwen4ExpBnb4Backend::bind_primary_scratch() {
+    if (!primary_scratch_valid_ || scratch_bound_) return;
+    bind_shard(0);
+    scratch_bound_ = true;
+}
+
+// Diagnostic: report which per-shard members are still null on this thread.
+void Qwen4ExpBnb4Backend::AuditNullScratch(const char* where) {
+    if (!aila::env::read_flag("AILA_Q4E_LS_NULL_AUDIT", false)) return;
+    std::string s;
+    int n = 0;
+    auto note = [&](const char* nm, bool isnull) {
+        if (!isnull) return;
+        if (n) s += ",";
+        s += nm;
+        ++n;
+    };
+    note("router_ids", router_host_ids_ == nullptr);
+    note("router_w", router_host_weights_ == nullptr);
+    note("esimd_slots", esimd_moe_slots_host_ == nullptr);
+    note("esimd_ranks", esimd_moe_ranks_host_ == nullptr);
+    note("esimd_tokens", esimd_moe_tokens_host_ == nullptr);
+    note("esimd_r2r", esimd_moe_r2r_host_ == nullptr);
+    note("esimd_w", esimd_moe_weights_host_ == nullptr);
+    note("embed_ids", embed_host_ids_ == nullptr);
+    note("embed_rows", embed_host_rows_ == nullptr);
+    note("batch_w", batch_weights_dev_ == nullptr);
+    note("batch_slots_h", batch_slots_host_ == nullptr);
+    note("batch_slots_d", batch_slots_dev_ == nullptr);
+    note("e_off", expert_offsets_host_ == nullptr);
+    note("e_cnt", expert_counts_host_ == nullptr);
+    note("e_tiles", expert_tiles_host_ == nullptr);
+    note("e_curr", expert_curr_pos_host_ == nullptr);
+    note("e_eight", expert_eight_pos_host_ == nullptr);
+    note("e_quad", expert_quad_pos_host_ == nullptr);
+    note("e_pair", expert_pair_pos_host_ == nullptr);
+    note("e_single", expert_single_pos_host_ == nullptr);
+    note("em_tok_h", expert_map_token_host_ == nullptr);
+    note("em_rank_h", expert_map_rank_host_ == nullptr);
+    note("em_slot_h", expert_map_slot_host_ == nullptr);
+    note("em_tok_d", expert_map_token_dev_ == nullptr);
+    note("em_rank_d", expert_map_rank_dev_ == nullptr);
+    note("em_slot_d", expert_map_slot_dev_ == nullptr);
+    AILA_LOG_WARN("[LSNull] %s null=%d [%s]", where, n, s.c_str());
 }
 
 bool Qwen4ExpBnb4Backend::build_peer_nested_metadata(std::string* error_message) {
@@ -2060,7 +2112,7 @@ void Qwen4ExpBnb4Backend::WarmupPrefillKernels(Context& ctx) {
     // The prefill scratch is allocated lazily, well after load() returns, so the
     // capture has to happen here too: hand the now-populated per-shard scratch to
     // primary_scratch_ for the (thread_local) inference thread to bind.
-    bind_shard(0);
+    capture_primary_scratch();
 }
 
 void Qwen4ExpBnb4Backend::PrepareKvStagingBuffers(

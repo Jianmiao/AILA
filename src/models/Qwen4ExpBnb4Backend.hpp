@@ -986,6 +986,15 @@ private:
     bool no_free_pinned_ = false;
     void swap_shard_scratch();
     void bind_shard(int shard);
+    // Capture the live (loading-thread) values into primary_scratch_, and bind
+    // them back on a thread that never ran load(). Guarded by explicit flags
+    // instead of "is this pointer non-null": these buffers are allocated lazily,
+    // so a value probe can only ever tell the truth about one of the 27 fields.
+    void capture_primary_scratch();
+    void bind_primary_scratch();
+    void AuditNullScratch(const char* where);
+    bool primary_scratch_valid_ = false;
+    inline static thread_local bool scratch_bound_ = false;
     // Test-only override permits paired scheduling trials in one loaded model.
     int small_rows_resident_split_override_ = -1;
     bool expert_histogram_enabled_ = false;
