@@ -1401,3 +1401,36 @@ cap=131072 k1=65536` —— 流式开启、KV 池 65536 token、常驻池按槽�
 唯一出路是把两个 shard 放到两个线程上：主卡算 chunk k+1 的 L0–19 时，peer 线程算 chunk k 的
 L20–39。跨 chunk 的依赖只有 hidden 一条（KV/GDN/PLE 全部按位置寻址），双缓冲 ping-pong 即可。
 预估 `max(半程) + 最后一 chunk` ≈ 165–190s。
+### 21.15.3 去掉逐层 drain 后的实测：两半仍是相加，不是取大
+
+先把「每层一次 `lctx.synchronize()`」的 bring-up 探针关掉（`AILA_Q4E_LS_LAYER_SYNC`，默认 0），
+再把最后一个 chunk 之外的回搬省掉，然后逐 chunk 计时（`AILA_Q4E_LS_PIPE_STATS=1`，
+写 `C:\Aila\tmp\ls_pipe.txt`，因为 server 的日志泵在高负载下会丢行）。
+
+128K（prompt 127242，16 个 8192-token chunk，总 66.2s）：
+
+| chunk | primary_ms | peer_ms | total_ms |
+|---|---|---|---|
+| pos=0 | 1866.8 | 2491.0 | 4357.8 |
+| pos=32768 | 1615.3 | 2263.0 | 3878.3 |
+| pos=90112 | 1735.2 | 2475.3 | 4210.6 |
+| pos=122880 | 1383.3 | 1897.4 | 3280.6 |
+
+`total ≈ primary + peer`，**完全没有并起来**。原因不是队列没异步，而是 peer 半程内部每层都要
+把 top-k 路由 id 读回 host 去拼 expert DMA 列表（`router_host_ids_` 这条既有设计），
+CPU 在 peer 半程里逐层等地等 GPU1，于是 CPU 根本走不到下一个 chunk 的 L0–19 提交点。
+单线程无论怎么排队都做不到重叠——这就是为什么必须把两个 shard 放到两个线程上。
+
+另外量到一个次要结论：peer 半程比 primary 慢 35–40%（1.6s vs 2.3s），差在 peer 的 KV 常驻窗口
+落在 host USM、每层要 staging；这块可以单独优化，但即便追平也还是 `primary+peer` 相加。
+
+### 21.15.4 下一步：两线程 + per-shard 状态线程局部化（实施清单）
+
+1. `active_shard_` / `active_cache_` 与 `ShardScratch` 那 28 个指针、`xmx_scratch_`、
+   `gdn_chunk_scratch_` 全部改 `inline static thread_local`；`swap_shard_scratch()` 拆成
+   `bind_shard(s)`（TLS 空则从 `shard_store_[s]` 载入）与 `flush_shard()`（TLS 写回）。
+   注意持有 `Tensor` 的成员不能靠线程退出析构（会释放设备内存），必须 move 回 store。
+2. peer 线程常驻：请求进来时 `bind_shard(1)` 一次，之后只吃 `(host hidden 双缓冲槽, start_pos,
+   count)` 三元组，跑 L20–39；主线程跑 L0–19 并在 chunk 间 ping-pong 两个 pinned 槽。
+3. 最后一 chunk 仍走现有「整段跑完 + 回搬 + 采样头」路径，避免动 head 的语义。
+4. 验收顺序：4K 逐字一致 → 128K 探针 → 512K 计时。任何一步不对就回退到 `71e97ae`。
