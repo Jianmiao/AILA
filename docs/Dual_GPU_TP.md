@@ -1281,3 +1281,32 @@ Expert Cache=**8361MB → 5120 槽**。5120 = 20 层 × 256 专家，即层切�
 **验收口径修正**：`maxNew>1` 的"与单卡逐字一致"必须注明单卡的 KV 模式。
 按单卡默认（流式开）对拍，当前 128K/512K 仍不一致；按单卡关流式对拍，128K 已逐字一致。
 512K 单卡无法关流式（稠密 KV 需 >10GB），所以 512K 必须让层切真正走流式稀疏解码才对得上。
+
+### 21.14.7 抓到了：层切侧 KV 流的 host 段表只有 1 段
+
+把已有探针 `[LSDBG3]` 从 `cc-zc_ls128k8stream.err` 里拉出来（35 条，warm 请求即可见）：
+
+```
+[LSDBG3] L=3 pos=24 cached=25 blocks=6 topk=512 nslots=16384 slotTok=65536
+         segTok=16384 nseg=1 hcap=131072 rb=0,1,2,3,4,5
+```
+
+三个数放在一起是自相矛盾的：`host_capacity=131072`、`segment_tokens=16384`，那么
+段数必须是 `ceil(131072/16384)=8`；实际 `nseg=1`。也就是说层切会话里
+`KvHostSegments(Capacity())` 只暴露了**第一段 16384 个 token**。
+prefill 的流式写入和解码的 resolve 都按这张段表偏移取 host KV，
+凡是位置 ≥16384 的 KV 实际读写的是同一段内存的越界/错位内容 ——
+这正好解释"有效上下文退回很短一段、续写等于 4K/16K 上下文的输出"，
+也解释了为什么 prefill 末 token 仍然正确（尾部 token 落在最后写入的那一段里）。
+
+预算侧没问题：`KV Streaming: enabled=1 ... host_kv_mb=1300.0`，
+128K×20 层的完整 host KV 约 1.34GB，是够的。所以问题在
+`EnsureKvHostCapacity` / `KvHostSegments` 构造层切会话段表时的段数记账
+（`kv_host_total_segments` 与逐段 `Tensor::allocate_host` 的循环边界），
+不在容量、也不在 peer 内存可达性。
+
+下一步（单点可验证）：在 `Qwen4ExpSession.cpp` 的 `EnsureKvHostCapacity`
+打一行 `[KvSeg] L=.. total=.. allocated=.. segTok=.. cap=..`，跑 4K 层切一次
+即可看清是"总段数算成 1"还是"分配循环只跑了一次"；修好后 128K `maxNew 8`
+应当从 `The old clockmaker, who lived in` 变成与单卡流式一致的
+`The old clockmaker in the northern valley`。
