@@ -941,8 +941,8 @@ private:
     inline static thread_local int* esimd_moe_r2r_host_ = nullptr;
     inline static thread_local float* esimd_moe_weights_host_ = nullptr;
     // S1 Batched prefill MoE slot descriptors and weights (host pinned buffers and device mirrors).
-    ops::MoeExpertSlotDev* batch_slots_host_ = nullptr;
-    ops::MoeExpertSlotDev* batch_slots_dev_ = nullptr;
+    inline static thread_local ops::MoeExpertSlotDev* batch_slots_host_ = nullptr;
+    inline static thread_local ops::MoeExpertSlotDev* batch_slots_dev_ = nullptr;
     inline static thread_local float* batch_weights_dev_ = nullptr;
 
     // Phase S4, W4 & G3: Expert-major prefill bucket sort and mapping tables (host pinned and device mirrors).
@@ -960,7 +960,7 @@ private:
     inline static thread_local int* expert_map_rank_dev_ = nullptr;
     inline static thread_local ops::MoeExpertSlotDev* expert_map_slot_dev_ = nullptr;
     inline static thread_local ops::MoeExpertTile* expert_tiles_host_ = nullptr;
-    Tensor expert_tiles_dev_;
+    inline static thread_local Tensor expert_tiles_dev_;
     bool grouped_xmx_supported_ = false;
     int grouped_xmx_min_rows_override_ = -1; // test harness only; -1 uses cached environment
     // R1 expert-XMX path. The plan staging holds the per-chunk bases/tokens/
@@ -969,8 +969,8 @@ private:
     struct XmxPlanMember { int expert = 0; int offset = 0; int rows = 0; };
     std::vector<XmxPlanMember> xmx_members_;
     std::vector<unsigned char> xmx_plan_host_[2];
-    unsigned char* xmx_plan_pinned_[2] = {nullptr, nullptr};
-    unsigned char* xmx_plan_dev_[2] = {nullptr, nullptr};
+    inline static thread_local unsigned char* xmx_plan_pinned_[2] = {nullptr, nullptr};
+    inline static thread_local unsigned char* xmx_plan_dev_[2] = {nullptr, nullptr};
     int xmx_plan_bytes_ = 0;
     int xmx_plan_cursor_ = 0;
     bool xmx_route_bucketed_ = false;
@@ -979,7 +979,7 @@ private:
     int xmx_slots_off_ = 0;
     int xmx_bank_ = 0;
     bool prefill_expert_xmx_ = false;
-    ops::MoeExpertXmxScratch xmx_scratch_{};
+    inline static thread_local ops::MoeExpertXmxScratch xmx_scratch_{};
     // Layer split: every context-bound scratch allocation that
     // ensure_runtime_buffers_into() creates belongs to exactly one card, because
     // device USM (and pinned host USM used as a DMA source) is scoped to its

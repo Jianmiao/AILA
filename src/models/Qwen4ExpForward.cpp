@@ -2354,6 +2354,11 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
     active_cache_ = 1;
     swap_shard_scratch();
     ForwardImpl(*peer_ctx_, session, nullptr, count, false, opts);
+    // Same-thread mode: hand the scratch back so the next chunk's primary half
+    // starts from the primary pointers again.
+    active_shard_ = 0;
+    active_cache_ = 0;
+    swap_shard_scratch();
 }
 
 void Qwen4ExpBnb4Backend::bind_peer_scratch_copy() {
@@ -2386,6 +2391,12 @@ void Qwen4ExpBnb4Backend::bind_peer_scratch_copy() {
     expert_map_token_dev_ = p.expert_map_token_dev;
     expert_map_rank_dev_ = p.expert_map_rank_dev;
     expert_map_slot_dev_ = p.expert_map_slot_dev;
+    expert_tiles_dev_ = p.expert_tiles_dev;
+    for (int i = 0; i < 2; ++i) {
+        xmx_plan_pinned_[i] = p.xmx_plan_pinned[i];
+        xmx_plan_dev_[i] = p.xmx_plan_dev[i];
+    }
+    xmx_scratch_ = p.xmx_scratch;
     scratch_bound_ = true;
 }
 
