@@ -2307,7 +2307,16 @@ void Qwen4ExpBnb4Backend::forward_primary_half(
     opts.checkpoint_after = 0;
     opts.next_prefill_tokens = nullptr;
     opts.next_prefill_count = 0;
-    ForwardImpl(ctx, session, token_ids_device, count, false, opts);
+    try {
+        ForwardImpl(ctx, session, token_ids_device, count, false, opts);
+    } catch (const std::exception& e) {
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+            std::fprintf(f, "primary_half FAILED count=%d split=%d: %s\n", count,
+                         layer_split_at_, e.what());
+            std::fclose(f);
+        }
+        throw;
+    }
 }
 
 Tensor& Qwen4ExpBnb4Backend::forward_primary_half_logits(
@@ -2353,7 +2362,18 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
     active_shard_ = 1;
     active_cache_ = 1;
     swap_shard_scratch();
-    ForwardImpl(*peer_ctx_, session, nullptr, count, false, opts);
+    try {
+        ForwardImpl(*peer_ctx_, session, nullptr, count, false, opts);
+    } catch (const std::exception& e) {
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+            std::fprintf(f, "peer_half FAILED inline pos=%d count=%d: %s\n", pos, count, e.what());
+            std::fclose(f);
+        }
+        active_shard_ = 0;
+        active_cache_ = 0;
+        swap_shard_scratch();
+        throw;
+    }
     // Same-thread mode: hand the scratch back so the next chunk's primary half
     // starts from the primary pointers again.
     active_shard_ = 0;
