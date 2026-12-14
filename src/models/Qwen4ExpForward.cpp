@@ -704,8 +704,19 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     // already opened, so it must not grow the KV host mirror (the primary did)
     // and it must not advance the session length.
     const int ls_phase = options.ls_phase;
+    static const bool s_ls_trace = aila::env::read_flag("AILA_Q4E_LS_TRACE", false);
+    auto ls_trace = [&](const char* tag) {
+        if (!s_ls_trace) return;
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+            std::fprintf(f, "trace %s phase=%d count=%d\n", tag, ls_phase, count);
+            std::fclose(f);
+        }
+    };
+    ls_trace("entry");
     if (ls_phase != 2) session.EnsureKvHostCapacity(ctx, session.CurrentLength() + count);
+    ls_trace("after_kv");
     ValidateGdnHeadPath(session, count);
+    ls_trace("after_gdn");
     if (count == 1 && session.graph_gdn_state_enabled_) {
         int linear_rows = 0;
         int device_authority_rows = 0;
@@ -749,6 +760,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     // taken while the canonical still holds a value; after that the members on
     // this thread own them.
     bind_primary_scratch();
+    ls_trace("after_bind");
     AuditNullScratch("forward-entry");
     // Two-stage pipeline accounting. ls_primary_ms is the wall time this chunk
     // needed for the primary half plus the handoff copy; everything after it on
@@ -1124,6 +1136,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     // tail, so a single token past the 2,051-token dense budget no longer needs
     // the deferred CPU join drained at every full-attention layer boundary.
     static const bool s_qsa_block_native = aila::env::read_flag("AILA_QSA_BLOCK_NATIVE", true);
+    ls_trace("pre_loop");
 
     // 2. 48 Transformer Layers
     static const bool s_peer_exec = aila::env::read_int_raw("AILA_Q4E_PEER_EXEC", 1) != 0;
@@ -1136,6 +1149,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         const auto ls_layer_t0 = std::chrono::steady_clock::now();
         auto& layer = layers_[L];
         auto& cache = session.layerCaches_[L];
+        ls_trace("loop_iter");
         // Layer split: hand the running activation to the peer device once.
         // Pipeline stages do the handoff outside the loop (stage 1) or inherit an
         // already staged activation (stage 2), so the in-line path stays default.
