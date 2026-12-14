@@ -1162,6 +1162,9 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
 void Qwen4ExpBnb4Backend::RunAttentionWindow(
     Context& ctx, Session& session, int layer, int count, int start_pos,
     StateSnapshot* interior, int checkpoint_after, bool allowQ8) {
+    // Ablation: skip the whole attention stage (delta = its real wall cost).
+    static const int s_ablate_stage = aila::env::read_int("AILA_Q4E_ABLATE_STAGE", 0);
+    if (s_ablate_stage & 1) return;
     if (prefill_attention_tile_ == 0 || count <= prefill_attention_tile_) {
         RunAttentionLayerTile(ctx, session, layer, buf().x, buf().y,
                               count, start_pos, interior, checkpoint_after, allowQ8);

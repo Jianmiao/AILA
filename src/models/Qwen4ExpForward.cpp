@@ -40,8 +40,29 @@ using namespace aila::q4e_detail;
 
 namespace {
 
-void ls_mark_file(const char* tag, int L) {
-    static const bool on = aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false);
+// Intra-layer segment timer. Each call drains the shard queue and writes the
+// segment length (delta since the previous call for this layer) to a side file,
+// so the numbers are honest wall time rather than queue backlog estimates.
+void ls_seg_wait(Context& c, int L, const char* tag,
+                 const std::chrono::steady_clock::time_point& t0) {
+    static const bool on = aila::env::read_flag("AILA_Q4E_LS_SEG_TIME", false);
+    if (!on) return;
+    static thread_local double last_ms = 0.0;
+    static thread_local int last_L = -1;
+    if (last_L != L) { last_ms = 0.0; last_L = L; }
+    c.synchronize();
+    const double total_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - t0).count();
+    FILE* f = nullptr;
+    if (fopen_s(&f, "C:\\Aila\\tmp\\ls_seg.txt", "a") == 0 && f != nullptr) {
+        std::fprintf(f, "L=%d %s=%.1f total=%.1f\n", L, tag, total_ms - last_ms, total_ms);
+        std::fflush(f);
+        std::fclose(f);
+    }
+    last_ms = total_ms;
+}
+
+void ls_mark_file(const char* tag, int L) {    static const bool on = aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false);
     if (!on) return;
     FILE* f = nullptr;
     if (fopen_s(&f, "C:\\Aila\\tmp\\lsmark.txt", "a") == 0 && f != nullptr) {
@@ -1105,6 +1126,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     const int ls_layer_end =
         options.layer_end > 0 ? options.layer_end : cfg_.num_hidden_layers;
     for (int L = ls_layer_begin; L < ls_layer_end; ++L) {
+        const auto ls_layer_t0 = std::chrono::steady_clock::now();
         auto& layer = layers_[L];
         auto& cache = session.layerCaches_[L];
         // Layer split: hand the running activation to the peer device once.
@@ -1257,6 +1279,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         // Attention tiles advance this layer's state before routing the whole window.
         if (layer_split_at_ > 0) AILA_LOG_INFO("[LSB3] L=%d pre-attn", L);
         RunAttentionWindow(lctx, session, L, count, start_pos, interior, checkpoint_after, !is_prefill);
+        ls_seg_wait(lctx, L, "attn", ls_layer_t0);
         if (layer_split_at_ > 0) AILA_LOG_INFO("[LSB3] L=%d post-attn", L);
         ls_mark_file("m_attn", L);
         if (ls_probe_layer) {
@@ -1639,6 +1662,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             }
         }
         stage(kStageRouter);
+        ls_seg_wait(lctx, L, "route", ls_layer_t0);
         if (expert_cache().IsAllocated()) {
             const uint64_t misses_before_moe = static_cast<uint64_t>(expert_cache().Stats().cache_misses);
             if (count > 4) {
@@ -1663,6 +1687,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                 }
                 RunAdaptivePrefill(lctx, L, s_fuse_shared, count);
                 ls_mark_file("m_exp_end", L);
+                ls_seg_wait(lctx, L, "exp", ls_layer_t0);
             } else {
                 ls_mark_file("m_resident_begin", L);
                 RunResidentDecode(lctx, L, s_fuse_shared, count, options.decode_verification);
@@ -1738,6 +1763,18 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             if (s_ls_layer_sync) {
                 ls_mark_file("pre_layer_sync", L);
                 lctx.synchronize();
+                ls_seg_wait(lctx, L, "tail", ls_layer_t0);
+                // Honest per-layer wall: sync at every layer boundary means the
+                // delta is this layer's own cost, not queue backlog.
+                const double ms = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - ls_layer_t0).count();
+                FILE* lf = nullptr;
+                if (fopen_s(&lf, "C:\\Aila\\tmp\\ls_layer.txt", "a") == 0 && lf != nullptr) {
+                    std::fprintf(lf, "count=%d start=%d shard=%d L=%d ms=%.1f\n",
+                                 count, start_pos, active_shard_, L, ms);
+                    std::fflush(lf);
+                    std::fclose(lf);
+                }
                 ls_mark_file("post_layer_sync", L);
                 AILA_LOG_INFO("[LayerSplit] L=%d shard=%d count=%d ok", L, active_shard_, count);
             }

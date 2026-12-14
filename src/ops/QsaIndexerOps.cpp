@@ -2809,6 +2809,17 @@ void qsa_compute_block_scores_compressed_batched(
     int compress_ratio,
     int start_pos) {
     if (query_count <= 0 || max_complete_blocks <= 0) return;
+    // Ablation: zero the score tile instead of computing it. Select/attention
+    // still run on valid geometry, so the wall-clock delta is exactly this
+    // stage's cost. Default off; output is meaningless while it is on.
+    static const bool s_ablate_scores =
+        aila::env::read_flag("AILA_Q4E_ABLATE_QSA_SCORES", false);
+    if (s_ablate_scores) {
+        const size_t bytes = static_cast<size_t>(query_count) *
+            static_cast<size_t>(max_complete_blocks) * sizeof(float);
+        ctx.queue().memset(scores_out.data(), 0, bytes);
+        return;
+    }
     const bf16* q_ptr = q.data_as<bf16>();
     const bf16* comp_k_ptr = compressed_k.data_as<bf16>();
     float* scores_ptr = scores_out.data_as<float>();

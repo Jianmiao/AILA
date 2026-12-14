@@ -903,6 +903,9 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
     int route_base, int token_base, const int* use_counts,
     const bf16* x_base, bf16* moe_h_base, float* down_acc_base,
     sycl::event* staging_consumer_out) {
+    // Ablation: skip the grouped-expert stage (delta = its real wall cost).
+    static const int s_ablate_stage = aila::env::read_int("AILA_Q4E_ABLATE_STAGE", 0);
+    if (s_ablate_stage & 2) return sycl::event{};
     const int top_k = cfg_.num_experts_per_tok;
     const int* uses = use_counts ? use_counts : prefill_expert_uses_.data();
     const bf16* x_dev = x_base ? x_base : buf().x.data_as<bf16>();
