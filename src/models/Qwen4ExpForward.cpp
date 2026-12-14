@@ -2381,16 +2381,21 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
                          peer_ctx_->current_allocated_bytes() / double(1ULL << 20), e.what());
             std::fclose(f);
         }
-        active_shard_ = 0;
-        active_cache_ = 0;
-        swap_shard_scratch();
+        if (opts.ls_phase == 2) {
+            active_shard_ = 0;
+            active_cache_ = 0;
+            swap_shard_scratch();
+        }
         throw;
     }
     // Same-thread mode: hand the scratch back so the next chunk's primary half
-    // starts from the primary pointers again.
-    active_shard_ = 0;
-    active_cache_ = 0;
-    swap_shard_scratch();
+    // starts from the primary pointers again. Phase-0 slices already restore it
+    // themselves inside ForwardImpl, so only do it for real phase-2 calls.
+    if (opts.ls_phase == 2) {
+        active_shard_ = 0;
+        active_cache_ = 0;
+        swap_shard_scratch();
+    }
 }
 
 void Qwen4ExpBnb4Backend::bind_peer_scratch_copy() {
