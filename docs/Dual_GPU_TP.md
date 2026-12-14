@@ -1720,3 +1720,97 @@ cmake --build C:\Aila\src\build-server --target AilaServer
 另注：`cmake --build` 不带 `--target` 会把测试目标一起编，而
 `tests/models/Qwen4ExpToleranceTests.cpp` 引用了已改名的 `buf_`，会以编译错误
 中断整个构建。日常重建一律带 `--target AilaWorker` / `--target AilaServer`。
+
+## 21.17 两段式流水线接进真实路径（2026-12-14 晚）
+
+### 21.17.1 服务端 prefill 到底走哪条路
+
+结论（用探针实证，不再靠推断）：worker 的 HTTP 请求经
+`SessionState::Execute` -> `Model<Backend>::ForwardPrefill` ->
+`ForwardImpl(tokenIds, sampling, captureLogits, prefillRemaining, nextTokens, nextCount, ...)`
+（`src/inference/Model.cpp`）。`InferenceEngine::forward_prompt_tokens`
+（`src/engine/EngineGeneration.cpp`）在服务端路径上**从不被调用**，
+`EngineGeneration.cpp:163` 那段两段式驱动属于死代码。
+
+两个探针决定这件事：
+
+- `EngineGeneration.cpp` 里的一次性 `ls_diag.txt` 探针从未落盘 -> 该函数没被调用。
+- `Model.cpp` 里的 `ls_diag2.txt` 探针逐次记录到的调用形态：
+  4K 请求只有 `tokens=2441 pre=1 ts=0` 一条（末块被拆成 prefix + last），
+  64K 请求是 `8192/pre=55450`、`8192/pre=47258`、...、`6297/pre=1` 共 8 条，
+  与 `AILA_Q35_PREFILL_CHUNK`（server 用 `--prefill-chunk-size` 强制写入，
+  默认 8192）一致。也就是说分块在 `src/inference/Request.cpp:315` 就完成了，
+  每块一次 `Execute`，非末块 `sampling == nullptr`、`captureLogits == false`。
+
+### 21.17.2 驱动已经落在真实路径上
+
+`Model.cpp` 的 Qwen4Exp 分支现在是：
+
+```
+ls_pipe = prefillRemaining > 0 && !options.need_logits && !forceSnapshot &&
+          !sampling && tokenIds.size() > 1 && q4e.pipeline_prefill_enabled();
+if (ls_pipe) { forward_primary_half_logits(...); forward_peer_half(...); }
+else         { Forward(...); }
+```
+
+踩到的真坑：`ForwardOptions::snapshot_policy` 的默认值是
+`SnapshotPolicy::ReusablePrefix`，第一版条件里排除了它，于是一直短路，
+`pipeline_prefill_enabled()` 根本没被调用（这也是 `ls_diag.txt` 长期不出现的原因）。
+去掉这一条后 `pipeline_probe mode=1|2 peer_exec=1 split=24 peer_ctx=1 enabled=1`
+立即落盘，`peer_half` 也随之被调用。
+
+另注：4K 请求**不会**走流水线——末块的 prefix 拆分调用带 `forceSnapshot=true`
+（`Model.cpp:974`），被 `!forceSnapshot` 挡掉，属预期。
+
+### 21.17.3 新暴露的硬问题：peer 半程单独执行会炸
+
+`AILA_Q4E_LS_PIPE=1`（同线程两段式）在 64K 请求上：
+
+```
+peer_half mode=1 pos=0 count=8192 -> level_zero backend failed with error: 39 (OUT_OF_DEVICE_MEMORY)
+peerMB 7690.4 -> 7694.4
+```
+
+peer 卡当时占用 7.7GB / 15.9GB，只多分配了 4MB 就报 39，说明**不是真的显存不足**，
+而是 peer 侧提交的内核摸到了无效/未就绪的指针（与 mode=2 早期
+`NULL pointer argument in memory copy` 同源）。把 chunk 压到 2048 也一样，
+所以与行数无关；`ls_alloc.txt`（`Context::allocate` 里 >64MB 的设备分配探针）
+显示失败前没有大分配请求。
+
+`AILA_Q4E_LS_PIPE=2`（peer 独立线程）在补全 per-thread scratch 后，
+NULL memcpy 消失，但下一块的主卡半程立刻失败：
+`primary_half FAILED count=4096: Cold expert is missing its RAM owner`
+——peer 线程与主线程并发跑时，共享的宿主侧执行器状态（`expert_executor_` 及其
+`deferred_cpu_join_pending_/merge_event_`、planner 缓冲）被两边同时改写，
+主卡的专家 id 变成 peer 的映射，`arena.GetExpertPointer()` 于是返回空。
+
+结论：**两段式不是"驱动没接上"的问题，而是"peer 半程需要一套独立的宿主侧执行器"**。
+单线程同步跑（mode=1）也会撞同一堵墙，因为主卡半程的异步提交仍在飞。
+
+### 21.17.4 这一轮的 per-thread 化改动（默认路径零影响，已实测）
+
+- `batch_slots_host_` / `batch_slots_dev_` / `expert_tiles_dev_` / `xmx_plan_pinned_` /
+  `xmx_plan_dev_` / `xmx_scratch_` 全部改为 `inline static thread_local`；
+  `capture_primary_scratch()` 把它们纳入 `primary_scratch_`
+  （`expert_tiles_dev_` 用 `std::move` 交出所有权），`bind_primary_scratch()` /
+  `bind_peer_scratch_copy()` 再用 `Tensor::view` 绑成非拥有别名——`Tensor` 是
+  move-only，不能拷贝。
+- 同线程两段式（mode=1）在 peer 半程结束后把 shard scratch 换回主卡
+  （`ls_phase == 2` 时），避免下一块主卡半程拿着 peer 指针跑。
+- `AILA_Q4E_LS_PIPE=3`：把 peer 切片当普通 phase-0 切片跑的诊断档，用于区分
+  "phase-2 语义"与"peer 设备本身"的问题；它会在 `ForwardImpl` 尾部再换一次
+  scratch，因此只有诊断价值。
+
+回归实测（`AILA_Q4E_LAYER_SPLIT=24`、`CPU_OVERLAP=0`、`AILA_Q4E_LS_PIPE=0`）：
+4K/2442 = **3.06s** 输出 `The`；64K/63642 = **30.50s** 输出 `The`；
+`ls_pipe.txt` 逐块账本正常（`pos=57344 count=6297 primary 1937.9ms / peer 1922.8ms`）。
+默认关、单卡/TP 路径不受影响。
+
+### 21.17.5 下一步要做的（按优先级）
+
+1. 把 `expert_executor_` 变成按 shard 的两份（`expert_executor_for(shard)`），
+   连带 `deferred_cpu_join_pending_` / `merge_event_` / `active_cache_`；
+   这是让 peer 半程能独立跑的前提，也是 99 处引用的一次机械替换。
+2. peer 半程独立跑通后，再谈重叠：两个 kernel 流已实测可并发
+   （`MT_PROBE=2`：serial 112.4ms / parallel 72.2ms / 1.56x）。
+3. 之后才是 512K 计时（当前 342.15s，目标 <=200s）。
