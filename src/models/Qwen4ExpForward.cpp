@@ -2004,7 +2004,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     if (!options.decode_verification && !is_prefill && count > 1 && count <= 4) {
         CommitStreamedIndexerTail(ctx, session, start_pos, start_pos + count);
     }
-    if (moe_compact_tile_ && count > 4) {
+    if (moe_compact_tile_ && count > 4 && ls_phase != 2) {
         int invalid=0;ctx.memcpy_d2h(&invalid,buf().moe_compact_invalid.data(),sizeof(invalid));
         if(invalid)throw std::runtime_error("Compact MoE Q36 contribution is nonfinite or exceeds 2^20; window not committed");
     }
@@ -2318,6 +2318,7 @@ void Qwen4ExpBnb4Backend::forward_primary_half(
     opts.layer_end = layer_split_at_;
     opts.need_logits = false;
     opts.capture_snapshot = false;
+    opts.snapshot_policy = SnapshotPolicy::None;
     opts.checkpoint_after = 0;
     opts.next_prefill_tokens = nullptr;
     opts.next_prefill_count = 0;
@@ -2375,6 +2376,7 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
     opts.capture_snapshot = false;
     opts.checkpoint_after = 0;
     opts.prefill_remaining = 1;
+    opts.snapshot_policy = SnapshotPolicy::None;
     opts.next_prefill_tokens = nullptr;
     opts.next_prefill_count = 0;
     active_shard_ = 1;
