@@ -25,6 +25,10 @@ struct ForwardOptions {
     // input ids on the host, so a backend that gathers embedding rows from a
     // host mmap never has to read them back from the device.
     const int* host_token_ids = nullptr;
+    // Layer split: a slice may drive only one shard's layer range. Both zero
+    // means "whole stack" (default, single-card and TP untouched).
+    int layer_begin = 0;
+    int layer_end = 0;
 };
 
 class IModelBackend {

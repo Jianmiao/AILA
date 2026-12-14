@@ -1101,7 +1101,10 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     static const bool s_peer_exec = aila::env::read_int_raw("AILA_Q4E_PEER_EXEC", 1) != 0;
     const bool layer_split_live = layer_split_at_ > 0 && peer_ctx_ != nullptr && s_peer_exec;
     AuditNullScratch("pre-layer");
-    for (int L = 0; L < cfg_.num_hidden_layers; ++L) {
+    const int ls_layer_begin = options.layer_begin;
+    const int ls_layer_end =
+        options.layer_end > 0 ? options.layer_end : cfg_.num_hidden_layers;
+    for (int L = ls_layer_begin; L < ls_layer_end; ++L) {
         auto& layer = layers_[L];
         auto& cache = session.layerCaches_[L];
         // Layer split: hand the running activation to the peer device once.
