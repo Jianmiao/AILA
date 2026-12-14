@@ -164,6 +164,8 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "Serialize and time the QSA prefill stages (kv stage / score / select / attn).", ""},
         {"AILA_QSA_SELECTOR", "Qwen3.8-Flash-Next", "int", "",
          "Force the QSA block selector mode (0 generic, 2/3/4 radix variants).", ""},
+        {"AILA_Q4E_MT_PROBE", "Qwen3.8-Flash-Next", "int", "0",
+         "Measure empty-kernel submit throughput on one queue vs two threads/two queues at load.", ""},
         {"AILA_QSA_SCORES_DNNL", "Qwen3.8-Flash-Next", "bool", "1",
          "Compute QSA indexer block scores with oneDNN bf16 matmul instead of the MQ SIMD kernel.", ""},
         {"AILA_QSA_SCORES_MQ", "Qwen3.8-Flash-Next", "bool", "0",

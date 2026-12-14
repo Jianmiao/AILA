@@ -101,6 +101,39 @@ bool InferenceEngine::init(const std::string& model_dir, int max_seq_len,
             }
         }
 
+        // Submit-throughput probe. Layer-split's host budget is dominated by
+        // per-submit cost (~11us on this driver), so the question "do two host
+        // threads on two in-order queues actually scale" decides whether the
+        // shard-thread design can pay off at all. Off by default.
+        if (tp_group_ && aila::env::read_int_raw("AILA_Q4E_MT_PROBE", 0) != 0) {
+            constexpr int kN = 2000;
+            const auto probe = [&](int threads) {
+                const auto t0 = std::chrono::steady_clock::now();
+                const auto worker = [&](int slot) {
+                    sycl::queue q(ctx_->device(), sycl::property::queue::in_order());
+                    sycl::buffer<int> sink(1);
+                    for (int i = 0; i < kN / threads; ++i) {
+                        q.submit([&](sycl::handler& cgh) {
+                            auto acc = sink.get_access<sycl::access::mode::write>(cgh);
+                            cgh.single_task([=]() { acc[0] = i + slot; });
+                        });
+                    }
+                    q.wait_and_throw();
+                };
+                std::vector<std::thread> extra;
+                for (int i = 1; i < threads; ++i) extra.emplace_back(worker, i);
+                worker(0);
+                for (auto& t : extra) t.join();
+                return std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - t0).count();
+            };
+            const double one = probe(1);
+            const double two = probe(2);
+            AILA_LOG_INFO("[MTProbe] %d empty submits: 1 thread/1 queue %.1fms (%.1fus each), "
+                          "2 threads/2 queues %.1fms (%.1fus each), speedup %.2fx",
+                          kN, one, one * 1000.0 / kN, two, two * 1000.0 / kN, one / two);
+        }
+
         // Detection models are self-contained and intentionally do not initialize
         // tokenizer, generation backend, KV cache, or token warmup state.
         {

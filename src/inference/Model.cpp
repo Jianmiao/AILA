@@ -142,6 +142,42 @@ struct DeviceState {
                       TpGroup::describe_device(tp_plan->devices[0]).c_str(),
                       TpGroup::describe_device(tp_plan->devices[1]).c_str(),
                       tp_group->chunk_bytes() >> 20);
+        // Submit-throughput probe: layer-split's host budget is ~11us per
+        // in-order submit, so "do two host threads on two queues scale" decides
+        // whether threading can pay off. Off by default.
+        if (aila::env::read_int_raw("AILA_Q4E_MT_PROBE", 0) != 0) {
+            constexpr int kN = 2000;
+            const auto probe = [&](int threads, bool cross_device) {
+                const auto t0 = std::chrono::steady_clock::now();
+                const auto worker = [&](int slot) {
+                    sycl::device dev = (cross_device && slot == 1 && tp_peer)
+                        ? tp_peer->device() : context.device();
+                    sycl::queue q(dev, sycl::property::queue::in_order());
+                    sycl::buffer<int> sink(1);
+                    for (int i = 0; i < kN / threads; ++i) {
+                        q.submit([&](sycl::handler& cgh) {
+                            auto acc = sink.get_access<sycl::access::mode::write>(cgh);
+                            cgh.single_task([=]() { acc[0] = i + slot; });
+                        });
+                    }
+                    q.wait_and_throw();
+                };
+                std::vector<std::thread> extra;
+                for (int i = 1; i < threads; ++i) extra.emplace_back(worker, i);
+                worker(0);
+                for (auto& t : extra) t.join();
+                return std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - t0).count();
+            };
+            const double one = probe(1, false);
+            const double two = probe(2, false);
+            const double two_dev = probe(2, true);
+            AILA_LOG_INFO("[MTProbe] %d empty submits: 1 thread/1 queue %.1fms (%.1fus each), "
+                          "2 threads/2 queues same device %.1fms (%.1fus each) %.2fx, "
+                          "2 threads/2 devices %.1fms (%.1fus each) %.2fx",
+                          kN, one, one * 1000.0 / kN, two, two * 1000.0 / kN, one / two,
+                          two_dev, two_dev * 1000.0 / kN, one / two_dev);
+        }
         {
             // 双卡中转是后续所有 TP 路径的地基，开机即验一次（4KB + 20MB，约几十毫秒）。
             const auto tp_start = std::chrono::steady_clock::now();
