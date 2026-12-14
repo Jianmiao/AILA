@@ -1532,7 +1532,16 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             if (L == 0 && expert_cache().HasPendingSwaps()) {
                 expert_cache().CompletePendingSwaps();
             }
+            static const bool s_peer_sync = aila::env::read_flag("AILA_Q4E_LS_PEER_SYNC", false);
+            if (s_peer_sync && active_shard_ == 1) {
+                AILA_LOG_INFO("[LSPeer] L=%d route submitted, draining", L);
+                lctx.queue().wait_and_throw();
+                AILA_LOG_INFO("[LSPeer] L=%d route drained ok", L);
+            }
             actual_route_event.wait_and_throw();
+            if (s_peer_sync && active_shard_ == 1) {
+                AILA_LOG_INFO("[LSPeer] L=%d route event ok", L);
+            }
             if (fused_x_stagein) {
                 expert_executor().MarkComputeQueueSyncedAfterRoute();
             }
@@ -1621,13 +1630,18 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         } else {
             ls_mark_file("m_sh_gate_in", L);
             ls_mark_fmt(L, "shstate", (const void*)&lctx, (const void*)buf().x.data(), active_shard_);
+            static const bool s_peer_sync_sh = aila::env::read_flag("AILA_Q4E_LS_PEER_SYNC", false);
+            const bool peer_sync_sh = s_peer_sync_sh && active_shard_ == 1;
             project_prefill(layer.shared_gate_up_proj, buf().x, buf().shared_gate_up_buf, lctx);
             ls_sync_pt(lctx, "s_sh_gateUP", L);
+            if (peer_sync_sh) { lctx.queue().wait_and_throw(); AILA_LOG_INFO("[LSPeer] L=%d shared gate/up ok", L); }
             ops::moe_silu_gate_up_mul_flat(lctx, static_cast<const bf16*>(buf().shared_gate_up_buf.data()),
                                            static_cast<bf16*>(buf().shared_inter_buf.data()), count, cfg_.shared_expert_intermediate_size);
             ls_sync_pt(lctx, "s_sh_silu", L);
+            if (peer_sync_sh) { lctx.queue().wait_and_throw(); AILA_LOG_INFO("[LSPeer] L=%d shared silu ok", L); }
             project_prefill(layer.shared_down_proj, buf().shared_inter_buf, buf().shared_out_buf, lctx);
             ls_sync_pt(lctx, "s_sh_down", L);
+            if (peer_sync_sh) { lctx.queue().wait_and_throw(); AILA_LOG_INFO("[LSPeer] L=%d shared down ok", L); }
         }
         } catch (const std::exception& ls_ex) {
             ls_mark_file((std::string("EXC_shared:") + ls_ex.what()).c_str(), L);

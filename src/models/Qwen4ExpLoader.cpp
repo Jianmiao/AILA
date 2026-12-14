@@ -1557,8 +1557,14 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
     // bufs_[1]. The in-line swap dance below would swap peer against peer and
     // then grow the PRIMARY capacity counters, so take the direct path instead.
     if (ls_thread_mode_ && active_shard_ == 1) {
+        // The peer must not free the pinned host block here: those pointers are
+        // also the canonical copies other threads bind from, and the free path
+        // would run against the primary context.
+        scratch_free_suppressed_ = true;
+        peer_alloc_mask_ = 15;
         ensure_runtime_buffers_into(ctx, buf(), peer_runtime_seq_capacity_,
                                     peer_runtime_generation_, seq_len);
+        scratch_free_suppressed_ = false;
         return;
     }
     if (peer_bufs && !ls_thread_mode_) {

@@ -972,13 +972,16 @@ private:
     std::vector<unsigned char> xmx_plan_host_[2];
     inline static thread_local unsigned char* xmx_plan_pinned_[2] = {nullptr, nullptr};
     inline static thread_local unsigned char* xmx_plan_dev_[2] = {nullptr, nullptr};
+    // Per-dispatch plan bookkeeping: the peer shard writes its plan buffer from
+    // its own thread, so a shared cursor/offsets let the two threads overwrite
+    // each other's plan slots.
     int xmx_plan_bytes_ = 0;
-    int xmx_plan_cursor_ = 0;
+    inline static thread_local int xmx_plan_cursor_ = 0;
     bool xmx_route_bucketed_ = false;
     int xmx_tokens_off_ = 0;
     int xmx_ranks_off_ = 0;
     int xmx_slots_off_ = 0;
-    int xmx_bank_ = 0;
+    inline static thread_local int xmx_bank_ = 0;
     bool prefill_expert_xmx_ = false;
     inline static thread_local ops::MoeExpertXmxScratch xmx_scratch_{};
     // Layer split: every context-bound scratch allocation that
