@@ -2368,6 +2368,18 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
     swap_shard_scratch();
     const double peer_mb0 = peer_ctx_->current_allocated_bytes() / double(1ULL << 20);
     try {
+        peer_ctx_->synchronize();
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+            std::fprintf(f, "peer pre-sync ok pos=%d count=%d\n", pos, count);
+            std::fclose(f);
+        }
+    } catch (const std::exception& e) {
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+            std::fprintf(f, "peer pre-sync FAILED pos=%d count=%d: %s\n", pos, count, e.what());
+            std::fclose(f);
+        }
+    }
+    try {
         ForwardImpl(*peer_ctx_, session, nullptr, count, false, opts);
         if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
             std::fprintf(f, "peer_half ok pos=%d count=%d peerMB %.1f->%.1f\n", pos, count,
