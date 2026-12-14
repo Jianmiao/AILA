@@ -29,6 +29,12 @@ struct ForwardOptions {
     // means "whole stack" (default, single-card and TP untouched).
     int layer_begin = 0;
     int layer_end = 0;
+    // Layer split pipeline stages. Zero keeps the in-line handoff (default).
+    // 1 = primary half only: run layer_begin..layer_end, publish hidden4 into
+    //     the peer slot, never touch the peer. 2 = peer half only: no embedding,
+    //     no session length update, start position comes from ls_pos.
+    int ls_phase = 0;
+    int ls_pos = -1;
 };
 
 class IModelBackend {

@@ -1652,3 +1652,71 @@ host 侧工作量本身撑满了单核。
 2. peer 线程需要自己的一套 per-shard 状态（`swap_shard_scratch()` 当前是"全局对调"，
    双线程下必须改成每个 shard 各自持有，不能靠 swap 切换）。
 3. 验收口径不变：4K/64K/512K 三档逐字一致 + 512K ≤200s + 开关默认关。
+
+### 21.16 512K 账本闭合与流水线设计（2026-12-14）
+
+#### 21.16.1 逐块账本：两半等长，且零重叠
+
+`AILA_Q4E_LS_PIPE_STATS=1` 落盘的 `tmp/ls_pipe.txt`（24/16 层，512K/511242，
+73 条记录 = 62 个满块 + 1 个尾块 + 10 个解码步）全量求和：
+
+| 项 | 秒 |
+| --- | --- |
+| primary 半（L0-23） | 173.6 |
+| peer 半（L24-39） | 177.1 |
+| 逐块 total 合计 | 350.7 |
+
+实测墙钟 342.15s，与 total 合计同量级（差额来自 handoff 的目标侧未排空）。
+两半差 3.5s，说明 24/16 这个平衡点已经把 40 层切得很匀；而
+`total ≈ primary + peer` 说明两半在主机上严格排队。**结论：层切的全部成本就是
+两半的串行和，没有任何隐藏的巨型固定开销可以挤。**
+
+因此唯一能到 ≤200s 的口子是把两半摊到两个核上：理想墙钟 ≈ max(173.6,177.1)
+≈ 175-185s，正好落在验收线内。任何单侧微调（peer 路由 aurex ~18s、full 层
+注意力核并行度）都只是零头，不能单独达标。
+
+#### 21.16.2 选定的流水结构：单槽 handoff + 块末接管
+
+- **不需要双缓冲**。peer 半（1.86s）与 primary 半（1.87s）等长，接管点放在
+  块末即可：primary(k+1) 要写 peer 槽时，peer(k) 恰好跑完，稳态等待≈0，
+  且天然自平衡（peer 慢一点就自动压一下主线程，不会越积越多）。
+- **最后一块不做流水**，直接走现有的内联路径当正确性锚点，省掉
+  "peer 回搬 + mixer + LM head 要在主线程单独成阶段"的改造。
+- per-shard 专家缓存已是 `adaptive_caches_[active_cache_]`，无需改动。
+
+#### 21.16.3 双线程仍需复制的共享状态
+
+`active_shard_`、27 个 per-shard 指针、`ShardScratch` 都是 `thread_local`，
+已经为双线程铺好路；真正还会竞争的只剩四组：
+
+| 成员 | 位置 | 说明 |
+| --- | --- | --- |
+| `expert_executor_` | `Qwen4ExpBnb4Backend.hpp:762` | 99 处引用，含 per-call 的 event/cold ranks |
+| `pending_mlp` | `Qwen4ExpBnb4Backend.hpp:699` | 延迟 MLP 残差 |
+| `resident_down_cur_` / `resident_weights_cur_` | `:797-800` | 当前驻留权重指针 |
+| `deferred_cpu_join_pending_` / `deferred_cpu_merge_event_` | `:781-782` | 延迟 CPU join |
+
+注意 `active_cache_`（`:766`）是普通 int，不是 thread_local，双线程下要一并改。
+
+#### 21.16.4 构建身份：真正的坑在 server 侧缓存变量
+
+worker 的 build id 由 CMake 在 configure 时从 `git rev-parse HEAD` 生成
+（`CMakeLists.txt:114`），而 **server 的期望值来自它自己的缓存变量
+`AILA_WORKER_BUILD_ID`**（`build-server/CMakeCache.txt`），不是同一个来源。
+所以"只重编 worker"必然握手失败（`identity/path isolation mismatch`）。
+
+正确做法：
+
+```
+cmake -S C:\Aila\src\tools\server -B C:\Aila\src\build-server `
+      -DAILA_WORKER_BUILD_ID=aila-0.4.0-abi1-<当前 HEAD 40 位>
+cmake --build C:\Aila\src\build --target AilaWorker
+cmake --build C:\Aila\src\build-server --target AilaServer
+```
+
+`build-server` 的源目录是 `src/tools/server`，不是 `src`——用错会直接报
+"does not match the source used to generate cache"。
+
+另注：`cmake --build` 不带 `--target` 会把测试目标一起编，而
+`tests/models/Qwen4ExpToleranceTests.cpp` 引用了已改名的 `buf_`，会以编译错误
+中断整个构建。日常重建一律带 `--target AilaWorker` / `--target AilaServer`。

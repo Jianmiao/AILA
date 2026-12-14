@@ -735,6 +735,10 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         throw std::invalid_argument("Decode verification cannot be a prefill slice");
 
     int start_pos = session.currentLength_;
+    // Pipeline stage 2 runs the peer half for a chunk the primary already
+    // staged: it must not advance the session and it trusts the caller's pos.
+    const int ls_phase = options.ls_phase;
+    if (ls_phase == 2 && options.ls_pos >= 0) start_pos = options.ls_pos;
     int cached_len = start_pos + count;
     // Per-shard scratch is thread_local; the buffers were allocated by the thread
     // that ran load(), so the first call on this thread must bind the canonical
@@ -1130,7 +1134,9 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         auto& layer = layers_[L];
         auto& cache = session.layerCaches_[L];
         // Layer split: hand the running activation to the peer device once.
-        if (layer_split_live && L == layer_split_at_) {
+        // Pipeline stages do the handoff outside the loop (stage 1) or inherit an
+        // already staged activation (stage 2), so the in-line path stays default.
+        if (layer_split_live && ls_phase == 0 && L == layer_split_at_) {
             ls_mark_file("handoff_begin", L);
             complete_deferred_cpu_join();
             pending_mlp.Materialize();
