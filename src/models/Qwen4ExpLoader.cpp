@@ -56,6 +56,7 @@ Qwen4ExpBnb4Backend::Qwen4ExpBnb4Backend()
     : sessionOwner_(std::make_shared<SessionOwner>()) {}
 
 Qwen4ExpBnb4Backend::~Qwen4ExpBnb4Backend() {
+    peer_thread_stop();
     if (context_) (void)context_->drain_noexcept();
     for (auto& p : l0_decode_plans_) p.reset();
     if (context_ && xmx_scratch_.impl) ops::moe_expert_xmx_scratch_destroy(*context_, xmx_scratch_);

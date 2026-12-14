@@ -94,6 +94,18 @@ Tensor* InferenceEngine::forward_prompt_tokens(const std::vector<int>& token_ids
         Qwen4ExpBnb4Backend* q4e_pipe = dynamic_cast<Qwen4ExpBnb4Backend*>(backend_.get());
         const bool pipe_capable = prompt_phase && q4e_pipe != nullptr &&
                                   q4e_pipe->pipeline_prefill_enabled();
+        {
+            static bool s_pipe_probe = false;
+            if (!s_pipe_probe) {
+                s_pipe_probe = true;
+                if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+                    std::fprintf(f, "prompt_phase=%d backend_q4e=%d pipe_capable=%d chunk=%d len=%d\n",
+                                 prompt_phase ? 1 : 0, q4e_pipe != nullptr ? 1 : 0,
+                                 pipe_capable ? 1 : 0, chunk_size, len);
+                    std::fclose(f);
+                }
+            }
+        }
         const int end = start + len;
         int pos = start;
         while (pos < end) {
@@ -154,6 +166,7 @@ Tensor* InferenceEngine::forward_prompt_tokens(const std::vector<int>& token_ids
                     q4e_pipe->forward_peer_half(sess, slice_len, pos, slice_options);
                     logits_ptr = nullptr;
                 } else {
+                    if (pipe_capable) q4e_pipe->peer_thread_wait_idle();
                     Tensor& output = backend_->forward(*ctx_, token_ids_device, slice_len, slice_options);
                     logits_ptr = slice_options.need_logits ? &output : nullptr;
                 }

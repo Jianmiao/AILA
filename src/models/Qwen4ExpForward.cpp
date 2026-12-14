@@ -1837,10 +1837,12 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             const size_t hc_bytes = size_t(count) * hc_hidden_stride * sizeof(bf16);
             TpGroup::active()->peer_to_primary(bufs_[1].hidden4.data(), bufs_[0].hidden4.data(), hc_bytes);
         }
-        active_shard_ = 0;
-        active_cache_ = 0;
-        swap_shard_scratch();
-        hidden4_ptr = static_cast<bf16*>(buf().hidden4.data());
+        if (ls_phase != 2) {
+            active_shard_ = 0;
+            active_cache_ = 0;
+            swap_shard_scratch();
+            hidden4_ptr = static_cast<bf16*>(buf().hidden4.data());
+        }
         AILA_LOG_INFO("[LayerSplit] prefill returned to primary copied=%d bytes=%zu",
                       need_peer_hidden ? 1 : 0, size_t(count) * hc_hidden_stride * sizeof(bf16));
     }
@@ -1851,6 +1853,11 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         complete_deferred_cpu_join();
         pending_mlp.Materialize();
         ctx.synchronize();
+        // Single-slot handoff: the peer slot may only be overwritten once the
+        // previous chunk's peer half has consumed it. Waiting here (not before
+        // the layers) is what keeps the two halves concurrent: the peer had the
+        // whole primary half to finish.
+        peer_thread_wait_idle();
         const size_t hc_half_bytes = size_t(count) * hc_hidden_stride * sizeof(bf16);
         TpGroup::active()->begin_primary_to_peer(
             bufs_[0].hidden4.data(), bufs_[1].hidden4.data(), hc_half_bytes);
@@ -2274,7 +2281,18 @@ Tensor& Qwen4ExpBnb4Backend::forward(
 bool Qwen4ExpBnb4Backend::pipeline_prefill_enabled() const {
     static const int s_mode = aila::env::read_int_raw("AILA_Q4E_LS_PIPE", 0);
     static const bool s_peer_exec = aila::env::read_int_raw("AILA_Q4E_PEER_EXEC", 1) != 0;
-    return s_mode >= 1 && s_peer_exec && layer_split_at_ > 0 && peer_ctx_ != nullptr;
+    static bool s_logged = false;
+    const bool enabled = s_mode >= 1 && s_peer_exec && layer_split_at_ > 0 && peer_ctx_ != nullptr;
+    if (!s_logged) {
+        s_logged = true;
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+            std::fprintf(f, "pipeline_probe mode=%d peer_exec=%d split=%d peer_ctx=%d enabled=%d\n",
+                         s_mode, s_peer_exec ? 1 : 0, layer_split_at_, peer_ctx_ ? 1 : 0,
+                         enabled ? 1 : 0);
+            std::fclose(f);
+        }
+    }
+    return enabled;
 }
 
 void Qwen4ExpBnb4Backend::forward_primary_half(
@@ -2294,6 +2312,23 @@ void Qwen4ExpBnb4Backend::forward_primary_half(
 
 void Qwen4ExpBnb4Backend::forward_peer_half(
     Session& session, int count, int pos, const ForwardOptions& base) {
+    static const int s_mode = aila::env::read_int_raw("AILA_Q4E_LS_PIPE", 0);
+    if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+        std::fprintf(f, "peer_half mode=%d pos=%d count=%d thread=%d\n",
+                     s_mode, pos, count, peer_thread_.joinable() ? 1 : 0);
+        std::fclose(f);
+    }
+    if (s_mode >= 2) {
+        // Threaded pipeline: hand the staged chunk to the peer worker and return
+        // immediately so the primary half of the next chunk can start.
+        if (!peer_thread_.joinable()) peer_thread_start(session);
+        {
+            std::lock_guard<std::mutex> lk(peer_mu_);
+            peer_queue_.push_back(LsPeerTask{pos, count});
+        }
+        peer_cv_.notify_one();
+        return;
+    }
     // The peer half owns L{split}..L{n-1} for a chunk the primary already opened.
     // It reads the staged activation out of bufs_[1].hidden4 and must never drain
     // the peer back (prefill_remaining = 1 keeps that guard off).
@@ -2312,4 +2347,99 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
     active_cache_ = 1;
     swap_shard_scratch();
     ForwardImpl(*peer_ctx_, session, nullptr, count, false, opts);
+}
+
+void Qwen4ExpBnb4Backend::bind_peer_scratch_copy() {
+    // Copy, never swap: the in-line final chunk still needs peer_scratch_ to
+    // hold the canonical peer pointers after this thread has bound them.
+    auto& p = peer_scratch_;
+    router_host_ids_ = p.router_host_ids;
+    router_host_weights_ = p.router_host_weights;
+    esimd_moe_slots_host_ = p.esimd_moe_slots_host;
+    esimd_moe_ranks_host_ = p.esimd_moe_ranks_host;
+    esimd_moe_tokens_host_ = p.esimd_moe_tokens_host;
+    esimd_moe_r2r_host_ = p.esimd_moe_r2r_host;
+    esimd_moe_weights_host_ = p.esimd_moe_weights_host;
+    embed_host_ids_ = p.embed_host_ids;
+    embed_host_rows_ = p.embed_host_rows;
+    batch_weights_dev_ = p.batch_weights_dev;
+    batch_slots_host_ = p.batch_slots_host;
+    batch_slots_dev_ = p.batch_slots_dev;
+    expert_offsets_host_ = p.expert_offsets_host;
+    expert_counts_host_ = p.expert_counts_host;
+    expert_tiles_host_ = p.expert_tiles_host;
+    expert_curr_pos_host_ = p.expert_curr_pos_host;
+    expert_eight_pos_host_ = p.expert_eight_pos_host;
+    expert_quad_pos_host_ = p.expert_quad_pos_host;
+    expert_pair_pos_host_ = p.expert_pair_pos_host;
+    expert_single_pos_host_ = p.expert_single_pos_host;
+    expert_map_token_host_ = p.expert_map_token_host;
+    expert_map_rank_host_ = p.expert_map_rank_host;
+    expert_map_slot_host_ = p.expert_map_slot_host;
+    expert_map_token_dev_ = p.expert_map_token_dev;
+    expert_map_rank_dev_ = p.expert_map_rank_dev;
+    expert_map_slot_dev_ = p.expert_map_slot_dev;
+    scratch_bound_ = true;
+}
+
+void Qwen4ExpBnb4Backend::peer_thread_start(Session& session) {
+    if (peer_thread_.joinable()) return;
+    peer_session_ = &session;
+    peer_stop_ = false;
+    ls_thread_mode_ = true;
+    peer_thread_ = std::thread([this] { peer_thread_main(); });
+    AILA_LOG_INFO("[LSPipe] peer thread started");
+}
+
+void Qwen4ExpBnb4Backend::peer_thread_stop() {
+    if (!peer_thread_.joinable()) return;
+    {
+        std::lock_guard<std::mutex> lk(peer_mu_);
+        peer_stop_ = true;
+    }
+    peer_cv_.notify_all();
+    peer_thread_.join();
+}
+
+void Qwen4ExpBnb4Backend::peer_thread_wait_idle() {
+    if (!peer_thread_.joinable()) return;
+    std::unique_lock<std::mutex> lk(peer_mu_);
+    peer_idle_cv_.wait(lk, [&] { return peer_queue_.empty() && !peer_busy_; });
+}
+
+void Qwen4ExpBnb4Backend::peer_thread_main() {
+    active_shard_ = 1;
+    active_cache_ = 1;
+    bind_peer_scratch_copy();
+    AILA_LOG_INFO("[LSPipe] peer thread bound shard=1 ids=%p", router_host_ids_);
+    for (;;) {
+        LsPeerTask task;
+        {
+            std::unique_lock<std::mutex> lk(peer_mu_);
+            peer_cv_.wait(lk, [&] { return peer_stop_ || !peer_queue_.empty(); });
+            if (peer_stop_ && peer_queue_.empty()) return;
+            task = peer_queue_.front();
+            peer_queue_.erase(peer_queue_.begin());
+            peer_busy_ = true;
+        }
+        try {
+            ForwardOptions opts{};
+            opts.ls_phase = 2;
+            opts.ls_pos = task.pos;
+            opts.layer_begin = layer_split_at_;
+            opts.layer_end = cfg_.num_hidden_layers;
+            opts.need_logits = false;
+            opts.prefill_remaining = 1;
+            ForwardImpl(*peer_ctx_, *peer_session_, nullptr, task.count, false, opts);
+        } catch (const std::exception& e) {
+            AILA_LOG_WARN("[LSPipe] peer chunk pos=%d failed: %s", task.pos, e.what());
+        } catch (...) {
+            AILA_LOG_WARN("[LSPipe] peer chunk pos=%d failed", task.pos);
+        }
+        {
+            std::lock_guard<std::mutex> lk(peer_mu_);
+            peer_busy_ = false;
+            if (peer_queue_.empty()) peer_idle_cv_.notify_all();
+        }
+    }
 }

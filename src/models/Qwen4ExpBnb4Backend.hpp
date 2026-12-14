@@ -21,10 +21,14 @@
 
 #include <cstddef>
 #include <array>
+#include <atomic>
+#include <condition_variable>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -557,6 +561,12 @@ public:
                               int count, const ForwardOptions& base);
     void forward_peer_half(Session& session, int count, int pos,
                            const ForwardOptions& base);
+    // Threaded pipeline (AILA_Q4E_LS_PIPE=2): the peer half runs on a dedicated
+    // thread that owns its shard binding; the caller only stages and enqueues.
+    void peer_thread_start(Session& session);
+    void peer_thread_stop();
+    void peer_thread_wait_idle();
+    bool peer_thread_active() const { return peer_thread_.joinable(); }
     void SetColdEpochEnabled(bool enabled) { cold_epoch_enabled_=enabled; }
     // Cold acceptance reference only. Drain GPU/CPU work and stop forwards
     // before changing this hook; it is false throughout normal runtime use.
@@ -807,6 +817,30 @@ private:
     Tensor* resident_down_cur_peer_ = &resident_down_peer_;
     Tensor* resident_weights_cur_ = &resident_weights_;
     Tensor* resident_weights_cur_peer_ = &resident_weights_peer_;
+    // Threaded pipeline keeps a fixed shard<->pointer pairing instead of swapping
+    // them at the handoff, so both threads can address their own accumulator.
+    bool ls_thread_mode_ = false;
+    Tensor* resident_down_active() const {
+        return (ls_thread_mode_ && active_shard_ == 1) ? resident_down_cur_peer_ : resident_down_cur_;
+    }
+    Tensor* resident_weights_active() const {
+        return (ls_thread_mode_ && active_shard_ == 1) ? resident_weights_cur_peer_ : resident_weights_cur_;
+    }
+    // ---- Layer-split pipeline thread (AILA_Q4E_LS_PIPE=2) -------------------
+    // One worker drives the peer half of every staged chunk. It binds its shard
+    // by copying the canonical peer_scratch_ pointers, never by swapping them,
+    // so the in-line final chunk still finds a usable peer binding.
+    struct LsPeerTask { int pos = 0; int count = 0; };
+    std::thread peer_thread_;
+    std::mutex peer_mu_;
+    std::condition_variable peer_cv_;
+    std::condition_variable peer_idle_cv_;
+    std::vector<LsPeerTask> peer_queue_;
+    bool peer_stop_ = false;
+    bool peer_busy_ = false;
+    Session* peer_session_ = nullptr;
+    void peer_thread_main();
+    void bind_peer_scratch_copy();
     // Opt-in adaptive multi-row verification scratch: device [4*top_k, hidden]
     // rank rows and [4*top_k] routed weights. Allocated only by
     // PrepareDecodeVerification, so ordinary decode never grows device memory.
