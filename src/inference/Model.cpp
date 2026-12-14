@@ -1157,8 +1157,8 @@ private:
                         auto& q4e = ModelBackend();
                         const bool ls_pipe =
                             prefillRemaining > 0 && !options.need_logits && !forceSnapshot &&
-                            !sampling && options.snapshot_policy != SnapshotPolicy::ReusablePrefix &&
-                            tokenIds.size() > 1 && q4e.pipeline_prefill_enabled();
+                            !sampling && tokenIds.size() > 1 &&
+                            q4e.pipeline_prefill_enabled();
                         if (ls_pipe) {
                             const int chunkPos = static_cast<int>(cache->CurrentLength());
                             const int chunkCount = static_cast<int>(tokenIds.size());
