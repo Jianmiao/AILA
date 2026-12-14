@@ -1397,6 +1397,14 @@ void Qwen4ExpBnb4Backend::capture_primary_scratch() {
     p.expert_map_token_dev = expert_map_token_dev_;
     p.expert_map_rank_dev = expert_map_rank_dev_;
     p.expert_map_slot_dev = expert_map_slot_dev_;
+    p.batch_slots_host = batch_slots_host_;
+    p.batch_slots_dev = batch_slots_dev_;
+    p.expert_tiles_dev = std::move(expert_tiles_dev_);
+    for (int i = 0; i < 2; ++i) {
+        p.xmx_plan_pinned[i] = xmx_plan_pinned_[i];
+        p.xmx_plan_dev[i] = xmx_plan_dev_[i];
+    }
+    p.xmx_scratch = xmx_scratch_;
     primary_scratch_valid_ = true;
     scratch_bound_ = false;
 }
@@ -1428,6 +1436,18 @@ void Qwen4ExpBnb4Backend::bind_primary_scratch() {
     expert_map_token_dev_ = p.expert_map_token_dev;
     expert_map_rank_dev_ = p.expert_map_rank_dev;
     expert_map_slot_dev_ = p.expert_map_slot_dev;
+    batch_slots_host_ = p.batch_slots_host;
+    batch_slots_dev_ = p.batch_slots_dev;
+    // Non-owning alias: Tensor is move-only and the primary owns the buffer.
+    if (p.expert_tiles_dev.data()) {
+        expert_tiles_dev_ = Tensor::view(*peer_ctx_, p.expert_tiles_dev.data(),
+                                        p.expert_tiles_dev.shape(), aila::DType::s32);
+    }
+    for (int i = 0; i < 2; ++i) {
+        xmx_plan_pinned_[i] = p.xmx_plan_pinned[i];
+        xmx_plan_dev_[i] = p.xmx_plan_dev[i];
+    }
+    xmx_scratch_ = p.xmx_scratch;
     scratch_bound_ = true;
 }
 
