@@ -1108,12 +1108,14 @@ private:
             }
             {
                 ExecutionScope submitted(device.trace.get(), ExecutionStage::BackendForward);
-                static bool s_fwdProbe = false;
-                if (!s_fwdProbe) {
-                    s_fwdProbe = true;
+                static int s_fwdProbe = 0;
+                if (s_fwdProbe < 8) {
+                    ++s_fwdProbe;
                     if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag2.txt", "a") == 0 && f) {
-                        std::fprintf(f, "fwdimpl tokens=%zu pre=%d cap=%d q4e=%d\n", tokenIds.size(),
-                                     prefillRemaining, captureLogits ? 1 : 0,
+                        std::fprintf(f, "fwdimpl#%d tokens=%zu pre=%d cap=%d samp=%d ts=%lld q4e=%d\n",
+                                     s_fwdProbe, tokenIds.size(), prefillRemaining,
+                                     captureLogits ? 1 : 0, sampling ? 1 : 0,
+                                     static_cast<long long>(cache->CurrentLength()),
                                      std::is_same_v<Backend, Qwen4ExpBnb4Backend> ? 1 : 0);
                         std::fclose(f);
                     }
