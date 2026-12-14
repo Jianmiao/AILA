@@ -1108,6 +1108,16 @@ private:
             }
             {
                 ExecutionScope submitted(device.trace.get(), ExecutionStage::BackendForward);
+                static bool s_fwdProbe = false;
+                if (!s_fwdProbe) {
+                    s_fwdProbe = true;
+                    if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag2.txt", "a") == 0 && f) {
+                        std::fprintf(f, "fwdimpl tokens=%zu pre=%d cap=%d q4e=%d\n", tokenIds.size(),
+                                     prefillRemaining, captureLogits ? 1 : 0,
+                                     std::is_same_v<Backend, Qwen4ExpBnb4Backend> ? 1 : 0);
+                        std::fclose(f);
+                    }
+                }
                 if constexpr (!std::is_same_v<Backend, Qwen3Backend>) {
                     if (sampling && sampling->legacyPrefillLogits) {
                         // The old Hybrid ABI samples row zero from its multi-row
