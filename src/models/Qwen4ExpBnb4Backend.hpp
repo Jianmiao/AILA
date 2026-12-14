@@ -572,7 +572,12 @@ public:
     void peer_thread_start(Session& session);
     void peer_thread_stop();
     void peer_thread_wait_idle();
-    bool peer_thread_active() const { return peer_thread_.joinable(); }
+    bool peer_thread_active() const {
+#ifdef _WIN32
+        if (peer_thread_handle_ != nullptr) return true;
+#endif
+        return peer_thread_.joinable();
+    }
     void SetColdEpochEnabled(bool enabled) { cold_epoch_enabled_=enabled; }
     // Cold acceptance reference only. Drain GPU/CPU work and stop forwards
     // before changing this hook; it is false throughout normal runtime use.
@@ -838,6 +843,11 @@ private:
     // so the in-line final chunk still finds a usable peer binding.
     struct LsPeerTask { int pos = 0; int count = 0; };
     std::thread peer_thread_;
+#ifdef _WIN32
+    // Big-stack variant: the per-layer forward uses very large frames, and the
+    // default 1 MiB std::thread stack is not enough for the peer shard's prefill.
+    void* peer_thread_handle_ = nullptr;
+#endif
     std::mutex peer_mu_;
     std::condition_variable peer_cv_;
     std::condition_variable peer_idle_cv_;

@@ -40,6 +40,51 @@ using namespace aila::q4e_detail;
 
 namespace {
 
+#ifdef _WIN32
+// The threaded pipeline can take the peer down with a hard access violation,
+// which leaves no C++ exception and therefore no log line. This handler runs
+// before SEH unwinding and records the faulting module+offset so the crash can
+// be attributed to our code or to the driver.
+static LONG WINAPI ls_peer_veh(EXCEPTION_POINTERS* ep) {
+    static const bool on = aila::env::read_int_raw("AILA_Q4E_LS_PEER_VEH", 1) != 0;
+    if (!on) return EXCEPTION_CONTINUE_SEARCH;
+    if (ep == nullptr || ep->ExceptionRecord == nullptr ||
+        ep->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    void* addr = ep->ExceptionRecord->ExceptionAddress;
+    HMODULE mod = nullptr;
+    GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+                           GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                       reinterpret_cast<LPCWSTR>(addr), &mod);
+    char name[MAX_PATH] = {};
+    if (mod != nullptr) GetModuleFileNameA(mod, name, MAX_PATH);
+    const unsigned long long off = mod != nullptr
+        ? static_cast<unsigned long long>(static_cast<char*>(addr) -
+                                          reinterpret_cast<char*>(mod))
+        : 0ull;
+    void* bad = ep->ExceptionRecord->NumberParameters > 1
+        ? reinterpret_cast<void*>(ep->ExceptionRecord->ExceptionInformation[1])
+        : nullptr;
+    FILE* f = nullptr;
+    if (fopen_s(&f, "C:\\Aila\\tmp\\ls_crash.txt", "a") == 0 && f != nullptr) {
+        std::fprintf(f, "AV thread=%lu at=%p module=%s+0x%llx bad=%p\n",
+                     GetCurrentThreadId(), addr, name, off, bad);
+        std::fflush(f);
+        if (int fd = _fileno(f); fd >= 0) _commit(fd);
+        std::fclose(f);
+    }
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
+static void ls_peer_veh_install() {
+    static bool installed = false;
+    if (installed) return;
+    installed = true;
+    AddVectoredExceptionHandler(1, ls_peer_veh);
+}
+#endif
+
 // Intra-layer segment timer. Each call drains the shard queue and writes the
 // segment length (delta since the previous call for this layer) to a side file,
 // so the numbers are honest wall time rather than queue backlog estimates.
@@ -2371,15 +2416,16 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
     static const int s_mode = aila::env::read_int_raw("AILA_Q4E_LS_PIPE", 0);
     if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
         std::fprintf(f, "peer_half mode=%d pos=%d count=%d thread=%d\n",
-                     s_mode, pos, count, peer_thread_.joinable() ? 1 : 0);
+                     s_mode, pos, count, peer_thread_active() ? 1 : 0);
         std::fclose(f);
     }
     if (s_mode >= 2) {
         // Threaded pipeline: hand the staged chunk to the peer worker and return
         // immediately so the primary half of the next chunk can start.
-        if (!peer_thread_.joinable()) peer_thread_start(session);
+        if (!peer_thread_active()) peer_thread_start(session);
         {
             std::lock_guard<std::mutex> lk(peer_mu_);
+            peer_session_ = &session;
             peer_queue_.push_back(LsPeerTask{pos, count});
         }
         peer_cv_.notify_one();
@@ -2495,14 +2541,49 @@ void Qwen4ExpBnb4Backend::bind_peer_scratch_copy() {
 
 void Qwen4ExpBnb4Backend::peer_thread_start(Session& session) {
     if (peer_thread_.joinable()) return;
+#ifdef _WIN32
+    if (peer_thread_handle_ != nullptr) return;
+#endif
     peer_session_ = &session;
     peer_stop_ = false;
     ls_thread_mode_ = true;
+#ifdef _WIN32
+    ls_peer_veh_install();
+    {
+        static const int s_stack_mb =
+            std::clamp(aila::env::read_int_raw("AILA_Q4E_LS_PEER_STACK_MB", 32), 1, 512);
+        auto entry = [](void* self) -> unsigned {
+            static_cast<Qwen4ExpBnb4Backend*>(self)->peer_thread_main();
+            return 0;
+        };
+        uintptr_t h = _beginthreadex(nullptr, static_cast<unsigned>(s_stack_mb) << 20, entry,
+                                     this, 0, nullptr);
+        if (h != 0) {
+            peer_thread_handle_ = reinterpret_cast<void*>(h);
+            AILA_LOG_INFO("[LSPipe] peer thread started (stack=%dMiB)", s_stack_mb);
+            return;
+        }
+        AILA_LOG_WARN("[LSPipe] _beginthreadex failed; falling back to std::thread");
+    }
+#endif
     peer_thread_ = std::thread([this] { peer_thread_main(); });
     AILA_LOG_INFO("[LSPipe] peer thread started");
 }
 
 void Qwen4ExpBnb4Backend::peer_thread_stop() {
+#ifdef _WIN32
+    if (peer_thread_handle_ != nullptr) {
+        {
+            std::lock_guard<std::mutex> lk(peer_mu_);
+            peer_stop_ = true;
+        }
+        peer_cv_.notify_all();
+        WaitForSingleObject(reinterpret_cast<HANDLE>(peer_thread_handle_), INFINITE);
+        CloseHandle(reinterpret_cast<HANDLE>(peer_thread_handle_));
+        peer_thread_handle_ = nullptr;
+        return;
+    }
+#endif
     if (!peer_thread_.joinable()) return;
     {
         std::lock_guard<std::mutex> lk(peer_mu_);
@@ -2513,7 +2594,12 @@ void Qwen4ExpBnb4Backend::peer_thread_stop() {
 }
 
 void Qwen4ExpBnb4Backend::peer_thread_wait_idle() {
-    if (!peer_thread_.joinable()) return;
+#ifdef _WIN32
+    const bool running = peer_thread_handle_ != nullptr || peer_thread_.joinable();
+#else
+    const bool running = peer_thread_.joinable();
+#endif
+    if (!running) return;
     std::unique_lock<std::mutex> lk(peer_mu_);
     peer_idle_cv_.wait(lk, [&] { return peer_queue_.empty() && !peer_busy_; });
 }
