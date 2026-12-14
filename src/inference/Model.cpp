@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <chrono>
 #include <exception>
+#include <thread>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -177,6 +178,51 @@ struct DeviceState {
                           "2 threads/2 devices %.1fms (%.1fus each) %.2fx",
                           kN, one, one * 1000.0 / kN, two, two * 1000.0 / kN, one / two,
                           two_dev, two_dev * 1000.0 / kN, one / two_dev);
+        }
+        // Execution-concurrency probe: the submit probe above only measures the
+        // host path. What layer-split actually needs is GPU overlap, so run the
+        // same compute payload back-to-back and then from two threads at once.
+        // Equal wall times mean the two devices really do execute concurrently.
+        if (aila::env::read_int_raw("AILA_Q4E_MT_PROBE", 0) >= 2) {
+            const auto payload = [](sycl::device dev, int reps) {
+                sycl::queue q(dev, sycl::property::queue::in_order());
+                float* buf = sycl::malloc_device<float>(4096, q);
+                q.memset(buf, 0, 4096 * sizeof(float)).wait_and_throw();
+                const auto launch = [&] {
+                    q.parallel_for(sycl::nd_range<1>(sycl::range<1>(1024 * 256), sycl::range<1>(256)),
+                                   [=](sycl::nd_item<1> it) {
+                                       const int gid = static_cast<int>(it.get_global_id(0));
+                                       float a = buf[gid & 1023] + 1.0f;
+                                       for (int i = 0; i < 2000000; ++i) {
+                                           a = a * 1.0000001f + 0.5f;
+                                       }
+                                       buf[gid & 1023] = a;
+                                   }).wait_and_throw();
+                };
+                launch();  // warm-up: JIT + first-touch, excluded from the timing
+                const auto t0 = std::chrono::steady_clock::now();
+                for (int r = 0; r < reps; ++r) launch();
+                const double ms = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - t0).count();
+                sycl::free(buf, q);
+                return ms;
+            };
+            sycl::device dev_b = tp_peer ? tp_peer->device() : context.device();
+            const int reps = 4;
+            const double t_a = payload(context.device(), reps);
+            const double t_b = payload(dev_b, reps);
+            double t_par = 0.0;
+            {
+                const auto t0 = std::chrono::steady_clock::now();
+                std::thread other([&] { payload(dev_b, reps); });
+                payload(context.device(), reps);
+                other.join();
+                t_par = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - t0).count();
+            }
+            AILA_LOG_INFO("[MTProbe2] compute %d reps: devA %.1fms devB %.1fms serial=%.1fms "
+                          "parallel=%.1fms speedup=%.2fx",
+                          reps, t_a, t_b, t_a + t_b, t_par, (t_a + t_b) / t_par);
         }
         {
             // 双卡中转是后续所有 TP 路径的地基，开机即验一次（4KB + 20MB，约几十毫秒）。
