@@ -688,6 +688,10 @@ private:
     DFlash2CaptureHook dflash2_capture_{};
     friend class InferenceEngine;
     void ensure_runtime_buffers(Context& ctx, int seq_len);
+    // Per-thread XMX expert plan buffers + scratch. The capacity-growing path
+    // below creates them, but a worker whose capacity was already grown by the
+    // request thread never walks it and would dispatch XMX with null state.
+    void init_thread_xmx_state(Context& ctx);
     // Layer-split: allocate an independent workspace set for the peer device.
     void ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuffers& buf, int& cap_state, uint64_t& gen, int seq_len);
     void free_pinned_host_buffers();
@@ -992,7 +996,9 @@ private:
     int xmx_ranks_off_ = 0;
     int xmx_slots_off_ = 0;
     inline static thread_local int xmx_bank_ = 0;
-    bool prefill_expert_xmx_ = false;
+    // Per-thread: the flag describes what THIS thread's XMX plan/scratch state can
+    // actually run, and the plan buffers are thread-local.
+    inline static thread_local bool prefill_expert_xmx_ = false;
     inline static thread_local ops::MoeExpertXmxScratch xmx_scratch_{};
     // Layer split: every context-bound scratch allocation that
     // ensure_runtime_buffers_into() creates belongs to exactly one card, because

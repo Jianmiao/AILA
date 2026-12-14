@@ -1578,6 +1578,7 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
         // pinned host memory so the second card is not asked for another
         // multi-hundred-MB device block while its arena is already resident.
         runtime_host_usm_ = (s_peer_bufs_mode == 2);
+        init_thread_xmx_state(ctx);
         ensure_runtime_buffers_into(ctx, buf(), peer_runtime_seq_capacity_,
                                     peer_runtime_generation_, seq_len);
         runtime_host_usm_ = false;
@@ -1646,6 +1647,35 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
                 std::fclose(f);
             }
         }
+    }
+}
+
+void Qwen4ExpBnb4Backend::init_thread_xmx_state(Context& ctx) {
+    // The XMX expert plan buffers and scratch are thread-local while the plan
+    // layout (xmx_plan_bytes_ and the offsets) is computed once by whichever
+    // thread first grows the runtime buffers. A peer worker that finds the
+    // capacity already grown returns before that block, so it must create its
+    // own copies here; otherwise the first XMX dispatch runs with a null scratch
+    // and Level Zero reports OUT_OF_DEVICE_MEMORY and then DEVICE_LOST for the
+    // rest of the request.
+    if (xmx_scratch_.impl != nullptr || xmx_plan_bytes_ <= 0) return;
+    static const bool s_on = aila::env::read_flag("AILA_Q4E_PREFILL_EXPERT_XMX", true);
+    if (!s_on) return;
+    xmx_plan_pinned_[0] = static_cast<unsigned char*>(ctx.alloc_host(size_t(xmx_plan_bytes_)));
+    xmx_plan_pinned_[1] = static_cast<unsigned char*>(ctx.alloc_host(size_t(xmx_plan_bytes_)));
+    if (xmx_plan_pinned_[0] == nullptr) xmx_plan_host_[0].assign(size_t(xmx_plan_bytes_), 0);
+    if (xmx_plan_pinned_[1] == nullptr) xmx_plan_host_[1].assign(size_t(xmx_plan_bytes_), 0);
+    xmx_plan_dev_[0] = static_cast<unsigned char*>(ctx.alloc_device(size_t(xmx_plan_bytes_)));
+    xmx_plan_dev_[1] = static_cast<unsigned char*>(ctx.alloc_device(size_t(xmx_plan_bytes_)));
+    const bool scratch_ok = ops::moe_expert_xmx_scratch_create(ctx, xmx_scratch_, 4096,
+                                                              hidden_size_,
+                                                              cfg_.moe_intermediate_size);
+    if (xmx_plan_dev_[0] != nullptr && xmx_plan_dev_[1] != nullptr && scratch_ok) {
+        prefill_expert_xmx_ = true;
+        AILA_LOG_INFO("[Q4E PrefillExpertXmx] thread plan ready bytes=%d", xmx_plan_bytes_);
+    } else {
+        prefill_expert_xmx_ = false;
+        AILA_LOG_WARN("[Q4E PrefillExpertXmx] thread plan unavailable; ALU path");
     }
 }
 
