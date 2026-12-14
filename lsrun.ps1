@@ -4,7 +4,8 @@ param(
   [int]$repeat = 100,
   [int]$maxNew = 1,
   [int]$readySec = 120,
-  [int]$reqSec = 90
+  [int]$reqSec = 90,
+  [int]$chunk = 8192
 )
 # Hard-timeout harness: every stage is bounded and the server is always killed,
 # so a wedged GPU/driver can never hold the agent channel hostage.
@@ -17,7 +18,7 @@ try {
   $sargs = @(
     '--model','C:\Aila\models\Qwen4-35B-A3B-BNB-NF4',
     '--worker','C:\Aila\src\build\AilaWorker.exe',
-    '--context',"$ctx",'--sessions','1','--no-mtp','--ple-host-ram',
+    '--context',"$ctx",'--prefill-chunk-size',"$chunk",'--sessions','1','--no-mtp','--ple-host-ram',
     '--max-body-bytes','33554432',
     '--host','127.0.0.1','--port','8080','--log-level','info'
   )
