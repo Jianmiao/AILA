@@ -878,6 +878,15 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
         if (s_prefill_expert_timing) {
             AILA_LOG_INFO("[Q4E PrefillExpertTiming] layer=%d chunk=%d/%d gemm_host_ms=%.3f stage_host_ms=%.3f",
                           layer, c + 1, num_chunks, gemm_ms, stage_ms);
+            // Same numbers to a side file: the shared logger truncates/drops
+            // these lines when the per-layer [LayerSplit] trace is echoing.
+            if (FILE* sf = nullptr;
+                fopen_s(&sf, "C:\\Aila\\tmp\\ls_exp.txt", "a") == 0 && sf != nullptr) {
+                std::fprintf(sf, "shard=%d layer=%d chunk=%d/%d count=%d gemm_host_ms=%.3f stage_host_ms=%.3f\n",
+                             active_cache_, layer, c + 1, num_chunks, count, gemm_ms, stage_ms);
+                std::fflush(sf);
+                std::fclose(sf);
+            }
         }
     }
     if (act_start!=count*top_k) throw std::logic_error("Incomplete Qwen4Exp prefill routing map");
