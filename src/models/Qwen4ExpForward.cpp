@@ -2391,7 +2391,10 @@ void Qwen4ExpBnb4Backend::bind_peer_scratch_copy() {
     expert_map_token_dev_ = p.expert_map_token_dev;
     expert_map_rank_dev_ = p.expert_map_rank_dev;
     expert_map_slot_dev_ = p.expert_map_slot_dev;
-    expert_tiles_dev_ = p.expert_tiles_dev;
+    // Non-owning view: the peer shard already owns this buffer inside
+    // peer_scratch_, and Tensor is move-only, so a copy is impossible here.
+    expert_tiles_dev_ = Tensor::view(*peer_ctx_, p.expert_tiles_dev.data(),
+                                     p.expert_tiles_dev.shape(), aila::DType::s32);
     for (int i = 0; i < 2; ++i) {
         xmx_plan_pinned_[i] = p.xmx_plan_pinned[i];
         xmx_plan_dev_[i] = p.xmx_plan_dev[i];
