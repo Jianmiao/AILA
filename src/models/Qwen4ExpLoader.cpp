@@ -1552,7 +1552,16 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
         aila::env::read_int_raw("AILA_Q4E_PEER_BUFS", 1);
     const bool peer_bufs = layer_split_at_ > 0 && peer_ctx_ != nullptr &&
         peer_bufs_mode != 0;
-    if (peer_bufs) {
+    // Threaded pipeline: the peer shard runs on its own thread, where the live
+    // members are already this thread's copy of the peer scratch and buf() is
+    // bufs_[1]. The in-line swap dance below would swap peer against peer and
+    // then grow the PRIMARY capacity counters, so take the direct path instead.
+    if (ls_thread_mode_ && active_shard_ == 1) {
+        ensure_runtime_buffers_into(ctx, buf(), peer_runtime_seq_capacity_,
+                                    peer_runtime_generation_, seq_len);
+        return;
+    }
+    if (peer_bufs && !ls_thread_mode_) {
         swap_shard_scratch();
         const int saved = active_shard_;
         active_shard_ = 1;

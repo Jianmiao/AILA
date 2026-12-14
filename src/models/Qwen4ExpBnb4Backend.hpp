@@ -1101,6 +1101,12 @@ private:
     }
     int runtime_seq_capacity_ = 0;
     uint64_t runtime_generation_ = 0;
+    // Peer-thread capacity bookkeeping. In the threaded pipeline the peer shard
+    // grows its own buffers from its own thread, so it must not share the
+    // primary's capacity/generation counters (that made the peer path think the
+    // primary buffers were already sized).
+    int peer_runtime_seq_capacity_ = 0;
+    uint64_t peer_runtime_generation_ = 0;
     uint64_t topology_generation_ = 0;
     int moe_compact_tile_ = 0; // bounded activation rows, separate from router window
     int prefill_attention_tile_ = 0; // opt-in; independent of the routing window

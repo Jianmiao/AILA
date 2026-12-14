@@ -797,6 +797,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         consecutive_b1_decode_steps_ = 0;
     }
     ensure_runtime_buffers(ctx, count);
+    ls_trace("after_bufs");
     if (moe_compact_tile_ && count > 4) ctx.queue().memset(buf().moe_compact_invalid.data(),0,sizeof(int));
     StateSnapshot* interior = checkpoint_after > 0
         ? &ReserveSnapshot(session, start_pos + checkpoint_after) : nullptr;
@@ -810,11 +811,14 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     }
 
     // 1. Embedding lookup + optional vision embedding override
-    EmbedTokens(ctx, tokenIdsDevice, count, options.host_token_ids, &session, start_pos);
+    // Phase 2 starts from the activation the primary staged into bufs_[1].hidden4,
+    // so it must not re-run the lookup (it has no token ids) nor touch PLE.
+    const int* ple_ids_ptr = embed_host_ids_;
+    if (ls_phase != 2) EmbedTokens(ctx, tokenIdsDevice, count, options.host_token_ids, &session, start_pos);
+    ls_trace("after_embed");
 
     // P0: Early PLE prepare pipeline (pure prepare + async DMA to double-buffered staging)
-    const int* ple_ids_ptr = embed_host_ids_;
-    if (!embed_host_.valid()) {
+    if (!embed_host_.valid() && ls_phase != 2) {
         // The host ids were already copied into the pinned block by EmbedTokens;
         // only a device-id caller has to read them back.
         if (options.host_token_ids) {
@@ -824,10 +828,11 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
     }
     static const bool ple_lookahead = aila::env::read_flag("AILA_Q4E_PLE_ASYNC", true);
-    const bool reuse_ple = ple_lookahead && options.prefill_remaining >= 0 &&
+    const bool reuse_ple = ls_phase != 2 && ple_lookahead && options.prefill_remaining >= 0 &&
         PleTicketEpochMatches(session, ple_next_ticket_) &&
         ple_next_ticket_.start_pos == start_pos && ple_next_ticket_.prev_tokens_in == session.ple_state_.prev_tokens &&
         ple_.MatchesInput(ple_next_ticket_, ple_ids_ptr, count);
+    if (ls_phase != 2) {
     if (reuse_ple) ple_ticket_ = ple_next_ticket_;
     else ple_ticket_ = ple_.prepare(ctx, session.ple_state_, ple_ids_ptr, count,
                                     &session, session.generation(), start_pos,
@@ -846,8 +851,10 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             options.next_prefill_count, &session, session.generation(), cached_len,
             session.ple_ticket_epoch());
     }
+    }  // ls_phase != 2 (PLE prepare)
 
     // Vision embedding overrides (if any) were already merged into buf().x inside EmbedTokens.
+    ls_trace("after_ple");
 
     // Repeat embedding 4x into hidden4: [count, 4 * hidden_size_]
     const bf16* embed_ptr = static_cast<const bf16*>(buf().x.data());
@@ -855,6 +862,9 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     const int h_size = hidden_size_;
     const size_t hc_hidden_stride = static_cast<size_t>(4) * static_cast<size_t>(h_size);
 
+    if (ls_phase == 2) {
+        // hidden4 already holds the activation staged by the primary half.
+    } else
     if (count == 1 && (h_size % 8 == 0)) {
         using vec8 = sycl::vec<bf16, 8>;
         const int dim8 = h_size / 8;
@@ -909,6 +919,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     }
 
     constexpr int kMaxTopK = 16; // moe_decode_* kernels capture at most 16 slots
+    ls_trace("after_h4");
     const int top_k = cfg_.num_experts_per_tok;
     if (top_k > kMaxTopK) {
         throw std::runtime_error("Qwen4ExpBnb4Backend: num_experts_per_tok exceeds 16");
