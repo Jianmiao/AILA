@@ -2310,6 +2310,13 @@ void Qwen4ExpBnb4Backend::forward_primary_half(
     ForwardImpl(ctx, session, token_ids_device, count, false, opts);
 }
 
+Tensor& Qwen4ExpBnb4Backend::forward_primary_half_logits(
+    Context& ctx, Session& session, const int* token_ids_device,
+    int count, const ForwardOptions& base) {
+    forward_primary_half(ctx, session, token_ids_device, count, base);
+    return buf().logits;
+}
+
 void Qwen4ExpBnb4Backend::forward_peer_half(
     Session& session, int count, int pos, const ForwardOptions& base) {
     static const int s_mode = aila::env::read_int_raw("AILA_Q4E_LS_PIPE", 0);

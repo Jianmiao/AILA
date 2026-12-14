@@ -559,6 +559,11 @@ public:
     bool pipeline_prefill_enabled() const;
     void forward_primary_half(Context& ctx, Session& session, const int* token_ids_device,
                               int count, const ForwardOptions& base);
+    // Returns the primary logits tensor; with need_logits=false it is only a
+    // placeholder for callers that must yield a Tensor&.
+    Tensor& forward_primary_half_logits(Context& ctx, Session& session,
+                                        const int* token_ids_device, int count,
+                                        const ForwardOptions& base);
     void forward_peer_half(Session& session, int count, int pos,
                            const ForwardOptions& base);
     // Threaded pipeline (AILA_Q4E_LS_PIPE=2): the peer half runs on a dedicated

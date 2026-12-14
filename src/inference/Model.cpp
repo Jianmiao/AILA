@@ -1138,8 +1138,24 @@ private:
                             options.next_prefill_tokens = nextTokens;
                             options.next_prefill_count = nextCount;
                         }
-                        forwardedLogits = &ModelBackend().Forward(context, *cache,
-                            slot.tokenIds.data_as<int>(), static_cast<int>(tokenIds.size()), options);
+                        // Layer-split pipeline: every non-final prompt chunk can
+                        // run as primary half + peer half, and its logits are
+                        // never read (sampling is null there by construction).
+                        auto& q4e = ModelBackend();
+                        const bool ls_pipe =
+                            prefillRemaining > 0 && !options.need_logits && !forceSnapshot &&
+                            !sampling && options.snapshot_policy != SnapshotPolicy::ReusablePrefix &&
+                            tokenIds.size() > 1 && q4e.pipeline_prefill_enabled();
+                        if (ls_pipe) {
+                            const int chunkPos = static_cast<int>(cache->CurrentLength());
+                            const int chunkCount = static_cast<int>(tokenIds.size());
+                            forwardedLogits = &q4e.forward_primary_half_logits(
+                                context, *cache, slot.tokenIds.data_as<int>(), chunkCount, options);
+                            q4e.forward_peer_half(*cache, chunkCount, chunkPos, options);
+                        } else {
+                            forwardedLogits = &q4e.Forward(context, *cache,
+                                slot.tokenIds.data_as<int>(), static_cast<int>(tokenIds.size()), options);
+                        }
                     } else if constexpr (std::is_same_v<Backend, Qwen35HybridBackend>) {
                         ForwardOptions options;
                         if (!allowSnapshot) {
