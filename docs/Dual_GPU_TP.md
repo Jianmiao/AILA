@@ -1624,3 +1624,31 @@ staging DMA 在 `AdaptiveCache` 里逐个 `wait_and_throw`），所以 GPU 上�
 窗口。只把拷贝改成异步拿不到收益，下一步必须按 21.15.4 的判断上**两线程 +
 chunk 级双缓冲**：主线程只跑 L0-19 并提交 handoff，peer 线程等事件后跑 L20-39，
 主线程在进入下一块的 handoff 前才回收两块之前的缓冲。
+
+### 21.15.10 决定性测量：层切跑起来只吃一个核
+
+上面几节一直在猜"CPU 卡在哪个 wait 上"。直接测进程 CPU 时间就够了：
+用 `tmp/sample_cpu.ps1` 在 64K/63642 请求期间每 2 秒采一次
+`AilaWorker + AilaServer` 的 `TotalProcessorTime` 差分（`cores_busy`）：
+
+```
+t=131s cores_busy=0.99   t=153s cores_busy=1.03
+t=139s cores_busy=1.00   t=157s cores_busy=1.03
+t=145s cores_busy=1.03   t=159s cores_busy=1.30
+```
+
+稳定在 **1.0 个核**，而这次请求墙钟 31.75s。也就是说 worker 全程单线程满负荷，
+墙钟基本等于"这一个核要做的活"。这不是 GPU 喂不饱，也不是在等 DMA——就是
+host 侧工作量本身撑满了单核。
+
+推论：`total ≈ primary + peer` 是因为两半的 host 工作只能排队做，GPU 再强也用不上。
+把所有 host 活摊到两个核（chunk 级双线程，或主线程 + peer 线程），墙钟就近似减半：
+512K 从 357s 量级降到 ~180s，正好落在 ≤200s 的验收线内。反过来，任何只把拷贝
+异步化、只调 bucket/缓存/桶大小的改动，都不可能补上这 40%——这一点到这里算证据闭合。
+
+下一步的工程动作（不再做别的猜想）：
+1. 把 `ForwardImpl` 的层循环体抽成可按 shard 调用的函数（40 层里 L0-19 / L20-39
+   各跑一遍），peer 半边在独立线程执行，主线程只在 handoff 前回收两块之前的缓冲。
+2. peer 线程需要自己的一套 per-shard 状态（`swap_shard_scratch()` 当前是"全局对调"，
+   双线程下必须改成每个 shard 各自持有，不能靠 swap 切换）。
+3. 验收口径不变：4K/64K/512K 三档逐字一致 + 512K ≤200s + 开关默认关。
