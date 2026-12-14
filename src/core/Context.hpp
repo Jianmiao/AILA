@@ -527,6 +527,18 @@ private:
         budget.Check(bytes, kind);
         void* ptr = nullptr;
         try {
+            const bool traceBig = !host && bytes >= (64ULL << 20);
+            if (traceBig) {
+                static std::atomic<int> s_big{0};
+                if (s_big.fetch_add(1) < 80) {
+                    if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_alloc.txt", "a") == 0 && f) {
+                        std::fprintf(f, "devalloc request %.1f MB cur=%.1f MB\n",
+                                     double(bytes) / double(1ULL << 20),
+                                     double(device_budget_.Current()) / double(1ULL << 20));
+                        std::fclose(f);
+                    }
+                }
+            }
             ptr = host ? sycl::malloc_host(bytes, q_) : sycl::malloc_device(bytes, q_);
             if (!ptr) throw std::runtime_error("USM allocation failed: " + std::to_string(bytes) + " bytes");
             alloc_bytes_.emplace(
