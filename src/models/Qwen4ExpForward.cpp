@@ -2350,6 +2350,10 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
     // the peer back (prefill_remaining = 1 keeps that guard off).
     ForwardOptions opts = base;
     opts.ls_phase = 2;
+    // AILA_Q4E_LS_PIPE=3 keeps the restricted layer range but runs it as an
+    // ordinary (phase 0) slice, to isolate phase-2-specific behaviour.
+    static const int s_pipe_mode = aila::env::read_int_raw("AILA_Q4E_LS_PIPE", 0);
+    if (s_pipe_mode == 3) opts.ls_phase = 0;
     opts.ls_pos = pos;
     opts.layer_begin = layer_split_at_;
     opts.layer_end = cfg_.num_hidden_layers;
