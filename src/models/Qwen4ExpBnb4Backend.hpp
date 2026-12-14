@@ -853,7 +853,11 @@ private:
         return *context_;
     }
     Qwen4ExpBuffers bufs_[2];
-    int active_shard_ = 0;
+    // Which shard's buffer set this thread is driving. Thread-local: the
+    // layer-split pipeline runs L0-19 and L20-39 on two threads and each owns
+    // its own bufs_[], so neither shard can swap the other's scratch out from
+    // under it. Single-thread behaviour is unchanged.
+    inline static thread_local int active_shard_ = 0;
     Qwen4ExpBuffers& buf() noexcept { return bufs_[active_shard_]; }
     const Qwen4ExpBuffers& buf() const noexcept { return bufs_[active_shard_]; }
     // Layer split: H2D staging for the peer shard must be submitted on a queue
