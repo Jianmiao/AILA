@@ -980,7 +980,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     static std::array<uint8_t, 64> s_route_prev_valid{};
     uint64_t rr_slots = 0, rr_overlap = 0, rr_cold = 0, rr_cold_prev = 0;
     const auto adaptive_stats0 = expert_cache().Stats();
-    aila::HeteroExecutionStats cold_stats0 = expert_executor_.stats();
+    aila::HeteroExecutionStats cold_stats0 = expert_executor().stats();
 
     // AILA_PROFILE_Q4E_STAGES serializes after every stage; use for relative cost only.
     static const bool s_stages = aila::env::read_flag("AILA_PROFILE_Q4E_STAGES", false);
@@ -989,7 +989,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     double stage_ms[kStageCount] = {};
     auto stage_t = prof_clock::now();
     const bool is_prefill = !options.decode_verification && (options.prefill_remaining >= 0 || count > 1);
-    if (!is_prefill && expert_executor_.cpu_overlap_enabled() &&
+    if (!is_prefill && expert_executor().cpu_overlap_enabled() &&
         ops::cpu::TilePoolPinningEnabled() && ops::cpu::PhysicalCoreCount() >= 6) {
         static thread_local bool s_host_pinned = false;
         if (!s_host_pinned) {
@@ -1094,11 +1094,11 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     auto complete_deferred_cpu_join = [&]() {
         if (!deferred_cpu_join_pending_) return;
         const auto t_join0 = (s_stages || s_work_summary) ? prof_clock::now() : prof_clock::time_point{};
-        if (expert_executor_.HasPendingArenaColdRows()) {
-            expert_executor_.JoinDeferredArenaColdRows(deferred_cpu_merge_event_);
+        if (expert_executor().HasPendingArenaColdRows()) {
+            expert_executor().JoinDeferredArenaColdRows(deferred_cpu_merge_event_);
         } else {
-            (void)expert_executor_.JoinResidentCold(resident_down_.data_as<float>(), nullptr);
-            expert_executor_.FinishResidentCpuRead(deferred_cpu_merge_event_);
+            (void)expert_executor().JoinResidentCold(resident_down_.data_as<float>(), nullptr);
+            expert_executor().FinishResidentCpuRead(deferred_cpu_merge_event_);
         }
         deferred_cpu_join_pending_ = false;
         deferred_cpu_merge_event_ = sycl::event{};
@@ -1113,7 +1113,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         Qwen4ExpBnb4Backend& self;
         ~DeferredCpuJoinGuard() noexcept {
             if (self.deferred_cpu_join_pending_) {
-                self.expert_executor_.AbortResidentCold();
+                self.expert_executor().AbortResidentCold();
                 self.deferred_cpu_join_pending_ = false;
                 self.deferred_cpu_merge_event_ = sycl::event{};
             }
@@ -1360,16 +1360,16 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             layer.router_w->dtype() == aila::DType::bf16 &&
             layer.shared_expert_gate_w->dtype() == aila::DType::bf16 &&
             layer.router_w->numel() == int64_t(cfg_.num_experts) * hidden_size_ && layer.shared_expert_gate_w->numel() == hidden_size_;
-        const bool fused_x_stagein = moe_front_fused && expert_executor_.cpu_overlap_enabled() &&
-            expert_executor_.x_host_ptr() != nullptr && count <= expert_executor_.max_cpu_tokens();
+        const bool fused_x_stagein = moe_front_fused && expert_executor().cpu_overlap_enabled() &&
+            expert_executor().x_host_ptr() != nullptr && count <= expert_executor().max_cpu_tokens();
         const bool stagein_hoisted = !fused_x_stagein && s_stagein_hoist &&
             (count == 1 || (options.decode_verification && count >= 2 && count <= 4)) &&
-            count <= expert_executor_.max_cpu_tokens() &&
-            expert_executor_.cpu_overlap_enabled();
+            count <= expert_executor().max_cpu_tokens() &&
+            expert_executor().cpu_overlap_enabled();
         verify_x_already_staged_ = fused_x_stagein || stagein_hoisted;
         const bool stagein_after_route = !fused_x_stagein && s_stagein_after_route && !s_stagein_hoist &&
             count == 1 && !is_prefill &&
-            expert_executor_.cpu_overlap_enabled() && copy_q_ &&
+            expert_executor().cpu_overlap_enabled() && copy_q_ &&
             aila::q4e::moe_copy_via_copyq();
         static bool stagein_after_route_logged = false;
         if (stagein_after_route && !stagein_after_route_logged) {
@@ -1378,14 +1378,14 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
         if (stagein_hoisted) {
             complete_deferred_cpu_join();
-            expert_executor_.StageResidentInput(buf().x.data_as<bf16>(), count,
+            expert_executor().StageResidentInput(buf().x.data_as<bf16>(), count,
                 mlp_hc_ev ? &*mlp_hc_ev : nullptr);
         }
 
         // 2.5. MoE Computation
-        if (!fused_x_stagein && !stagein_after_route && !stagein_hoisted && count == 1 && expert_executor_.cpu_overlap_enabled()) {
+        if (!fused_x_stagein && !stagein_after_route && !stagein_hoisted && count == 1 && expert_executor().cpu_overlap_enabled()) {
             complete_deferred_cpu_join();
-            expert_executor_.StageResidentInput(buf().x.data_as<bf16>(), count,
+            expert_executor().StageResidentInput(buf().x.data_as<bf16>(), count,
                 mlp_hc_ev ? &*mlp_hc_ev : nullptr);
         }
         ls_mark_file("m_stagein_done", L);
@@ -1397,7 +1397,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             aurex::moe_front_fused_bf16(
                 lctx.aurex(), layer.router_w->data_as<bf16>(), layer.shared_expert_gate_w->data_as<bf16>(),
                 buf().x.data_as<bf16>(), buf().router_scores.data_as<bf16>(), buf().shared_gate_buf.data_as<bf16>(),
-                fused_x_stagein ? expert_executor_.x_host_ptr() : nullptr,
+                fused_x_stagein ? expert_executor().x_host_ptr() : nullptr,
                 hidden_size_, cfg_.num_experts, count);
             if (!moeFrontFusedLogged_) {
                 AILA_LOG_DEBUG("[Q4E MoE Front Fused] actual_enabled=1 hidden=%d experts=%d shared_gate=1 q8_input=0 launches_saved_per_layer=1",
@@ -1509,7 +1509,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             }
             actual_route_event.wait_and_throw();
             if (fused_x_stagein) {
-                expert_executor_.MarkComputeQueueSyncedAfterRoute();
+                expert_executor().MarkComputeQueueSyncedAfterRoute();
             }
             bind_actual_route();
             const auto end = prof_clock::now();
@@ -1522,16 +1522,16 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         const bool route_early_cold =
             s_route_before_shared && s_cpu_route_early && count == 1 && !is_prefill &&
             !options.decode_verification && !decodeHcReferenceForTest_ &&
-            cfg_.num_experts_per_tok <= 16 && expert_executor_.cpu_overlap_enabled() &&
+            cfg_.num_experts_per_tok <= 16 && expert_executor().cpu_overlap_enabled() &&
             expert_cache().IsAllocated() && host_arena_.NumLayers() > 0;
         auto after_route = [&] {
             wait_actual_route();
             if (stagein_after_route)
-                expert_executor_.StageResidentInput(buf().x.data_as<bf16>(), count,
+                expert_executor().StageResidentInput(buf().x.data_as<bf16>(), count,
                     mlp_hc_ev ? &*mlp_hc_ev : nullptr);
             if (!(s_cpu_route_early && count == 1 && !is_prefill &&
                   !options.decode_verification && !decodeHcReferenceForTest_ &&
-                  cfg_.num_experts_per_tok <= 16 && expert_executor_.cpu_overlap_enabled() &&
+                  cfg_.num_experts_per_tok <= 16 && expert_executor().cpu_overlap_enabled() &&
                   expert_cache().IsAllocated() && host_arena_.NumLayers() > 0)) return;
             int miss_n = 0;
             std::array<int, 16> miss_ids{}, miss_ranks{};
@@ -1545,7 +1545,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             }
             int cpu_n = 0;
             if (miss_n > 0)
-                cpu_n = expert_executor_.StartArenaCold(host_arena_, L, miss_ids.data(),
+                cpu_n = expert_executor().StartArenaCold(host_arena_, L, miss_ids.data(),
                     miss_ranks.data(), miss_n, fused_x_stagein ? nullptr : buf().x.data_as<bf16>());
             d1_stash_layer = L;
             d1_stash_cpu_count = cpu_n;
@@ -2055,7 +2055,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     }
     if (s_work_summary) {
         const auto& a = expert_cache().Stats();
-        const auto& c = expert_executor_.stats();
+        const auto& c = expert_executor().stats();
         // These are coordinator/CPU intervals, never an additive GPU profile.
         // This summary itself adds no queue wait; the dev_events arm above is
         // the only gated synchronization.

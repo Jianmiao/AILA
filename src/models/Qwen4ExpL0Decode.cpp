@@ -342,11 +342,11 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
     }
     plan->ple_l0_enabled = ple_l0_ok;
     plan->monolithic_enabled = s_monolithic && ple_l0_ok &&
-        expert_executor_.cpu_overlap_enabled() &&
-        expert_executor_.max_cpu_credits() >= cfg_.num_experts_per_tok &&
+        expert_executor().cpu_overlap_enabled() &&
+        expert_executor().max_cpu_credits() >= cfg_.num_experts_per_tok &&
         rows * cfg_.num_experts_per_tok <= ops::cpu::kMaxExpertBatchTasks &&
         cold_split_num_ == 0 &&
-        (rows == 1 || expert_executor_.CanExecuteArenaColdRows(rows));
+        (rows == 1 || expert_executor().CanExecuteArenaColdRows(rows));
     plan->ple_conv_state_ptr = ple_l0_ok ? session.ple_state_.conv_state.data() : nullptr;
     plan->ple_workspace_gen = ple_l0_ok ? ple_.workspace_generation() : 0;
     plan->sparse_phase = sparse_phase;
@@ -362,8 +362,8 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
     plan->logits_ptr = buf().logits.data();
     plan->moe_h_ptr = buf().moe_h.data();
     plan->partials_ptr = buf().decode_attn_partials.valid() ? buf().decode_attn_partials.data() : nullptr;
-    plan->x_host_ptr = expert_executor_.x_host_ptr();
-    plan->cpu_out_host_ptr = expert_executor_.cpu_out_host_ptr();
+    plan->x_host_ptr = expert_executor().x_host_ptr();
+    plan->cpu_out_host_ptr = expert_executor().cpu_out_host_ptr();
     plan->verify_down_ptr = (rows > 1) ? verify_down_.data() : nullptr;
     plan->linear_inputs_ptr = (rows > 1) ? verification_linear_inputs_for_test_ : nullptr;
     plan->dflash2_aux_ptr = (rows > 1) ? dflash2_capture_.aux_hidden_concat_dev : nullptr;
@@ -580,11 +580,11 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
     const int k_dim = cfg_.indexer_kv_heads * cfg_.indexer_head_dim;
     const int idx_qk_dim = (cfg_.indexer_n_heads + cfg_.indexer_kv_heads) * cfg_.indexer_head_dim;
     const float full_sdpa_scale = 1.0f / std::sqrt(static_cast<float>(full_head_dim_));
-    bf16* x_host_dst = expert_executor_.cpu_overlap_enabled() ? expert_executor_.x_host_ptr() : nullptr;
+    bf16* x_host_dst = expert_executor().cpu_overlap_enabled() ? expert_executor().x_host_ptr() : nullptr;
 
     auto* down_base = (rows == 1) ? resident_down_.data_as<float>() : verify_down_.data_as<float>();
-    const float* cpu_out_host = expert_executor_.cpu_overlap_enabled()
-        ? expert_executor_.cpu_out_host_ptr() : nullptr;
+    const float* cpu_out_host = expert_executor().cpu_overlap_enabled()
+        ? expert_executor().cpu_out_host_ptr() : nullptr;
     auto* sh_out_base = buf().shared_out_buf.data_as<bf16>();
     auto* sh_gate_base = buf().shared_gate_buf.data_as<bf16>();
     auto* y_base = buf().y.data_as<bf16>();
@@ -1082,11 +1082,11 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
             verification_router_inputs_for_test_ || verification_router_x_for_test_) {
             return false;
         }
-        if (expert_executor_.cpu_overlap_enabled() &&
-            (!expert_executor_.CanExecuteArenaColdRows(count) || !expert_executor_.cpu_out_host_ptr())) {
+        if (expert_executor().cpu_overlap_enabled() &&
+            (!expert_executor().CanExecuteArenaColdRows(count) || !expert_executor().cpu_out_host_ptr())) {
             return false;
         }
-    } else if (expert_executor_.cpu_overlap_enabled() && !expert_executor_.cpu_out_host_ptr()) {
+    } else if (expert_executor().cpu_overlap_enabled() && !expert_executor().cpu_out_host_ptr()) {
         return false;
     }
 
@@ -1131,11 +1131,11 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         plan_slot->kv_int8 == cur_kv_i8 &&
         plan_slot->tail_only == cur_tail_only &&
         (!plan_slot->monolithic_enabled ||
-         (expert_executor_.cpu_overlap_enabled() &&
-          expert_executor_.max_cpu_credits() >= cfg_.num_experts_per_tok &&
+         (expert_executor().cpu_overlap_enabled() &&
+          expert_executor().max_cpu_credits() >= cfg_.num_experts_per_tok &&
           count * cfg_.num_experts_per_tok <= ops::cpu::kMaxExpertBatchTasks &&
           cold_split_num_ == 0 &&
-          (count == 1 || expert_executor_.CanExecuteArenaColdRows(count)))) &&
+          (count == 1 || expert_executor().CanExecuteArenaColdRows(count)))) &&
         plan_slot->session_id == session.session_instance_id() &&
         plan_slot->session_gen == session.generation() &&
         plan_slot->runtime_gen == runtime_generation_ &&
@@ -1154,8 +1154,8 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         plan_slot->logits_ptr == buf().logits.data() &&
         plan_slot->moe_h_ptr == buf().moe_h.data() &&
         plan_slot->partials_ptr == expected_partials &&
-        plan_slot->x_host_ptr == expert_executor_.x_host_ptr() &&
-        plan_slot->cpu_out_host_ptr == expert_executor_.cpu_out_host_ptr() &&
+        plan_slot->x_host_ptr == expert_executor().x_host_ptr() &&
+        plan_slot->cpu_out_host_ptr == expert_executor().cpu_out_host_ptr() &&
         plan_slot->verify_down_ptr == expected_verify_down &&
         plan_slot->linear_inputs_ptr == expected_linear_inputs &&
         plan_slot->dflash2_aux_ptr == expected_dflash2_aux &&
@@ -1185,13 +1185,13 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     };
     const auto prof_t0 = prof_clock::now();
     const auto adaptive_stats0 = expert_cache().Stats();
-    const auto cold_stats0 = expert_executor_.stats();
+    const auto cold_stats0 = expert_executor().stats();
     double prof_router_sync_ms = 0.0;
     double prof_ple_ms = 0.0;
     double prof_experts_ms = 0.0;
     double prof_head_ms = 0.0;
 
-    if (expert_executor_.cpu_overlap_enabled() &&
+    if (expert_executor().cpu_overlap_enabled() &&
         ops::cpu::TilePoolPinningEnabled() && ops::cpu::PhysicalCoreCount() >= 6) {
         static thread_local bool s_host_pinned = false;
         if (!s_host_pinned) {
@@ -1373,7 +1373,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         ~L0CpuGuard() noexcept {
             if (active) exec.AbortResidentCold();
         }
-    } cpu_guard{expert_executor_};
+    } cpu_guard{expert_executor()};
 
     for (int L = 0; L < cfg_.num_hidden_layers; ++L) {
         // Wait for router_softmax_topk (+ x_host mirror). GPU immediately continues running
@@ -1381,8 +1381,8 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         {
             const auto t_r0 = prof_clock::now();
             l0_check(zeEventHostSynchronize(plan.ev_route(L), UINT64_MAX), "sync ev_route");
-            if (expert_executor_.cpu_overlap_enabled()) {
-                expert_executor_.MarkComputeQueueSyncedAfterRoute();
+            if (expert_executor().cpu_overlap_enabled()) {
+                expert_executor().MarkComputeQueueSyncedAfterRoute();
             }
             prof_router_sync_ms += prof_ms(t_r0, prof_clock::now());
         }
@@ -1428,7 +1428,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         if (count == 1) {
             const int miss_count = row_miss_count[0];
             int cpu_count = 0;
-            if (expert_executor_.cpu_overlap_enabled() && miss_count > 0) {
+            if (expert_executor().cpu_overlap_enabled() && miss_count > 0) {
                 int cpu_target = miss_count;
                 if (cold_split_this_forward_ && cold_split_num_ > 0 && direct_arena_stage_) {
                     cold_split_credit_ += miss_count * cold_split_num_;
@@ -1438,7 +1438,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
                     direct_stage_for_row = true;
                 }
                 if (cpu_target > 0) {
-                    cpu_count = expert_executor_.StartArenaCold(
+                    cpu_count = expert_executor().StartArenaCold(
                         host_arena_, L, row_miss_experts[0].data(), row_miss_ranks[0].data(),
                         cpu_target, nullptr, 0, 1);
                 }
@@ -1452,10 +1452,10 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
                 ++gpu_cold_count;
             }
         } else {
-            if (expert_executor_.cpu_overlap_enabled() && total_misses > 0) {
+            if (expert_executor().cpu_overlap_enabled() && total_misses > 0) {
                 std::array<int, 32> flat_experts{}, flat_ranks{};
                 int flat_n = 0;
-                const int per_row_cap = std::max(0, expert_executor_.max_cpu_credits());
+                const int per_row_cap = std::max(0, expert_executor().max_cpu_credits());
                 for (int r = 0; r < count; ++r) {
                     row_cpu_begin[r] = flat_n;
                     const int take = std::min(row_miss_count[r], per_row_cap);
@@ -1473,7 +1473,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
                     }
                 }
                 if (flat_n > 0) {
-                    total_cpu_count = expert_executor_.StartArenaColdRows(
+                    total_cpu_count = expert_executor().StartArenaColdRows(
                         host_arena_, L, count, flat_experts.data(), flat_ranks.data(),
                         row_cpu_begin.data(), row_cpu_count.data(), flat_n, nullptr);
                     if (total_cpu_count != flat_n) {
@@ -1515,7 +1515,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
             sycl::queue& dma_q = copy_q_ ? *copy_q_ : ctx.queue();
             staging = expert_cache().StageColdExpertsAsync(
                 host_arena_, dma_q, L, gpu_cold_experts.data(), gpu_cold_count,
-                ping_pong_index_, &expert_executor_, direct_stage_for_row);
+                ping_pong_index_, &expert_executor(), direct_stage_for_row);
             ping_pong_index_ ^= 1;
         }
 
@@ -1562,19 +1562,19 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
 
         if (total_cpu_count > 0) {
             if (count == 1) {
-                (void)expert_executor_.JoinResidentCold(down_base, nullptr);
+                (void)expert_executor().JoinResidentCold(down_base, nullptr);
                 cpu_guard.active = false;
-                const auto* cpu_rows = expert_executor_.ResidentCpuHostRows();
+                const auto* cpu_rows = expert_executor().ResidentCpuHostRows();
                 if (cpu_rows) {
                     int* dst_r2r = esimd_moe_r2r_host_ + static_cast<size_t>(L * 4) * 16u;
                     std::memcpy(dst_r2r, cpu_rows->rank_to_row.data(), 16 * sizeof(int));
                 }
-                expert_executor_.FinishResidentCpuRead(sycl::event{});
+                expert_executor().FinishResidentCpuRead(sycl::event{});
             } else {
                 for (int r = 0; r < count; ++r) {
-                    (void)expert_executor_.JoinArenaColdRowsRow(
+                    (void)expert_executor().JoinArenaColdRowsRow(
                         down_base + static_cast<size_t>(r) * top_k * hidden_size_, r, nullptr);
-                    const auto* cpu_rows = expert_executor_.ResidentCpuHostRows();
+                    const auto* cpu_rows = expert_executor().ResidentCpuHostRows();
                     if (cpu_rows && row_cpu_count[r] > 0) {
                         int* dst_r2r = esimd_moe_r2r_host_ + static_cast<size_t>(L * 4 + r) * 16u;
                         for (int k = 0; k < top_k; ++k) {
@@ -1584,7 +1584,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
                             }
                         }
                     }
-                    expert_executor_.FinishResidentCpuRead(sycl::event{});
+                    expert_executor().FinishResidentCpuRead(sycl::event{});
                 }
                 cpu_guard.active = false;
             }
@@ -1753,7 +1753,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
 
     if (s_work_summary) {
         const auto& a = expert_cache().Stats();
-        const auto& c = expert_executor_.stats();
+        const auto& c = expert_executor().stats();
         const double submitted_ms_now = prof_ms(prof_t0, prof_clock::now());
         AILA_LOG_INFO("[Q4E AdaptiveWork] pos=%d count=%d ple_reused=0 "
             "submitted_ms=%.3f router_wait_ms=%.3f "

@@ -543,7 +543,7 @@ public:
         ple_.value_proj().set_direct_prefill_io(enabled);
     }
 
-    const aila::HeteroExecutionStats& hetero_stats() const { return expert_executor_.stats(); }
+    const aila::HeteroExecutionStats& hetero_stats() const { return expert_executors_[0].stats(); }
     bool LmHeadQ8Enabled() const { return lmHeadQ8Enabled_; }
     uint64_t LmHeadQ8ForwardCount() const { return lmHeadQ8ForwardCount_; }
     uint64_t LmHeadQ8RowCount() const { return lmHeadQ8RowCount_; }
@@ -551,7 +551,8 @@ public:
     // the 2..4-row verification window. The returned event covers the submitted
     // head arithmetic; it is empty when the head ran as n single-row GEMVs.
     sycl::event ForwardLmHead(Context& ctx, Tensor& input, Tensor& output, int rows);
-    aila::Qwen4ExpExpertExecutor& expert_executor() { return expert_executor_; }
+    aila::Qwen4ExpExpertExecutor& expert_executor() { return expert_executors_[active_shard_ & 1]; }
+    const aila::Qwen4ExpExpertExecutor& expert_executor() const { return expert_executors_[active_shard_ & 1]; }
     // Layer-split pipeline entry points. The primary half runs L0..split-1 and
     // publishes its activation into the peer slot; the peer half runs split..39
     // for the same chunk without touching the session length or the LM head.
@@ -783,11 +784,11 @@ private:
     Qwen4ExpPle ple_;
     PleTicket ple_ticket_;
     PleTicket ple_next_ticket_;
-    aila::Qwen4ExpExpertExecutor expert_executor_;
+    std::array<aila::Qwen4ExpExpertExecutor, 2> expert_executors_;
     aila::Qwen4ExpHostArena host_arena_;
     // Layer split: one expert arena per device shard; the peer holds its layers resident.
     aila::Qwen4ExpAdaptiveCache adaptive_caches_[2];
-    int active_cache_ = 0;
+    inline static thread_local int active_cache_ = 0;
     aila::Qwen4ExpAdaptiveCache& expert_cache() noexcept { return adaptive_caches_[active_cache_]; }
     const aila::Qwen4ExpAdaptiveCache& expert_cache() const noexcept { return adaptive_caches_[active_cache_]; }
     std::unique_ptr<sycl::queue> copy_q_;
@@ -802,8 +803,8 @@ private:
     int cold_split_num_ = 0;
     bool direct_arena_stage_ = false;
     bool cold_split_this_forward_ = false;
-    bool deferred_cpu_join_pending_ = false;
-    sycl::event deferred_cpu_merge_event_{};
+    inline static thread_local bool deferred_cpu_join_pending_ = false;
+    inline static thread_local sycl::event deferred_cpu_merge_event_{};
     bool defer_adaptive_swap_to_caller_ = false;
     bool pending_adaptive_swap_ = false;
     int pending_adaptive_max_swaps_ = 0;

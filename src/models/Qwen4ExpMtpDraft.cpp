@@ -1014,12 +1014,12 @@ void Qwen4ExpMtpDraft::Step(State& state, const sycl::ext::oneapi::bfloat16* hid
     layer_.o_proj.ForwardDecodeRows(ctx_, scratch, b.attn_out, b.y, 1);
     target_.RunHyperConnectionCombined(ctx_, layer_.mlp_hc, 1, true, b.y.data_as<bf16>(),
                                        b.hc_inject_f32.data_as<float>());
-    const bool use_cpu_cold = target_.expert_executor_.cpu_overlap_enabled() &&
-                              target_.expert_executor_.x_host_ptr() != nullptr;
+    const bool use_cpu_cold = target_.expert_executor().cpu_overlap_enabled() &&
+                              target_.expert_executor().x_host_ptr() != nullptr;
     aurex::moe_front_fused_bf16(ctx_.aurex(), layer_.router_w->data_as<bf16>(),
                                 layer_.shared_expert_gate_w->data_as<bf16>(), b.x.data_as<bf16>(),
                                 b.router_scores.data_as<bf16>(), b.shared_gate_buf.data_as<bf16>(),
-                                use_cpu_cold ? target_.expert_executor_.x_host_ptr() : nullptr,
+                                use_cpu_cold ? target_.expert_executor().x_host_ptr() : nullptr,
                                 hidden_, num_experts_, 1);
     auto route = (num_experts_ == 512)
         ? aurex::router_softmax_topk512_bf16(
@@ -1046,7 +1046,7 @@ void Qwen4ExpMtpDraft::Step(State& state, const sycl::ext::oneapi::bfloat16* hid
     std::vector<bool> used_slot(static_cast<size_t>(num_slots_), false);
     std::array<bool, kMaxMtpExperts> resident_expert{};
     if (use_cpu_cold) {
-        target_.expert_executor_.MarkComputeQueueSyncedAfterRoute();
+        target_.expert_executor().MarkComputeQueueSyncedAfterRoute();
         std::array<ops::MoeExpertSlotDev, kMaxMtpExpertsPerStep> gpu_slots{};
         std::array<int, kMaxMtpExpertsPerStep> gpu_ranks{};
         std::array<ops::MoeExpertSlotHost, kMaxMtpExpertsPerStep> cpu_sources{};
@@ -1122,7 +1122,7 @@ void Qwen4ExpMtpDraft::Step(State& state, const sycl::ext::oneapi::bfloat16* hid
             last_gpu = ctx_.queue().ext_oneapi_submit_barrier();
             gpu_live = true;
             try { (void)last_gpu.get_info<sycl::info::event::command_execution_status>(); } catch (...) {}
-            const auto* cpu_rows = target_.expert_executor_.ExecuteDraftCold(
+            const auto* cpu_rows = target_.expert_executor().ExecuteDraftCold(
                 cpu_sources.data(), cpu_ids.data(), cpu_ranks.data(), cpu_count);
             ops::MoeCpuHostDownRows rows_with_weights = *cpu_rows;
             rows_with_weights.has_host_weights = true;
@@ -1134,10 +1134,10 @@ void Qwen4ExpMtpDraft::Step(State& state, const sycl::ext::oneapi::bfloat16* hid
                 1, top_k_, hidden_, rows_with_weights,
                 b.shared_out_buf.data_as<bf16>(), b.shared_gate_buf.data_as<bf16>(),
                 gpu_live ? &last_gpu : nullptr);
-            target_.expert_executor_.RecordDraftMergeEvent(done);
+            target_.expert_executor().RecordDraftMergeEvent(done);
         } else {
             ops::MoeCpuHostDownRows empty_rows{};
-            empty_rows.values = target_.expert_executor_.cpu_out_host_ptr();
+            empty_rows.values = target_.expert_executor().cpu_out_host_ptr();
             empty_rows.rows = 1;
             empty_rows.rank_to_row.fill(-1);
             empty_rows.has_host_weights = true;

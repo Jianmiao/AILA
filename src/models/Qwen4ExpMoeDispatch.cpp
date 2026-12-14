@@ -71,7 +71,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
             ~ResidentColdWork() noexcept {
                 if (active) executor.AbortResidentCold();
             }
-        } cpu_work{expert_executor_};
+        } cpu_work{expert_executor()};
         // P1 release gate. With the L0 v1 regular command list, submitted
         // kernels stay in the batch until the next SYCL wait or event status
         // query. Sampling the last event once before the CPU join lets the
@@ -89,7 +89,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
         // per-token loop below is byte-for-byte unchanged.
         bool arena_verify = verify_rows && count >= 2 && count <= 4 && !decodeHcReferenceForTest_ &&
             verify_down_.valid() && verify_weights_.valid() &&
-            expert_executor_.CanExecuteArenaVerifyRows(host_arena_, count, top_k);
+            expert_executor().CanExecuteArenaVerifyRows(host_arena_, count, top_k);
         if (arena_verify)
             for (int t = 0; t < count && arena_verify; ++t)
                 for (int k = 0; k < top_k; ++k) {
@@ -100,9 +100,9 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                     }
                 }
         if (arena_verify) {
-            expert_executor_.StageResidentInput(x_base, count);
+            expert_executor().StageResidentInput(x_base, count);
             float* verify_down = verify_down_.data_as<float>();
-            expert_executor_.StartArenaVerifyRows(host_arena_, layer, count, router_host_ids_, sycl::event{});
+            expert_executor().StartArenaVerifyRows(host_arena_, layer, count, router_host_ids_, sycl::event{});
             ctx.queue().memcpy(verify_weights_.data_as<float>(), router_host_weights_,
                                size_t(count) * top_k * sizeof(float));
             for (int t = 0; t < count; ++t) {
@@ -129,7 +129,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                     nested_fixed256);
                 expert_cache().RecordResidentConsumer(last);
             }
-            const auto cpu_ready = expert_executor_.JoinArenaVerifyRows(verify_down);
+            const auto cpu_ready = expert_executor().JoinArenaVerifyRows(verify_down);
             if (cpu_ready != sycl::event{}) last = cpu_ready;
             last = ops::moe_ordered_accumulate_down_rows(ctx, verify_down, verify_weights_.data_as<float>(),
                 y_base, count, top_k, hidden_size_, sh_out_base, sh_gate_base, &last);
@@ -149,8 +149,8 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
         // same pinned host image.
         static const bool s_verify_cpu_cold = aila::env::read_flag("AILA_Q4E_VERIFY_CPU_COLD", true);
         const bool verify_cpu_cold = s_verify_cpu_cold && verify_rows && count >= 2 && count <= 4 &&
-            count <= expert_executor_.max_cpu_tokens() && expert_executor_.cpu_overlap_enabled();
-        if (verify_cpu_cold && !verify_x_already_staged_) expert_executor_.StageResidentInput(x_base, count);
+            count <= expert_executor().max_cpu_tokens() && expert_executor().cpu_overlap_enabled();
+        if (verify_cpu_cold && !verify_x_already_staged_) expert_executor().StageResidentInput(x_base, count);
 
         // G1b (opt-in, AILA_Q4E_VERIFY_CPU_BATCH): same cold prefixes as G1,
         // but the whole window runs as ONE CPU job so the coordinator pays one
@@ -162,7 +162,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
         // to the untouched per-row G1 path.
         static const bool s_verify_cpu_batch = aila::env::read_flag("AILA_Q4E_VERIFY_CPU_BATCH", true);
         bool verify_cpu_batch = s_verify_cpu_batch && verify_cpu_cold && !d1_stash_valid &&
-            expert_executor_.CanExecuteArenaColdRows(count);
+            expert_executor().CanExecuteArenaColdRows(count);
         bool batch_all_hits = false;
         std::array<std::array<int, kMaxTopK>, 4> pre_hit_slots{}, pre_hit_ranks{}, pre_miss_experts{}, pre_miss_ranks{};
         std::array<int, 4> pre_hit_count{}, pre_miss_count{};
@@ -191,12 +191,12 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                 pre_miss_count[t] = b_miss;
                 for (int c = 0; c < b_miss && verify_cpu_batch; ++c)
                     verify_cpu_batch = host_arena_.GetExpertPointer(layer, pre_miss_experts[t][c]) != nullptr;
-                batch_count[t] = std::min(b_miss, expert_executor_.max_cpu_credits());
+                batch_count[t] = std::min(b_miss, expert_executor().max_cpu_credits());
                 batch_begin[t] = batch_total;
                 batch_total += batch_count[t];
             }
             if (batch_total == 0 && verify_cpu_batch && verify_down_.valid() &&
-                expert_executor_.cpu_out_host_ptr() != nullptr) {
+                expert_executor().cpu_out_host_ptr() != nullptr) {
                 verify_cpu_batch = false;
                 batch_all_hits = true;
             } else if (batch_total < 1 || batch_total > ops::cpu::kMaxExpertBatchTasks) {
@@ -213,7 +213,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                         flat_experts[offset] = pre_miss_experts[t][c];
                         flat_ranks[offset] = pre_miss_ranks[t][c];
                     }
-                expert_executor_.StartArenaColdRows(host_arena_, layer, count, flat_experts.data(),
+                expert_executor().StartArenaColdRows(host_arena_, layer, count, flat_experts.data(),
                     flat_ranks.data(), batch_begin.data(), batch_count.data(), batch_total,
                     verify_x_already_staged_ ? nullptr : x_base);
                 cpu_work.active = true;
@@ -311,7 +311,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                 cpu_count = batch_count[t];
             } else if (batch_all_hits) {
                 cpu_count = 0;
-            } else if (expert_executor_.cpu_overlap_enabled() &&
+            } else if (expert_executor().cpu_overlap_enabled() &&
                        (count==1 || (verify_cpu_cold && cpu_cold_ok))) {
                 // x_base equals x_t for count==1, so the single-row call is
                 // byte-for-byte the T1 call; multi-row calls index the row
@@ -332,10 +332,10 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                         split_logged = true;
                         AILA_LOG_DEBUG("[Q4E DirectColdSplit] enabled=1 share=%d/256 "
                                       "scope=token cpu_max=%d direct_dma=1",
-                            cold_split_num_, expert_executor_.max_cpu_credits());
+                            cold_split_num_, expert_executor().max_cpu_credits());
                     }
                 }
-                cpu_count = expert_executor_.StartArenaCold(host_arena_,layer,miss_experts.data(),miss_ranks.data(),cpu_target,
+                cpu_count = expert_executor().StartArenaCold(host_arena_,layer,miss_experts.data(),miss_ranks.data(),cpu_target,
                     verify_x_already_staged_ ? nullptr : x_base, t, count);
             }
             cpu_work.active=verify_cpu_batch || cpu_count>0;
@@ -350,7 +350,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                 sycl::queue& dma_q = copy_q_ ? staging_copy_queue() : ctx.queue();
                 staging = expert_cache().StageColdExpertsAsync(
                     host_arena_, dma_q, layer, miss_experts.data()+cpu_count, gpu_cold_count, ping_pong_index_,
-                    &expert_executor_, direct_stage_for_row);
+                    &expert_executor(), direct_stage_for_row);
                 ping_pong_index_ ^= 1;
                 moe_sync(ctx, "dec_sync_poststage", layer);
             }
@@ -499,7 +499,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
             if (s_defer_cpu_join && s_join_release && count == 1 && !verify_rows &&
                 !verify_cpu_batch && staging.count == 0 && cpu_count > 0 &&
                 !resident_probe_ &&
-                expert_executor_.PrepareDeferredHostReadRows(deferred_rows)) {
+                expert_executor().PrepareDeferredHostReadRows(deferred_rows)) {
                 deferred_rows.has_host_weights = true;
                 for (int k = 0; k < top_k; ++k)
                     deferred_rows.host_weights[static_cast<size_t>(k)] = t_weights[k];
@@ -515,12 +515,12 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
             const sycl::event* copy_order =
                 (aila::q4e::moe_copy_via_copyq() && device_event_live) ? &device_last : nullptr;
             const auto cpu_ready=verify_cpu_batch
-                ? expert_executor_.JoinArenaColdRowsRow(down, t, copy_order)
-                : expert_executor_.JoinResidentCold(down, copy_order);
+                ? expert_executor().JoinArenaColdRowsRow(down, t, copy_order)
+                : expert_executor().JoinResidentCold(down, copy_order);
             if (cpu_count) last=cpu_ready;
             cpu_work.active=verify_cpu_batch && t + 1 < count;
             // 5. Accumulate ranked down rows into y
-            const auto* cpu_rows=expert_executor_.ResidentCpuHostRows();
+            const auto* cpu_rows=expert_executor().ResidentCpuHostRows();
             if (cpu_rows) {
                 ops::MoeCpuHostDownRows rows_with_weights = *cpu_rows;
                 rows_with_weights.has_host_weights = true;
@@ -538,9 +538,9 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                     ctx.queue().memcpy((*resident_weights_active()).data(), t_weights, top_k * sizeof(float));
                 }
                 last = ops::moe_ordered_accumulate_down_rows(ctx,down,(*resident_weights_active()).data_as<float>(),
-                    y_t,1,top_k,hidden_size_,sh_out_t,sh_gate_t,&last,expert_executor_.ResidentCpuResultPacket());
+                    y_t,1,top_k,hidden_size_,sh_out_t,sh_gate_t,&last,expert_executor().ResidentCpuResultPacket());
             }
-            expert_executor_.FinishResidentCpuRead(last);
+            expert_executor().FinishResidentCpuRead(last);
         }
 
         if (batch_split_gpu_join) {
@@ -595,7 +595,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                 for (int t = 0; t < count; ++t) {
                     const float* t_weights = router_host_weights_ + t * top_k;
                     auto& hr = deferred_rows_batch[static_cast<size_t>(t)];
-                    hr.values = expert_executor_.cpu_out_host_ptr();
+                    hr.values = expert_executor().cpu_out_host_ptr();
                     hr.rows = 1;
                     hr.rank_to_row.fill(-1);
                     hr.has_host_weights = true;
@@ -618,7 +618,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
             }();
             const bool defer_cpu_join_batch_now = s_defer_cpu_join_batch && s_join_release &&
                 !batch_any_staging && !resident_probe_ &&
-                expert_executor_.CanDeferArenaColdRowsHostRead();
+                expert_executor().CanDeferArenaColdRowsHostRead();
             // Release all queued GPU expert kernels across the entire multi-row
             // window before blocking on the single batched CPU job, so row 1..N
             // GPU hot experts execute concurrently with the CPU worker instead
@@ -637,7 +637,7 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                 std::array<ops::MoeCpuHostDownRows, 4> deferred_rows_batch{};
                 for (int t = 0; t < count; ++t) {
                     const float* t_weights = router_host_weights_ + t * top_k;
-                    (void)expert_executor_.PrepareDeferredHostReadRowsRow(t, deferred_rows_batch[static_cast<size_t>(t)]);
+                    (void)expert_executor().PrepareDeferredHostReadRowsRow(t, deferred_rows_batch[static_cast<size_t>(t)]);
                     deferred_rows_batch[static_cast<size_t>(t)].has_host_weights = true;
                     for (int k = 0; k < top_k; ++k)
                         deferred_rows_batch[static_cast<size_t>(t)].host_weights[static_cast<size_t>(k)] = t_weights[k];
@@ -661,10 +661,10 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                 const sycl::event device_last = batch_device_last[t];
                 const sycl::event* copy_order =
                     (aila::q4e::moe_copy_via_copyq() && device_event_live) ? &device_last : nullptr;
-                const auto cpu_ready = expert_executor_.JoinArenaColdRowsRow(row_down, t, copy_order);
+                const auto cpu_ready = expert_executor().JoinArenaColdRowsRow(row_down, t, copy_order);
                 if (batch_row_cpu_count[t]) last = cpu_ready;
                 cpu_work.active = (t + 1 < count);
-                const auto* cpu_rows = expert_executor_.ResidentCpuHostRows();
+                const auto* cpu_rows = expert_executor().ResidentCpuHostRows();
                 if (cpu_rows) {
                     ops::MoeCpuHostDownRows rows_with_weights = *cpu_rows;
                     rows_with_weights.has_host_weights = true;
@@ -685,9 +685,9 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
                     }
                     last = ops::moe_ordered_accumulate_down_rows(ctx, row_down, row_weights_dev,
                         y_t, 1, top_k, hidden_size_, sh_out_t, sh_gate_t, &last,
-                        expert_executor_.ResidentCpuResultPacket());
+                        expert_executor().ResidentCpuResultPacket());
                 }
-                expert_executor_.FinishResidentCpuRead(last);
+                expert_executor().FinishResidentCpuRead(last);
             }
         }
 
@@ -837,7 +837,7 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
         const int s=chunk_begin(c),n=chunk_count(c);
         if (l0tr) AILA_LOG_INFO("[ExpTrace] stage begin c=%d s=%d n=%d", c, s, n);
         auto batch=expert_cache().StageColdExpertsAsync(host_arena_,staging_copy_queue(),layer,
-            prefill_unique_.data()+s,n,ping_pong_index_,&expert_executor_, direct_arena_stage_);
+            prefill_unique_.data()+s,n,ping_pong_index_,&expert_executor(), direct_arena_stage_);
         if (l0tr) AILA_LOG_INFO("[ExpTrace] stage done c=%d pp=%d", c, batch.ping_pong_index);
         ping_pong_index_=(ping_pong_index_+1)%staging_banks;
         for (int j=0;j<n;++j)

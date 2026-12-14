@@ -81,7 +81,7 @@ Qwen4ExpBnb4Backend::~Qwen4ExpBnb4Backend() {
         export_enabled_ = false;
         export_path_.clear();
     }
-    expert_executor_.AbortResidentCold();
+    expert_executor().AbortResidentCold();
     free_pinned_host_buffers();
     if (resident_selected_host_ && context_) context_->free_host(resident_selected_host_);
     if (copy_q_peer_) {
@@ -1240,8 +1240,16 @@ bool Qwen4ExpBnb4Backend::load(
                       resident_down_peer_.data(), resident_weights_peer_.data());
     }
     AILA_LOG_DEBUG("[Q4E ResidentDecode] mode=%d adaptive_pipeline=1", resident_decode_mode_);
-    expert_executor_.init(CX(),1,cfg_.num_experts_per_tok,hidden_size_,cfg_.moe_intermediate_size);
-    expert_executor_.set_copy_queue(copy_q_.get());
+    expert_executor().init(CX(),1,cfg_.num_experts_per_tok,hidden_size_,cfg_.moe_intermediate_size);
+    expert_executor().set_copy_queue(copy_q_.get());
+    // Per-shard executor: the peer half of the two-stage pipeline walks its own
+    // host-side planner, so it must not share this object with the primary.
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr && !expert_executors_[1].is_initialized()) {
+        expert_executors_[1].init(*peer_ctx_, 1, cfg_.num_experts_per_tok, hidden_size_,
+                                  cfg_.moe_intermediate_size);
+        expert_executors_[1].set_copy_queue(copy_q_peer_ ? copy_q_peer_.get() : nullptr);
+        AILA_LOG_INFO("[LayerSplit] peer expert executor initialized");
+    }
 
     // With K-only indexer projection (A2) the engine's 2-token warmup completes no QSA block, so
     // it launches no QsaIndexerOps kernel. The first request would then pay that module's JIT
@@ -2041,7 +2049,7 @@ void Qwen4ExpBnb4Backend::TrimDecodeRuntimeBuffers(Context& ctx) {
     // logits/checkpoint consumers. Keep KV, recurrent state, weights, logits,
     // oneDNN scratch and resident tables; replace only capacity-sized runtime
     // scratch and its host mirrors. The next large prefill grows normally.
-    expert_executor_.AbortResidentCold();
+    expert_executor().AbortResidentCold();
     ctx.synchronize();
     if (!dxgi_before.valid) dxgi_before = aila::QueryDxgiLocalVram();
     const int old_cap = runtime_seq_capacity_;
