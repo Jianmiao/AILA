@@ -700,7 +700,11 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     ValidateSession(session);
     last_l0_argmax_rows_ = 0;
     if (count <= 0) return buf().logits;
-    session.EnsureKvHostCapacity(ctx, session.CurrentLength() + count);
+    // Pipeline stages: stage 2 is a peer-only slice for a chunk the primary
+    // already opened, so it must not grow the KV host mirror (the primary did)
+    // and it must not advance the session length.
+    const int ls_phase = options.ls_phase;
+    if (ls_phase != 2) session.EnsureKvHostCapacity(ctx, session.CurrentLength() + count);
     ValidateGdnHeadPath(session, count);
     if (count == 1 && session.graph_gdn_state_enabled_) {
         int linear_rows = 0;
@@ -736,8 +740,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
 
     int start_pos = session.currentLength_;
     // Pipeline stage 2 runs the peer half for a chunk the primary already
-    // staged: it must not advance the session and it trusts the caller's pos.
-    const int ls_phase = options.ls_phase;
+    // staged: it trusts the caller's position instead of the session length.
     if (ls_phase == 2 && options.ls_pos >= 0) start_pos = options.ls_pos;
     int cached_len = start_pos + count;
     // Per-shard scratch is thread_local; the buffers were allocated by the thread
@@ -1841,6 +1844,22 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         AILA_LOG_INFO("[LayerSplit] prefill returned to primary copied=%d bytes=%zu",
                       need_peer_hidden ? 1 : 0, size_t(count) * hc_hidden_stride * sizeof(bf16));
     }
+    if (ls_phase == 1) {
+        // Pipeline stage 1: the primary half stops at the split and publishes its
+        // activation into the peer slot. Everything downstream (LM head, snapshot,
+        // adaptive swap of the last chunk) belongs to the in-line final chunk.
+        complete_deferred_cpu_join();
+        pending_mlp.Materialize();
+        ctx.synchronize();
+        const size_t hc_half_bytes = size_t(count) * hc_hidden_stride * sizeof(bf16);
+        TpGroup::active()->begin_primary_to_peer(
+            bufs_[0].hidden4.data(), bufs_[1].hidden4.data(), hc_half_bytes);
+        if (s_ls_pipe_stats) {
+            ls_primary_ms = std::chrono::duration<double, std::milli>(
+                std::chrono::steady_clock::now() - ls_pipe_t0).count();
+        }
+        AILA_LOG_INFO("[LSPipe] stage1 pos=%d count=%d bytes=%zu", start_pos, count, hc_half_bytes);
+    }
     if (s_route_replay_count && count > 1) s_route_prev_valid.fill(0);
     if (s_route_replay_count && count == 1 && rr_slots > 0) {
         AILA_LOG_INFO("[Q4E RouteReplay] pos=%d slots=%llu overlap=%llu cold=%llu cold_from_prev=%llu overlap_rate=%.3f cold_cover=%.3f",
@@ -1992,7 +2011,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             CaptureSnapshot(ctx, session, cached_len, count, options.capture_snapshot);
         }
     }
-    session.currentLength_ = cached_len;
+    if (ls_phase != 2) session.currentLength_ = cached_len;
     if (s_ls_pipe_stats && layer_split_at_ > 0) {
         const double ls_total_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - ls_pipe_t0).count();
@@ -2248,4 +2267,49 @@ Tensor& Qwen4ExpBnb4Backend::forward(
 Tensor& Qwen4ExpBnb4Backend::forward(
     Context& ctx, const int* token_ids_device, int seq_len, const ForwardOptions& options) {
     return Forward(ctx, DefaultSession(ctx), token_ids_device, seq_len, options);
+}
+
+// Layer-split pipeline entry points. The default path (AILA_Q4E_LS_PIPE unset)
+// never reaches these, so single-card and TP keep the in-line handoff.
+bool Qwen4ExpBnb4Backend::pipeline_prefill_enabled() const {
+    static const int s_mode = aila::env::read_int_raw("AILA_Q4E_LS_PIPE", 0);
+    static const bool s_peer_exec = aila::env::read_int_raw("AILA_Q4E_PEER_EXEC", 1) != 0;
+    return s_mode >= 1 && s_peer_exec && layer_split_at_ > 0 && peer_ctx_ != nullptr;
+}
+
+void Qwen4ExpBnb4Backend::forward_primary_half(
+    Context& ctx, Session& session, const int* token_ids_device,
+    int count, const ForwardOptions& base) {
+    ForwardOptions opts = base;
+    opts.ls_phase = 1;
+    opts.layer_begin = 0;
+    opts.layer_end = layer_split_at_;
+    opts.need_logits = false;
+    opts.capture_snapshot = false;
+    opts.checkpoint_after = 0;
+    opts.next_prefill_tokens = nullptr;
+    opts.next_prefill_count = 0;
+    ForwardImpl(ctx, session, token_ids_device, count, false, opts);
+}
+
+void Qwen4ExpBnb4Backend::forward_peer_half(
+    Session& session, int count, int pos, const ForwardOptions& base) {
+    // The peer half owns L{split}..L{n-1} for a chunk the primary already opened.
+    // It reads the staged activation out of bufs_[1].hidden4 and must never drain
+    // the peer back (prefill_remaining = 1 keeps that guard off).
+    ForwardOptions opts = base;
+    opts.ls_phase = 2;
+    opts.ls_pos = pos;
+    opts.layer_begin = layer_split_at_;
+    opts.layer_end = cfg_.num_hidden_layers;
+    opts.need_logits = false;
+    opts.capture_snapshot = false;
+    opts.checkpoint_after = 0;
+    opts.prefill_remaining = 1;
+    opts.next_prefill_tokens = nullptr;
+    opts.next_prefill_count = 0;
+    active_shard_ = 1;
+    active_cache_ = 1;
+    swap_shard_scratch();
+    ForwardImpl(*peer_ctx_, session, nullptr, count, false, opts);
 }

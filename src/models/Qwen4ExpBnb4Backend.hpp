@@ -548,6 +548,15 @@ public:
     // head arithmetic; it is empty when the head ran as n single-row GEMVs.
     sycl::event ForwardLmHead(Context& ctx, Tensor& input, Tensor& output, int rows);
     aila::Qwen4ExpExpertExecutor& expert_executor() { return expert_executor_; }
+    // Layer-split pipeline entry points. The primary half runs L0..split-1 and
+    // publishes its activation into the peer slot; the peer half runs split..39
+    // for the same chunk without touching the session length or the LM head.
+    // Both are no-ops unless the layer split is live, so callers can probe first.
+    bool pipeline_prefill_enabled() const;
+    void forward_primary_half(Context& ctx, Session& session, const int* token_ids_device,
+                              int count, const ForwardOptions& base);
+    void forward_peer_half(Session& session, int count, int pos,
+                           const ForwardOptions& base);
     void SetColdEpochEnabled(bool enabled) { cold_epoch_enabled_=enabled; }
     // Cold acceptance reference only. Drain GPU/CPU work and stop forwards
     // before changing this hook; it is false throughout normal runtime use.

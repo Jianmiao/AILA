@@ -88,6 +88,12 @@ Tensor* InferenceEngine::forward_prompt_tokens(const std::vector<int>& token_ids
         chunk_size = std::min(chunk_size, static_cast<int>(token_input_staging_.numel()));
         int* token_ids_device = token_input_staging_.data_as<int>();
         Tensor* logits_ptr = nullptr;
+        // Layer-split pipeline: every chunk except the last is driven in two
+        // stages (primary half, peer half). The final chunk keeps the in-line
+        // path so the LM head and the peer drain stay exactly where they were.
+        Qwen4ExpBnb4Backend* q4e_pipe = dynamic_cast<Qwen4ExpBnb4Backend*>(backend_.get());
+        const bool pipe_capable = prompt_phase && q4e_pipe != nullptr &&
+                                  q4e_pipe->pipeline_prefill_enabled();
         const int end = start + len;
         int pos = start;
         while (pos < end) {
@@ -142,8 +148,15 @@ Tensor* InferenceEngine::forward_prompt_tokens(const std::vector<int>& token_ids
                                      token_ids.data() + pos,
                                      static_cast<size_t>(slice_len) * sizeof(int));
                 }
-                Tensor& output = backend_->forward(*ctx_, token_ids_device, slice_len, slice_options);
-                logits_ptr = slice_options.need_logits ? &output : nullptr;
+                if (pipe_capable && next < end && slice_len > 1) {
+                    auto& sess = q4e_pipe->DefaultSession(*ctx_);
+                    q4e_pipe->forward_primary_half(*ctx_, sess, token_ids_device, slice_len, slice_options);
+                    q4e_pipe->forward_peer_half(sess, slice_len, pos, slice_options);
+                    logits_ptr = nullptr;
+                } else {
+                    Tensor& output = backend_->forward(*ctx_, token_ids_device, slice_len, slice_options);
+                    logits_ptr = slice_options.need_logits ? &output : nullptr;
+                }
                 if (mtp_ && mtp_state_) {
                     std::vector<int> slice_vec(token_ids.begin() + pos, token_ids.begin() + next);
                     mtp_->AfterForward(*mtp_state_, pos, slice_vec);
