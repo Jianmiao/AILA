@@ -1160,6 +1160,15 @@ private:
                             !sampling && tokenIds.size() > 1 &&
                             q4e.pipeline_prefill_enabled();
                         if (ls_pipe) {
+                            // Diagnostic: the peer works out of one fixed set of
+                            // peer buffers, and the handoff copy at the start of
+                            // this chunk writes into that same set. Waiting here
+                            // serialises staging against the peer, which tells us
+                            // whether the UR_RESULT_ERROR_DEVICE_LOST on the peer
+                            // device is a buffer race rather than a driver fault.
+                            if (aila::env::read_int_raw("AILA_Q4E_LS_STAGE_SERIAL", 0) != 0) {
+                                q4e.peer_thread_wait_idle();
+                            }
                             const int chunkPos = static_cast<int>(cache->CurrentLength());
                             const int chunkCount = static_cast<int>(tokenIds.size());
                             forwardedLogits = &q4e.forward_primary_half_logits(

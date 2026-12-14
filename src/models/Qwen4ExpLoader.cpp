@@ -1210,7 +1210,18 @@ bool Qwen4ExpBnb4Backend::load(
     AILA_LOG_INFO("[Qwen4Exp] Adaptive residency ready: expert_mmap_fallback=0 small_host_staging_mib=%.1f",
         expert_cache().TotalStagingBytes()/double(1ULL<<20));
 
-    ensure_runtime_buffers(CX(), 1);
+    // Threaded pipeline: the peer worker runs its own ensure_runtime_buffers on
+    // its thread, where a mid-request multi-hundred-MB allocation is refused with
+    // UR_RESULT_ERROR_OUT_OF_DEVICE_MEMORY. Grow the peer set here instead, through
+    // the normal swap path, so the peer thread only ever sees "capacity already
+    // covers this chunk" and returns without allocating.
+    int runtime_first_cap = 1;
+    if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
+        aila::env::read_int_raw("AILA_Q4E_LS_PIPE", 0) >= 2) {
+        runtime_first_cap = std::min(max_seq_len_,
+            std::max(1, aila::env::read_int("AILA_Q35_PREFILL_CHUNK", 8192)));
+    }
+    ensure_runtime_buffers(CX(), runtime_first_cap);
     load_mark("runtime buffers (ensure_runtime_buffers)");
     if (layer_split_at_ > 0) {
         CX().synchronize();
@@ -1560,10 +1571,16 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
         // The peer must not free the pinned host block here: those pointers are
         // also the canonical copies other threads bind from, and the free path
         // would run against the primary context.
+        static const int s_peer_bufs_mode = aila::env::read_int_raw("AILA_Q4E_PEER_BUFS", 1);
         scratch_free_suppressed_ = true;
         peer_alloc_mask_ = 15;
+        // Same option the inline pass honours: keep the peer's activations in
+        // pinned host memory so the second card is not asked for another
+        // multi-hundred-MB device block while its arena is already resident.
+        runtime_host_usm_ = (s_peer_bufs_mode == 2);
         ensure_runtime_buffers_into(ctx, buf(), peer_runtime_seq_capacity_,
                                     peer_runtime_generation_, seq_len);
+        runtime_host_usm_ = false;
         scratch_free_suppressed_ = false;
         return;
     }
@@ -1582,8 +1599,12 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
         const int peer_seq = (peer_bufs_mode == 3) ? std::min(seq_len, 128) : seq_len;
         // mode 4: run the whole peer buffer pass on the PRIMARY context. Isolates
         // my swap/generation bookkeeping from any second-device involvement.
+        // One capacity counter for the peer set, whichever thread grows it: the
+        // inline pass and the peer worker must agree on what is already allocated,
+        // otherwise the worker reallocates a live buffer set on every request.
         ensure_runtime_buffers_into((peer_bufs_mode == 4) ? ctx : *peer_ctx_, buf(),
-                                    peer_seq_capacity_, runtime_generation_, peer_seq);
+                                    peer_runtime_seq_capacity_, peer_runtime_generation_,
+                                    peer_seq);
         runtime_host_usm_ = false;
         peer_alloc_mask_ = 15;
         scratch_free_suppressed_ = false;

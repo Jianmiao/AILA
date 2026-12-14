@@ -2627,8 +2627,19 @@ void Qwen4ExpBnb4Backend::peer_thread_main() {
             opts.layer_end = cfg_.num_hidden_layers;
             opts.need_logits = false;
             opts.prefill_remaining = 1;
+            const double mb0 = peer_ctx_->current_allocated_bytes() / double(1ULL << 20);
             ForwardImpl(*peer_ctx_, *peer_session_, nullptr, task.count, false, opts);
+            if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+                std::fprintf(f, "thread_ok pos=%d peerMB %.1f->%.1f\n", task.pos, mb0,
+                             peer_ctx_->current_allocated_bytes() / double(1ULL << 20));
+                std::fclose(f);
+            }
         } catch (const std::exception& e) {
+            if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+                std::fprintf(f, "thread_FAIL pos=%d peerMB %.1f: %s\n", task.pos,
+                             peer_ctx_->current_allocated_bytes() / double(1ULL << 20), e.what());
+                std::fclose(f);
+            }
             AILA_LOG_WARN("[LSPipe] peer chunk pos=%d failed: %s", task.pos, e.what());
         } catch (...) {
             AILA_LOG_WARN("[LSPipe] peer chunk pos=%d failed", task.pos);
