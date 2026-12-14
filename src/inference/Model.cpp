@@ -1109,7 +1109,8 @@ private:
             {
                 ExecutionScope submitted(device.trace.get(), ExecutionStage::BackendForward);
                 static int s_fwdProbe = 0;
-                if (s_fwdProbe < 8) {
+                const bool probeWorthy = tokenIds.size() > 64 || prefillRemaining > 0;
+                if (probeWorthy && s_fwdProbe < 10) {
                     ++s_fwdProbe;
                     if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag2.txt", "a") == 0 && f) {
                         std::fprintf(f, "fwdimpl#%d tokens=%zu pre=%d cap=%d samp=%d ts=%lld q4e=%d\n",
