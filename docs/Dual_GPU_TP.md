@@ -1982,3 +1982,83 @@ peer 仍是 4.83s → 4.99s（总 22.12s → 22.37s），**没有提速**。所�
 `pipe_capable && next < end && slice_len > 1`。该门已补上 `(end - next) > 1`
 （尾片只差一个 token 时留内联）。但实测尾块仍进了 worker ——说明这里的分片边界
 比预想复杂（前缀快照能在 31241 处把 prompt 切开），需要下轮用分片日志确认。
+
+## 21.20 peer 的 4.5 倍成本已定位并消掉：路由器被 gate 在 shard 0
+
+### 21.20.1 根因
+
+`Qwen4ExpForward.cpp` 里选路由器实现的三个分支都带 `active_shard_ == 0`：
+
+```cpp
+(!decodeHcReferenceForTest_ && !gpuNf4Q8ReferenceForTest_ && active_shard_ == 0 &&
+ cfg_.num_experts == 256 && top_k >= 1 && top_k <= 16)
+  ? aurex::router_softmax_topk256_bf16(...)
+  : ops::router_softmax_topk_device(...)
+```
+
+于是 peer（shard=1）永远落到 `ops::router_softmax_topk_device` 通用路径。
+实测（`AILA_Q4E_WORK_SUMMARY=1`，31K / 8192 一块）：
+
+| 指标 | 主卡 | peer（修前） | peer（修后） |
+|---|---|---|---|
+| topk（每块 16 层） | 0.87 ms | 1648 ms | 0.75 ms |
+
+**1900 倍**。整层成本 peer 0.30 s/层 vs 主卡 0.068 s/层 的差值主要就是这一项。
+修法是去掉 `active_shard_ == 0` 这两处 gate：`aurex::Context` 是每个 `Context`
+懒创建的，peer 的 ctx 会自己绑到第二张卡上，融合核本身与设备无关。
+
+### 21.20.2 收益（真跑数据）
+
+- 31K 串行 24/16：22.12 s → **21.38 s**，输出 `The`
+- 512K 串行 24/16：340.98 s → **322.89 s**，输出 `The`
+
+### 21.20.3 512K 阶段账本（AILA_Q4E_WORK_SUMMARY=1，两卡都出数据）
+
+`ls_work.txt` 之前只有 `shard=0`，因为 `AILA_Q4E_WORK_SUMMARY` 从没开过；
+开了之后 peer 的 65 块也落盘了。512K 累加：
+
+| shard | 合计 | full(attn) | router | experts |
+|---|---|---|---|---|
+| 0（24 层） | 206.6 s | 112.5 s | 60.5 s | 余量 |
+| 1（16 层） | 157.8 s | 101.3 s | 46.6 s | 6.4 s |
+
+串行总墙钟 322.89 s < 206.6+157.8=364 s，说明两卡在提交层面本来就有一层
+天然重叠。按 token 量折算，512K 的注意力约 2.8 PFLOP，折合 ~11 TFLOPS，
+**注意力已经是算力墙，不是调度墙**——这也是后面所有优化的边界条件。
+
+### 21.20.4 线程流水线（LS_PIPE=2）判死刑
+
+同一 prompt（24042 token，2×8192+7657）两种模式对照：
+
+- 串行 `LS_PIPE=1`：**14.56 s**，输出 `The`
+- 并行 `LS_PIPE=2`：每块 主卡 5.0–5.3 s / peer 7.2–7.5 s，三块累计 21.5 s，仍在尾块失败
+
+peer 单块比主卡慢 40% 以上，重叠只会让 peer 变成唯一瓶颈，总时长反而不如串行。
+**结论：在 peer 单位成本追上主卡之前，线程流水线没有意义，默认保持关闭。**
+
+### 21.20.5 尾块失败的真相：不是崩溃，是主卡侧的异步 UR 错误
+
+之前 21.19 段记的“进程静默死亡”是误判。用 `cc_probe.ps1` 在 503 后连续采样
+worker 进程：
+
+```
+at-error   worker id=31876 cpu=92.44 threads=16 exited=False
+error+20s  worker id=31876 cpu=92.59 threads=16 exited=False
+```
+
+进程**一直活着、CPU 归零**，只是请求失败。日志里对应的是
+
+```
+error=runtime_fault: level_zero backend failed with error: 39 (UR_RESULT_ERROR_OUT_OF_DEVICE_MEMORY)
+```
+
+换小专家缓存再跑同一条会变成 `error: 20 (UR_RESULT_ERROR_DEVICE_LOST)`，
+说明这是驱动在并发提交下的设备级故障，不是我们 `Context::allocate` 的失败
+（`devalloc-null` / `devalloc-throw` 始终为空），也不会走 C++ 异常路径
+（`primary_half FAILED` 不打印）。VEH 已放宽到记录所有异常码（原来只记
+ACCESS_VIOLATION），`ls_crash.txt` 依然不生成——进一步佐证不是 CPU 侧崩溃。
+
+`EngineGeneration` 的 `(end - next) > 1` 门也撤了：它会把只剩一个 token 的尾片
+推给“整段内联”分支，而那条分支在 worker 线程存在时复用被换走的 scratch 绑定，
+同样触发上面的设备错误。现在尾片回到两段式，由 `forward_peer_half` 自己
+`peer_pipeline_finish()` 收线程后再内联跑。
