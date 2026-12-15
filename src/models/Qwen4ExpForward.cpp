@@ -2460,19 +2460,34 @@ bool Qwen4ExpBnb4Backend::ls_mb_post_block(
         aila::env::read_int_raw("AILA_Q4E_LS_MB_WAIT_SEC", 600) * 1000;
     const size_t bytes = size_t(count) * size_t(4) * size_t(hidden_size_) * sizeof(bf16);
     const int slot = ls_mb_next_slot_;
+    const auto t_post0 = std::chrono::steady_clock::now();
+    double slot_wait_ms = 0.0;
     if (ls_mb_inflight_[slot]) {
         if (!ls_mailbox_->wait_done(slot, s_wait_ms)) {
             AILA_LOG_WARN("[LSMb] slot %d never completed (pos=%d count=%d)", slot, pos, count);
             return false;
         }
+        slot_wait_ms = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - t_post0).count();
         ls_mb_inflight_[slot] = 0;
         ls_mailbox_->release_slot(slot);
     }
     // The primary queue is drained by the caller before this point, so the D2H is
     // the only work here and it has to finish before the peer is told to read.
+    const auto t_d2h0 = std::chrono::steady_clock::now();
     ctx.memcpy_d2h(ls_mailbox_->slot_host(slot), dev_src, bytes);
     ctx.queue().wait_and_throw();
     if (!ls_mailbox_->post(slot, bytes, count, pos, reply ? 1 : 0)) return false;
+    if (aila::env::read_flag("AILA_Q4E_LS_MB_TIMING", false)) {
+        FILE* f = std::fopen("C:\\Aila\\tmp\\lsmb_primary_timing.txt", "a");
+        if (f != nullptr) {
+            std::fprintf(f, "post pos=%d count=%d slot_wait=%.1f d2h=%.1f\n", pos, count,
+                         slot_wait_ms,
+                         std::chrono::duration<double, std::milli>(
+                             std::chrono::steady_clock::now() - t_d2h0).count());
+            std::fclose(f);
+        }
+    }
     ls_mb_inflight_[slot] = 1;
     ls_mb_last_slot_ = slot;
     ls_mb_next_slot_ = (slot + 1) % aila::LsMailbox::kSlots;
@@ -2485,10 +2500,13 @@ bool Qwen4ExpBnb4Backend::ls_mb_collect_block(Context& ctx, void* dev_dst, int c
         aila::env::read_int_raw("AILA_Q4E_LS_MB_WAIT_SEC", 600) * 1000;
     const int slot = ls_mb_last_slot_;
     if (slot < 0) return false;
+    const auto t_c0 = std::chrono::steady_clock::now();
     if (!ls_mailbox_->wait_done(slot, s_wait_ms)) {
         AILA_LOG_WARN("[LSMb] collect timed out on slot %d", slot);
         return false;
     }
+    const double wait_ms = std::chrono::duration<double, std::milli>(
+        std::chrono::steady_clock::now() - t_c0).count();
     const int status = ls_mailbox_->slot_status(slot);
     ls_mb_inflight_[slot] = 0;
     ls_mb_last_slot_ = -1;
@@ -2500,6 +2518,15 @@ bool Qwen4ExpBnb4Backend::ls_mb_collect_block(Context& ctx, void* dev_dst, int c
     const size_t bytes = size_t(count) * size_t(4) * size_t(hidden_size_) * sizeof(bf16);
     ctx.memcpy_h2d(dev_dst, ls_mailbox_->slot_host(slot), bytes);
     ctx.queue().wait_and_throw();
+    if (aila::env::read_flag("AILA_Q4E_LS_MB_TIMING", false)) {
+        FILE* f = std::fopen("C:\\Aila\\tmp\\lsmb_primary_timing.txt", "a");
+        if (f != nullptr) {
+            std::fprintf(f, "collect count=%d wait=%.1f h2d=%.1f\n", count, wait_ms,
+                         std::chrono::duration<double, std::milli>(
+                             std::chrono::steady_clock::now() - t_c0).count() - wait_ms);
+            std::fclose(f);
+        }
+    }
     ls_mailbox_->release_slot(slot);
     return true;
 }
@@ -2514,6 +2541,12 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
     bind_peer_scratch_copy();
     init_thread_xmx_state(ctx);
     AILA_LOG_INFO("[LSMb] peer serve loop up (split=%d)", layer_split_at_);
+    const bool mb_timing = aila::env::read_flag("AILA_Q4E_LS_MB_TIMING", false);
+    auto mb_now = [] { return std::chrono::steady_clock::now(); };
+    auto mb_ms = [](std::chrono::steady_clock::time_point a,
+                    std::chrono::steady_clock::time_point b) {
+        return std::chrono::duration<double, std::milli>(b - a).count();
+    };
     int served = 0;
     while (!ls_mailbox_stop_.load()) {
         if (!ls_mailbox_ || ls_mailbox_->stop_requested()) break;
@@ -2524,10 +2557,16 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
         const int reply = ls_mailbox_->slot_reply(slot);
         const size_t bytes = size_t(count) * size_t(4) * size_t(hidden_size_) * sizeof(bf16);
         int status = 0;
+        const auto t_got = mb_now();
+        double kv_ms = 0.0, h2d_ms = 0.0, fwd_ms = 0.0, d2h_ms = 0.0;
         try {
             session.EnsureKvHostCapacity(ctx, pos + count);
+            const auto t_kv = mb_now();
+            kv_ms = mb_ms(t_got, t_kv);
             ctx.memcpy_h2d(bufs_[1].hidden4.data(), ls_mailbox_->slot_host(slot), bytes);
             ctx.queue().wait_and_throw();
+            const auto t_h2d = mb_now();
+            h2d_ms = mb_ms(t_kv, t_h2d);
             ForwardOptions opts{};
             opts.ls_phase = 2;
             opts.ls_pos = pos;
@@ -2542,16 +2581,28 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
             opts.next_prefill_count = 0;
             ForwardImpl(ctx, session, nullptr, count, false, opts);
             session.currentLength_ = pos + count;
+            const auto t_fwd = mb_now();
+            fwd_ms = mb_ms(t_h2d, t_fwd);
             if (reply) {
                 ctx.synchronize();
                 ctx.memcpy_d2h(ls_mailbox_->slot_host(slot), bufs_[1].hidden4.data(), bytes);
                 ctx.queue().wait_and_throw();
             }
+            d2h_ms = mb_ms(t_fwd, mb_now());
         } catch (const std::exception& e) {
             status = -1;
             AILA_LOG_WARN("[LSMb] peer block pos=%d count=%d failed: %s", pos, count, e.what());
         } catch (...) {
             status = -1;
+        }
+        if (mb_timing) {
+            FILE* f = std::fopen("C:\\Aila\\tmp\\lsmb_peer_timing.txt", "a");
+            if (f != nullptr) {
+                std::fprintf(f, "block pos=%d count=%d kv=%.1f h2d=%.1f fwd=%.1f d2h=%.1f total=%.1f\n",
+                             pos, count, kv_ms, h2d_ms, fwd_ms, d2h_ms,
+                             mb_ms(t_got, mb_now()));
+                std::fclose(f);
+            }
         }
         ls_mailbox_->publish(slot, status);
         ++served;

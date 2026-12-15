@@ -40,26 +40,21 @@ try {
   $env:AILA_Q4E_LS_PIPE = '4'
   $env:AILA_Q4E_LS_MAILBOX = 'mb0'
   $env:AILA_Q4E_PEER_ROLE = '1'
+  $env:AILA_Q4E_LS_MB_TIMING = '1'
   $env:AILA_INIT_WARMUP = '0'
   $q = Start-Process -FilePath 'C:\Aila\src\build-server\AilaServer.exe' `
         -ArgumentList ($common + @('--port', $qport)) `
         -RedirectStandardOutput "C:\Aila\src\cc-$tag-q.out" -RedirectStandardError "C:\Aila\src\cc-$tag-q.err" `
         -PassThru -WindowStyle Hidden
-  $peerReady = $false
-  for ($i = 0; $i -lt $readySec; $i++) {
-    Start-Sleep -Seconds 1
-    if ($q.HasExited) { break }
-    if (Test-Path "C:\Aila\src\cc-$tag-q.err") {
-      if (Select-String -Path "C:\Aila\src\cc-$tag-q.err" -Pattern 'peer serve loop up' -Quiet) { $peerReady = $true; break }
-    }
-  }
-  if (-not $peerReady) { "peer not serving" | Out-File $out -Append -Encoding utf8; throw 'peer not serving' }
-  "peer serving $(Get-Date -Format 'HH:mm:ss')" | Out-File $out -Append -Encoding utf8
+  # The peer blocks in open_wait until the primary publishes the section, which
+  # the primary does at the end of its own load, so the two must overlap.
+  Start-Sleep -Seconds 5
 
   # ---- primary (device 0, owns layers < split, serves the request) ----
   $env:ONEAPI_DEVICE_SELECTOR = 'level_zero:0'
   Remove-Item Env:AILA_Q4E_PEER_ROLE -ErrorAction SilentlyContinue
   Remove-Item Env:AILA_INIT_WARMUP -ErrorAction SilentlyContinue
+  $env:AILA_Q4E_LS_MB_TIMING = '1'
   $p = Start-Process -FilePath 'C:\Aila\src\build-server\AilaServer.exe' `
         -ArgumentList ($common + @('--port', $pport, '--ple-host-ram')) `
         -RedirectStandardOutput "C:\Aila\src\cc-$tag-p.out" -RedirectStandardError "C:\Aila\src\cc-$tag-p.err" `
@@ -73,6 +68,9 @@ try {
     } catch {}
   }
   if (-not $ready) { "primary not ready" | Out-File $out -Append -Encoding utf8; throw 'primary not ready' }
+  if (-not (Select-String -Path "C:\Aila\src\cc-$tag-q.err" -Pattern 'peer serve loop up' -Quiet)) {
+    "peer never reported serving" | Out-File $out -Append -Encoding utf8
+  }
   "primary ready $(Get-Date -Format 'HH:mm:ss')" | Out-File $out -Append -Encoding utf8
 
   # ---- request through the primary ----
