@@ -8,7 +8,8 @@ param(
   [int]$reqSec = 1800,
   [int]$split = 24,
   [string]$pport = '8080',
-  [string]$qport = '8090'
+  [string]$qport = '8090',
+  [switch]$segt
 )
 # Two-process layer split: the peer process (AILA_Q4E_PEER_ROLE=1) owns layers
 # >= split on its own card, the primary owns the rest, and the staged activation
@@ -42,6 +43,7 @@ try {
   $env:AILA_Q4E_PEER_ROLE = '1'
   $env:AILA_Q4E_LS_MB_TIMING = '1'
   $env:AILA_INIT_WARMUP = '0'
+  if ($segt) { $env:AILA_Q4E_LS_SEG_TIME = '1' }
   $q = Start-Process -FilePath 'C:\Aila\src\build-server\AilaServer.exe' `
         -ArgumentList ($common + @('--port', $qport)) `
         -RedirectStandardOutput "C:\Aila\src\cc-$tag-q.out" -RedirectStandardError "C:\Aila\src\cc-$tag-q.err" `
@@ -54,6 +56,7 @@ try {
   $env:ONEAPI_DEVICE_SELECTOR = 'level_zero:0'
   Remove-Item Env:AILA_Q4E_PEER_ROLE -ErrorAction SilentlyContinue
   Remove-Item Env:AILA_INIT_WARMUP -ErrorAction SilentlyContinue
+  Remove-Item Env:AILA_Q4E_LS_SEG_TIME -ErrorAction SilentlyContinue
   $env:AILA_Q4E_LS_MB_TIMING = '1'
   $p = Start-Process -FilePath 'C:\Aila\src\build-server\AilaServer.exe' `
         -ArgumentList ($common + @('--port', $pport, '--ple-host-ram')) `

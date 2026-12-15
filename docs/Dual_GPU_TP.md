@@ -2291,3 +2291,43 @@ host KV”带来的，单卡上 KV 常驻不是杠杆。
 结论收敛成一句：进程内双上下文这条路，在 24/16 这种两边都真忙的配比下必然是
 净亏（1.87×），任何 L0/SYCL 环境变量都动不了它。要 2× 只有 21.21.14 的第 2 条：
 **两进程层切 + 跨进程 hidden state 传递**。
+
+## 21.21.16 跨进程层切（B plan）跑通：邮箱 + 双进程，62K 从 191.6s 降到 32.23s
+
+### 卡点一：主进程 warmup 死等 peer（30 分钟挂死）
+第一次两进程冒烟一直 `primary not ready`，worker 的显存在 PLE 卸载后冻住、CPU 归零。
+根因：`AILA_INIT_WARMUP=1` 的 warmup 会跑一次 forward，而邮箱模式下 forward 会
+`ls_mb_post_block` → `collect` 等 peer 回包；老代码 `wait_done(..., 1800000)` 要等
+30 分钟，而 peer 进程要等主进程就绪后才由 harness 启动，于是互相等死。
+修复：邮箱控制块加 `attached` 计数；peer 用 `open_wait` 重试挂载；主进程在
+`StartLsMailboxThreadIfConfigured` 里等 `attached>0` 再返回（此时才允许 warmup）；
+post/collect 在无 peer 时立即失败并报错，不再长等。harness 改为「先起 peer、5s 后起主进程」，
+两者并行加载。
+
+### 卡点二：peer 进程双 arena 把 16GB 卡打爆（1.2s/层）
+peer 进程里 `peer_ctx_ = context_`，loader 既按主进程形状分配了 cache0
+（6144 slots ≈ 9.5GiB），又分配了 peer arena（4096 slots ≈ 6.3GiB），单卡合计 ~15.8GiB
+→ 驱动换页。表现为 peer 每层 1.2s（主进程 0.083s），62K 要 191.6s。
+修复：`ls_peer_role_` 时把 cache0 的 slots 压到 `staging_reserve_slots+8`（40 slots）。
+同时邮箱 H2D 改走 320MiB pinned  bounce buffer（共享内存是 pageable，直接
+`memcpy_h2d` 只有 ~220MB/s；改后 134MB 从 600ms 降到 40–190ms）。
+
+### 实测（Qwen4-35B-A3B-BNB-NF4，两张 Arc A770，split=24，chunk=8192）
+| 场景 | 结果 |
+| --- | --- |
+| 4K（3162 tok，单块） | 10.76s，输出 `The`（含 peer 首次 JIT） |
+| 62K 修复前 | 191.6s，peer 20–26s/块 |
+| **62K 修复后** | **32.23s，输出 `The`** |
+| 62K 单卡对照 | 26.5s |
+| 主进程每块（24 层） | ~2.0s（0.083s/层） |
+| peer 每块（16 层） | 3.5s（0.22s/层，仍是 2.6×） |
+
+`kern=1 h2d=~0.1-0.2s d2h=0s`，主进程 `slot_wait` 1.7–2.1s/块 → 现在**瓶颈在 peer 半**。
+
+### 512K 外推与下一步
+64 块 × 3.5s ≈ **224s**，仍未破 200s；主进程侧 64 × 2.0 ≈ 128s，所以只要 peer 的
+每层成本追平主进程（0.083s/层），512K 就能到 ~130-140s。
+下一步：`AILA_Q4E_LS_SEG_TIME=1` 只在 peer 打开，用 `C:\Aila\tmp\ls_seg.txt` 的
+`attn/route/exp/tail` 四段拆 0.22s/层，重点看 `exp`（专家 gather 是否仍在走 host 暂存）；
+必要时让 peer arena 留出 staging 余量，或把切分调到 20/20（主进程 512K 缓存需 ≤10.4GiB，
+20 层需 5120 slots×1.62MB≈8.3GiB，可行）。
