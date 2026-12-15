@@ -2619,6 +2619,11 @@ void Qwen4ExpBnb4Backend::peer_thread_main() {
     active_shard_ = 1;
     active_cache_ = 1;
     bind_peer_scratch_copy();
+    // The XMX expert plan/scatch are thread-local, and this worker never reaches
+    // ensure_runtime_buffers (its buffer set is already grown by the inline
+    // loader pass), so without this call the whole peer shard silently ran the
+    // ALU expert path - measured 0.30s per layer against the primary's 0.068s.
+    init_thread_xmx_state(*peer_ctx_);
     AILA_LOG_INFO("[LSPipe] peer thread bound shard=1 ids=%p", router_host_ids_);
     for (;;) {
         LsPeerTask task;

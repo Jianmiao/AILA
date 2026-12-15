@@ -1658,6 +1658,18 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
 }
 
 void Qwen4ExpBnb4Backend::init_thread_xmx_state(Context& ctx) {
+    {
+        // Why this exists: the peer worker silently fell back to the ALU expert
+        // path (4.5x slower per layer) because nothing recorded whether this
+        // thread ever created its own XMX plan buffers.
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_xmx.txt", "a") == 0 && f) {
+            std::fprintf(f, "xmxinit shard=%d scratch=%p bytes=%d dev=%p pinned=%p\n",
+                         active_shard_, static_cast<void*>(xmx_scratch_.impl), xmx_plan_bytes_,
+                         static_cast<void*>(xmx_plan_dev_[0]),
+                         static_cast<void*>(xmx_plan_pinned_[0]));
+            std::fclose(f);
+        }
+    }
     // The XMX expert plan buffers and scratch are thread-local while the plan
     // layout (xmx_plan_bytes_ and the offsets) is computed once by whichever
     // thread first grows the runtime buffers. A peer worker that finds the
