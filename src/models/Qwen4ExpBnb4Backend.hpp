@@ -572,6 +572,9 @@ public:
     void peer_thread_start(Session& session);
     void peer_thread_stop();
     void peer_thread_wait_idle();
+    // Drain and retire the worker so the calling thread can run an in-line full
+    // forward (the tail/decode slice) with the same bindings the serial mode has.
+    void peer_pipeline_finish();
     bool peer_thread_active() const {
 #ifdef _WIN32
         if (peer_thread_handle_ != nullptr) return true;

@@ -160,18 +160,18 @@ Tensor* InferenceEngine::forward_prompt_tokens(const std::vector<int>& token_ids
                                      token_ids.data() + pos,
                                      static_cast<size_t>(slice_len) * sizeof(int));
                 }
-                if (pipe_capable && next < end && slice_len > 1 && (end - next) > 1) {
-                    // (end - next) > 1: a prefix-snapshot boundary can split the
-                    // prompt so that only one token remains after this slice. That
-                    // tail slice must stay in-line - handing it to the peer worker
-                    // crashed the primary in its expert stage (silent process exit,
-                    // Level Zero error 39) on every request.
+                if (pipe_capable && next < end && slice_len > 1) {
+                    // The tail slice (only one token left after it) still goes
+                    // here: forward_peer_half runs the peer half in-line for that
+                    // slice after retiring the worker. Sending it down the
+                    // full-forward path instead reuses the peer thread's swapped
+                    // scratch binding and killed the process in the expert stage.
                     auto& sess = q4e_pipe->DefaultSession(*ctx_);
                     q4e_pipe->forward_primary_half(*ctx_, sess, token_ids_device, slice_len, slice_options);
                     q4e_pipe->forward_peer_half(sess, slice_len, pos, slice_options);
                     logits_ptr = nullptr;
                 } else {
-                    if (pipe_capable) q4e_pipe->peer_thread_wait_idle();
+                    if (pipe_capable) q4e_pipe->peer_pipeline_finish();
                     Tensor& output = backend_->forward(*ctx_, token_ids_device, slice_len, slice_options);
                     logits_ptr = slice_options.need_logits ? &output : nullptr;
                 }

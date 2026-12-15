@@ -48,8 +48,10 @@ namespace {
 static LONG WINAPI ls_peer_veh(EXCEPTION_POINTERS* ep) {
     static const bool on = aila::env::read_int_raw("AILA_Q4E_LS_PEER_VEH", 1) != 0;
     if (!on) return EXCEPTION_CONTINUE_SEARCH;
-    if (ep == nullptr || ep->ExceptionRecord == nullptr ||
-        ep->ExceptionRecord->ExceptionCode != EXCEPTION_ACCESS_VIOLATION) {
+    if (ep == nullptr || ep->ExceptionRecord == nullptr) {
+        return EXCEPTION_CONTINUE_SEARCH;
+    }
+    if (ep->ExceptionRecord->ExceptionCode == 0xE06D7363u) {  // MSVC C++ throw
         return EXCEPTION_CONTINUE_SEARCH;
     }
     void* addr = ep->ExceptionRecord->ExceptionAddress;
@@ -68,8 +70,8 @@ static LONG WINAPI ls_peer_veh(EXCEPTION_POINTERS* ep) {
         : nullptr;
     FILE* f = nullptr;
     if (fopen_s(&f, "C:\\Aila\\tmp\\ls_crash.txt", "a") == 0 && f != nullptr) {
-        std::fprintf(f, "AV thread=%lu at=%p module=%s+0x%llx bad=%p\n",
-                     GetCurrentThreadId(), addr, name, off, bad);
+        std::fprintf(f, "EX code=%08lx thread=%lu at=%p module=%s+0x%llx bad=%p\n",
+                     ep->ExceptionRecord->ExceptionCode, GetCurrentThreadId(), addr, name, off, bad);
         std::fflush(f);
         if (int fd = _fileno(f); fd >= 0) _commit(fd);
         std::fclose(f);
@@ -1520,13 +1522,18 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             route_ids_out = s_peer_ids;
             route_wts_out = s_peer_wts;
         }
+        // Layer split: both shards must take the fused ESIMD router. The generic
+        // ops::router_softmax_topk_device fallback costs ~100 ms/layer on the peer
+        // (1648 ms per 8192-token chunk vs 0.87 ms fused), which is the entire
+        // per-layer gap. The aurex context is created lazily per Context, so it
+        // binds to whichever device the shard runs on.
         sycl::event actual_route_event =
-            (!decodeHcReferenceForTest_ && !gpuNf4Q8ReferenceForTest_ && active_shard_ == 0 &&
+            (!decodeHcReferenceForTest_ && !gpuNf4Q8ReferenceForTest_ &&
              cfg_.num_experts == 512 && top_k >= 1 && top_k <= 16)
             ? aurex::router_softmax_topk512_bf16(
                   lctx.aurex(), static_cast<const bf16*>(buf().router_scores.data()),
                   route_ids_out, route_wts_out, count, top_k, true)
-            : ((!decodeHcReferenceForTest_ && !gpuNf4Q8ReferenceForTest_ && active_shard_ == 0 &&
+            : ((!decodeHcReferenceForTest_ && !gpuNf4Q8ReferenceForTest_ &&
                 cfg_.num_experts == 256 && top_k >= 1 && top_k <= 16)
                ? aurex::router_softmax_topk256_bf16(
                      lctx.aurex(), static_cast<const bf16*>(buf().router_scores.data()),
@@ -2399,6 +2406,9 @@ void Qwen4ExpBnb4Backend::forward_primary_half(
     opts.checkpoint_after = 0;
     opts.next_prefill_tokens = nullptr;
     opts.next_prefill_count = 0;
+#ifdef _WIN32
+    if (layer_split_at_ > 0) ls_peer_veh_install();
+#endif
     try {
         ForwardImpl(ctx, session, token_ids_device, count, false, opts);
     } catch (const std::exception& e) {
@@ -2426,7 +2436,19 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
                      s_mode, pos, count, peer_thread_active() ? 1 : 0);
         std::fclose(f);
     }
-    if (s_mode >= 2 && count > 1) {
+    // A chunk that ends the prompt (or is followed by a single trailing token) is
+    // the one that dies silently when the peer runs concurrently with the primary
+    // half. Run that chunk inline: it is a single chunk per request, so the lost
+    // overlap is one chunk while the previous chunks all keep pipelining.
+    const bool tail_chunk = base.next_prefill_tokens == nullptr || base.next_prefill_count <= 1;
+    if (tail_chunk && peer_thread_active()) {
+        // Retire the worker before the tail chunk runs inline: leaving the worker
+        // thread parked with its shard bindings was enough to kill the process on
+        // this chunk.
+        peer_thread_wait_idle();
+        peer_thread_stop();
+    }
+    if (s_mode >= 2 && count > 1 && !tail_chunk) {
         // Threaded pipeline: hand the staged chunk to the peer worker and return
         // immediately so the primary half of the next chunk can start.
         // Decode steps (count == 1) stay on the inline path: the worker's task
@@ -2602,6 +2624,13 @@ void Qwen4ExpBnb4Backend::peer_thread_stop() {
     }
     peer_cv_.notify_all();
     peer_thread_.join();
+}
+
+void Qwen4ExpBnb4Backend::peer_pipeline_finish() {
+    if (!ls_thread_mode_) return;
+    peer_thread_wait_idle();
+    peer_thread_stop();
+    AILA_LOG_INFO("[LSPipe] worker retired before in-line full forward");
 }
 
 void Qwen4ExpBnb4Backend::peer_thread_wait_idle() {
