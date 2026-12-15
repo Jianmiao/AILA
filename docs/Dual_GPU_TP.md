@@ -1814,3 +1814,136 @@ NULL memcpy 消失，但下一块的主卡半程立刻失败：
 2. peer 半程独立跑通后，再谈重叠：两个 kernel 流已实测可并发
    （`MT_PROBE=2`：serial 112.4ms / parallel 72.2ms / 1.56x）。
 3. 之后才是 512K 计时（当前 342.15s，目标 <=200s）。
+
+## 21.18 2026-12-15：peer 线程真正跑通（两处根因），暴露出并行态互相拖慢一倍
+
+### 21.18.1 根因一：prefill 路由暂存是 backend 成员，被两个 shard 共用
+
+`prefill_expert_uses_` / `prefill_unique_` / `adaptive_prefill_slots_` 三个容器被
+`RunAdaptivePrefill`、`RunGroupedExperts`、`RunGroupedExpertsXmx` 直接读写。peer 线程在
+自己的层上改写它们时，主卡正在派发中的路由图被覆盖，于是主卡把"已经常驻 GPU"的专家当成
+冷专家去 host arena 搬，`GetExpertPointer` 返回空，抛出：
+
+```
+primary_half FAILED count=8192 split=24: Cold expert is missing its RAM owner (layer=8 expert=102 gpu_slot=2150 ...)
+```
+
+即"槽表说它在 GPU、arena 说它没 RAM"的分裂。修法：三份容器改成按 `active_shard_ & 1`
+索引的数组（每 shard 一份），不用 thread_local——copy executor 会在自己的线程上读它们，
+thread_local 化会让单卡 4K 直接 502（见 21.16 的自伤回归）。
+
+### 21.18.2 根因二：peer 工作线程用的是默认构造的 ForwardOptions
+
+内联路径（`forward_peer_half`）显式设了 `snapshot_policy=None` / `capture_snapshot=false`
+/ `checkpoint_after=0` / `next_prefill_tokens=nullptr`；`peer_thread_main` 里是
+`ForwardOptions opts{}`，一项都没设。默认 `ReusablePrefix` 让 peer 在最后一层之后再进一次
+快照/检查点收尾，每次都在同一位置报 `error 39 (OUT_OF_DEVICE_MEMORY)`：
+
+```
+thread_FAIL pos=0 peerMB 8131.8 last_mark=post_devmark L=39: ... error: 39
+```
+
+补齐选项后 8 个 chunk 全部 `thread_ok`，peer 侧不再有失败。
+
+排除过程（避免重复踩）：
+
+- 不是容量：默认 4096 槽（8131.8MB）、`PEER_SLOTS=2560`（5755.8MB）、
+  `PREFILL_EXPERT_XMX=0`（7885.9MB）三种占用都在同一位置失败。
+- 不是硬件上限：`ONEAPI_DEVICE_SELECTOR=level_zero:1` 单卡独占同一张卡，
+  专家缓存 10446MB + KV 320MB + 权重 1954MB 正常工作（64K 34.49s，输出 `The`）。
+- 不是 `ExchangeOwner` 竞态：它只有 6 个调用点，全在 MTP / DFlash2 的
+  `RunPendingAdaptiveSwap` 上，单请求 prefill 走不到。
+- 定位手段：`ls_last_mark`（thread_local，`tag L=n`）写进 `thread_FAIL` 行，
+  直接把故障钉到 `post_devmark L=39` 之后的第一笔操作。
+
+### 21.18.3 并行态实测：两个 shard 各自慢一倍，净收益为零
+
+同一构建、同一用例（64K / 63642 token / maxNew 1）：
+
+| 配置 | 主卡半程/块 | peer 半程/块 | 整请求 |
+|---|---|---|---|
+| 串行 `LS_PIPE=1` | — | — | **30.39s**，输出 `The`（逐块 1.79–1.94s） |
+| 并行 36/4（peer 4 层） | 3.1–3.4s | 0.85–0.89s | 尾块前 503（容量） |
+| 并行 24/16（peer 16 层） | 5.1–5.6s | 3.9–4.1s | 同上 |
+
+两个规律：主卡耗时随 peer 层数线性增长；扣掉块尾等 peer 的等待后，主卡自身的工作量也从
+串行的约 1.0s 涨到约 2.3s。即两个 shard 在并行时各自慢了约 2 倍，正好抵消层数减半的收益。
+这不是"没重叠"，而是"重叠了但互相拖慢"。
+
+### 21.18.4 仍未解决
+
+1. 并行态共享瓶颈未定位（候选：host arena pinned 内存带宽、CpuTilePool / 共享队列串行化）。
+2. 尾块主卡在 L≈12 报 error 39（主卡上下文已用 12.17GB），与并行态的设备余量有关。
+3. 512K prefill 仍是 342.15s（两段式串行），目标 <=200s 未达。
+
+### 21.18.5 本轮提交
+
+`61de7c3` q4e: per-shard prefill routing scratch, peer forward option parity, thread xmx init for every shard
+（只本地提交；`tmp\build_pipe.bat` 的 bid 已同步为新 HEAD）
+
+## 21.19 2026-12-15 下午：并行模式的两个真实结构（主卡在等 peer，不是被拖慢）
+
+### 21.19.1 账本语义纠正：`primary_ms` 含等待
+
+`ls_pipe.txt` 在 `LS_PIPE=2` 下每块写两行：主卡一行（`primary_ms=<自己+等 peer>`），
+peer 一行（`-1/-1` + 它自己的耗时）。所以 24/16 的「主卡 5.2s」不是主卡算得慢，
+而是主卡自己 1.6s 算完、再等 peer 3.6s。串行模式下同一用例主卡 1.63s / peer 4.83s。
+
+### 21.19.2 每层成本严重不对称：peer 是主卡的 4.5 倍
+
+| 侧 | 层数 | 每块耗时 | 每层 |
+|---|---|---|---|
+| 主卡（split=24） | 24 | 1.63s | 0.068s |
+| peer（split=24） | 16 | 4.83s | 0.302s |
+| 主卡（split=32，串行） | 32 | 2.37s | 0.074s |
+| peer（split=32，串行） | 8 | 2.16s | 0.270s |
+
+两块卡是同一型号、同 15933MB 显存，peer 侧专家缓存 4096 槽正好等于它自己 16 层 × 256，
+稳态零搬运（`staging_fill=0.000`）。所以 4.5 倍差距不是缺页，而是 peer 侧的层本身跑得慢
+（下一个要查的点：peer 的 full-attention 层是否在读 host KV）。
+
+按这个成本结构，均分 24/16 天然不划算：主卡干完在等。**32/8 的实测证明确实如此**：
+每块从 5.1s 掉到 2.46s（主卡 2.46s / peer 1.7–2.7s），单块快 2.1 倍。
+
+### 21.19.3 解码不能交给 peer 工作线程
+
+`forward_peer_half` 在 `LS_PIPE>=2` 时对**任何** count 都排进队列，包括解码的 count=1。
+工作线程的任务形状是 prefill 专用（`prefill_remaining=1`、无快照、`ls_phase=2`），
+把单 token 塞进去会让主卡在第一个解码步报 error 39。已改成 `s_mode >= 2 && count > 1`，
+解码回到内联路径（`ec9277a`）。串行路径复验：31K / 22.12s / 输出 `The`，与改动前逐字一致。
+
+### 21.19.4 剩下的拦路石：只有线程模式才有的尾块 OOM
+
+- 24/16 与 32/8、加 `RUNTIME_MIN_CAP=8192` 预分配、缩 `PEER_SLOTS`，**全部**在最后一块
+  （count≈6665）死掉，位置在主卡 L=12–13 的 experts 之后，报 `error 39`。
+- 同一 split 走**串行**（`LS_PIPE=1`）不 OOM：32/8 跑完 16.59s。
+- 主卡 tracked 用量当时只有 12.1GB（cap≈14.5GB），peer 8.1GB（15.9GB），
+  且新加的 `devalloc-null` / `devalloc-throw` 探针**一条都没打** —— 说明不是我们
+  `Context::allocate` 的路径失败，是 Level Zero 在提交阶段报的 OOM。
+- 结论：这是线程模式独有的提交期问题（peer 线程与主线程在最后一块同时长 buffer 的可能性最大），
+  不是 split 选大了。
+
+### 21.19.5 顺带发现：split=32 在串行下输出错误
+
+32/8 串行跑通但输出 `的心脏`（24/16 同用例是 `The`）。在查清之前，**可用上限仍是 24/16**，
+不能直接用 32/8 的 2.46s 数字做交付口径。
+
+### 21.19.6 本轮提交
+
+- `61de7c3` per-shard 路由暂存 / peer 选项对齐 / 线程 XMX 初始化
+- `ec9277a` 解码走内联 + USM 分配失败带 ctx 的探针
+
+### 21.19.7 补测：peer 工作线程此前根本没有 XMX 计划（已修，但不是瓶颈）
+
+`init_thread_xmx_state` 只被 `ensure_runtime_buffers` 调用，而 peer 工作线程的 buffer 集
+早已由内联 pass 长好、走不到那里，于是该线程的 `prefill_expert_xmx_` 一直是默认 false。
+新增 `ls_xmx.txt` 探针实测确认：修复前 12 次初始化全是 `shard=0`，`shard=1` 一条都没有。
+
+在 `peer_thread_main` 里显式加 `init_thread_xmx_state(*peer_ctx_)` 后，探针出现
+`xmxinit shard=1 ... dev=FFFFD402...`，与主卡 `FFFFB802...` 是两块卡。但 31K 串行复测
+peer 仍是 4.83s → 4.99s（总 22.12s → 22.37s），**没有提速**。所以 peer 慢不是走了 ALU 路径，
+而是它自己那 16 层本身就慢（同型号卡同显存、专家全常驻、staging_fill=0）。
+`AILA_Q4E_PEER_KV=0`（peer KV 放设备）在 8K 上下文也起不来，暂时无法验证 host KV 假设。
+
+当前结论不变：想让并行真正快，只能先把 split 往上调（32/8 每块 2.46s），
+而 32/8 现在有两个独立问题要解决 —— 串行输出错（`的心脏`）与线程模式尾块 OOM。
