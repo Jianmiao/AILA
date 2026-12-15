@@ -804,7 +804,10 @@ private:
     int ping_pong_index_ = 0;
     void* resident_embedding_ = nullptr;
     bool resident_embedding_large_pages_ = false;
-    std::vector<ops::MoeExpertSlotDev> adaptive_prefill_slots_;
+    // Per-shard routing scratch (index = active_shard_ & 1). Two shards dispatch
+    // on two threads, so a single shared copy let one shard clobber the other's
+    // routing map mid-flight.
+    std::array<std::vector<ops::MoeExpertSlotDev>, 2> adaptive_prefill_slots_arr_;
     sycl::event RunAdaptivePrefill(Context& ctx,int layer,bool fuse_shared,int count);
     int resident_decode_mode_ = 0; // 0 legacy, 1 host Ready binding, 2 GPU resident selection
     // Token-scoped Bresenham credit for the opt-in adaptive cold split.
@@ -1100,9 +1103,11 @@ private:
                                         int, int, const sycl::event&) = nullptr;
 
     // Prefill batched expert acquire scratch (expert -> slot / token uses for the current layer).
+    // Indexed by shard: the peer shard dispatches concurrently and must not share
+    // the primary's routing map.
     std::vector<int> prefill_expert_slot_;
-    std::vector<int> prefill_expert_uses_;
-    std::vector<int> prefill_unique_;
+    std::array<std::vector<int>, 2> prefill_expert_uses_arr_;
+    std::array<std::vector<int>, 2> prefill_unique_arr_;
     std::vector<int> prefill_unique_slots_;
 
     // Prefill speculative next-layer prefetch scratch.

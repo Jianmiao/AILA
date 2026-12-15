@@ -530,9 +530,13 @@ private:
             const bool traceBig = !host && bytes >= (64ULL << 20);
             if (traceBig) {
                 static std::atomic<int> s_big{0};
-                if (s_big.fetch_add(1) < 80) {
+                if (s_big.fetch_add(1) < 2000) {
                     if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_alloc.txt", "a") == 0 && f) {
-                        std::fprintf(f, "devalloc request %.1f MB cur=%.1f MB\n",
+                        // ctx groups allocations per Context, which is what tells the
+                        // primary device apart from the peer device when both shards
+                        // allocate the same shapes.
+                        std::fprintf(f, "devalloc ctx=%p request %.1f MB cur=%.1f MB\n",
+                                     static_cast<void*>(this),
                                      double(bytes) / double(1ULL << 20),
                                      double(device_budget_.Current()) / double(1ULL << 20));
                         std::fclose(f);

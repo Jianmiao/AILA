@@ -734,6 +734,16 @@ void moe_mark(const char* tag, int layer) {
 
 sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool fuse_shared,int count) {
     moe_mark("moe_enter", layer);
+    // Routing scratch is per shard, not per backend: the peer thread used to
+    // overwrite the primary's bitmap / unique list / slot table mid-dispatch, so
+    // the primary staged experts that were already GPU-resident and died on
+    // "Cold expert is missing its RAM owner". Indexing by active_shard_ keeps the
+    // two dispatches fully independent while staying plain storage (thread_local
+    // broke the copy executor, which reads these on its own threads).
+    const size_t routing_shard = size_t(active_shard_) & 1;
+    auto& prefill_expert_uses_ = prefill_expert_uses_arr_[routing_shard];
+    auto& prefill_unique_ = prefill_unique_arr_[routing_shard];
+    auto& adaptive_prefill_slots_ = adaptive_prefill_slots_arr_[routing_shard];
     static const bool s_moe_in = aila::env::read_flag("AILA_Q4E_MOE_TRACE", false);
     if (s_moe_in) AILA_LOG_INFO("[MoeEnter] L=%d count=%d", layer, count);
     const int top_k=cfg_.num_experts_per_tok;
@@ -906,6 +916,10 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExperts(
     // Ablation: skip the grouped-expert stage (delta = its real wall cost).
     static const int s_ablate_stage = aila::env::read_int("AILA_Q4E_ABLATE_STAGE", 0);
     if (s_ablate_stage & 2) return sycl::event{};
+    const size_t routing_shard = size_t(active_shard_) & 1;
+    auto& prefill_expert_uses_ = prefill_expert_uses_arr_[routing_shard];
+    auto& prefill_unique_ = prefill_unique_arr_[routing_shard];
+    auto& adaptive_prefill_slots_ = adaptive_prefill_slots_arr_[routing_shard];
     const int top_k = cfg_.num_experts_per_tok;
     const int* uses = use_counts ? use_counts : prefill_expert_uses_.data();
     const bf16* x_dev = x_base ? x_base : buf().x.data_as<bf16>();
@@ -1089,6 +1103,10 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExpertsXmx(Context& ctx, int layer, i
     int firstUnique, int numUnique, int& actStart, const sycl::event& ready,
     sycl::event* staging_consumer_out) {
     (void)layer;
+    const size_t routing_shard = size_t(active_shard_) & 1;
+    auto& prefill_expert_uses_ = prefill_expert_uses_arr_[routing_shard];
+    auto& prefill_unique_ = prefill_unique_arr_[routing_shard];
+    auto& adaptive_prefill_slots_ = adaptive_prefill_slots_arr_[routing_shard];
     const int top_k = cfg_.num_experts_per_tok;
     const int hidden = hidden_size_;
     const int intermediate = cfg_.moe_intermediate_size;

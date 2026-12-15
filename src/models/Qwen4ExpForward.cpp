@@ -107,7 +107,13 @@ void ls_seg_wait(Context& c, int L, const char* tag,
     last_ms = total_ms;
 }
 
+// Last stage marker seen on this thread. The peer worker runs its own pass, so a
+// thread_local copy pinpoints the stage (and layer) that actually faulted instead
+// of the last mark any thread happened to write.
+inline thread_local char ls_last_mark[64] = "none";
+
 void ls_mark_file(const char* tag, int L) {    static const bool on = aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false);
+    std::snprintf(ls_last_mark, sizeof(ls_last_mark), "%s L=%d", tag, L);
     if (!on) return;
     FILE* f = nullptr;
     if (fopen_s(&f, "C:\\Aila\\tmp\\lsmark.txt", "a") == 0 && f != nullptr) {
@@ -2103,6 +2109,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
     }
     if (ls_phase != 2) session.currentLength_ = cached_len;
+    ls_mark_file("epi_after_len", count > 0 ? cfg_.num_hidden_layers - 1 : -1);
     if (s_ls_pipe_stats && layer_split_at_ > 0) {
         const double ls_total_ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - ls_pipe_t0).count();
@@ -2627,6 +2634,16 @@ void Qwen4ExpBnb4Backend::peer_thread_main() {
             opts.layer_end = cfg_.num_hidden_layers;
             opts.need_logits = false;
             opts.prefill_remaining = 1;
+            // Same option set the inline peer half uses. Default-constructed
+            // ForwardOptions left the snapshot policy at ReusablePrefix and
+            // capture_snapshot on, so the worker re-entered the snapshot/checkpoint
+            // epilogue after its last layer - that is the step that was failing with
+            // error 39 and it also stole bandwidth from the primary's next chunk.
+            opts.capture_snapshot = false;
+            opts.checkpoint_after = 0;
+            opts.snapshot_policy = SnapshotPolicy::None;
+            opts.next_prefill_tokens = nullptr;
+            opts.next_prefill_count = 0;
             const double mb0 = peer_ctx_->current_allocated_bytes() / double(1ULL << 20);
             ForwardImpl(*peer_ctx_, *peer_session_, nullptr, task.count, false, opts);
             if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
@@ -2636,8 +2653,9 @@ void Qwen4ExpBnb4Backend::peer_thread_main() {
             }
         } catch (const std::exception& e) {
             if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
-                std::fprintf(f, "thread_FAIL pos=%d peerMB %.1f: %s\n", task.pos,
-                             peer_ctx_->current_allocated_bytes() / double(1ULL << 20), e.what());
+                std::fprintf(f, "thread_FAIL pos=%d peerMB %.1f last_mark=%s: %s\n", task.pos,
+                             peer_ctx_->current_allocated_bytes() / double(1ULL << 20),
+                             ls_last_mark, e.what());
                 std::fclose(f);
             }
             AILA_LOG_WARN("[LSPipe] peer chunk pos=%d failed: %s", task.pos, e.what());

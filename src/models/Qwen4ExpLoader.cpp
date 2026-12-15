@@ -1204,9 +1204,11 @@ bool Qwen4ExpBnb4Backend::load(
             sycl::property_list{sycl::property::queue::in_order()});
         AILA_LOG_INFO("[LayerSplit] peer staging copy queue ready");
     }
-    prefill_expert_uses_.assign(cfg_.num_experts,0);
-    prefill_unique_.reserve(cfg_.num_experts);
-    adaptive_prefill_slots_.resize(cfg_.num_experts);
+    for (int shard = 0; shard < 2; ++shard) {
+        prefill_expert_uses_arr_[shard].assign(cfg_.num_experts,0);
+        prefill_unique_arr_[shard].reserve(cfg_.num_experts);
+        adaptive_prefill_slots_arr_[shard].resize(cfg_.num_experts);
+    }
     AILA_LOG_INFO("[Qwen4Exp] Adaptive residency ready: expert_mmap_fallback=0 small_host_staging_mib=%.1f",
         expert_cache().TotalStagingBytes()/double(1ULL<<20));
 
@@ -1559,6 +1561,12 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
     // Layer split runs the peer pass first so the primary pass, which runs last,
     // leaves its own pointers in the live members. Both passes are swapped into
     // the same members in turn; the peer keeps its copy in peer_scratch_.
+    // Every thread that submits expert work needs its own XMX plan buffers and
+    // scratch: they are thread-local, while the plan layout is computed once. A
+    // thread that finds the runtime-buffer capacity already grown would otherwise
+    // dispatch with a null scratch, or (with the flag also per-thread) silently
+    // fall back to the slower ALU path.
+    init_thread_xmx_state(ctx);
     const int peer_bufs_mode =
         aila::env::read_int_raw("AILA_Q4E_PEER_BUFS", 1);
     const bool peer_bufs = layer_split_at_ > 0 && peer_ctx_ != nullptr &&
@@ -1578,7 +1586,6 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
         // pinned host memory so the second card is not asked for another
         // multi-hundred-MB device block while its arena is already resident.
         runtime_host_usm_ = (s_peer_bufs_mode == 2);
-        init_thread_xmx_state(ctx);
         ensure_runtime_buffers_into(ctx, buf(), peer_runtime_seq_capacity_,
                                     peer_runtime_generation_, seq_len);
         runtime_host_usm_ = false;

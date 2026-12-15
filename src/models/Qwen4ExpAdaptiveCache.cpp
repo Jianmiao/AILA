@@ -982,7 +982,16 @@ StagingBatch Qwen4ExpAdaptiveCache::StageColdExpertsAsync(
     // RAM owner cannot leave a partially refreshed staging bank.
     for (int i=0;i<count;++i) {
         sources[i]=arena.GetExpertPointer(layer,experts[i]);
-        if (!sources[i]) throw std::logic_error("Cold expert is missing its RAM owner");
+        if (!sources[i]) {
+            // Name the offender: with two shards staging on separate threads this
+            // fires when a slot-table entry and the RAM owner table disagree, and
+            // the layer/expert pair says which side is stale.
+            const int slot = GetSlot(layer, experts[i]);
+            throw std::logic_error(
+                "Cold expert is missing its RAM owner (layer=" + std::to_string(layer) +
+                " expert=" + std::to_string(experts[i]) + " gpu_slot=" + std::to_string(slot) +
+                " idx=" + std::to_string(i) + "/" + std::to_string(count) + ")");
+        }
     }
     // Adopted default-on 2026-10-16: with the expert-XMX path this cut the
     // steady 4096-row block 17.0s -> 14.6s and the 14K TTFT 64.0s -> 54.1s
