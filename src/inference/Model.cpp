@@ -135,6 +135,8 @@ struct DeviceState {
         if (!tp_plan) return;
         tp_peer = std::make_unique<Context>(nullptr, false, tp_plan->context_for(1),
                                             tp_plan->devices[1]);
+        tp_peer->SetAsyncTag("peer");
+        context.SetAsyncTag("primary");
         tp_group = std::make_unique<TpGroup>(context, *tp_peer, 8u << 20);
         TpGroup::set_active(tp_group.get());
         AILA_LOG_INFO("%s: primary=%s peer=%s 中转块=%zu MB",

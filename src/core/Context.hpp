@@ -68,6 +68,10 @@ public:
     Context(const Context&) = delete;
     Context& operator=(const Context&) = delete;
 
+    // Diagnostic label used when an async queue error is recorded, so a
+    // two-device run can tell which queue failed.
+    void SetAsyncTag(const char* tag) { async_errors_->SetTag(tag); }
+
     ~Context() {
         // This marks body cleanup only. Queue/stream destruction follows the
         // body; the owning DeviceState keeps the writer alive beyond that.

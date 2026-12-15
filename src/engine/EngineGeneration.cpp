@@ -160,7 +160,12 @@ Tensor* InferenceEngine::forward_prompt_tokens(const std::vector<int>& token_ids
                                      token_ids.data() + pos,
                                      static_cast<size_t>(slice_len) * sizeof(int));
                 }
-                if (pipe_capable && next < end && slice_len > 1) {
+                if (pipe_capable && next < end && slice_len > 1 && (end - next) > 1) {
+                    // (end - next) > 1: a prefix-snapshot boundary can split the
+                    // prompt so that only one token remains after this slice. That
+                    // tail slice must stay in-line - handing it to the peer worker
+                    // crashed the primary in its expert stage (silent process exit,
+                    // Level Zero error 39) on every request.
                     auto& sess = q4e_pipe->DefaultSession(*ctx_);
                     q4e_pipe->forward_primary_half(*ctx_, sess, token_ids_device, slice_len, slice_options);
                     q4e_pipe->forward_peer_half(sess, slice_len, pos, slice_options);

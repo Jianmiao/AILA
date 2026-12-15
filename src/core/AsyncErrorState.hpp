@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdio>
 #include <exception>
 #include <mutex>
 #include <utility>
@@ -18,8 +19,21 @@ public:
         if (!first) {
             first = std::move(error);
             failed.store(true, std::memory_order_release);
+            // Layer split runs two devices from two threads: without a tag there
+            // is no way to tell which queue reported OUT_OF_DEVICE_MEMORY.
+            try {
+                std::rethrow_exception(first);
+            } catch (const std::exception& e) {
+                if (std::FILE* f = std::fopen("C:\\Aila\\tmp\\ls_asyncerr.txt", "a")) {
+                    std::fprintf(f, "asyncerr tag=%s %s\n", tag, e.what());
+                    std::fclose(f);
+                }
+            } catch (...) {
+            }
         }
     }
+
+    void SetTag(const char* t) noexcept { tag = t ? t : "?"; }
 
     bool Failed() const noexcept { return failed.load(std::memory_order_acquire); }
 
@@ -47,6 +61,7 @@ public:
 private:
     mutable std::mutex mutex;
     std::exception_ptr first;
+    const char* tag = "?";
     std::atomic<bool> failed{false};
 };
 
