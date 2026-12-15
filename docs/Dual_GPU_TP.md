@@ -2270,3 +2270,24 @@ indexer 稀疏注意力，6 个 full 层若能按 top-k 块稀疏，attention �
 probe6（单进程双上下文纯 GEMM）没跑起来：裸 `icx-cl` 编出来的可执行文件里
 SYCL 内核不在 JIT 集合中（`No kernel named ...EsimdNf4Gemm...`），要走工程
 CMake 的 `-fsycl-targets` 链路才能跑。上面的 39/1 对照绕过了这个限制。
+
+### 21.21.15 本轮否掉的四件事（2026-12-15 深夜）
+
+四个“只改环境变量/配置”的假设全部实测否掉，且排除了“退化到单卡”这种低级解释：
+
+| 假设 | 做法 | 结果 | 结论 |
+| --- | --- | --- | --- |
+| 提交批量太大导致互斥 | `UR_L0_BATCH_SIZE=1` + `SYCL_PI_LEVEL_ZERO_BATCH_SIZE=1`，62K 24/16 并行 | 49.69s | 与默认**一模一样**，批量提交不是原因 |
+| 立即命令列表能救重叠 | `UR_L0_USE_IMMEDIATE_COMMANDLISTS=1` | 48.72s | -2%，噪声级，无意义 |
+| 两个 context 其实落在同一张卡 | `ONEAPI_DEVICE_SELECTOR=level_zero:0` 只看得到卡 0 | 层切被自动禁用（`[LayerSplit] requested but no peer device available; disabled`），62K 全 40 层 **26.5s** | 真双卡；**并且单卡 26.5s 比并行 49.69s 快 1.87×** |
+| 并行只是“没重叠”，总量不变 | WDDM 计数器采样（`\GPU Engine(*)\Utilization Percentage`） | 两个 LUID（`0xead4`/`0xe690`，同一 pid）compute 引擎各 ~100%，copy 引擎 40–80% | 两张卡都在真跑，但每层成本被抬到 129ms（单卡 77.5ms），是**互相拖慢**不是空转 |
+
+补一个对照：单卡 512K + `KV_RESIDENT_TOKENS=131072` = **301.91s**（`The`），
+和单卡默认 298.18s 持平。也就是说 21.21.3 里 KV 常驻拿到的 -113s 是“peer 争抢
+host KV”带来的，单卡上 KV 常驻不是杠杆。
+
+**当前最好成绩仍是单卡 298.18s；层切并行 300.79s 等于白干。**
+
+结论收敛成一句：进程内双上下文这条路，在 24/16 这种两边都真忙的配比下必然是
+净亏（1.87×），任何 L0/SYCL 环境变量都动不了它。要 2× 只有 21.21.14 的第 2 条：
+**两进程层切 + 跨进程 hidden state 传递**。
