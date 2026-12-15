@@ -2150,3 +2150,30 @@ PCIe 3.0 共享带宽、oneDNN 原语全局锁）。
 returned` 这些逐层 INFO 日志全部改挂到 `AILA_Q4E_LS_VERBOSE`（默认关），
 512K 日志量从每块数百行降到只有汇总。`AILA_Q4E_LS_STAGE_SYNC` 仍控制
 `lsmark.txt` 与等价性 dump。
+
+### 21.21.7 提交与构建状态
+
+本轮的改动已本地提交为 `ee47333`（`exp/layer-split`，未 push）：
+
+```text
+layer-split: make the parallel path correct end to end, gate per-layer probes
+9 files changed, 710 insertions(+), 23 deletions(-)
+```
+
+`C:\Aila\tmp\build_pipe.bat` 的 `AILA_WORKER_BUILD_ID` 已同步到
+`aila-0.4.0-abi1-ee47333…`。注意：上面所有数字是用 **旧 bid
+`036aa54`** 的二进制跑出来的，源码内容与 `ee47333` 一致（只多了日志门控），
+下次重编后要重新确认一遍基线，不要把 300.79s 当成本地HEAD的既有成绩。
+
+### 21.21.8 未解决的方向（按收益排序）
+
+1. **双卡并发下每半程慢 2.1–2.6×**：串行 512K 每块 5.2s，并行 wall 6.68s，
+   而两个半程各自从 ~3.0s/2.2s 涨到 6.45s/4.49s。24K（KV 全常驻、无流式）
+   下并行同样慢 1.84×，所以不是 KV 流式带宽。待查：同时满载时的功耗/频率墙
+   （两张 A770 抢 PSU）、Level Zero 提交线程、oneDNN 原语全局锁。
+   若这条能修掉，413→~210s，才可能摸到 200s。
+2. **full-attention 与 router 各占 ~1/3**，都在 512K 下随上下文线性增长；
+   模型自带 indexer 稀疏通道，但 `indexer_budget=1024` 实测无收益，需要真读
+   一遍 indexer 路径确认它是否真的在起作用。
+3. **arena 层数写死 16**，导致 22/18、20/20 无法尝试；把 `peer expert arena`
+   的层数跟 `AILA_Q4E_LAYER_SPLIT` 联动后，主卡长边能再削 ~15%。
