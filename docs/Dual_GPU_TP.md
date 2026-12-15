@@ -2331,3 +2331,18 @@ peer 进程里 `peer_ctx_ = context_`，loader 既按主进程形状分配了 ca
 `attn/route/exp/tail` 四段拆 0.22s/层，重点看 `exp`（专家 gather 是否仍在走 host 暂存）；
 必要时让 peer arena 留出 staging 余量，或把切分调到 20/20（主进程 512K 缓存需 ≤10.4GiB，
 20 层需 5120 slots×1.62MB≈8.3GiB，可行）。
+
+### 21.21.16 补：512K 实测 284.77s（首个跨进程 512K 数据点）
+`lsmb.ps1 -tag mb512k2 -ctx 524288 -repeat 21300`：primary ready 62s，`sec=284.77 prompt=511242 out=1`，输出 `The` 正确。
+对比单卡 298.18s，**跨进程只快了 4.5%**，外推的 224s 没有实现。
+
+每块分解（`tmp/lsmb_peer_timing.txt`）：peer 16 层 `fwd=5.13s/8192-token 块`（62K 时 3.5s），
+`h2d=0.05~0.19s`、`d2h≈0` → 邮箱传输不是瓶颈；主进程 `collect wait` 累积到 8.3s，
+`slot_wait` 3.0s → 仍是被 peer 拖住。
+
+**关键洞察**：块内 token 数恒为 8192，但从 62K 到 512K，peer 每块 fwd 从 3.5s 涨到 5.13s（1.47×）。
+这不是专家/GEMM 增长，而是 **full-attention 层对整段 KV 的 O(n²) 增长**：
+peer 拿的 24..39 里有 4 个 full 层（27/31/35/39），主进程 24 层里有 6 个。
+所以 512K 下"按层数 24/16 切"不再均衡——按注意力成本切才均衡。
+下一步：把切分点移到 28（peer 拿 28..39，full 层只剩 31/35/39 三个），或做 full 层单独归边；
+再上 `AILA_Q4E_LS_SEG_TIME` 拆 attn/exp 段，确认 attn 占比。
