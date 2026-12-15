@@ -2542,6 +2542,17 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
     init_thread_xmx_state(ctx);
     AILA_LOG_INFO("[LSMb] peer serve loop up (split=%d)", layer_split_at_);
     const bool mb_timing = aila::env::read_flag("AILA_Q4E_LS_MB_TIMING", false);
+    // The shared section is pageable file-mapping memory; a direct memcpy_h2d
+    // from it measured ~220 MB/s. Bounce through a pinned host buffer instead.
+    void* mb_pinned = nullptr;
+    size_t mb_pinned_bytes = std::min<size_t>(ls_mailbox_->slot_bytes(), size_t(320) << 20);
+    try {
+        mb_pinned = sycl::malloc_host(mb_pinned_bytes, ctx.queue());
+    } catch (...) {
+        mb_pinned = nullptr;
+    }
+    AILA_LOG_INFO("[LSMb] peer h2d bounce buffer: %s (%.0f MiB)", mb_pinned ? "pinned" : "direct",
+                  mb_pinned ? double(mb_pinned_bytes) / (1024.0 * 1024.0) : 0.0);
     auto mb_now = [] { return std::chrono::steady_clock::now(); };
     auto mb_ms = [](std::chrono::steady_clock::time_point a,
                     std::chrono::steady_clock::time_point b) {
@@ -2563,7 +2574,12 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
             session.EnsureKvHostCapacity(ctx, pos + count);
             const auto t_kv = mb_now();
             kv_ms = mb_ms(t_got, t_kv);
-            ctx.memcpy_h2d(bufs_[1].hidden4.data(), ls_mailbox_->slot_host(slot), bytes);
+            if (mb_pinned != nullptr && bytes <= mb_pinned_bytes) {
+                std::memcpy(mb_pinned, ls_mailbox_->slot_host(slot), bytes);
+                ctx.memcpy_h2d(bufs_[1].hidden4.data(), mb_pinned, bytes);
+            } else {
+                ctx.memcpy_h2d(bufs_[1].hidden4.data(), ls_mailbox_->slot_host(slot), bytes);
+            }
             ctx.queue().wait_and_throw();
             const auto t_h2d = mb_now();
             h2d_ms = mb_ms(t_kv, t_h2d);
@@ -2608,6 +2624,12 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
         ++served;
     }
     AILA_LOG_INFO("[LSMb] peer serve loop exit (served=%d)", served);
+    if (mb_pinned != nullptr) {
+        try {
+            sycl::free(mb_pinned, ctx.queue());
+        } catch (...) {
+        }
+    }
 }
 
 // Layer-split pipeline entry points. The default path (AILA_Q4E_LS_PIPE unset)

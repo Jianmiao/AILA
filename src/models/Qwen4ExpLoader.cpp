@@ -989,6 +989,14 @@ bool Qwen4ExpBnb4Backend::load(
         cache_cfg.num_gpu_slots = std::min(cache_cfg.num_gpu_slots,
                                            layer_split_at_ * cfg_.num_experts);
     }
+    // Peer process: the peer arena below is this process's real cache, so the
+    // primary-shaped cache 0 must not claim the card. Allocating both (6144 +
+    // 4096 slots on one 16 GiB card) over-subscribed the device and every expert
+    // read had to page in from host memory: 1.2 s per peer layer instead of 0.08.
+    if (ls_peer_role_ && layer_split_at_ > 0) {
+        cache_cfg.num_gpu_slots = std::min(cache_cfg.num_gpu_slots,
+                                           staging_reserve_slots + 8);
+    }
     if (cache_cfg.num_gpu_slots<=0) {
         if (error_message) *error_message="Qwen4Exp resident cache exceeds the admitted VRAM budget";
         return false;
