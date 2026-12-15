@@ -12,10 +12,13 @@
 // primary can keep one block in flight while the peer consumes the other.
 #pragma once
 
+#include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <thread>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -42,6 +45,7 @@ struct LsMailboxSlotMeta {
 struct LsMailboxControl {
     volatile long stop = 0;
     volatile long posted = 0;   // number of blocks posted so far
+    volatile long attached = 0; // peer processes currently attached
     LsMailboxSlotMeta slot[2];
 };
 
@@ -99,6 +103,8 @@ public:
         ev_done_[1] = OpenEventA(EVENT_MODIFY_STATE | SYNCHRONIZE, FALSE, EventName(name, "d1").c_str());
         if (!ev_req_ || !ev_done_[0] || !ev_done_[1]) { close(); return false; }
         primary_ = false;
+        InterlockedIncrement(&control_->attached);
+        attached_ = true;
         return true;
 #else
         (void)name;
@@ -107,9 +113,25 @@ public:
 #endif
     }
 
+    // Peer side: the section is created by the primary, and in the two-process
+    // harness either side may finish loading first, so retry until it appears.
+    bool open_wait(const std::string& name, size_t slot_bytes, int timeout_sec) {
+        const auto deadline =
+            std::chrono::steady_clock::now() + std::chrono::seconds(std::max(1, timeout_sec));
+        for (;;) {
+            if (open(name, slot_bytes)) return true;
+            if (std::chrono::steady_clock::now() >= deadline) return false;
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        }
+    }
+
     void close() {
 #ifdef _WIN32
         if (control_ && primary_) control_->stop = 1;
+        if (control_ && !primary_ && attached_) {
+            InterlockedDecrement(&control_->attached);
+            attached_ = false;
+        }
         if (ev_req_) { SetEvent(ev_req_); }
         if (base_) { UnmapViewOfFile(base_); base_ = nullptr; }
         if (map_) { CloseHandle(map_); map_ = nullptr; }
@@ -124,6 +146,7 @@ public:
 
     bool valid() const { return control_ != nullptr; }
     bool primary() const { return primary_; }
+    int attached() const { return control_ ? static_cast<int>(control_->attached) : 0; }
     size_t slot_bytes() const { return slot_bytes_; }
 
     void* slot_host(int slot) {
@@ -260,6 +283,7 @@ private:
     size_t slot_bytes_ = 0;
     size_t header_bytes_ = 0;
     bool primary_ = false;
+    bool attached_ = false;
 };
 
 }  // namespace aila

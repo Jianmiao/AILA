@@ -2407,8 +2407,12 @@ void Qwen4ExpBnb4Backend::StartLsMailboxThreadIfConfigured() {
     const size_t slot_bytes = slot_tokens * hc * sizeof(bf16);
     ls_mailbox_.reset(new aila::LsMailbox());
     if (ls_peer_role_) {
-        if (!ls_mailbox_->open(name, slot_bytes)) {
-            AILA_LOG_WARN("[LSMb] cannot open mailbox '%s'", name.c_str());
+        // The primary creates the section at the end of its own load; whichever
+        // process finishes loading first must wait for the other. The peer is
+        // normally started first so that the primary's warmup has a server.
+        const int open_sec = aila::env::read_int_raw("AILA_Q4E_LS_MB_OPEN_SEC", 1800);
+        if (!ls_mailbox_->open_wait(name, slot_bytes, open_sec)) {
+            AILA_LOG_WARN("[LSMb] cannot open mailbox '%s' within %ds", name.c_str(), open_sec);
             ls_mailbox_.reset();
             return;
         }
@@ -2423,16 +2427,41 @@ void Qwen4ExpBnb4Backend::StartLsMailboxThreadIfConfigured() {
         }
         AILA_LOG_INFO("[LSMb] primary created '%s' (%.1f MiB x %d)", name.c_str(),
                       double(slot_bytes) / (1024.0 * 1024.0), aila::LsMailbox::kSlots);
+        // The model warmup runs a forward pass, so the primary must not start
+        // using the split before a peer is actually serving its half.
+        const int attach_sec = aila::env::read_int_raw("AILA_Q4E_LS_MB_ATTACH_SEC", 1800);
+        const auto deadline =
+            std::chrono::steady_clock::now() + std::chrono::seconds(std::max(1, attach_sec));
+        int waited = 0;
+        while (ls_mailbox_->attached() <= 0 &&
+               std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(500));
+            if ((++waited % 20) == 0) {
+                AILA_LOG_INFO("[LSMb] waiting for peer to attach (%ds)", waited / 2);
+            }
+        }
+        if (ls_mailbox_->attached() <= 0) {
+            AILA_LOG_WARN("[LSMb] no peer attached after %ds; layer split will fail fast",
+                          attach_sec);
+        } else {
+            AILA_LOG_INFO("[LSMb] peer attached, cross-process layer split armed");
+        }
     }
 }
 
 bool Qwen4ExpBnb4Backend::ls_mb_post_block(
     Context& ctx, const void* dev_src, int count, int pos, bool reply) {
     if (!ls_mailbox_) return false;
+    if (ls_mailbox_->attached() <= 0) {
+        AILA_LOG_WARN("[LSMb] no peer attached; refusing to post pos=%d count=%d", pos, count);
+        return false;
+    }
+    static const int s_wait_ms =
+        aila::env::read_int_raw("AILA_Q4E_LS_MB_WAIT_SEC", 600) * 1000;
     const size_t bytes = size_t(count) * size_t(4) * size_t(hidden_size_) * sizeof(bf16);
     const int slot = ls_mb_next_slot_;
     if (ls_mb_inflight_[slot]) {
-        if (!ls_mailbox_->wait_done(slot, 1800000)) {
+        if (!ls_mailbox_->wait_done(slot, s_wait_ms)) {
             AILA_LOG_WARN("[LSMb] slot %d never completed (pos=%d count=%d)", slot, pos, count);
             return false;
         }
@@ -2452,9 +2481,11 @@ bool Qwen4ExpBnb4Backend::ls_mb_post_block(
 
 bool Qwen4ExpBnb4Backend::ls_mb_collect_block(Context& ctx, void* dev_dst, int count) {
     if (!ls_mailbox_) return false;
+    static const int s_wait_ms =
+        aila::env::read_int_raw("AILA_Q4E_LS_MB_WAIT_SEC", 600) * 1000;
     const int slot = ls_mb_last_slot_;
     if (slot < 0) return false;
-    if (!ls_mailbox_->wait_done(slot, 1800000)) {
+    if (!ls_mailbox_->wait_done(slot, s_wait_ms)) {
         AILA_LOG_WARN("[LSMb] collect timed out on slot %d", slot);
         return false;
     }
