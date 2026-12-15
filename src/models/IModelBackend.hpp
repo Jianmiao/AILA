@@ -35,6 +35,10 @@ struct ForwardOptions {
     //     no session length update, start position comes from ls_pos.
     int ls_phase = 0;
     int ls_pos = -1;
+    // Cross-process layer split (LS_PIPE=4): the phase-1 handoff asks the peer
+    // process to copy the activation back, which only the chunk that produces
+    // logits needs.
+    bool ls_mb_reply = false;
 };
 
 class IModelBackend {

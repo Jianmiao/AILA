@@ -1,0 +1,89 @@
+param(
+  [string]$tag = 'mb',
+  [int]$ctx = 65536,
+  [int]$repeat = 2600,
+  [int]$maxNew = 1,
+  [int]$chunk = 8192,
+  [int]$readySec = 500,
+  [int]$reqSec = 900,
+  [int]$split = 24,
+  [string]$pport = '8080',
+  [string]$qport = '8090'
+)
+# Two-process layer split: the primary process owns the lower layers, the peer
+# process (AILA_Q4E_PEER_ROLE=1) owns the upper ones, and the staged activation
+# travels through the shared-memory mailbox. Both processes load the same model
+# on their own card; only the primary serves the request.
+$ErrorActionPreference = 'Stop'
+$out = "C:\Aila\src\cc-$tag.txt"
+"start $(Get-Date -Format 'HH:mm:ss') split=$split ctx=$ctx" | Out-File -FilePath $out -Encoding utf8
+$common = @(
+  '--model','C:\Aila\models\Qwen4-35B-A3B-BNB-NF4',
+  '--worker','C:\Aila\src\build\AilaWorker.exe',
+  '--context',"$ctx",'--prefill-chunk-size',"$chunk",'--sessions','1','--no-mtp','--ple-host-ram',
+  '--max-body-bytes','33554432','--host','127.0.0.1','--log-level','info'
+)
+$p = $null
+$q = $null
+try {
+  Get-Process AilaServer,AilaWorker -ErrorAction SilentlyContinue | Stop-Process -Force
+  Start-Sleep -Seconds 2
+
+  # ---- primary (device 0, drives the mailbox) ----
+  $env:ONEAPI_DEVICE_SELECTOR = 'level_zero:0'
+  $env:AILA_Q4E_LAYER_SPLIT = "$split"
+  $env:AILA_Q4E_CPU_OVERLAP = '0'
+  $env:AILA_Q4E_LS_PIPE = '4'
+  $env:AILA_Q4E_LS_MAILBOX = 'mb0'
+  Remove-Item Env:AILA_Q4E_PEER_ROLE -ErrorAction SilentlyContinue
+  $p = Start-Process -FilePath 'C:\Aila\src\build-server\AilaServer.exe' `
+        -ArgumentList ($common + @('--port', $pport)) `
+        -RedirectStandardOutput "C:\Aila\src\cc-$tag-p.out" -RedirectStandardError "C:\Aila\src\cc-$tag-p.err" `
+        -PassThru -WindowStyle Hidden
+  $ready = $false
+  for ($i = 0; $i -lt $readySec; $i++) {
+    Start-Sleep -Seconds 1
+    if ($p.HasExited) { break }
+    try {
+      if ((Invoke-WebRequest -Uri "http://127.0.0.1:$pport/v1/models" -TimeoutSec 2 -UseBasicParsing).StatusCode -eq 200) { $ready = $true; break }
+    } catch {}
+  }
+  if (-not $ready) { "primary not ready" | Out-File $out -Append -Encoding utf8; throw 'primary not ready' }
+  "primary ready $(Get-Date -Format 'HH:mm:ss')" | Out-File $out -Append -Encoding utf8
+
+  # ---- peer (device 1, serves the upper layers) ----
+  $env:ONEAPI_DEVICE_SELECTOR = 'level_zero:1'
+  $env:AILA_Q4E_PEER_ROLE = '1'
+  $q = Start-Process -FilePath 'C:\Aila\src\build-server\AilaServer.exe' `
+        -ArgumentList ($common + @('--port', $qport)) `
+        -RedirectStandardOutput "C:\Aila\src\cc-$tag-q.out" -RedirectStandardError "C:\Aila\src\cc-$tag-q.err" `
+        -PassThru -WindowStyle Hidden
+  $peerReady = $false
+  for ($i = 0; $i -lt $readySec; $i++) {
+    Start-Sleep -Seconds 1
+    if ($q.HasExited) { break }
+    if (Test-Path "C:\Aila\src\cc-$tag-q.err") {
+      if (Select-String -Path "C:\Aila\src\cc-$tag-q.err" -Pattern 'peer serve loop up' -Quiet) { $peerReady = $true; break }
+    }
+  }
+  if (-not $peerReady) { "peer not serving" | Out-File $out -Append -Encoding utf8; throw 'peer not serving' }
+  "peer serving $(Get-Date -Format 'HH:mm:ss')" | Out-File $out -Append -Encoding utf8
+
+  # ---- request through the primary ----
+  $filler = ("The old clockmaker lived in a northern valley and wiped every clock each morning, listening to the many rhythms of ticking. " * $repeat)
+  $prompt = $filler + "`nSummarize the passage above in ONE sentence that names the clockmaker and his habit."
+  $warm = @{ model='Qwen4-35B-A3B-BNB-NF4'; messages=@(@{role='user'; content='Hello'}); max_tokens=4; temperature=0 } | ConvertTo-Json -Depth 6
+  $null = Invoke-RestMethod -Uri "http://127.0.0.1:$pport/v1/chat/completions" -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($warm)) -ContentType 'application/json; charset=utf-8' -TimeoutSec $reqSec
+  $payload = @{ model='Qwen4-35B-A3B-BNB-NF4'; messages=@(@{role='user'; content=$prompt}); max_tokens=$maxNew; temperature=0 } | ConvertTo-Json -Depth 6
+  $t0 = Get-Date
+  $r = Invoke-RestMethod -Uri "http://127.0.0.1:$pport/v1/chat/completions" -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($payload)) -ContentType 'application/json; charset=utf-8' -TimeoutSec $reqSec
+  $dt = ((Get-Date) - $t0).TotalSeconds
+  "sec=$([math]::Round($dt,2)) prompt=$($r.usage.prompt_tokens) out=$($r.usage.completion_tokens)" | Out-File $out -Append -Encoding utf8
+  "TEXT>>>" | Out-File $out -Append -Encoding utf8
+  $r.choices[0].message.content | Out-File $out -Append -Encoding utf8
+  "<<<TEXT" | Out-File $out -Append -Encoding utf8
+} catch {
+  "error: $($_.Exception.Message)" | Out-File $out -Append -Encoding utf8
+} finally {
+  Get-Process AilaServer,AilaWorker -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+}

@@ -1211,7 +1211,11 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
 
     // 2. 48 Transformer Layers
     static const bool s_peer_exec = aila::env::read_int_raw("AILA_Q4E_PEER_EXEC", 1) != 0;
-    const bool layer_split_live = layer_split_at_ > 0 && peer_ctx_ != nullptr && s_peer_exec;
+    // In the cross-process peer role the local device is the only device, so the
+    // in-line handoff and the shard switching must stay off: the process is fed
+    // activations through the mailbox and runs its layer range on one device.
+    const bool layer_split_live =
+        layer_split_at_ > 0 && peer_ctx_ != nullptr && s_peer_exec && !ls_peer_role_;
     AuditNullScratch("pre-layer");
     const int ls_layer_begin = options.layer_begin;
     const int ls_layer_end =
@@ -1928,7 +1932,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
     }
 
-    if (layer_split_live && active_shard_ == 1) {
+    if (layer_split_live && active_shard_ == 1 && !ls_peer_role_) {
         // Only the last chunk of a prefill consumes the peer's activation. A
         // chunk that still has tokens behind it leaves its hidden state on the
         // peer device on purpose: L0-19 of the next chunk never reads it, so the
@@ -1961,10 +1965,19 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         // previous chunk's peer half has consumed it. Waiting here (not before
         // the layers) is what keeps the two halves concurrent: the peer had the
         // whole primary half to finish.
-        peer_thread_wait_idle();
         const size_t hc_half_bytes = size_t(count) * hc_hidden_stride * sizeof(bf16);
-        TpGroup::active()->begin_primary_to_peer(
-            bufs_[0].hidden4.data(), bufs_[1].hidden4.data(), hc_half_bytes);
+        if (ls_mailbox_ && !ls_peer_role_) {
+            // Cross-process: publish into the shared section. The next process
+            // runs its own layers there, so nothing is copied into a peer device.
+            if (!ls_mb_post_block(ctx, bufs_[0].hidden4.data(), count, start_pos,
+                                  options.ls_mb_reply)) {
+                throw std::runtime_error("layer-split mailbox post failed");
+            }
+        } else {
+            peer_thread_wait_idle();
+            TpGroup::active()->begin_primary_to_peer(
+                bufs_[0].hidden4.data(), bufs_[1].hidden4.data(), hc_half_bytes);
+        }
         if (s_ls_pipe_stats) {
             ls_primary_ms = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - ls_pipe_t0).count();
@@ -2381,13 +2394,149 @@ Tensor& Qwen4ExpBnb4Backend::forward(
     return Forward(ctx, DefaultSession(ctx), token_ids_device, seq_len, options);
 }
 
+// ============================================================================
+// Cross-process layer split (AILA_Q4E_LS_PIPE=4 + AILA_Q4E_LS_MAILBOX)
+// ============================================================================
+void Qwen4ExpBnb4Backend::StartLsMailboxThreadIfConfigured() {
+    const std::string name = aila::env::read_string("AILA_Q4E_LS_MAILBOX", "");
+    if (name.empty()) return;
+    // Two blocks in flight; each slot has to hold one full prefill chunk of the
+    // 4x-hyper-connection staging buffer.
+    const size_t hc = size_t(4) * size_t(hidden_size_);
+    const size_t slot_tokens = 65536;
+    const size_t slot_bytes = slot_tokens * hc * sizeof(bf16);
+    ls_mailbox_.reset(new aila::LsMailbox());
+    if (ls_peer_role_) {
+        if (!ls_mailbox_->open(name, slot_bytes)) {
+            AILA_LOG_WARN("[LSMb] cannot open mailbox '%s'", name.c_str());
+            ls_mailbox_.reset();
+            return;
+        }
+        AILA_LOG_INFO("[LSMb] peer attached to '%s' (%.1f MiB x %d)", name.c_str(),
+                      double(slot_bytes) / (1024.0 * 1024.0), aila::LsMailbox::kSlots);
+        ls_mailbox_thread_ = std::thread([this] { ls_mailbox_serve_loop(); });
+    } else {
+        if (!ls_mailbox_->create(name, slot_bytes)) {
+            AILA_LOG_WARN("[LSMb] cannot create mailbox '%s'", name.c_str());
+            ls_mailbox_.reset();
+            return;
+        }
+        AILA_LOG_INFO("[LSMb] primary created '%s' (%.1f MiB x %d)", name.c_str(),
+                      double(slot_bytes) / (1024.0 * 1024.0), aila::LsMailbox::kSlots);
+    }
+}
+
+bool Qwen4ExpBnb4Backend::ls_mb_post_block(
+    Context& ctx, const void* dev_src, int count, int pos, bool reply) {
+    if (!ls_mailbox_) return false;
+    const size_t bytes = size_t(count) * size_t(4) * size_t(hidden_size_) * sizeof(bf16);
+    const int slot = ls_mb_next_slot_;
+    if (ls_mb_inflight_[slot]) {
+        if (!ls_mailbox_->wait_done(slot, 1800000)) {
+            AILA_LOG_WARN("[LSMb] slot %d never completed (pos=%d count=%d)", slot, pos, count);
+            return false;
+        }
+        ls_mb_inflight_[slot] = 0;
+        ls_mailbox_->release_slot(slot);
+    }
+    // The primary queue is drained by the caller before this point, so the D2H is
+    // the only work here and it has to finish before the peer is told to read.
+    ctx.memcpy_d2h(ls_mailbox_->slot_host(slot), dev_src, bytes);
+    ctx.queue().wait_and_throw();
+    if (!ls_mailbox_->post(slot, bytes, count, pos, reply ? 1 : 0)) return false;
+    ls_mb_inflight_[slot] = 1;
+    ls_mb_last_slot_ = slot;
+    ls_mb_next_slot_ = (slot + 1) % aila::LsMailbox::kSlots;
+    return true;
+}
+
+bool Qwen4ExpBnb4Backend::ls_mb_collect_block(Context& ctx, void* dev_dst, int count) {
+    if (!ls_mailbox_) return false;
+    const int slot = ls_mb_last_slot_;
+    if (slot < 0) return false;
+    if (!ls_mailbox_->wait_done(slot, 1800000)) {
+        AILA_LOG_WARN("[LSMb] collect timed out on slot %d", slot);
+        return false;
+    }
+    const int status = ls_mailbox_->slot_status(slot);
+    ls_mb_inflight_[slot] = 0;
+    ls_mb_last_slot_ = -1;
+    if (status != 0) {
+        ls_mailbox_->release_slot(slot);
+        AILA_LOG_WARN("[LSMb] peer reported status %d", status);
+        return false;
+    }
+    const size_t bytes = size_t(count) * size_t(4) * size_t(hidden_size_) * sizeof(bf16);
+    ctx.memcpy_h2d(dev_dst, ls_mailbox_->slot_host(slot), bytes);
+    ctx.queue().wait_and_throw();
+    ls_mailbox_->release_slot(slot);
+    return true;
+}
+
+void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
+    Context& ctx = *context_;
+    Session& session = DefaultSession(ctx);
+    // This process is the peer shard: bind its scratch/expert set once and keep
+    // every block on shard 1 (the in-process worker does the same per task).
+    active_shard_ = 1;
+    active_cache_ = 1;
+    bind_peer_scratch_copy();
+    init_thread_xmx_state(ctx);
+    AILA_LOG_INFO("[LSMb] peer serve loop up (split=%d)", layer_split_at_);
+    int served = 0;
+    while (!ls_mailbox_stop_.load()) {
+        if (!ls_mailbox_ || ls_mailbox_->stop_requested()) break;
+        const int slot = ls_mailbox_->wait_request(200);
+        if (slot < 0) continue;
+        const int count = ls_mailbox_->slot_count(slot);
+        const int pos = ls_mailbox_->slot_pos(slot);
+        const int reply = ls_mailbox_->slot_reply(slot);
+        const size_t bytes = size_t(count) * size_t(4) * size_t(hidden_size_) * sizeof(bf16);
+        int status = 0;
+        try {
+            session.EnsureKvHostCapacity(ctx, pos + count);
+            ctx.memcpy_h2d(bufs_[1].hidden4.data(), ls_mailbox_->slot_host(slot), bytes);
+            ctx.queue().wait_and_throw();
+            ForwardOptions opts{};
+            opts.ls_phase = 2;
+            opts.ls_pos = pos;
+            opts.layer_begin = layer_split_at_;
+            opts.layer_end = cfg_.num_hidden_layers;
+            opts.need_logits = false;
+            opts.prefill_remaining = reply ? 0 : 1;
+            opts.capture_snapshot = false;
+            opts.checkpoint_after = 0;
+            opts.snapshot_policy = SnapshotPolicy::None;
+            opts.next_prefill_tokens = nullptr;
+            opts.next_prefill_count = 0;
+            ForwardImpl(ctx, session, nullptr, count, false, opts);
+            session.currentLength_ = pos + count;
+            if (reply) {
+                ctx.synchronize();
+                ctx.memcpy_d2h(ls_mailbox_->slot_host(slot), bufs_[1].hidden4.data(), bytes);
+                ctx.queue().wait_and_throw();
+            }
+        } catch (const std::exception& e) {
+            status = -1;
+            AILA_LOG_WARN("[LSMb] peer block pos=%d count=%d failed: %s", pos, count, e.what());
+        } catch (...) {
+            status = -1;
+        }
+        ls_mailbox_->publish(slot, status);
+        ++served;
+    }
+    AILA_LOG_INFO("[LSMb] peer serve loop exit (served=%d)", served);
+}
+
 // Layer-split pipeline entry points. The default path (AILA_Q4E_LS_PIPE unset)
 // never reaches these, so single-card and TP keep the in-line handoff.
 bool Qwen4ExpBnb4Backend::pipeline_prefill_enabled() const {
     static const int s_mode = aila::env::read_int_raw("AILA_Q4E_LS_PIPE", 0);
     static const bool s_peer_exec = aila::env::read_int_raw("AILA_Q4E_PEER_EXEC", 1) != 0;
     static bool s_logged = false;
-    const bool enabled = s_mode >= 1 && s_peer_exec && layer_split_at_ > 0 && peer_ctx_ != nullptr;
+    const bool mailbox = ls_mailbox_ != nullptr && !ls_peer_role_;
+    const bool enabled = s_mode >= 1 && s_peer_exec && layer_split_at_ > 0 &&
+        (peer_ctx_ != nullptr || mailbox);
     if (!s_logged) {
         s_logged = true;
         if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
@@ -2402,9 +2551,10 @@ bool Qwen4ExpBnb4Backend::pipeline_prefill_enabled() const {
 
 void Qwen4ExpBnb4Backend::forward_primary_half(
     Context& ctx, Session& session, const int* token_ids_device,
-    int count, const ForwardOptions& base) {
+    int count, const ForwardOptions& base, bool mailbox_reply) {
     ForwardOptions opts = base;
     opts.ls_phase = 1;
+    opts.ls_mb_reply = mailbox_reply;
     opts.layer_begin = 0;
     opts.layer_end = layer_split_at_;
     opts.need_logits = false;
@@ -2430,8 +2580,8 @@ void Qwen4ExpBnb4Backend::forward_primary_half(
 
 Tensor& Qwen4ExpBnb4Backend::forward_primary_half_logits(
     Context& ctx, Session& session, const int* token_ids_device,
-    int count, const ForwardOptions& base) {
-    forward_primary_half(ctx, session, token_ids_device, count, base);
+    int count, const ForwardOptions& base, bool mailbox_reply) {
+    forward_primary_half(ctx, session, token_ids_device, count, base, mailbox_reply);
     return buf().logits;
 }
 
@@ -2447,6 +2597,11 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
     // the one that dies silently when the peer runs concurrently with the primary
     // half. Run that chunk inline: it is a single chunk per request, so the lost
     // overlap is one chunk while the previous chunks all keep pipelining.
+    if (ls_mailbox_ && !ls_peer_role_) {
+        // Cross-process: the activation was already published by the primary
+        // half, so there is nothing to dispatch from this side.
+        return;
+    }
     const bool tail_chunk = base.next_prefill_tokens == nullptr || base.next_prefill_count <= 1;
     if (tail_chunk && peer_thread_active()) {
         // Retire the worker before the tail chunk runs inline: leaving the worker
@@ -2575,6 +2730,16 @@ void Qwen4ExpBnb4Backend::forward_tail_full(
 void Qwen4ExpBnb4Backend::forward_peer_half_tail(
     Session& session, int count, int pos, const ForwardOptions& base) {
     (void)base;
+    if (ls_mailbox_ && !ls_peer_role_) {
+        // The logits-producing chunk runs on the peer process too: its primary
+        // half published the activation with ls_mb_reply set, so this call only
+        // has to wait for the answer and pull it back onto the primary device.
+        if (!ls_mb_collect_block(*context_, bufs_[0].hidden4.data(), count)) {
+            throw std::runtime_error("layer-split mailbox collect failed");
+        }
+        (void)pos;
+        return;
+    }
     if (layer_split_at_ <= 0 || peer_ctx_ == nullptr) {
         throw std::runtime_error("layer-split tail requested without a peer device");
     }

@@ -16,6 +16,7 @@
 #include "Qwen4ExpAdaptiveCache.hpp"
 #include "Qwen4ExpPle.hpp"
 #include "Qwen4ExpHotsetPolicy.hpp"
+#include "Qwen4ExpLsMailbox.hpp"
 #include "engine/Types.hpp"
 #include <aurex/ops_hc_moe.hpp>
 
@@ -558,13 +559,22 @@ public:
     // for the same chunk without touching the session length or the LM head.
     // Both are no-ops unless the layer split is live, so callers can probe first.
     bool pipeline_prefill_enabled() const;
+    // Cross-process layer split: the primary process posts its staged activation
+    // into a shared section and a second process runs the upper layers. Kept off
+    // the in-process path so single-card/TP behaviour is untouched.
+    bool ls_mailbox_active() const { return ls_mailbox_ != nullptr && !ls_peer_role_; }
+    bool ls_peer_role() const { return ls_peer_role_; }
+    void StartLsMailboxThreadIfConfigured();
+    bool ls_mb_post_block(Context& ctx, const void* dev_src, int count, int pos, bool reply);
+    bool ls_mb_collect_block(Context& ctx, void* dev_dst, int count);
+    void ls_mailbox_serve_loop();
     void forward_primary_half(Context& ctx, Session& session, const int* token_ids_device,
-                              int count, const ForwardOptions& base);
+                              int count, const ForwardOptions& base, bool mailbox_reply = false);
     // Returns the primary logits tensor; with need_logits=false it is only a
     // placeholder for callers that must yield a Tensor&.
     Tensor& forward_primary_half_logits(Context& ctx, Session& session,
                                         const int* token_ids_device, int count,
-                                        const ForwardOptions& base);
+                                        const ForwardOptions& base, bool mailbox_reply = false);
     void forward_peer_half(Session& session, int count, int pos,
                            const ForwardOptions& base);
     // Threaded pipeline (AILA_Q4E_LS_PIPE=2): the peer half runs on a dedicated
@@ -887,6 +897,15 @@ private:
     std::mutex peer_mu_;
     std::condition_variable peer_cv_;
     std::condition_variable peer_idle_cv_;
+    // Cross-process layer split (AILA_Q4E_LS_PIPE=4). The primary process owns
+    // the section; the peer process (AILA_Q4E_PEER_ROLE=1) maps it and serves.
+    std::unique_ptr<aila::LsMailbox> ls_mailbox_;
+    std::thread ls_mailbox_thread_;
+    std::atomic_bool ls_mailbox_stop_{false};
+    bool ls_peer_role_ = false;
+    int ls_mb_next_slot_ = 0;
+    int ls_mb_inflight_[aila::LsMailbox::kSlots] = {0, 0};
+    int ls_mb_last_slot_ = -1;
     std::vector<LsPeerTask> peer_queue_;
     bool peer_stop_ = false;
     bool peer_busy_ = false;

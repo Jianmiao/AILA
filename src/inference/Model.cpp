@@ -1202,7 +1202,20 @@ private:
                                              q4e.pipeline_prefill_enabled() ? 1 : 0);
                                 std::fclose(f);
                             }
-                            if (q4e.layer_split_tail_enabled() && q4e.peer_thread_active() &&
+                            if (q4e.ls_mailbox_active() && q4e.pipeline_prefill_enabled()) {
+                                // Cross-process layer split: this chunk needs
+                                // logits (or is a decode step), so the peer half
+                                // must hand the activation back before the mixer
+                                // and the LM head run here.
+                                const int mbPos = static_cast<int>(cache->CurrentLength());
+                                const int mbCount = static_cast<int>(tokenIds.size());
+                                q4e.forward_primary_half_logits(
+                                    context, *cache, slot.tokenIds.data_as<int>(), mbCount,
+                                    options, /*mailbox_reply=*/true);
+                                q4e.forward_peer_half_tail(*cache, mbCount, mbPos, options);
+                                forwardedLogits =
+                                    &q4e.forward_tail_logits(context, *cache, mbCount, mbPos);
+                            } else if (q4e.layer_split_tail_enabled() && q4e.peer_thread_active() &&
                                 aila::env::read_flag("AILA_Q4E_LS_TAIL_WORKER", false) &&
                                 prefillRemaining <= 1 && tokenIds.size() > 1) {
                                 if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {

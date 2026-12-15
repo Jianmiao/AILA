@@ -250,8 +250,24 @@ bool Qwen4ExpBnb4Backend::load(
     cfg_ = spec.qwen4exp_text;
     // Layer split: the peer device hosts the upper half of the stack.
     layer_split_at_ = aila::env::read_int("AILA_Q4E_LAYER_SPLIT", 0);
+    const std::string ls_mailbox_name = aila::env::read_string("AILA_Q4E_LS_MAILBOX", "");
     if (layer_split_at_ > 0) {
-        if (TpGroup::active() && TpGroup::active()->has_peer()) {
+        if (!ls_mailbox_name.empty()) {
+            // Cross-process split (AILA_Q4E_LS_PIPE=4): one process per device,
+            // handoff through a shared-memory mailbox instead of a second
+            // in-process context. Two processes showed no concurrency penalty at
+            // all, while two contexts inside one process cost 1.87x.
+            layer_split_at_ = std::clamp(layer_split_at_, 1, cfg_.num_hidden_layers - 1);
+            ls_peer_role_ = aila::env::read_flag("AILA_Q4E_PEER_ROLE", false);
+            if (ls_peer_role_) {
+                peer_ctx_ = context_;
+                AILA_LOG_INFO("[LayerSplit] mailbox peer role: local device hosts layers >= %d (mailbox=%s)",
+                              layer_split_at_, ls_mailbox_name.c_str());
+            } else {
+                AILA_LOG_INFO("[LayerSplit] mailbox primary: local device hosts layers < %d (mailbox=%s)",
+                              layer_split_at_, ls_mailbox_name.c_str());
+            }
+        } else if (TpGroup::active() && TpGroup::active()->has_peer()) {
             layer_split_at_ = std::clamp(layer_split_at_, 1, cfg_.num_hidden_layers - 1);
             if (aila::env::read_int_raw("AILA_Q4E_PEER_CTX", 1) != 0) {
                 peer_ctx_ = &TpGroup::active()->peer();
@@ -1305,6 +1321,7 @@ bool Qwen4ExpBnb4Backend::load(
     // inference thread can bind it; load() finished with the members holding the
     // primary values and peer_scratch_ holding the peer ones.
     capture_primary_scratch();
+    StartLsMailboxThreadIfConfigured();
     return true;
 }
 
