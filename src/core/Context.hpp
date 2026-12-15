@@ -543,8 +543,28 @@ private:
                     }
                 }
             }
-            ptr = host ? sycl::malloc_host(bytes, q_) : sycl::malloc_device(bytes, q_);
-            if (!ptr) throw std::runtime_error("USM allocation failed: " + std::to_string(bytes) + " bytes");
+            try {
+                ptr = host ? sycl::malloc_host(bytes, q_) : sycl::malloc_device(bytes, q_);
+            } catch (const sycl::exception& e) {
+                if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_alloc.txt", "a") == 0 && f) {
+                    std::fprintf(f, "devalloc-throw ctx=%p %s request %.1f MB cur=%.1f MB %s\n",
+                                 static_cast<void*>(this), kind,
+                                 double(bytes) / double(1ULL << 20),
+                                 double(budget.Current()) / double(1ULL << 20), e.what());
+                    std::fclose(f);
+                }
+                throw;
+            }
+            if (!ptr) {
+                if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_alloc.txt", "a") == 0 && f) {
+                    std::fprintf(f, "devalloc-null ctx=%p %s request %.1f MB cur=%.1f MB\n",
+                                 static_cast<void*>(this), kind,
+                                 double(bytes) / double(1ULL << 20),
+                                 double(budget.Current()) / double(1ULL << 20));
+                    std::fclose(f);
+                }
+                throw std::runtime_error("USM allocation failed: " + std::to_string(bytes) + " bytes");
+            }
             alloc_bytes_.emplace(
                 ptr, Allocation{bytes, host ? AllocationKind::PinnedHost
                                             : AllocationKind::Device});

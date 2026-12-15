@@ -2426,9 +2426,13 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
                      s_mode, pos, count, peer_thread_active() ? 1 : 0);
         std::fclose(f);
     }
-    if (s_mode >= 2) {
+    if (s_mode >= 2 && count > 1) {
         // Threaded pipeline: hand the staged chunk to the peer worker and return
         // immediately so the primary half of the next chunk can start.
+        // Decode steps (count == 1) stay on the inline path: the worker's task
+        // shape is prefill-only (prefill_remaining = 1, no snapshot), and handing
+        // it a single token made the primary fail with error 39 in the first
+        // decode step of every request.
         if (!peer_thread_active()) peer_thread_start(session);
         {
             std::lock_guard<std::mutex> lk(peer_mu_);
