@@ -140,6 +140,13 @@ void ls_mark_fmt(int L, const char* tag, const void* a, const void* b, int v) {
     }
 }
 
+// Per-layer verbose tracing of the layer-split path. Off by default: it floods the
+// log at INFO level for every layer of every chunk and costs measurably at 512K.
+bool ls_verbose() {
+    static const bool on = aila::env::read_flag("AILA_Q4E_LS_VERBOSE", false);
+    return on;
+}
+
 void ls_sync_pt(Context& c, const char* tag, int L) {
     static const bool on = aila::env::read_flag("AILA_Q4E_LS_STAGE_SYNC", false);
     if (!on) return;
@@ -1224,7 +1231,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             ctx.synchronize();
             ls_mark_file("handoff_primary_sync", L);
             const size_t hc_bytes = size_t(count) * hc_hidden_stride * sizeof(bf16);
-            AILA_LOG_INFO("[LSHand] L=%d src=%p dst=%p bytes=%zu peer_bufs x=%p y=%p hidden4=%p",
+            if (ls_verbose()) AILA_LOG_INFO("[LSHand] L=%d src=%p dst=%p bytes=%zu peer_bufs x=%p y=%p hidden4=%p",
                           L, bufs_[0].hidden4.data(), bufs_[1].hidden4.data(), hc_bytes,
                           bufs_[1].x.data(), bufs_[1].y.data(), bufs_[1].hidden4.data());
             // 双缓冲异步 handoff：目标侧拷贝不排空就返回，swap 与下一块的
@@ -1240,7 +1247,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             swap_shard_scratch();
             ls_mark_file("handoff_swap", L);
             hidden4_ptr = static_cast<bf16*>(buf().hidden4.data());
-            AILA_LOG_INFO("[LayerSplit] prefill handed to peer at L=%d bytes=%zu active x=%p y=%p hidden4=%p hc_f32=%p",
+            if (ls_verbose()) AILA_LOG_INFO("[LayerSplit] prefill handed to peer at L=%d bytes=%zu active x=%p y=%p hidden4=%p hc_f32=%p",
                           L, hc_bytes, buf().x.data(), buf().y.data(), buf().hidden4.data(),
                           buf().hc_inject_f32.data());
         }
@@ -1249,7 +1256,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         Context& lctx = (layer_split_live && L >= layer_split_at_) ? *peer_ctx_ : ctx;
         dense_ctx = &lctx;
         ls_mark_file("loop_head", L);
-        if (layer_split_at_ > 0) AILA_LOG_INFO("[LayerSplit] enter L=%d shard=%d count=%d", L, active_shard_, count);
+        if (ls_verbose()) AILA_LOG_INFO("[LayerSplit] enter L=%d shard=%d count=%d", L, active_shard_, count);
         // Stage probes cover L0/L1 (primary shard head) and the first peer layer,
         // which is where every layer-split defect so far has surfaced.
         const bool ls_probe_layer = layer_split_at_ > 0 &&
@@ -1360,14 +1367,14 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                     peer_state = "dead";
                 }
             }
-            AILA_LOG_INFO("[LayerSplit] L=%d attn-hc ok peer=%s", L, peer_state);
+            if (ls_verbose()) AILA_LOG_INFO("[LayerSplit] L=%d attn-hc ok peer=%s", L, peer_state);
         }
 
         // Attention tiles advance this layer's state before routing the whole window.
-        if (layer_split_at_ > 0) AILA_LOG_INFO("[LSB3] L=%d pre-attn", L);
+        if (ls_verbose()) AILA_LOG_INFO("[LSB3] L=%d pre-attn", L);
         RunAttentionWindow(lctx, session, L, count, start_pos, interior, checkpoint_after, !is_prefill);
         ls_seg_wait(lctx, L, "attn", ls_layer_t0);
-        if (layer_split_at_ > 0) AILA_LOG_INFO("[LSB3] L=%d post-attn", L);
+        if (ls_verbose()) AILA_LOG_INFO("[LSB3] L=%d post-attn", L);
         ls_mark_file("m_attn", L);
         if (ls_probe_layer) {
             lctx.synchronize();
@@ -1403,10 +1410,10 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
         stage(kStageHc);
         dev_mark(kDevHc);
-        if (layer_split_at_ > 0) AILA_LOG_INFO("[LSB4] L=%d mlp-hc done", L);
+        if (ls_verbose()) AILA_LOG_INFO("[LSB4] L=%d mlp-hc done", L);
         ls_mark_file("m_mlphc", L);
         ls_sync_pt(lctx, "s_mlphc", L);
-        if (layer_split_at_ > 0) {
+        if (ls_verbose() && layer_split_at_ > 0) {
             auto ownp = [&](const void* p) -> int {
                 if (p == nullptr) return -1;
                 try {
@@ -1517,7 +1524,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                 s_peer_cap = need;
                 s_peer_ids = static_cast<int*>(peer_ctx_->alloc_host(need * sizeof(int)));
                 s_peer_wts = static_cast<float*>(peer_ctx_->alloc_host(need * sizeof(float)));
-                AILA_LOG_INFO("[LSHand] peer router host ids=%p wts=%p slots=%zu", s_peer_ids, s_peer_wts, need);
+                if (ls_verbose()) AILA_LOG_INFO("[LSHand] peer router host ids=%p wts=%p slots=%zu", s_peer_ids, s_peer_wts, need);
             }
             route_ids_out = s_peer_ids;
             route_wts_out = s_peer_wts;
@@ -1825,7 +1832,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                 AILA_LOG_INFO("[LSSync] L=%d experts done", L);
             }
         }
-        if (layer_split_at_ > 0) AILA_LOG_INFO("[LSB4] L=%d experts done", L);
+        if (ls_verbose()) AILA_LOG_INFO("[LSB4] L=%d experts done", L);
         ls_mark_file("post_experts", L);
 
         const auto t_shared_add = hsplit_begin();
@@ -1882,7 +1889,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                     std::fclose(lf);
                 }
                 ls_mark_file("post_layer_sync", L);
-                AILA_LOG_INFO("[LayerSplit] L=%d shard=%d count=%d ok", L, active_shard_, count);
+                if (ls_verbose()) AILA_LOG_INFO("[LayerSplit] L=%d shard=%d count=%d ok", L, active_shard_, count);
             }
         }
         // Layer-by-layer equivalence dump (opt-in via AILA_Q4E_LS_STAGE_SYNC):
@@ -1940,7 +1947,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             swap_shard_scratch();
             hidden4_ptr = static_cast<bf16*>(buf().hidden4.data());
         }
-        AILA_LOG_INFO("[LayerSplit] prefill returned to primary copied=%d bytes=%zu",
+        if (ls_verbose()) AILA_LOG_INFO("[LayerSplit] prefill returned to primary copied=%d bytes=%zu",
                       need_peer_hidden ? 1 : 0, size_t(count) * hc_hidden_stride * sizeof(bf16));
     }
     if (ls_phase == 1) {
@@ -2444,8 +2451,14 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
     if (tail_chunk && peer_thread_active()) {
         // Retire the worker before the tail chunk runs inline: leaving the worker
         // thread parked with its shard bindings was enough to kill the process on
-        // this chunk.
+        // this chunk. Drain the peer queue first for the same reason
+        // peer_pipeline_finish() does: the worker returns after submitting, not
+        // after the peer device finished.
         peer_thread_wait_idle();
+        try {
+            peer_ctx_->synchronize();
+        } catch (...) {
+        }
         peer_thread_stop();
     }
     if (s_mode >= 2 && count > 1 && !tail_chunk) {
@@ -2530,6 +2543,86 @@ void Qwen4ExpBnb4Backend::forward_peer_half(
     }
 }
 
+void Qwen4ExpBnb4Backend::forward_tail_full(
+    Session& session, const int* token_ids_device, int count, int pos,
+    const ForwardOptions& base) {
+    (void)pos;
+    if (layer_split_at_ <= 0 || peer_ctx_ == nullptr) {
+        throw std::runtime_error("layer-split tail requested without a peer device");
+    }
+    if (!peer_thread_active()) peer_thread_start(session);
+    {
+        std::lock_guard<std::mutex> lk(peer_mu_);
+        peer_session_ = &session;
+        peer_full_ids_ = token_ids_device;
+        ForwardOptions opts = base;
+        opts.ls_phase = 0;
+        opts.layer_begin = 0;
+        opts.layer_end = 0;               // whole model
+        opts.next_prefill_tokens = nullptr;
+        opts.next_prefill_count = 0;
+        peer_full_opts_ = opts;
+        LsPeerTask task;
+        task.pos = pos;
+        task.count = count;
+        task.tail = true;
+        task.full = true;
+        peer_queue_.push_back(task);
+    }
+    peer_cv_.notify_one();
+}
+
+void Qwen4ExpBnb4Backend::forward_peer_half_tail(
+    Session& session, int count, int pos, const ForwardOptions& base) {
+    (void)base;
+    if (layer_split_at_ <= 0 || peer_ctx_ == nullptr) {
+        throw std::runtime_error("layer-split tail requested without a peer device");
+    }
+    if (!peer_thread_active()) peer_thread_start(session);
+    {
+        std::lock_guard<std::mutex> lk(peer_mu_);
+        peer_session_ = &session;
+        LsPeerTask task;
+        task.pos = pos;
+        task.count = count;
+        task.tail = true;
+        peer_queue_.push_back(task);
+    }
+    peer_cv_.notify_one();
+}
+
+Tensor& Qwen4ExpBnb4Backend::forward_tail_logits(
+    Context& ctx, Session& session, int count, int pos) {
+    (void)session;
+    if (count <= 0) return buf().logits;
+    // The worker publishes the peer's final activation back onto the primary
+    // through peer_to_primary() before it marks itself idle; waiting here is what
+    // orders the LM head behind that copy.
+    peer_thread_wait_idle();
+    if (active_shard_ != 0) {
+        active_shard_ = 0;
+        active_cache_ = 0;
+        swap_shard_scratch();
+    }
+    try {
+        RunHyperConnection(ctx, mixer_, count, false);
+        const bf16* last_x =
+            static_cast<const bf16*>(buf().x.data()) + static_cast<size_t>(count - 1) * hidden_size_;
+        Tensor x_last_view = Tensor::view(ctx, const_cast<bf16*>(last_x), {1, hidden_size_});
+        (void)ForwardLmHead(ctx, x_last_view, buf().logits, 1);
+        lastTokenLogits_ = Tensor::view(ctx, buf().logits.data(),
+                                        {1, static_cast<int64_t>(cfg_.vocab_size)}, buf().logits.dtype());
+        ctx.synchronize();
+    } catch (const std::exception& e) {
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+            std::fprintf(f, "tail_logits FAILED count=%d pos=%d: %s\n", count, pos, e.what());
+            std::fclose(f);
+        }
+        throw;
+    }
+    return buf().logits;
+}
+
 void Qwen4ExpBnb4Backend::bind_peer_scratch_copy() {
     // Copy, never swap: the in-line final chunk still needs peer_scratch_ to
     // hold the canonical peer pointers after this thread has bound them.
@@ -2604,6 +2697,17 @@ void Qwen4ExpBnb4Backend::peer_thread_start(Session& session) {
 }
 
 void Qwen4ExpBnb4Backend::peer_thread_stop() {
+    // Retiring the worker returns the backend to the classic in-line shard
+    // switching. Decode and any single-card work must not keep resolving
+    // shard-1 buffers through the thread-mode pair once that thread is gone:
+    // the peer GDN/accumulator choice then disagrees with the context the
+    // layer actually runs on and Level Zero answers error 39.
+    ls_thread_mode_ = false;
+    active_shard_ = 0;
+    resident_down_cur_ = &resident_down_;
+    resident_down_cur_peer_ = &resident_down_peer_;
+    resident_weights_cur_ = &resident_weights_;
+    resident_weights_cur_peer_ = &resident_weights_peer_;
 #ifdef _WIN32
     if (peer_thread_handle_ != nullptr) {
         {
@@ -2629,6 +2733,23 @@ void Qwen4ExpBnb4Backend::peer_thread_stop() {
 void Qwen4ExpBnb4Backend::peer_pipeline_finish() {
     if (!ls_thread_mode_) return;
     peer_thread_wait_idle();
+    // ForwardImpl only submits: the peer queue can still hold the last chunk's
+    // kernels when the worker reports idle. The in-line full forward that
+    // follows (the chunk that finishes the prompt) reuses the very same peer
+    // buffers and sub-device queue, so drain before the calling thread takes
+    // over - otherwise the overlap turns into two writers on one staging set and
+    // Level Zero answers with error 39.
+    if (peer_ctx_ != nullptr) {
+        try {
+            peer_ctx_->synchronize();
+        } catch (const std::exception& e) {
+            if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+                std::fprintf(f, "pipeline_finish drain FAILED: %s\n", e.what());
+                std::fclose(f);
+            }
+            throw;
+        }
+    }
     peer_thread_stop();
     AILA_LOG_INFO("[LSPipe] worker retired before in-line full forward");
 }
@@ -2665,13 +2786,60 @@ void Qwen4ExpBnb4Backend::peer_thread_main() {
             peer_busy_ = true;
         }
         try {
+            if (task.full) {
+                // Logits-producing tail: run the whole model on this thread with
+                // phase-0 semantics so the layer split, the handoffs and the LM
+                // head all take the path that is known to be correct.
+                active_shard_ = 0;
+                active_cache_ = 0;
+                const int shard_saved = 1;
+                // This thread's XMX expert scratch was created for the peer
+                // device, and the primary layers would dispatch into it (error 39).
+                // One chunk of ALU experts is a sub-percent cost, so drop XMX for
+                // this call instead of keeping a second 375 MiB scratch alive.
+                struct XmxGuard {
+                    bool saved;
+                    XmxGuard() : saved(prefill_expert_xmx_) { prefill_expert_xmx_ = false; }
+                    ~XmxGuard() { prefill_expert_xmx_ = saved; }
+                } xmx_guard;
+                // The worker's live scratch set is the peer one (that is what the
+                // phase-2 tasks use).  A phase-0 run starts on the primary, so
+                // hand over the other set for the duration; phase 0's own swap at
+                // the layer boundary and this pair balance out.
+                swap_shard_scratch();
+                // swap_shard_scratch only covers the activation/plan set; the
+                // expert map/tile/weight pointers travel in primary_scratch_, so
+                // they need their own swap or L0 dispatches into peer memory.
+                bind_shard(0);
+                try {
+                    ForwardImpl(*context_, *peer_session_, peer_full_ids_, task.count, false,
+                                peer_full_opts_);
+                } catch (...) {
+                    bind_shard(0);
+                    swap_shard_scratch();
+                    active_shard_ = shard_saved;
+                    throw;
+                }
+                bind_shard(0);
+                swap_shard_scratch();
+                // The decode accumulators are plain (not thread-local) members and
+                // swap_shard_scratch flips them. Phase 0 skips its restore swap when
+                // the tail needs no peer hidden, so the pairing can come back odd and
+                // the next decode hands peer USM to a primary kernel (error 39 at the
+                // first resident layer).  Pin the invariant instead of counting swaps.
+                resident_down_cur_ = &resident_down_;
+                resident_down_cur_peer_ = &resident_down_peer_;
+                resident_weights_cur_ = &resident_weights_;
+                resident_weights_cur_peer_ = &resident_weights_peer_;
+                active_shard_ = shard_saved;
+            } else {
             ForwardOptions opts{};
             opts.ls_phase = 2;
             opts.ls_pos = task.pos;
             opts.layer_begin = layer_split_at_;
             opts.layer_end = cfg_.num_hidden_layers;
             opts.need_logits = false;
-            opts.prefill_remaining = 1;
+            opts.prefill_remaining = task.tail ? 0 : 1;
             // Same option set the inline peer half uses. Default-constructed
             // ForwardOptions left the snapshot policy at ReusablePrefix and
             // capture_snapshot on, so the worker re-entered the snapshot/checkpoint
@@ -2688,6 +2856,7 @@ void Qwen4ExpBnb4Backend::peer_thread_main() {
                 std::fprintf(f, "thread_ok pos=%d peerMB %.1f->%.1f\n", task.pos, mb0,
                              peer_ctx_->current_allocated_bytes() / double(1ULL << 20));
                 std::fclose(f);
+            }
             }
         } catch (const std::exception& e) {
             if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {

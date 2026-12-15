@@ -77,6 +77,10 @@ TpGroup::TpGroup(Context& primary, Context& peer, size_t chunk_bytes, bool allow
     } else {
         for (auto& slot : stage_) slot = sycl::malloc_host(stage_bytes_, primary_.context());
     }
+    for (auto& slot : ret_stage_) slot = sycl::malloc_host(stage_bytes_, primary_.context());
+    if (separate_contexts_) {
+        for (auto& slot : ret_bounce_) slot = sycl::malloc_host(stage_bytes_, peer_ctx_->context());
+    }
 }
 
 TpGroup::~TpGroup() {
@@ -98,6 +102,16 @@ TpGroup::~TpGroup() {
             slot = nullptr;
         }
     }
+    for (auto& slot : ret_stage_) {
+        if (!slot) continue;
+        sycl::free(slot, primary_.context());
+        slot = nullptr;
+    }
+    for (auto& slot : ret_bounce_) {
+        if (!slot) continue;
+        sycl::free(slot, peer_ctx_->context());
+        slot = nullptr;
+    }
 }
 
 void TpGroup::peer_to_primary(const void* peer_src, void* primary_dst, size_t bytes) {
@@ -108,17 +122,40 @@ void TpGroup::peer_to_primary(const void* peer_src, void* primary_dst, size_t by
     auto* dst = static_cast<unsigned char*>(primary_dst);
     size_t offset = 0;
     while (offset < bytes) {
-        const size_t n = std::min(stage_bytes_, bytes - offset);
-        // 先同步实现：跨队列事件依赖在共享 context 下会把 worker 打崩，
-        // 等这条路径验证稳定后再做双缓冲异步化。
-        if (separate_contexts_) {
-            source_queue.memcpy(bounce_peer_[0], src + offset, n).wait_and_throw();
-            std::memcpy(stage_[0], bounce_peer_, n);
-        } else {
-            source_queue.memcpy(stage_[0], src + offset, n).wait_and_throw();
+        const int slot = ret_next_;
+        ret_next_ = (ret_next_ + 1) % kStageSlots;
+        // Reuse safety only: wait for this slot's own previous return copy, not
+        // for the whole primary queue. The consumer is the primary queue itself
+        // (in-order), so enqueueing without a wait keeps the ordering right and
+        // stops the worker from draining the caller's queue.
+        if (ret_pending_[slot]) {
+            try {
+                ret_ev_[slot].wait_and_throw();
+            } catch (...) {
+            }
+            ret_pending_[slot] = false;
         }
-        target_queue.memcpy(dst + offset, stage_[0], n).wait_and_throw();
+        const size_t n = std::min(stage_bytes_, bytes - offset);
+        if (separate_contexts_) {
+            source_queue.memcpy(ret_bounce_[slot], src + offset, n).wait_and_throw();
+            std::memcpy(ret_stage_[slot], ret_bounce_[slot], n);
+        } else {
+            source_queue.memcpy(ret_stage_[slot], src + offset, n).wait_and_throw();
+        }
+        ret_ev_[slot] = target_queue.memcpy(dst + offset, ret_stage_[slot], n);
+        ret_pending_[slot] = true;
         offset += n;
+    }
+}
+
+void TpGroup::wait_returns() {
+    for (int i = 0; i < kStageSlots; ++i) {
+        if (!ret_pending_[i]) continue;
+        try {
+            ret_ev_[i].wait_and_throw();
+        } catch (...) {
+        }
+        ret_pending_[i] = false;
     }
 }
 
@@ -143,6 +180,7 @@ void TpGroup::primary_to_peer(const void* primary_src, void* peer_dst, size_t by
 }
 
 void TpGroup::synchronize() {
+    wait_returns();
     primary_.queue().wait_and_throw();
     if (peer_ctx_) peer_ctx_->queue().wait_and_throw();
 }

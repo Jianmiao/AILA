@@ -1051,6 +1051,8 @@ private:
             aila::env::read_flag("AILA_Q4E_WORK_SUMMARY", false);
         using WorkClock = std::chrono::steady_clock;
         const auto workStart = workSummary ? WorkClock::now() : WorkClock::time_point{};
+        WorkClock::time_point ls_chunk_t0{}, ls_chunk_t1{}, ls_chunk_t2{};
+        int ls_chunk_pos = -1, ls_chunk_count = 0;
         auto fields = TraceFields();
         fields.tokenCount = static_cast<int64_t>(tokenIds.size());
         fields.position = cache->CurrentLength();
@@ -1173,12 +1175,62 @@ private:
                             }
                             const int chunkPos = static_cast<int>(cache->CurrentLength());
                             const int chunkCount = static_cast<int>(tokenIds.size());
+                            const auto ls_t0 = std::chrono::steady_clock::now();
                             forwardedLogits = &q4e.forward_primary_half_logits(
                                 context, *cache, slot.tokenIds.data_as<int>(), chunkCount, options);
+                            const auto ls_t1 = std::chrono::steady_clock::now();
                             q4e.forward_peer_half(*cache, chunkCount, chunkPos, options);
+                            const auto ls_t2 = std::chrono::steady_clock::now();
+                            ls_chunk_t0 = ls_t0; ls_chunk_t2 = ls_t2;
+                            ls_chunk_t1 = ls_t1;
+                            ls_chunk_pos = chunkPos; ls_chunk_count = chunkCount;
+                            (void)ls_t1;
                         } else {
-                            forwardedLogits = &q4e.Forward(context, *cache,
-                                slot.tokenIds.data_as<int>(), static_cast<int>(tokenIds.size()), options);
+                            // The chunk that finishes the prompt needs logits, so it
+                            // cannot use the plain primary+peer pair. Running a full
+                            // 40-layer Forward on this thread right after the worker
+                            // existed is what produced UR error 39, so keep the
+                            // two-stage split here as well: stage 1 on the primary,
+                            // stage 2 on the worker (which then hands the final
+                            // activation back), then the mixer + LM head on the
+                            // primary.
+                            if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+                                std::fprintf(f, "tail_gate enabled=%d rem=%d snap=%d n=%d active=%d mode=%d\n",
+                                             q4e.layer_split_tail_enabled() ? 1 : 0, prefillRemaining,
+                                             forceSnapshot ? 1 : 0, static_cast<int>(tokenIds.size()),
+                                             q4e.peer_thread_active() ? 1 : 0,
+                                             q4e.pipeline_prefill_enabled() ? 1 : 0);
+                                std::fclose(f);
+                            }
+                            if (q4e.layer_split_tail_enabled() && q4e.peer_thread_active() &&
+                                aila::env::read_flag("AILA_Q4E_LS_TAIL_WORKER", false) &&
+                                prefillRemaining <= 1 && tokenIds.size() > 1) {
+                                if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_diag.txt", "a") == 0 && f) {
+                                    std::fprintf(f, "tail_full pos=%d n=%d rem=%d\n",
+                                                 static_cast<int>(cache->CurrentLength()),
+                                                 static_cast<int>(tokenIds.size()), prefillRemaining);
+                                    std::fclose(f);
+                                }
+                                const int tailPos = static_cast<int>(cache->CurrentLength());
+                                const int tailCount = static_cast<int>(tokenIds.size());
+                                // The whole logits-producing chunk runs on the peer
+                                // worker with phase-0 semantics: the primary layers,
+                                // the handoff, the peer layers, the handoff back and
+                                // the LM head all stay on one thread, which is the
+                                // only arrangement that produced correct logits
+                                // after the worker existed.
+                                q4e.forward_tail_full(*cache, slot.tokenIds.data_as<int>(),
+                                                      tailCount, tailPos, options);
+                                q4e.peer_thread_wait_idle();
+                                forwardedLogits = &q4e.primary_logits();
+                            } else if (q4e.pipeline_prefill_enabled() && q4e.peer_thread_active()) {
+                                q4e.peer_pipeline_finish();
+                                forwardedLogits = &q4e.Forward(context, *cache,
+                                    slot.tokenIds.data_as<int>(), static_cast<int>(tokenIds.size()), options);
+                            } else {
+                                forwardedLogits = &q4e.Forward(context, *cache,
+                                    slot.tokenIds.data_as<int>(), static_cast<int>(tokenIds.size()), options);
+                            }
                         }
                     } else if constexpr (std::is_same_v<Backend, Qwen35HybridBackend>) {
                         ForwardOptions options;
@@ -1233,6 +1285,20 @@ private:
             // memcpy_d2h whenever sampling or logits capture was requested.
             if (model->mtp || (!sampling && !captureLogits)) {
                 context.synchronize();
+            }
+            if (ls_chunk_pos >= 0) {
+                const auto ls_t3 = WorkClock::now();
+                const auto ms = [](auto a, auto b) {
+                    return std::chrono::duration<double, std::milli>(b - a).count();
+                };
+                if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_chunk.txt", "a") == 0 && f) {
+                    std::fprintf(f, "pos=%d count=%d primary=%.1f peer=%.1f sync=%.1f\n",
+                                 ls_chunk_pos, ls_chunk_count, ms(ls_chunk_t0, ls_chunk_t1),
+                                 ms(ls_chunk_t1, ls_chunk_t2), ms(ls_chunk_t2, ls_t3));
+                    std::fflush(f);
+                    std::fclose(f);
+                }
+                ls_chunk_pos = -1;
             }
             LogSessionBoundary(context, "post", static_cast<int>(tokenIds.size()), prefillRemaining,
                                result.tokenId);

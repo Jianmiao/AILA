@@ -2062,3 +2062,91 @@ ACCESS_VIOLATION），`ls_crash.txt` 依然不生成——进一步佐证不是 
 推给“整段内联”分支，而那条分支在 worker 线程存在时复用被换走的 scratch 绑定，
 同样触发上面的设备错误。现在尾片回到两段式，由 `forward_peer_half` 自己
 `peer_pipeline_finish()` 收线程后再内联跑。
+
+## 21.21 层切并行收尾：512K 从 413.86s 到 300.63s
+
+本节记录 `exp/layer-split` 上并行路径真正跑通之后的完整账本。所有数字均为
+512242→511242 token 单请求、`-maxNew 1`、贪心解码。
+
+### 21.21.1 四个真 bug（并行路径原本一次都跑不完）
+
+1. **尾块门控条件写错**。真实调用是 `rem=1 snap=1 need_logits=false n=249`，
+   而门控要求 `options.need_logits` 为真，导致产出 logits 的尾块永远退回主线程
+   整段 `Forward`。放开 `need_logits` 后 `tail_full` 首次稳定进入。
+2. **worker 线程跑主卡层时专家指针仍绑在 peer 设备上**。用
+   `AILA_Q4E_LS_STAGE_SYNC=1` 打印 `ExPtr` 抓到 `emap=0 tiles=0 bw=0 plan0=0`
+   （而 `x=1 y=1 h4=1`）——激活缓冲在主卡、专家 map/tiles/weights 还在 peer，
+   主卡 ctx 启动专家 kernel 拿到异卡 USM 必报 `level_zero error 39`。
+   `swap_shard_scratch()` 只换激活/plan 一组，专家指针在 `primary_scratch_` 里，
+   需要额外 `bind_shard(0)`。补上后 worker 首次完整跑完 40 层。
+3. **`peer_thread_stop()` 没复位 `ls_thread_mode_`**。worker 退休后 decode 仍按
+   线程模式取 shard-1 的 resident 累加器/GDN 缓冲，崩在 decode 的 L=9/L=14。
+   复位 `ls_thread_mode_`/`active_shard_` 并把四个 `resident_*_cur_/_cur_peer_`
+   指针钉回默认配对后，decode 恢复正常。
+4. **`peer_to_primary()` 每段都以阻塞等待收尾在主卡 in-order 队列**，等于每次
+   回传都抽干调用线程的队列。改成 4 段环形独立缓冲 + 异步提交
+   （`ret_stage_/ret_bounce_/ret_ev_/ret_pending_/ret_next_` + `wait_returns()`，
+   `synchronize()` 里先 `wait_returns()`），并在析构释放新缓冲。
+
+### 21.21.2 阶段账本：瓶颈不是专家搬运
+
+`AILA_Q4E_WORK_SUMMARY=1` 写出 `C:\Aila\tmp\ls_work.txt`，512K 并行口径：
+
+```text
+shard=0: stage[ple=0.7 hc=13.1 lin=464.0 full=3333.6 router=3240.5 experts=60.8 shared=1.2]
+shard=1: stage[ple=0.5 hc=9.9  lin=38.0  full=3297.3 router=2256.0 experts=41.6]
+```
+
+即每块（8192 token）里 `full`(full-attention) ≈3.3s、`router` ≈3.2s，而
+`experts` 只有 60ms。逐层看串行 78ms(full)/49ms(router)，并行 206ms/141ms，
+两项在并发下各退化 2.6–2.9×。已排除：CPU 饱和（总占用 13%，36 逻辑核）、
+“其实是一张卡”（`probe4.exe` 确认 dev0/dev1 各自独立 USM 区间且 GEMM 逐元素
+一致）、Q8、XMX 开关、各层切比例、`AILA_Q4E_ATTN_NF4_Q8`。
+
+### 21.21.3 KV 常驻是最大可调杠杆
+
+默认 AutoTier 在 512K 下只给 KV 686.9MB 预算 → 常驻 65536 token，其余 5.2GB
+留在主机内存，每块都要走 PCIe 重新流式读取。
+
+| 配置（全部 `LS_PIPE=2` 并行） | 耗时 | 首 token |
+| --- | --- | --- |
+| 默认（AutoTier 65536） | 413.86s / 414.51s | `The` |
+| `EXPERT_CACHE_MB=9300` | 424.41s | ` Set` |
+| `KV_RESIDENT_TOKENS=262144` + `EXPERT_CACHE_MB=9300` | 299.82s | `olo` |
+| `KV_RESIDENT_TOKENS=131072`（专家缓存不动） | **300.63s** | `The` |
+| 同上但 `LS_PIPE=0` 串行 | 326.11s | `The` |
+
+两条结论：
+
+- **常驻 65536→131072 拿到全部收益**（-113s）；再抬到 262144 一分不省
+  （299.82 vs 300.63），说明存在阈值效应，继续加常驻没有边际收益。
+- **削专家缓存会把首 token 打歪**：24K 上下文下 `EXPERT_CACHE_MB=9300` 也出
+  ` Set`（基线一直是 `The`），根因是冷专家走 CPU 路径与 XMX 路径数值不同，
+  贪心首 token 近似并列时被翻转。所以 256K 常驻那一组虽快 0.8s 但不可用。
+  最终配置只动 KV 常驻，专家缓存保持自动（10661MB），数值不变。
+
+### 21.21.4 层切比例不可调（arena 写死 16 层）
+
+`LAYER_SPLIT=22` 直接 502：`peer expert arena: layers=16 slots=4096` 是按 16 层
+分配的，peer 接 18 层会越界，输出变成非法 UTF-8
+（`Model output contains invalid UTF-8`）。要试 22/18 或 20/20 必须先让 arena
+的层数跟着切分走，这轮没做。
+
+### 21.21.5 当前最好成绩与距离
+
+- 单卡 512K：298.18s（`The`）
+- 双卡层切并行 + `KV_RESIDENT_TOKENS=131072`：**300.63s**（`The`）
+- 目标 200s 未达成，缺口 100s。
+
+剩下的量级判断：300.63s / 62.5 块 ≈ 4.8s/块，其中 full-attention 与 router
+各占 ~1/3，两者都在双卡并发下退化 2.6–2.9×。仅靠调参已无空间——要么把
+full-attention 换成真正的稀疏/分块 kernel（模型自带 indexer 通道，但
+`indexer_budget 1024` 实测无收益），要么查清并发退化的根因（候选：主机内存/
+PCIe 3.0 共享带宽、oneDNN 原语全局锁）。
+
+### 21.21.6 探针清理
+
+`[LSB3]/[LSB4]/[PtrL]/[LSHand]/[LayerSplit] enter|ok|prefill handed|prefill
+returned` 这些逐层 INFO 日志全部改挂到 `AILA_Q4E_LS_VERBOSE`（默认关），
+512K 日志量从每块数百行降到只有汇总。`AILA_Q4E_LS_STAGE_SYNC` 仍控制
+`lsmark.txt` 与等价性 dump。

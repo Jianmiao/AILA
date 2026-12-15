@@ -55,6 +55,10 @@ public:
     // 再次使用同一 slab 之前必须先 wait_bounce_slot()。
     int begin_primary_to_peer(const void* primary_src, void* peer_dst, size_t bytes);
     void wait_bounce_slot(int slot);
+    // peer_to_primary 的目标侧拷贝现在是异步的：数据只保证排在主卡 in-order
+    // 队列里，任何不用主卡队列读它的地方（host 读回、另一条队列）都必须先调
+    // 这个。
+    void wait_returns();
     // 等两张卡都排空
     void synchronize();
 
@@ -73,6 +77,17 @@ private:
     sycl::event bounce_ev_[kStageSlots];
     bool bounce_pending_[kStageSlots] = {false, false, false, false};
     int bounce_next_ = 0;
+    // Return direction, async. peer_to_primary used to end every segment with a
+    // blocking wait on the primary's in-order queue, which is exactly the queue
+    // the calling thread is filling with the next chunk's primary half: each
+    // return copy drained it and the two cards ran back to back instead of
+    // overlapping (512K: 6.45 s primary per chunk against 2.70 s standalone).
+    // Own buffers, so the forward ring above stays untouched.
+    void* ret_stage_[kStageSlots] = {nullptr, nullptr, nullptr, nullptr};
+    void* ret_bounce_[kStageSlots] = {nullptr, nullptr, nullptr, nullptr};
+    sycl::event ret_ev_[kStageSlots];
+    bool ret_pending_[kStageSlots] = {false, false, false, false};
+    int ret_next_ = 0;
     bool separate_contexts_ = false;
     size_t stage_bytes_ = 0;
 };

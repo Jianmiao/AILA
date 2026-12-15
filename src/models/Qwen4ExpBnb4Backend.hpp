@@ -572,6 +572,25 @@ public:
     void peer_thread_start(Session& session);
     void peer_thread_stop();
     void peer_thread_wait_idle();
+    // Tail of the prompt under the layer-split pipeline. The chunk that finishes
+    // the prompt needs logits, so it cannot use the plain primary+peer pair, and
+    // running a full 40-layer Forward on the calling thread right after the
+    // worker existed is what produced UR error 39. These two calls keep the
+    // two-stage split for that chunk: the peer half runs on the worker with
+    // prefill_remaining = 0 so it hands the final activation back, then the
+    // final mixer and LM head run on the primary.
+    void forward_peer_half_tail(Session& session, int count, int pos,
+                                const ForwardOptions& base);
+    Tensor& forward_tail_logits(Context& ctx, Session& session, int count, int pos);
+    // Run the logits-producing chunk entirely on the peer worker: phase 0 on that
+    // thread does the primary layers on the primary device, hands the activation
+    // over, runs the peer layers, hands the result back and computes the LM head
+    // on the primary - i.e. the one code path that is known to produce correct
+    // logits, just executed on the thread that already owns the shard bindings.
+    void forward_tail_full(Session& session, const int* token_ids_device, int count, int pos,
+                           const ForwardOptions& base);
+    Tensor& last_token_logits() noexcept { return lastTokenLogits_; }
+    Tensor& primary_logits() noexcept { return bufs_[0].logits; }
     // Drain and retire the worker so the calling thread can run an in-line full
     // forward (the tail/decode slice) with the same bindings the serial mode has.
     void peer_pipeline_finish();
@@ -580,6 +599,13 @@ public:
         if (peer_thread_handle_ != nullptr) return true;
 #endif
         return peer_thread_.joinable();
+    }
+    // True when the prompt's last (logits-producing) chunk can still use the
+    // layer split instead of a full 40-layer forward on the calling thread.
+    // Deliberately does not depend on ls_thread_mode_ (set only once the worker
+    // starts): the tail is often the call that starts it.
+    bool layer_split_tail_enabled() {
+        return layer_split_at_ > 0 && peer_ctx_ != nullptr && pipeline_prefill_enabled();
     }
     void SetColdEpochEnabled(bool enabled) { cold_epoch_enabled_=enabled; }
     // Cold acceptance reference only. Drain GPU/CPU work and stop forwards
@@ -851,7 +877,7 @@ private:
     // One worker drives the peer half of every staged chunk. It binds its shard
     // by copying the canonical peer_scratch_ pointers, never by swapping them,
     // so the in-line final chunk still finds a usable peer binding.
-    struct LsPeerTask { int pos = 0; int count = 0; };
+    struct LsPeerTask { int pos = 0; int count = 0; bool tail = false; bool full = false; };
     std::thread peer_thread_;
 #ifdef _WIN32
     // Big-stack variant: the per-layer forward uses very large frames, and the
@@ -865,6 +891,10 @@ private:
     bool peer_stop_ = false;
     bool peer_busy_ = false;
     Session* peer_session_ = nullptr;
+    // Payload for a task flagged `full`: the worker runs the whole 40-layer
+    // phase-0 forward (with logits) on it instead of the peer shard alone.
+    const int* peer_full_ids_ = nullptr;
+    ForwardOptions peer_full_opts_{};
     void peer_thread_main();
     void bind_peer_scratch_copy();
     // Opt-in adaptive multi-row verification scratch: device [4*top_k, hidden]

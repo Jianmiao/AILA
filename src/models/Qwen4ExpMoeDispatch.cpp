@@ -59,6 +59,20 @@ sycl::event Qwen4ExpBnb4Backend::RunResidentDecode(Context& ctx, int layer, bool
 
         auto* h_base = buf().moe_h.data_as<bf16>();
         auto* down = (*resident_down_active()).data_as<float>();
+        if (aila::env::read_flag("AILA_Q4E_LS_DECOWN", false)) {
+            auto own = [&](const void* p) -> int {
+                if (!p) return -1;
+                try {
+                    return sycl::get_pointer_device(const_cast<void*>(p),
+                                                    ctx.queue().get_context()) == ctx.queue().get_device() ? 1 : 0;
+                } catch (...) { return 9; }
+            };
+            AILA_LOG_INFO("[DecPtr] L=%d shard=%d thrmode=%d down=%d wts=%d x=%d h=%d emap=%d tiles=%d bw=%d",
+                          layer, active_shard_, ls_thread_mode_ ? 1 : 0, own(down),
+                          own((*resident_weights_active()).data()), own(buf().x.data()),
+                          own(buf().moe_h.data()), own(expert_map_token_dev_),
+                          own(expert_tiles_dev_.data()), own(batch_weights_dev_));
+        }
         auto* x_base = buf().x.data_as<bf16>();
         auto* y_base = buf().y.data_as<bf16>();
         auto* sh_out_base = fuse_shared ? buf().shared_out_buf.data_as<bf16>() : nullptr;
