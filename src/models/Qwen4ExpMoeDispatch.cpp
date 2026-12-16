@@ -1322,6 +1322,13 @@ sycl::event Qwen4ExpBnb4Backend::RunGroupedExpertsXmx(Context& ctx, int layer, i
             acc_dq_us += std::chrono::duration_cast<std::chrono::microseconds>(t_dq1 - t_dq0).count();
             acc_gm_us += std::chrono::duration_cast<std::chrono::microseconds>(t_gm1 - t_dq1).count();
             const long long n = ++acc_chunks;
+            if (FILE* pf = nullptr; fopen_s(&pf, "C:\\Aila\\tmp\\moe_prof.txt", "a") == 0 && pf != nullptr) {
+                std::fprintf(pf, "shard=%d layer=%d b=%d rows=%d dq_ms=%.2f gm_ms=%.2f\n",
+                             active_shard_, layer, b_count, packed,
+                             std::chrono::duration<double, std::milli>(t_dq1 - t_dq0).count(),
+                             std::chrono::duration<double, std::milli>(t_gm1 - t_dq1).count());
+                std::fclose(pf);
+            }
             if ((n % 500) == 0) {
                 AILA_LOG_INFO("[MoeProf] chunks=%lld dequant=%.1fs gemm=%.1fs dq_share=%.1f%%",
                               n, double(acc_dq_us.load()) / 1e6, double(acc_gm_us.load()) / 1e6,

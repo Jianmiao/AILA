@@ -9,7 +9,8 @@ param(
   [int]$split = 24,
   [string]$pport = '8080',
   [string]$qport = '8090',
-  [switch]$segt
+  [switch]$segt,
+  [switch]$segtAll
 )
 # Two-process layer split: the peer process (AILA_Q4E_PEER_ROLE=1) owns layers
 # >= split on its own card, the primary owns the rest, and the staged activation
@@ -17,6 +18,8 @@ param(
 # primary creates the section at the end of its load and then waits for the peer
 # before running its warmup forward.
 $ErrorActionPreference = 'Stop'
+$env:AILA_Q4E_PREFILL_EXPERT_TIMING = '1'
+$env:AILA_Q4E_PROFILE_MOE = '1'
 $out = "C:\Aila\src\cc-$tag.txt"
 "start $(Get-Date -Format 'HH:mm:ss') split=$split ctx=$ctx" | Out-File -FilePath $out -Encoding utf8
 $common = @(
@@ -56,7 +59,7 @@ try {
   $env:ONEAPI_DEVICE_SELECTOR = 'level_zero:0'
   Remove-Item Env:AILA_Q4E_PEER_ROLE -ErrorAction SilentlyContinue
   Remove-Item Env:AILA_INIT_WARMUP -ErrorAction SilentlyContinue
-  Remove-Item Env:AILA_Q4E_LS_SEG_TIME -ErrorAction SilentlyContinue
+  if ($segtAll) { $env:AILA_Q4E_LS_SEG_TIME = '1' } else { Remove-Item Env:AILA_Q4E_LS_SEG_TIME -ErrorAction SilentlyContinue }
   $env:AILA_Q4E_LS_MB_TIMING = '1'
   $p = Start-Process -FilePath 'C:\Aila\src\build-server\AilaServer.exe' `
         -ArgumentList ($common + @('--port', $pport, '--ple-host-ram')) `
