@@ -14,6 +14,8 @@
 
 **Aila** is a native C++ / SYCL / Level Zero inference runtime built for **Intel Arc (Xe-HPG / DG2)** GPUs and powered by **[Aurex](https://github.com/Blackwood416/Aurex)** ESIMD XMX (`dpasw`) kernels and closed native Level Zero Regular Command List Decode Graphs. It runs bitsandbytes NF4-quantized and BF16 models—including **Qwen4-35B-A3B**, **Qwen3.8-Flash-Next (MoE Hybrid)**, **Qwen3.5 Hybrid**, **Qwen3 Dense**, **DiffusionGemma**, and co-hosted **ASR / ForcedAligner / TTS / YOLO26**—through an isolated split-runtime architecture with a zero-build offline OpenAI-compatible HTTP/SSE server and live telemetry WebUI.
 
+> **About this repository** — `Jianmiao/Aila-DualArc` is a personal branch derived from **[Blackwood416/Aila](https://github.com/Blackwood416/Aila)** (`exp/layer-split`), adding the two-process dual Arc A770 layer-split path. The base engine, Aurex kernels, server and everything else come from the upstream project and its contributors.
+
 ## ✨ Highlights
 
 - **🖥️🖥️ Dual Arc A770 Layer-Split (2 × 16 GB)** — Two `AilaServer` processes, one pinned to each card, split the 40-layer `Qwen4-35B-A3B` across two GPUs (24 layers on GPU 0, 16 layers on GPU 1) and hand the activation over a shared-memory mailbox, with each card holding only its own layers and experts. **512K-token single-request prefill in 174.35 s** (vs 298.18 s single-card, **1.71×**), 62K prefill in 17.5 s. See [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md).

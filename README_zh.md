@@ -14,6 +14,8 @@
 
 **Aila** 是面向 **Intel Arc（Xe-HPG / DG2）** 显卡的原生 C++ / SYCL / Level Zero 推理引擎，底层由 **[Aurex](https://github.com/Blackwood416/Aurex)** 零溢出 ESIMD XMX（`dpasw`）算子库与原生 Level Zero Regular Command List 解码图驱动。引擎支持 bitsandbytes NF4 量化与 BF16 权重，覆盖 **Qwen4-35B-A3B**、**Qwen3.8-Flash-Next（MoE Hybrid）**、**Qwen3.5 Hybrid**、**Qwen3 Dense**、**DiffusionGemma** 以及多模态同服的 **ASR / 强制对齐 / TTS / YOLO26**，并提供拆分布局的纯 MSVC HTTP/SSE 服务与离线可视化监控 WebUI。
 
+> **关于本仓库** — `Jianmiao/Aila-DualArc` 是基于 **[Blackwood416/Aila](https://github.com/Blackwood416/Aila)** 的个人分支（`exp/layer-split`），在其基础上新增双卡 Arc A770 按层切两进程路径；引擎本体、Aurex 算子、服务端等均来自上游项目及其贡献者。
+
 ## ✨ 核心特性
 
 - **🖥️🖥️ 双 Intel Arc A770 按层切双卡运行（2 × 16 GB）** — 两个 `AilaServer` 进程各绑一张卡，把 40 层的 `Qwen4-35B-A3B` 切成 24 层（卡 0）+ 16 层（卡 1），激活经共享内存邮箱跨进程传递，每张卡只放自己的层与专家。**512K 单请求 prefill 174.35 s**（单卡 298.18 s，**1.71×**），62K prefill 17.5 s。详见 [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md)。
