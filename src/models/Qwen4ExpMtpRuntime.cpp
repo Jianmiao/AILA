@@ -622,8 +622,10 @@ bool Qwen4ExpMtpRuntime::TrySubmitL0Rollback(Qwen4ExpBnb4Backend::Session& s, in
     if (!s_l0_rollback || emitted < 1 || emitted > 3) return false;
     if (s.ple_state_.conv_head_dev.valid() || s.graph_gdn_state_enabled_) return false;
 
+    const int primaryLayerEnd = target.ls_mailbox_primary_layer_end();
     size_t max_gdn_v_dim = 0;
     for (size_t l = 0; l < target.layers_.size(); ++l) {
+        if (primaryLayerEnd >= 0 && static_cast<int>(l) >= primaryLayerEnd) break;
         const auto& layer = target.layers_[l];
         if (!layer.is_linear) continue;
         if (!ops::supports_default_grouped_linear_delta_fastpath(
@@ -715,17 +717,23 @@ bool Qwen4ExpMtpRuntime::TrySubmitL0Rollback(Qwen4ExpBnb4Backend::Session& s, in
         if (zeCommandListAppendMemoryCopy(gcl, rb.d_conv_heads, rb.h_conv_heads, headBytes, nullptr, 0, nullptr) != ZE_RESULT_SUCCESS) {
             (void)zeCommandListDestroy(gcl); gcl = nullptr; return false;
         }
-        for (int li = 0; li < numLinearLayers_; ++li) {
-            const float* src_conv = ckpt + static_cast<size_t>(li * layerChunks_ + stateChunks_) * 4u;
-            if (zeCommandListAppendMemoryCopy(gcl, ptrs.linear_conv[li], src_conv, convBytes, nullptr, 0, nullptr) != ZE_RESULT_SUCCESS) {
+        int li_conv = 0;
+        for (size_t l = 0; l < target.layers_.size(); ++l) {
+            if (primaryLayerEnd >= 0 && static_cast<int>(l) >= primaryLayerEnd) break;
+            if (!target.layers_[l].is_linear) continue;
+            const float* src_conv =
+                ckpt + static_cast<size_t>(li_conv * layerChunks_ + stateChunks_) * 4u;
+            if (zeCommandListAppendMemoryCopy(gcl, ptrs.linear_conv[li_conv], src_conv, convBytes, nullptr, 0, nullptr) != ZE_RESULT_SUCCESS) {
                 (void)zeCommandListDestroy(gcl); gcl = nullptr; return false;
             }
+            ++li_conv;
         }
         if (zeCommandListAppendBarrier(gcl, nullptr, 0, nullptr) != ZE_RESULT_SUCCESS) {
             (void)zeCommandListDestroy(gcl); gcl = nullptr; return false;
         }
         int li = 0;
         for (size_t l = 0; l < target.layers_.size(); ++l) {
+            if (primaryLayerEnd >= 0 && static_cast<int>(l) >= primaryLayerEnd) break;
             const auto& layer = target.layers_[l];
             if (!layer.is_linear) continue;
             const float* ckpt_state = ckpt + static_cast<size_t>(li) * static_cast<size_t>(layerChunks_) * 4u;
@@ -783,6 +791,7 @@ bool Qwen4ExpMtpRuntime::TrySubmitL0Rollback(Qwen4ExpBnb4Backend::Session& s, in
     s.InvalidateMtpRestoreState();
     int li = 0;
     for (size_t l = 0; l < s.layerCaches_.size(); ++l) {
+        if (primaryLayerEnd >= 0 && static_cast<int>(l) >= primaryLayerEnd) break;
         auto& c = s.layerCaches_[l];
         if (target.layers_[l].is_linear) {
             rb.h_conv_heads[li++] = convHeads[l] % 3;
@@ -1015,6 +1024,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
             try { backend.RunPendingAdaptiveSwap(ctx); } catch (...) {}
         }
     } deferSwapGuard(target, ctx);
+    bool splitVerifyUsed = false;
     {
         struct CaptureInputs {
             Qwen4ExpBnb4Backend& b;
@@ -1027,7 +1037,10 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
         target.mtp_sycl_idle_for_l0_ = (captureHook.used_l0_copy && allDraftL0 && !do_sample && !banned);
         ForwardOptions options{SnapshotPolicy::None, true}; options.decode_verification = true;
         options.host_token_ids = proposal.data();
-        target.ForwardImpl(ctx, s, ids.data_as<int>(), width, false, options);
+        splitVerifyUsed = target.ls_mailbox_forward_verify(ctx, s, ids.data_as<int>(), width, options);
+        if (!splitVerifyUsed) {
+            target.ForwardImpl(ctx, s, ids.data_as<int>(), width, false, options);
+        }
     }
     const auto t_verify = s_work_summary ? Clock::now() : Clock::time_point{};
     std::array<int, 4> finalTokens{};
@@ -1195,6 +1208,11 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
         state.draft->cache.num_compressed_blocks = savedDraftBlocksAfterStep1;
     }
     if (emitted < width) {
+        if (splitVerifyUsed) {
+            if (!target.ls_mailbox_peer_rollback(ctx, start, emitted)) {
+                throw std::runtime_error("layer-split peer rollback failed");
+            }
+        }
         static const bool verifyOrder = aila::env::read_flag("AILA_Q4E_VERIFY_GDN_ORDER", false);
         const bool l0RollbackOk = !verifyOrder && TrySubmitL0Rollback(s, emitted);
         if (!l0RollbackOk) {
@@ -1202,7 +1220,9 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
             Restore(s, emitted, !verifyOrder, /*publishGdnHeads=*/false);
             const float* ckpt_base = checkpoint.data_as<float>();
             int linear_idx = 0;
+            const int primaryLayerEndFallback = target.ls_mailbox_primary_layer_end();
             for (size_t l = 0; l < target.layers_.size(); ++l) {
+                if (primaryLayerEndFallback >= 0 && static_cast<int>(l) >= primaryLayerEndFallback) break;
                 auto& layer = target.layers_[l]; auto& c = s.layerCaches_[l];
                 if (!layer.is_linear) continue;
                 const float* ckpt_state = !verifyOrder

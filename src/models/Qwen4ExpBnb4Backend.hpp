@@ -565,18 +565,32 @@ public:
     bool ls_mailbox_active() const { return ls_mailbox_ != nullptr && !ls_peer_role_; }
     bool ls_peer_role() const { return ls_peer_role_; }
     void StartLsMailboxThreadIfConfigured();
-    bool ls_mb_post_block(Context& ctx, const void* dev_src, int count, int pos, int reply);
+    bool ls_mb_prepare_stage(Context& ctx, int count);
+    bool ls_mb_post_block(Context& ctx, const void* dev_src, int count, int pos, int reply,
+                          bool already_staged = false);
     // reply mode 2 returns the peer-computed argmax instead of copying hidden4.
     bool ls_mb_collect_block(Context& ctx, void* dev_dst, int count,
                              int* argmax_out = nullptr, int* argmax_nonfinite_out = nullptr);
     void ls_mailbox_serve_loop();
     void forward_primary_half(Context& ctx, Session& session, const int* token_ids_device,
-                              int count, const ForwardOptions& base, bool mailbox_reply = false);
+                              int count, const ForwardOptions& base, int mailbox_reply = 0);
+    // MTP verify across processes: primary half + peer reply mode 3 (argmax rows
+    // and hidden4 rows). Returns false when the split path is inactive.
+    bool ls_mailbox_forward_verify(Context& ctx, Session& session,
+                                   const int* token_ids_device, int count,
+                                   const ForwardOptions& base);
+    // Ask the peer process to roll its recurrent/conv state back to start+emitted.
+    bool ls_mailbox_peer_rollback(Context& ctx, int start_pos, int emitted);
+    // Primary layer boundary for rollback limitation (-1 when not split).
+    int ls_mailbox_primary_layer_end() const;
+    // Peer-side rollback storage/checkpoint helpers (used by serve loop).
+    bool ensure_peer_rollback_storage(Context& ctx, Session& session);
+    bool ls_peer_apply_rollback(Context& ctx, Session& session, int start_pos, int emitted);
     // Returns the primary logits tensor; with need_logits=false it is only a
     // placeholder for callers that must yield a Tensor&.
     Tensor& forward_primary_half_logits(Context& ctx, Session& session,
                                         const int* token_ids_device, int count,
-                                        const ForwardOptions& base, bool mailbox_reply = false);
+                                        const ForwardOptions& base, int mailbox_reply = 0);
     void forward_peer_half(Session& session, int count, int pos,
                            const ForwardOptions& base);
     // Threaded pipeline (AILA_Q4E_LS_PIPE=2): the peer half runs on a dedicated
@@ -913,6 +927,17 @@ private:
     // pageable shared section costs a driver staging allocation on every token.
     void* ls_mb_stage_host_ = nullptr;
     size_t ls_mb_stage_host_bytes_ = 0;
+    // Peer MTP verify rollback buffers (peer process only).
+    bool ls_peer_rollback_ready_ = false;
+    std::vector<size_t> ls_peer_ckpt_state_off_;
+    std::vector<size_t> ls_peer_ckpt_conv_off_;
+    Tensor ls_peer_state_ckpt_;
+    Tensor ls_peer_conv_ckpt_;
+    Tensor ls_peer_linear_inputs_;
+    Tensor ls_peer_rollback_out_;
+    std::vector<int> ls_peer_saved_conv_heads_;
+    std::vector<int> ls_peer_saved_blocks_;
+    int ls_peer_saved_len_ = 0;
     std::vector<LsPeerTask> peer_queue_;
     bool peer_stop_ = false;
     bool peer_busy_ = false;
@@ -933,7 +958,9 @@ private:
     sycl::event RunResidentDecode(Context& ctx, int layer, bool fuse_shared, int count,
                                   bool verify_rows = false);
     bool BuildL0DecodePlan(Context& ctx, Session& session, int rows = 1, bool sparse_phase = false,
-                           int layer_begin = 0, int layer_end = -1, bool force_head = false);
+                           int layer_begin = 0, int layer_end = -1, bool force_head = false,
+                           const void* shard_in_host = nullptr, void* shard_out_host = nullptr,
+                           bool peer_rollback_capture = false);
     bool TryForwardL0Decode(Context& ctx, Session& session, const int* tokenIdsDevice,
                             const ForwardOptions& options, int count = 1,
                             int layer_begin = 0, int layer_end = -1, bool force_head = false);

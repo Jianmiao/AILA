@@ -38,11 +38,19 @@ struct ForwardOptions {
     // Cross-process layer split (LS_PIPE=4): the phase-1 handoff asks the peer
     // process to copy the activation back, which only the chunk that produces
     // logits needs.
-    bool ls_mb_reply = false;
+    // 0 none, 1 activation, 2 peer greedy head argmax, 3 MTP verify rows
+    // (argmax rows + hidden4), 4 peer rollback acknowledgement.
+    int ls_mb_reply = 0;
     // Greedy decode fast path: let the peer shard fold hidden4, run the final
     // mixer + LM head + argmax in its own L0 plan and return the chosen token id.
     // Only valid for count==1 greedy sampling without logit capture.
     bool ls_peer_head_argmax = false;
+    // Layer-split shards can fuse the mailbox handoff copy into the native L0
+    // decode command list: a shard without embedding reads hidden4 from this
+    // pinned host buffer, and a shard without the head writes its folded hidden4
+    // to this pinned host buffer at the tail of the same submission.
+    const void* shard_in_host = nullptr;
+    void* shard_out_host = nullptr;
 };
 
 class IModelBackend {

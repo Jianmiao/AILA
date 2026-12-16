@@ -2449,8 +2449,31 @@ void Qwen4ExpBnb4Backend::StartLsMailboxThreadIfConfigured() {
     }
 }
 
+bool Qwen4ExpBnb4Backend::ls_mb_prepare_stage(Context& ctx, int count) {
+    const size_t bytes = size_t(count) * size_t(4) * size_t(hidden_size_) * sizeof(bf16);
+    if (ls_mb_stage_host_ != nullptr && ls_mb_stage_host_bytes_ < bytes) {
+        try {
+            ctx.queue().wait_and_throw();
+            sycl::free(ls_mb_stage_host_, ctx.queue());
+        } catch (...) {
+        }
+        ls_mb_stage_host_ = nullptr;
+        ls_mb_stage_host_bytes_ = 0;
+    }
+    if (ls_mb_stage_host_ == nullptr) {
+        try {
+            ls_mb_stage_host_ = sycl::malloc_host(bytes, ctx.queue());
+            ls_mb_stage_host_bytes_ = bytes;
+        } catch (...) {
+            ls_mb_stage_host_ = nullptr;
+            ls_mb_stage_host_bytes_ = 0;
+        }
+    }
+    return ls_mb_stage_host_ != nullptr && ls_mb_stage_host_bytes_ >= bytes;
+}
+
 bool Qwen4ExpBnb4Backend::ls_mb_post_block(
-    Context& ctx, const void* dev_src, int count, int pos, int reply) {
+    Context& ctx, const void* dev_src, int count, int pos, int reply, bool already_staged) {
     if (!ls_mailbox_) return false;
     if (ls_mailbox_->attached() <= 0) {
         AILA_LOG_WARN("[LSMb] no peer attached; refusing to post pos=%d count=%d", pos, count);
@@ -2472,28 +2495,14 @@ bool Qwen4ExpBnb4Backend::ls_mb_post_block(
         ls_mb_inflight_[slot] = 0;
         ls_mailbox_->release_slot(slot);
     }
-    // The primary queue is drained by the caller before this point, so the D2H is
-    // the only work here and it has to finish before the peer is told to read.
+    // Normal path: the primary queue is drained by the caller before this point,
+    // so the D2H is the only work here and it has to finish before the peer is
+    // told to read. already_staged: the native L0 shard plan already copied
+    // hidden4 into ls_mb_stage_host_ inside its own command list.
     const auto t_d2h0 = std::chrono::steady_clock::now();
-    if (ls_mb_stage_host_ != nullptr && ls_mb_stage_host_bytes_ < bytes) {
-        try {
-            ctx.queue().wait_and_throw();
-            sycl::free(ls_mb_stage_host_, ctx.queue());
-        } catch (...) {
-        }
-        ls_mb_stage_host_ = nullptr;
-        ls_mb_stage_host_bytes_ = 0;
-    }
-    if (ls_mb_stage_host_ == nullptr) {
-        try {
-            ls_mb_stage_host_ = sycl::malloc_host(bytes, ctx.queue());
-            ls_mb_stage_host_bytes_ = bytes;
-        } catch (...) {
-            ls_mb_stage_host_ = nullptr;
-            ls_mb_stage_host_bytes_ = 0;
-        }
-    }
-    if (ls_mb_stage_host_ != nullptr && ls_mb_stage_host_bytes_ >= bytes) {
+    if (already_staged && ls_mb_stage_host_ != nullptr && ls_mb_stage_host_bytes_ >= bytes) {
+        std::memcpy(ls_mailbox_->slot_host(slot), ls_mb_stage_host_, bytes);
+    } else if (ls_mb_prepare_stage(ctx, count)) {
         ctx.memcpy_d2h(ls_mb_stage_host_, dev_src, bytes);
         ctx.queue().wait_and_throw();
         std::memcpy(ls_mailbox_->slot_host(slot), ls_mb_stage_host_, bytes);
@@ -2555,6 +2564,23 @@ bool Qwen4ExpBnb4Backend::ls_mb_collect_block(
         }
         return true;
     }
+    if (reply_mode == 4) {
+        // Peer rollback acknowledgement: no payload.
+        ls_mailbox_->release_slot(slot);
+        return true;
+    }
+    if (reply_mode == 3) {
+        // MTP verify: peer returned argmax for each verify row plus hidden4 rows.
+        const int rows = std::min(4, std::max(0, ls_mailbox_->slot_argmax_rows(slot)));
+        for (int r = 0; r < rows; ++r) {
+            last_l0_argmax_[static_cast<size_t>(r)] = aurex::ArgmaxMarginResult{};
+            last_l0_argmax_[static_cast<size_t>(r)].index =
+                static_cast<int32_t>(ls_mailbox_->slot_argmax_row_id(slot, r));
+            last_l0_argmax_[static_cast<size_t>(r)].nonfinite =
+                ls_mailbox_->slot_argmax_row_nonfinite(slot, r) ? 1 : 0;
+        }
+        last_l0_argmax_rows_ = rows;
+    }
     const size_t bytes = size_t(count) * size_t(4) * size_t(hidden_size_) * sizeof(bf16);
     const bool bounce = ls_mb_stage_host_ != nullptr && ls_mb_stage_host_bytes_ >= bytes;
     if (bounce) std::memcpy(ls_mb_stage_host_, ls_mailbox_->slot_host(slot), bytes);
@@ -2588,10 +2614,17 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
     // from it measured ~220 MB/s. Bounce through a pinned host buffer instead.
     void* mb_pinned = nullptr;
     size_t mb_pinned_bytes = std::min<size_t>(ls_mailbox_->slot_bytes(), size_t(320) << 20);
+    void* mb_out_pinned = nullptr;
+    size_t mb_out_pinned_bytes = std::max<size_t>(size_t(1) << 20, size_t(4) * 4u * size_t(hidden_size_) * sizeof(bf16));
     try {
         mb_pinned = sycl::malloc_host(mb_pinned_bytes, ctx.queue());
     } catch (...) {
         mb_pinned = nullptr;
+    }
+    try {
+        mb_out_pinned = sycl::malloc_host(mb_out_pinned_bytes, ctx.queue());
+    } catch (...) {
+        mb_out_pinned = nullptr;
     }
     AILA_LOG_INFO("[LSMb] peer h2d bounce buffer: %s (%.0f MiB)", mb_pinned ? "pinned" : "direct",
                   mb_pinned ? double(mb_pinned_bytes) / (1024.0 * 1024.0) : 0.0);
@@ -2611,18 +2644,45 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
         const size_t bytes = size_t(count) * size_t(4) * size_t(hidden_size_) * sizeof(bf16);
         int status = 0;
         const auto t_got = mb_now();
+        if (reply == 4) {
+            bool ok = false;
+            try {
+                ok = ls_peer_apply_rollback(ctx, session, pos, count);
+            } catch (const std::exception& e) {
+                AILA_LOG_WARN("[LSMb] peer rollback pos=%d emitted=%d failed: %s",
+                              pos, count, e.what());
+                ok = false;
+            } catch (...) {
+                ok = false;
+            }
+            ls_mailbox_->publish(slot, ok ? 0 : -1);
+            ++served;
+            continue;
+        }
         double kv_ms = 0.0, h2d_ms = 0.0, fwd_ms = 0.0, d2h_ms = 0.0;
         try {
             session.EnsureKvHostCapacity(ctx, pos + count);
             const auto t_kv = mb_now();
             kv_ms = mb_ms(t_got, t_kv);
-            if (mb_pinned != nullptr && bytes <= mb_pinned_bytes) {
+            const bool pinned_stage = (mb_pinned != nullptr && bytes <= mb_pinned_bytes);
+            if (pinned_stage) {
                 std::memcpy(mb_pinned, ls_mailbox_->slot_host(slot), bytes);
-                ctx.memcpy_h2d(bufs_[1].hidden4.data(), mb_pinned, bytes);
-            } else {
-                ctx.memcpy_h2d(bufs_[1].hidden4.data(), ls_mailbox_->slot_host(slot), bytes);
             }
-            ctx.queue().wait_and_throw();
+            // Single-token L0 decode and MTP verify can fuse the H2D upload into
+            // their first static command list, avoiding a separate SYCL submit + wait.
+            static const bool s_fuse_in = aila::env::read_flag("AILA_Q4E_LS_FUSE_IN", true);
+            const bool l0_verify_fast =
+                (reply == 3 && count >= 2 && count <= 4 && layer_split_at_ > 0);
+            const bool l0_staged_input =
+                ((count == 1 || l0_verify_fast) && layer_split_at_ > 0 && pinned_stage && s_fuse_in);
+            if (!l0_staged_input) {
+                if (pinned_stage) {
+                    ctx.memcpy_h2d(bufs_[1].hidden4.data(), mb_pinned, bytes);
+                } else {
+                    ctx.memcpy_h2d(bufs_[1].hidden4.data(), ls_mailbox_->slot_host(slot), bytes);
+                }
+                ctx.queue().wait_and_throw();
+            }
             const auto t_h2d = mb_now();
             h2d_ms = mb_ms(t_kv, t_h2d);
             bool l0_done = false;
@@ -2636,12 +2696,47 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
                 l0opts.snapshot_policy = SnapshotPolicy::None;
                 l0opts.layer_begin = layer_split_at_;
                 l0opts.layer_end = cfg_.num_hidden_layers;
+                l0opts.shard_in_host = l0_staged_input ? mb_pinned : nullptr;
                 session.currentLength_ = pos;
                 last_l0_argmax_rows_ = 0;
                 if (TryForwardL0Decode(ctx, session, nullptr, l0opts, count,
                                        layer_split_at_, cfg_.num_hidden_layers,
                                        /*force_head=*/reply == 2)) {
                     l0_done = true;
+                }
+            } else if (l0_verify_fast) {
+                if (!ensure_peer_rollback_storage(ctx, session)) {
+                    throw std::runtime_error("peer MTP rollback storage unavailable");
+                }
+                ls_peer_saved_len_ = pos;
+                for (int L = layer_split_at_; L < cfg_.num_hidden_layers; ++L) {
+                    auto& c = session.layerCaches_[static_cast<size_t>(L)];
+                    ls_peer_saved_blocks_[static_cast<size_t>(L)] = c.num_compressed_blocks;
+                    if (layers_[L].is_linear) {
+                        ls_peer_saved_conv_heads_[static_cast<size_t>(L)] = c.linear_conv_head;
+                    }
+                }
+                verification_linear_inputs_for_test_ = ls_peer_linear_inputs_.data_as<bf16>();
+                ForwardOptions l0opts{};
+                l0opts.need_logits = true;
+                l0opts.prefill_remaining = -1;
+                l0opts.decode_verification = true;
+                l0opts.capture_snapshot = false;
+                l0opts.checkpoint_after = 0;
+                l0opts.snapshot_policy = SnapshotPolicy::None;
+                l0opts.layer_begin = layer_split_at_;
+                l0opts.layer_end = cfg_.num_hidden_layers;
+                l0opts.shard_in_host = l0_staged_input ? mb_pinned : nullptr;
+                l0opts.shard_out_host =
+                    (mb_out_pinned != nullptr && bytes <= mb_out_pinned_bytes) ? mb_out_pinned : nullptr;
+                session.currentLength_ = pos;
+                last_l0_argmax_rows_ = 0;
+                if (TryForwardL0Decode(ctx, session, nullptr, l0opts, count,
+                                       layer_split_at_, cfg_.num_hidden_layers,
+                                       /*force_head=*/true)) {
+                    l0_done = true;
+                } else {
+                    throw std::runtime_error("peer verify L0 fast path unavailable");
                 }
             }
             if (reply == 2 && l0_done) {
@@ -2655,7 +2750,40 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
                 ++served;
                 continue;
             }
+            if (reply == 3 && l0_done) {
+                int ids[4] = {-1, -1, -1, -1};
+                int nonfinite[4] = {0, 0, 0, 0};
+                const int nrows = std::min(4, last_l0_argmax_rows_);
+                for (int r = 0; r < nrows; ++r) {
+                    ids[r] = static_cast<int>(last_l0_argmax_[static_cast<size_t>(r)].index);
+                    nonfinite[r] = last_l0_argmax_[static_cast<size_t>(r)].nonfinite ? 1 : 0;
+                }
+                ls_mailbox_->set_slot_argmax_rows(slot, ids, nonfinite, nrows);
+                if (mb_out_pinned != nullptr && bytes <= mb_out_pinned_bytes) {
+                    std::memcpy(ls_mailbox_->slot_host(slot), mb_out_pinned, bytes);
+                } else {
+                    ctx.synchronize();
+                    if (mb_pinned != nullptr && bytes <= mb_pinned_bytes) {
+                        ctx.memcpy_d2h(mb_pinned, bufs_[1].hidden4.data(), bytes);
+                        ctx.queue().wait_and_throw();
+                        std::memcpy(ls_mailbox_->slot_host(slot), mb_pinned, bytes);
+                    } else {
+                        ctx.memcpy_d2h(ls_mailbox_->slot_host(slot), bufs_[1].hidden4.data(), bytes);
+                        ctx.queue().wait_and_throw();
+                    }
+                }
+                session.currentLength_ = pos + count;
+                const auto t_fwd3 = mb_now();
+                fwd_ms = mb_ms(t_h2d, t_fwd3);
+                ls_mailbox_->publish(slot, 0);
+                ++served;
+                continue;
+            }
             if (!l0_done) {
+                if (l0_staged_input) {
+                    ctx.memcpy_h2d(bufs_[1].hidden4.data(), mb_pinned, bytes);
+                    ctx.queue().wait_and_throw();
+                }
                 if (reply == 2) {
                     throw std::runtime_error("peer head fast path unavailable for greedy argmax");
                 }
@@ -2713,6 +2841,12 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
         } catch (...) {
         }
     }
+    if (mb_out_pinned != nullptr) {
+        try {
+            sycl::free(mb_out_pinned, ctx.queue());
+        } catch (...) {
+        }
+    }
 }
 
 // Layer-split pipeline entry points. The default path (AILA_Q4E_LS_PIPE unset)
@@ -2738,7 +2872,7 @@ bool Qwen4ExpBnb4Backend::pipeline_prefill_enabled() const {
 
 void Qwen4ExpBnb4Backend::forward_primary_half(
     Context& ctx, Session& session, const int* token_ids_device,
-    int count, const ForwardOptions& base, bool mailbox_reply) {
+    int count, const ForwardOptions& base, int mailbox_reply) {
     ForwardOptions opts = base;
     opts.ls_phase = 1;
     opts.ls_mb_reply = mailbox_reply;
@@ -2756,22 +2890,33 @@ void Qwen4ExpBnb4Backend::forward_primary_half(
     // Cross-process layer split: single-token decode runs the primary shard's layers
     // through the native L0 decode graph (one monolithic submit), then publishes
     // hidden4 to the mailbox exactly like the generic ls_phase==1 path would.
-    if (ls_mailbox_ && !ls_peer_role_ && layer_split_at_ > 0 && count == 1) {
+    const bool primary_verify_fast =
+        (mailbox_reply == 3 && base.decode_verification && count >= 2 && count <= 4);
+    if (ls_mailbox_ && !ls_peer_role_ && layer_split_at_ > 0 &&
+        (count == 1 || primary_verify_fast)) {
         ForwardOptions l0opts = base;
         l0opts.need_logits = true;
         l0opts.prefill_remaining = -1;
-        l0opts.decode_verification = false;
+        l0opts.decode_verification = primary_verify_fast;
         l0opts.checkpoint_after = 0;
         l0opts.capture_snapshot = false;
         l0opts.snapshot_policy = SnapshotPolicy::None;
         const int l0_pos = session.currentLength_;
+        static const bool s_fuse_out = aila::env::read_flag("AILA_Q4E_LS_FUSE_OUT", true);
+        const bool stage_ok = ls_mb_prepare_stage(ctx, count);
+        l0opts.shard_out_host = (stage_ok && s_fuse_out) ? ls_mb_stage_host_ : nullptr;
         ValidateSession(session);
         ValidateGdnHeadPath(session, count);
         last_l0_argmax_rows_ = 0;
-        if (TryForwardL0Decode(ctx, session, token_ids_device, l0opts, count, 0, layer_split_at_)) {
-            const int reply_mode = (mailbox_reply && base.ls_peer_head_argmax)
-                ? 2 : (mailbox_reply ? 1 : 0);
-            if (!ls_mb_post_block(ctx, bufs_[0].hidden4.data(), count, l0_pos, reply_mode)) {
+        if (TryForwardL0Decode(ctx, session, token_ids_device, l0opts, count, 0, layer_split_at_,
+                               /*force_head=*/false)) {
+            const int reply_mode =
+                (mailbox_reply == 3) ? 3
+                : ((mailbox_reply == 2 && base.ls_peer_head_argmax)
+                       ? 2
+                       : (mailbox_reply ? 1 : 0));
+            if (!ls_mb_post_block(ctx, bufs_[0].hidden4.data(), count, l0_pos, reply_mode,
+                                  stage_ok && l0opts.shard_out_host != nullptr)) {
                 throw std::runtime_error("layer-split mailbox post failed (L0 shard)");
             }
             return;
@@ -2791,9 +2936,188 @@ void Qwen4ExpBnb4Backend::forward_primary_half(
 
 Tensor& Qwen4ExpBnb4Backend::forward_primary_half_logits(
     Context& ctx, Session& session, const int* token_ids_device,
-    int count, const ForwardOptions& base, bool mailbox_reply) {
+    int count, const ForwardOptions& base, int mailbox_reply) {
     forward_primary_half(ctx, session, token_ids_device, count, base, mailbox_reply);
     return buf().logits;
+}
+
+bool Qwen4ExpBnb4Backend::ls_mailbox_forward_verify(
+    Context& ctx, Session& session, const int* token_ids_device, int count,
+    const ForwardOptions& base) {
+    if (!ls_mailbox_ || ls_peer_role_ || layer_split_at_ <= 0 || count < 2 || count > 4) {
+        return false;
+    }
+    static const bool s_enable = aila::env::read_flag("AILA_Q4E_LS_MTP", true);
+    if (!s_enable) return false;
+    ForwardOptions opts = base;
+    opts.decode_verification = true;
+    last_l0_argmax_rows_ = 0;
+    forward_primary_half(ctx, session, token_ids_device, count, opts, /*mailbox_reply=*/3);
+    int argmax = -1;
+    int argmax_nonfinite = 0;
+    if (!ls_mb_collect_block(ctx, bufs_[0].hidden4.data(), count, &argmax,
+                             &argmax_nonfinite)) {
+        throw std::runtime_error("layer-split mailbox verify collect failed");
+    }
+    return true;
+}
+
+bool Qwen4ExpBnb4Backend::ls_mailbox_peer_rollback(Context& ctx, int start_pos, int emitted) {
+    if (!ls_mailbox_ || ls_peer_role_ || layer_split_at_ <= 0) return false;
+    if (emitted < 1 || emitted > 3) return false;
+    const int slot = ls_mb_next_slot_;
+    if (ls_mb_inflight_[slot]) {
+        const int wait_ms = aila::env::read_int_raw("AILA_Q4E_LS_MB_WAIT_SEC", 600) * 1000;
+        if (!ls_mailbox_->wait_done(slot, wait_ms)) return false;
+        ls_mailbox_->release_slot(slot);
+        ls_mb_inflight_[slot] = 0;
+    }
+    if (!ls_mailbox_->post(slot, 0, emitted, start_pos, 4)) return false;
+    ls_mb_inflight_[slot] = 1;
+    ls_mb_last_slot_ = slot;
+    ls_mb_next_slot_ = (slot + 1) % aila::LsMailbox::kSlots;
+    int argmax = -1;
+    int argmax_nonfinite = 0;
+    return ls_mb_collect_block(ctx, nullptr, emitted, &argmax, &argmax_nonfinite);
+}
+
+int Qwen4ExpBnb4Backend::ls_mailbox_primary_layer_end() const {
+    if (ls_mailbox_ && !ls_peer_role_ && layer_split_at_ > 0) return layer_split_at_;
+    return -1;
+}
+
+bool Qwen4ExpBnb4Backend::ensure_peer_rollback_storage(Context& ctx, Session& session) {
+    if (ls_peer_rollback_ready_) return true;
+    const int N = cfg_.num_hidden_layers;
+    if (layer_split_at_ <= 0 || layer_split_at_ >= N || N > 48) return false;
+    ls_peer_ckpt_state_off_.assign(static_cast<size_t>(N), 0);
+    ls_peer_ckpt_conv_off_.assign(static_cast<size_t>(N), 0);
+    ls_peer_saved_conv_heads_.assign(static_cast<size_t>(N), 0);
+    ls_peer_saved_blocks_.assign(static_cast<size_t>(N), 0);
+    size_t total_state = 0;
+    size_t total_conv = 0;
+    int max_vdim = 1;
+    for (int L = layer_split_at_; L < N; ++L) {
+        if (!layers_[L].is_linear) continue;
+        auto& c = session.layerCaches_[static_cast<size_t>(L)];
+        if (!c.linear_state.valid() || !c.linear_conv_state.valid()) return false;
+        const size_t sfloats = c.linear_state.size_bytes() / sizeof(float);
+        const size_t cfloats = c.linear_conv_state.size_bytes() / sizeof(float);
+        ls_peer_ckpt_state_off_[static_cast<size_t>(L)] = total_state;
+        ls_peer_ckpt_conv_off_[static_cast<size_t>(L)] = total_conv;
+        total_state += sfloats;
+        total_conv += cfloats;
+        max_vdim = std::max(max_vdim, layers_[L].geom.v_heads * layers_[L].geom.head_v_dim);
+    }
+    if (total_state == 0 || total_conv == 0) return false;
+    try {
+        ls_peer_state_ckpt_ = Tensor::allocate(ctx, {static_cast<int64_t>(total_state)}, aila::DType::f32);
+        ls_peer_conv_ckpt_ = Tensor::allocate(ctx, {static_cast<int64_t>(total_conv)}, aila::DType::f32);
+        ls_peer_linear_inputs_ = Tensor::allocate(
+            ctx, {static_cast<int64_t>(N) * 4 * static_cast<int64_t>(linear_all_dim_)}, aila::DType::bf16);
+        ls_peer_rollback_out_ = Tensor::allocate(
+            ctx, {static_cast<int64_t>(3) * static_cast<int64_t>(max_vdim)}, aila::DType::bf16);
+        if (buf().logits.shape(0) < 4) {
+            buf().logits = Tensor::allocate(
+                ctx, {4, static_cast<int64_t>(cfg_.vocab_size)}, aila::DType::bf16);
+        }
+    } catch (...) {
+        return false;
+    }
+    ls_peer_rollback_ready_ = true;
+    AILA_LOG_INFO("[LSMb] peer MTP rollback storage ready (state=%.1f MiB conv=%.1f MiB inputs=%.1f MiB)",
+                  double(total_state * sizeof(float)) / (1024.0 * 1024.0),
+                  double(total_conv * sizeof(float)) / (1024.0 * 1024.0),
+                  double(ls_peer_linear_inputs_.size_bytes()) / (1024.0 * 1024.0));
+    return true;
+}
+
+bool Qwen4ExpBnb4Backend::ls_peer_apply_rollback(
+    Context& ctx, Session& session, int start_pos, int emitted) {
+    if (!ls_peer_rollback_ready_ || ls_peer_role_ == false || emitted < 1 || emitted > 3) {
+        return false;
+    }
+    const int N = cfg_.num_hidden_layers;
+    const int ratio = cfg_.indexer_compress_ratio > 0 ? cfg_.indexer_compress_ratio : 4;
+    // Restore conv rings from checkpoint, then replay exactly the accepted rows
+    // through the GDN decode kernels using state_in=checkpoint.
+    for (int L = layer_split_at_; L < N; ++L) {
+        if (!layers_[L].is_linear) continue;
+        auto& c = session.layerCaches_[static_cast<size_t>(L)];
+        const float* ckpt_conv =
+            ls_peer_conv_ckpt_.data_as<float>() + ls_peer_ckpt_conv_off_[static_cast<size_t>(L)];
+        ctx.queue().memcpy(c.linear_conv_state.data(), ckpt_conv, c.linear_conv_state.size_bytes());
+    }
+    ctx.queue().wait_and_throw();
+    for (int L = layer_split_at_; L < N; ++L) {
+        auto& layer = layers_[L];
+        if (!layer.is_linear) continue;
+        auto& c = session.layerCaches_[static_cast<size_t>(L)];
+        const float* ckpt_state =
+            ls_peer_state_ckpt_.data_as<float>() + ls_peer_ckpt_state_off_[static_cast<size_t>(L)];
+        const bf16* lin_in = ls_peer_linear_inputs_.data_as<bf16>() +
+                             static_cast<size_t>(L) * 4u * static_cast<size_t>(linear_all_dim_);
+        bf16* out = ls_peer_rollback_out_.data_as<bf16>();
+        const int history_head = ls_peer_saved_conv_heads_[static_cast<size_t>(L)];
+        if (emitted == 1) {
+            aurex::gdn_decode_esimd_bf16(
+                ctx.aurex(), lin_in,
+                layer.linear_conv1d_weight->data_as<bf16>(),
+                layer.linear_norm_weight->data_as<float>(),
+                layer.linear_A_log->data_as<float>(),
+                layer.linear_dt_bias->data_as<bf16>(),
+                c.linear_state.data_as<float>(),
+                c.linear_conv_state.data_as<float>(),
+                out, history_head, nullptr,
+                layer.geom.q_heads, layer.geom.v_heads,
+                layer.geom.eps, layer.geom.scale,
+                /*sigmoid_gate=*/true, /*commit_history=*/true,
+                /*state_in=*/ckpt_state);
+        } else if (emitted == 2) {
+            aurex::gdn_decode_2step_esimd_bf16(
+                ctx.aurex(), lin_in,
+                layer.linear_conv1d_weight->data_as<bf16>(),
+                layer.linear_norm_weight->data_as<float>(),
+                layer.linear_A_log->data_as<float>(),
+                layer.linear_dt_bias->data_as<bf16>(),
+                c.linear_state.data_as<float>(),
+                c.linear_conv_state.data_as<float>(),
+                out, history_head, nullptr,
+                layer.geom.q_heads, layer.geom.v_heads,
+                layer.geom.eps, layer.geom.scale,
+                /*sigmoid_gate=*/true, /*commit_history=*/true,
+                /*state_in=*/ckpt_state);
+        } else {
+            aurex::gdn_decode_3step_esimd_bf16(
+                ctx.aurex(), lin_in,
+                layer.linear_conv1d_weight->data_as<bf16>(),
+                layer.linear_norm_weight->data_as<float>(),
+                layer.linear_A_log->data_as<float>(),
+                layer.linear_dt_bias->data_as<bf16>(),
+                c.linear_state.data_as<float>(),
+                c.linear_conv_state.data_as<float>(),
+                out, history_head, nullptr,
+                layer.geom.q_heads, layer.geom.v_heads,
+                layer.geom.eps, layer.geom.scale,
+                /*sigmoid_gate=*/true, /*commit_history=*/true,
+                /*state_in=*/ckpt_state);
+        }
+    }
+    for (int L = layer_split_at_; L < N; ++L) {
+        auto& c = session.layerCaches_[static_cast<size_t>(L)];
+        if (layers_[L].is_linear) {
+            c.linear_conv_head = (ls_peer_saved_conv_heads_[static_cast<size_t>(L)] + emitted) % 3;
+            c.device_state_dirty = true;
+        } else if (c.indexer_k_tail_only) {
+            c.num_compressed_blocks =
+                std::min(c.num_compressed_blocks, (start_pos + emitted) / ratio);
+        } else {
+            c.num_compressed_blocks = ls_peer_saved_blocks_[static_cast<size_t>(L)];
+        }
+    }
+    session.currentLength_ = start_pos + emitted;
+    ctx.queue().wait_and_throw();
+    return true;
 }
 
 void Qwen4ExpBnb4Backend::forward_peer_half(

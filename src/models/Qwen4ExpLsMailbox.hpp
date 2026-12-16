@@ -39,9 +39,12 @@ struct LsMailboxSlotMeta {
     long long bytes = 0;        // activation bytes in the slot
     int count = 0;              // tokens in this block
     int pos = 0;                // first position of the block
-    int reply = 0;              // peer reply mode: 0 none, 1 activation, 2 argmax only
+    int reply = 0;              // peer reply mode: 0 none, 1 activation, 2 argmax only, 3 verify(argmax rows + hidden4), 4 rollback ack
     int argmax = -1;            // reply==2: argmax token id chosen by the peer
     int argmax_nonfinite = 0;
+    int argmax_rows = 0;        // reply==3: number of valid rows in argmax_ids
+    int argmax_ids[4] = {-1, -1, -1, -1};
+    int argmax_nonfinite_rows[4] = {0, 0, 0, 0};
 };
 
 struct LsMailboxControl {
@@ -273,6 +276,28 @@ public:
     int slot_argmax_nonfinite(int slot) const {
         if (control_ == nullptr || slot < 0 || slot >= kSlots) return 0;
         return control_->slot[slot].argmax_nonfinite;
+    }
+    void set_slot_argmax_rows(int slot, const int* ids, const int* nonfinite, int rows) {
+        if (control_ == nullptr || slot < 0 || slot >= kSlots) return;
+        if (rows > 4) rows = 4;
+        control_->slot[slot].argmax_rows = rows;
+        for (int r = 0; r < 4; ++r) {
+            control_->slot[slot].argmax_ids[r] = (r < rows && ids) ? ids[r] : -1;
+            control_->slot[slot].argmax_nonfinite_rows[r] =
+                (r < rows && nonfinite) ? nonfinite[r] : 0;
+        }
+    }
+    int slot_argmax_rows(int slot) const {
+        if (control_ == nullptr || slot < 0 || slot >= kSlots) return 0;
+        return control_->slot[slot].argmax_rows;
+    }
+    int slot_argmax_row_id(int slot, int row) const {
+        if (control_ == nullptr || slot < 0 || slot >= kSlots || row < 0 || row >= 4) return -1;
+        return control_->slot[slot].argmax_ids[row];
+    }
+    int slot_argmax_row_nonfinite(int slot, int row) const {
+        if (control_ == nullptr || slot < 0 || slot >= kSlots || row < 0 || row >= 4) return 0;
+        return control_->slot[slot].argmax_nonfinite_rows[row];
     }
     void request_stop() {
         if (control_) control_->stop = 1;

@@ -27,6 +27,13 @@ struct Qwen4ExpL0DecodePlan {
     int layer_end = 0;
     bool has_embed = true;
     bool has_head = true;
+    const void* shard_in_host = nullptr;
+    void* shard_out_host = nullptr;
+    // Peer-side MTP verify rollback: copy each linear layer's pre-update
+    // recurrent/conv state into dedicated checkpoints inside the same command list.
+    bool peer_rollback_capture = false;
+    const void* peer_state_ckpt_ptr = nullptr;
+    const void* peer_conv_ckpt_ptr = nullptr;
     int num_full_layers = 0;
     int num_resident_slots = 0;
     int sdpa_split = 64;
