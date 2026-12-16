@@ -18,8 +18,10 @@ param(
 # primary creates the section at the end of its load and then waits for the peer
 # before running its warmup forward.
 $ErrorActionPreference = 'Stop'
-$env:AILA_Q4E_PREFILL_EXPERT_TIMING = '1'
-$env:AILA_Q4E_PROFILE_MOE = '1'
+# Diagnostic side-file timers off by default: PROFILE_MOE serialises dequant vs
+# GEMM per chunk, which distorts timing runs. Set to '1' only for diagnosis.
+$env:AILA_Q4E_PREFILL_EXPERT_TIMING = '0'
+$env:AILA_Q4E_PROFILE_MOE = '0'
 $out = "C:\Aila\src\cc-$tag.txt"
 "start $(Get-Date -Format 'HH:mm:ss') split=$split ctx=$ctx" | Out-File -FilePath $out -Encoding utf8
 $common = @(

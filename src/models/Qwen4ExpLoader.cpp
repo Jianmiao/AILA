@@ -1703,11 +1703,21 @@ void Qwen4ExpBnb4Backend::init_thread_xmx_state(Context& ctx) {
     // and Level Zero reports OUT_OF_DEVICE_MEMORY and then DEVICE_LOST for the
     // rest of the request.
     if (xmx_scratch_.impl != nullptr || xmx_plan_bytes_ <= 0) {
-        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_xmx.txt", "a") == 0 && f) {
-            std::fprintf(f, "xmxskip shard=%d scratch=%p bytes=%d xmx=%d\n", active_shard_,
-                         static_cast<void*>(xmx_scratch_.impl), xmx_plan_bytes_,
-                         int(prefill_expert_xmx_));
-            std::fclose(f);
+        // A scratch already bound to this thread is usable as-is: same context,
+        // same device. bind_peer_scratch_copy() copies the canonical peer set
+        // into a fresh serve-loop thread, so scratch != null there from the very
+        // first call while the per-thread flag was never set -> the whole peer
+        // shard ran the ALU expert path (measured 156 ms/layer vs 20 ms).
+        if (xmx_scratch_.impl != nullptr && xmx_plan_dev_[0] != nullptr &&
+            xmx_plan_dev_[1] != nullptr && !prefill_expert_xmx_) {
+            prefill_expert_xmx_ = true;
+            if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_xmx.txt", "a") == 0 && f) {
+                std::fprintf(f, "xmxadopt shard=%d scratch=%p bytes=%d\n", active_shard_,
+                             static_cast<void*>(xmx_scratch_.impl), xmx_plan_bytes_);
+                std::fclose(f);
+            }
+            AILA_LOG_INFO("[Q4E PrefillExpertXmx] adopted bound thread scratch for shard=%d",
+                          active_shard_);
         }
         return;
     }
