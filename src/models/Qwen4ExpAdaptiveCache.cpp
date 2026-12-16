@@ -404,10 +404,12 @@ std::vector<uint8_t*> Qwen4ExpAdaptiveCache::InitializeResidency(
             add(key / 256, key % 256, false, rank_prior);
         }
     }
-    // Enumerate each key exactly once. Skipping a hot expert must not load the
-    // next non-hot expert twice (the previous current_expert loop did so).
-    for (int e=0;e<config_.num_experts_per_layer && slot<num_slots_;++e)
-        for (int l=0;l<config_.num_layers && slot<num_slots_;++l) add(l,e,false,0.0f);
+    if (!profile) {
+        // Enumerate each key exactly once. Skipping a hot expert must not load the
+        // next non-hot expert twice (the previous current_expert loop did so).
+        for (int e=0;e<config_.num_experts_per_layer && slot<num_slots_;++e)
+            for (int l=0;l<config_.num_layers && slot<num_slots_;++l) add(l,e,false,0.0f);
+    }
     return owners;
 }
 void Qwen4ExpAdaptiveCache::FinishInitialLoad(sycl::queue& q) {

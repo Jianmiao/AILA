@@ -1,5 +1,6 @@
 #include "Qwen4ExpBnb4Backend.hpp"
 #include "Qwen4ExpHostArena.hpp"
+#include "Qwen4ExpHotExperts.hpp"
 #include "Qwen4ExpL0Decode.hpp"
 #include "Qwen4ExpMtpRuntime.hpp"
 #include "../core/AurexBridge.hpp"
@@ -981,7 +982,9 @@ bool Qwen4ExpBnb4Backend::load(
     cache_cfg.num_gpu_slots=std::min(
         total_model_experts,
         std::min(max_gpu_slots, int(expert_cache_bytes/slot_bytes)-staging_reserve_slots));
-    if (layer_split_at_ > 0 && peer_ctx_ != nullptr &&
+    if (layer_split_at_ > 0 &&
+        (peer_ctx_ != nullptr ||
+         (!ls_peer_role_ && !aila::env::read_string("AILA_Q4E_LS_MAILBOX", "").empty())) &&
         aila::env::read_int_raw("AILA_Q4E_PEER_ARENA", 1) != 0) {
         // Each shard only ever needs its own layers resident. Only valid when the
         // peer really owns the other half; otherwise the primary stays hot-set
@@ -1082,13 +1085,38 @@ bool Qwen4ExpBnb4Backend::load(
     // profile would leave part of layer 0 cold and drag every prefill layer
     // through the staging banks for no reason.
     std::vector<std::pair<int,int>> primary_layer_profile;
-    const bool primary_layer_major =
-        layer_split_at_ > 0 && layer_split_at_ * cfg_.num_experts <= expert_cache().NumGpuSlots();
+    // Restrict the primary GPU slots to layers [0, split) even when the cache
+    // cannot hold every one of those experts. Falling back to the global hotset
+    // spread the slots over all 40 layers, wasting ~1/3 of the cache on peer
+    // layers and leaving only ~128 experts resident per primary layer.
+    const bool primary_layer_major = layer_split_at_ > 0 && !ls_peer_role_;
     if (primary_layer_major) {
-        primary_layer_profile.reserve(static_cast<size_t>(layer_split_at_) * cfg_.num_experts);
-        for (int pl = 0; pl < layer_split_at_; ++pl)
-            for (int pe = 0; pe < cfg_.num_experts; ++pe)
-                primary_layer_profile.emplace_back(pl, pe);
+        const int slot_limit = std::min(expert_cache().NumGpuSlots(),
+                                        layer_split_at_ * cfg_.num_experts);
+        std::vector<uint8_t> picked(static_cast<size_t>(total_model_experts), 0);
+        auto pick = [&](int l, int e) {
+            if (static_cast<int>(primary_layer_profile.size()) >= slot_limit) return;
+            if (l < 0 || l >= layer_split_at_) return;
+            const size_t key = static_cast<size_t>(l) * cfg_.num_experts + e;
+            if (picked[key]) return;
+            picked[key] = 1;
+            primary_layer_profile.emplace_back(l, e);
+        };
+        // Keep the known decode-hot experts first, then fill the remainder
+        // round-robin across the primary layers.
+        for (int idx = 0; idx < aila::kDefaultHotExperts35BGlobalCount; ++idx) {
+            const int key = aila::kQwen4Exp35BDefaultHotKeys[idx];
+            const int l = key / cfg_.num_experts;
+            if (l < layer_split_at_) pick(l, key % cfg_.num_experts);
+        }
+        for (int pe = 0; pe < cfg_.num_experts; ++pe)
+            for (int pl = 0; pl < layer_split_at_; ++pl)
+                pick(pl, pe);
+        AILA_LOG_INFO("[LayerSplit] primary profile restricted to layers=0..%d slots=%zu/%d (all_fit=%d)",
+                      layer_split_at_ - 1, primary_layer_profile.size(),
+                      expert_cache().NumGpuSlots(),
+                      primary_layer_profile.size() ==
+                          static_cast<size_t>(layer_split_at_) * cfg_.num_experts);
     }
     auto gpu_owners=expert_cache().InitializeResidency(
         primary_layer_major ? &primary_layer_profile
@@ -1154,6 +1182,19 @@ bool Qwen4ExpBnb4Backend::load(
     aila::HostArenaConfig arena_cfg;
     arena_cfg.num_layers=cfg_.num_hidden_layers; arena_cfg.num_experts_per_layer=cfg_.num_experts;
     arena_cfg.hidden_size=hidden_size_; arena_cfg.moe_intermediate_size=cfg_.moe_intermediate_size;
+    if (layer_split_at_ > 0) {
+        if (ls_peer_role_) {
+            // Peer owns layers [split, layers): host arena is only the startup
+            // source for the fully-resident peer GPU arena, not RAM for primary.
+            arena_cfg.layer_begin = layer_split_at_;
+            arena_cfg.layer_end = cfg_.num_hidden_layers;
+        } else {
+            arena_cfg.layer_begin = 0;
+            arena_cfg.layer_end = layer_split_at_;
+        }
+        AILA_LOG_INFO("[LayerSplit] host arena active layers=[%d,%d)",
+                      arena_cfg.layer_begin, arena_cfg.layer_end);
+    }
     if (!host_arena_.Allocate(CX(),arena_cfg,error_message,gpu_owners)) return false;
     load_mark("host_arena.Allocate");
     if (layer_split_at_ > 0) AILA_LOG_INFO("[LayerSplit] mark host arena ok");
@@ -1949,7 +1990,7 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
     // layer; 128 MB raises it to the 1024 clamp and takes the same request from 66.7 s to 59.8 s
     // (1859 -> 2074 tok/s). 256 MB (tile 2048) only reaches 2085 tok/s, so 128 MB is the default.
     static const int s_qsa_logits_budget =
-        aila::env::read_int("AILA_QSA_LOGITS_BUDGET_BYTES", 128 * 1024 * 1024);
+        aila::env::read_int("AILA_QSA_LOGITS_BUDGET_BYTES", 160 * 1024 * 1024);
     const size_t row_bytes = static_cast<size_t>(max_complete_blocks) * sizeof(float);
     int default_tile = 64;
     if (row_bytes > 0) {
@@ -1963,7 +2004,11 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
     // the buffer row count must stay independent of that choice.
     const int max_qsa_tile_rows = std::max(qsa_query_tile_, 2048);
     buf.qsa_tile_active_blocks = A( {max_qsa_tile_rows, block_topk + 4}, aila::DType::s32);
+    buf.qsa_reuse_blocks = A( {max_qsa_tile_rows, block_topk + 4}, aila::DType::s32);
     buf.qsa_tile_valid_counts = A( {max_qsa_tile_rows, 2}, aila::DType::s32);
+    buf.qsa_sparse_block_map = A( {max_complete_blocks}, aila::DType::s32);
+    buf.qsa_sparse_block_list = A( {max_complete_blocks}, aila::DType::s32);
+    buf.qsa_sparse_ctl = A( {4}, aila::DType::s32);
     if (kv_stream_plan.enabled && !buf.qsa_resolved_blocks.valid()) {
         buf.qsa_resolved_blocks = A( {4, block_topk + 4}, aila::DType::s32);
         buf.qsa_resolved_tail_indices = A( {16}, aila::DType::s32);

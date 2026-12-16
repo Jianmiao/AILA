@@ -448,6 +448,17 @@ void qsa_compute_block_scores_compressed_batched(
     int compress_ratio,
     int start_pos);
 
+bool qsa_compute_block_scores_compressed_batched_stepped(
+    Context& ctx,
+    const Tensor& q,
+    const Tensor& compressed_k,
+    Tensor& scores_out,
+    int query_count,
+    int row_step,
+    int max_complete_blocks,
+    int compress_ratio,
+    int start_pos);
+
 void qsa_compute_block_scores_compressed_batched_host(
     const bf16* q,
     const bf16* compressed_k,
@@ -467,7 +478,21 @@ void qsa_select_topk_blocks_batched(
     int start_pos,
     int block_topk,
     int compress_ratio,
-    Tensor* valid_counts_out = nullptr);
+    Tensor* valid_counts_out = nullptr,
+    int row_step = 1);
+
+// Expand per-group leader block lists into every row of a sparse prefill tile
+// and recompute each row's tail token indices.
+void qsa_expand_reused_blocks(
+    Context& ctx,
+    const Tensor& compact_blocks,
+    Tensor& active_blocks_out,
+    Tensor* valid_counts_out,
+    int query_count,
+    int row_step,
+    int start_pos,
+    int block_topk,
+    int compress_ratio);
 
 // Chunk-shared selection for the GEMM attention path: the whole tile gets one
 // block list ranked by the per-block maximum score across its rows, so a single

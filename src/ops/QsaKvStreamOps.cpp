@@ -147,9 +147,11 @@ void resolve_launch(
                 int hand = mm.ctl[1];
                 int got = 0;
                 for (int scanned = 0; got < need && scanned < 3 * n; scanned += RT) {
-                    const int j = static_cast<int>((static_cast<long long>(hand) + tid) % n);
+                    const int j0 = hand + tid;
+                    const int j = (j0 >= n) ? (j0 - n) : j0;
                     const bool mine = (mm.slot_stamp[j] == epoch);
-                    const bool cand = !mine && (mm.slot_block[j] < 0 || mm.slot_ref[j] == 0);
+                    const bool cand = !mine &&
+                        (mm.slot_block[j] < 0 || mm.slot_stamp[j] < epoch - 1 || scanned >= n);
                     int total = 0;
                     const int rank = block_scan<RT / kWarpSize>(it, cand ? 1 : 0, warp_sums, total);
                     const int want = need - got;
@@ -161,8 +163,6 @@ void resolve_launch(
                     if (cand && rank < want) {
                         mm.miss_slot[got + rank] = j;
                         mm.slot_stamp[j] = epoch;
-                    } else if (tid < cut && !mine) {
-                        mm.slot_ref[j] = 0;
                     }
                     got += (total < want) ? total : want;
                     hand = static_cast<int>((static_cast<long long>(hand) + cut) % n);
@@ -542,7 +542,7 @@ void qsa_kv_stream_stage_from_host(
     // launch and gives every work item a whole token row (256/512 B, i.e. 16/32
     // uint4) instead of the original single 16-byte host read, which was what
     // capped the stage at roughly 0.5 GB/s.
-    static const bool s_stage_bulk = aila::env::read_flag("AILA_QSA_KV_STAGE_BULK", false);
+    static const bool s_stage_bulk = aila::env::read_flag("AILA_QSA_KV_STAGE_BULK", true);
     if (s_stage_bulk) {
         int tok0 = 0;
         for (int s = 0; s < need_segs; ++s) {
@@ -658,6 +658,164 @@ void qsa_kv_stream_stage_from_host(
     }
     qsa_kv_stream_stage_from_host(
         ctx, stage_k, stage_v, stage_k_scale, stage_v_scale, segs, stage_len, head_base);
+}
+
+void qsa_kv_stage_sparse_compact(
+    Context& ctx,
+    Tensor& stage_k,
+    Tensor& stage_v,
+    Tensor* stage_k_scale,
+    Tensor* stage_v_scale,
+    const QsaKvHostSegments& host_segs,
+    const Tensor& valid_counts,
+    int32_t* active_blocks,
+    int rows,
+    int block_topk,
+    Tensor& block_map,
+    Tensor& block_list,
+    Tensor& ctl) {
+    if (rows <= 0) return;
+    if (!stage_k.valid() || !stage_v.valid() || stage_k.ndim() != 3 ||
+        stage_v.ndim() != 3 || stage_k.shape(0) != stage_v.shape(0) ||
+        stage_k.shape(1) != stage_v.shape(1) || stage_k.shape(2) != stage_v.shape(2) ||
+        stage_k.dtype() != stage_v.dtype() ||
+        !valid_counts.valid() || !block_map.valid() || !block_list.valid() ||
+        !ctl.valid() || block_map.numel() < block_list.numel() ||
+        host_segs.num_segments <= 0 || host_segs.num_segments > QsaKvHostSegments::kMaxSegments ||
+        host_segs.segment_tokens <= 0 || (host_segs.segment_tokens % 4) != 0 ||
+        host_segs.host_capacity <= 0) {
+        throw std::invalid_argument("qsa_kv_stage_sparse_compact: invalid arguments");
+    }
+    const int kv_heads = static_cast<int>(stage_k.shape(0));
+    const int stage_tokens = static_cast<int>(stage_k.shape(1));
+    const int head_dim = static_cast<int>(stage_k.shape(2));
+    const bool is_int8 = (stage_k.dtype() == aila::DType::s8);
+    if (is_int8 && (!stage_k_scale || !stage_v_scale || !stage_k_scale->valid() ||
+                    !stage_v_scale->valid())) {
+        throw std::invalid_argument("qsa_kv_stage_sparse_compact: int8 KV requires scales");
+    }
+    const int stride = block_topk + 4;
+    const int num_blocks = static_cast<int>(block_map.numel());
+    auto& queue = ctx.queue();
+    int32_t* map_ptr = block_map.data_as<int32_t>();
+    int32_t* list_ptr = block_list.data_as<int32_t>();
+    int32_t* ctl_ptr = ctl.data_as<int32_t>();
+    const int32_t* vc_ptr = valid_counts.data_as<int32_t>();
+    queue.memset(block_map.data(), 0xFF, static_cast<size_t>(num_blocks) * sizeof(int32_t));
+    queue.memset(ctl.data(), 0, 4u * sizeof(int32_t));
+
+    // Build the unique block set touched by this tile's complete blocks and
+    // tail blocks. The map transitions -1 -> -2 (claimed) -> compact index.
+    constexpr int kUnionWg = 256;
+    queue.parallel_for(
+        sycl::nd_range<1>(static_cast<size_t>(rows) * kUnionWg, kUnionWg),
+        [=](sycl::nd_item<1> it) {
+            const int row = static_cast<int>(it.get_group(0));
+            const int lid = static_cast<int>(it.get_local_id(0));
+            const int selected = vc_ptr[row * 2 + 0];
+            const int tail_len = vc_ptr[row * 2 + 1];
+            int32_t* row_ab = active_blocks + static_cast<size_t>(row) * stride;
+            auto claim = [&](int b) {
+                if (b < 0 || b >= num_blocks) return;
+                sycl::atomic_ref<int32_t, sycl::memory_order::relaxed,
+                                 sycl::memory_scope::device,
+                                 sycl::access::address_space::global_space> ref(map_ptr[b]);
+                int32_t expected = -1;
+                if (ref.compare_exchange_strong(expected, -2)) {
+                    sycl::atomic_ref<int32_t, sycl::memory_order::relaxed,
+                                     sycl::memory_scope::device,
+                                     sycl::access::address_space::global_space> cnt(ctl_ptr[0]);
+                    const int j = cnt.fetch_add(1);
+                    list_ptr[j] = b;
+                    ref.store(j);
+                }
+            };
+            for (int i = lid; i < selected; i += kUnionWg) claim(row_ab[i]);
+            if (lid < tail_len) claim(row_ab[selected + lid] >> 2);
+        });
+
+    // Copy each unique block (4 tokens) from pinned host segments into the
+    // compact stage at slot j.
+    uint8_t* sk_ptr = static_cast<uint8_t*>(stage_k.data());
+    uint8_t* sv_ptr = static_cast<uint8_t*>(stage_v.data());
+    float* sks_ptr = (is_int8 && stage_k_scale) ? stage_k_scale->data_as<float>() : nullptr;
+    float* svs_ptr = (is_int8 && stage_v_scale) ? stage_v_scale->data_as<float>() : nullptr;
+    const size_t elem_bytes = is_int8 ? 1u : 2u;
+    const size_t token_bytes = static_cast<size_t>(head_dim) * elem_bytes;
+    const int token_uint4s = static_cast<int>(token_bytes / 16u);
+    const size_t stage_head_bytes = static_cast<size_t>(stage_tokens) * token_bytes;
+    const QsaKvHostSegments segs = host_segs;
+    const int host_capacity = host_segs.host_capacity;
+    constexpr int kCopyGroups = 128;
+    constexpr int kCopyWg = 64;
+    queue.parallel_for(
+        sycl::nd_range<1>(static_cast<size_t>(kCopyGroups) * kCopyWg, kCopyWg),
+        [=](sycl::nd_item<1> it) {
+            const int unique = ctl_ptr[0];
+            if (unique <= 0) return;
+            const int lid = static_cast<int>(it.get_local_id(0));
+            for (int j = static_cast<int>(it.get_group(0)); j < unique; j += kCopyGroups) {
+                const int b = list_ptr[j];
+                const int tok0 = b * 4;
+                if (tok0 >= host_capacity) continue;
+                const int valid_tokens = sycl::min(4, host_capacity - tok0);
+                const int copy_uint4s = valid_tokens * token_uint4s;
+                const int seg = tok0 / segs.segment_tokens;
+                const int local_tok0 = tok0 - seg * segs.segment_tokens;
+                const int seg_stride = (seg + 1 < segs.num_segments)
+                    ? segs.segment_tokens : segs.last_segment_tokens;
+                const uint8_t* hk_ptr = static_cast<const uint8_t*>(segs.k[seg]);
+                const uint8_t* hv_ptr = static_cast<const uint8_t*>(segs.v[seg]);
+                const size_t host_head_bytes = static_cast<size_t>(seg_stride) * token_bytes;
+                const size_t src_tok_off = static_cast<size_t>(local_tok0) * token_bytes;
+                const size_t dst_tok_off = static_cast<size_t>(j * 4) * token_bytes;
+                for (int h = 0; h < kv_heads; ++h) {
+                    const size_t hh = static_cast<size_t>(h);
+                    const auto* src_k = reinterpret_cast<const sycl::uint4*>(
+                        hk_ptr + hh * host_head_bytes + src_tok_off);
+                    const auto* src_v = reinterpret_cast<const sycl::uint4*>(
+                        hv_ptr + hh * host_head_bytes + src_tok_off);
+                    auto* dst_k = reinterpret_cast<sycl::uint4*>(
+                        sk_ptr + hh * stage_head_bytes + dst_tok_off);
+                    auto* dst_v = reinterpret_cast<sycl::uint4*>(
+                        sv_ptr + hh * stage_head_bytes + dst_tok_off);
+                    for (int i = lid; i < copy_uint4s; i += kCopyWg) {
+                        dst_k[i] = src_k[i];
+                        dst_v[i] = src_v[i];
+                    }
+                    if (is_int8 && lid < valid_tokens) {
+                        const float* hks_ptr = segs.k_scale[seg];
+                        const float* hvs_ptr = segs.v_scale[seg];
+                        const size_t h_off = hh * static_cast<size_t>(seg_stride) + local_tok0;
+                        const size_t s_off = hh * static_cast<size_t>(stage_tokens) + (j * 4);
+                        sks_ptr[s_off + lid] = hks_ptr[h_off + lid];
+                        svs_ptr[s_off + lid] = hvs_ptr[h_off + lid];
+                    }
+                }
+            }
+        });
+
+    // Remap active_blocks to compact block ids / compact tail token positions.
+    queue.parallel_for(
+        sycl::nd_range<1>(static_cast<size_t>(rows) * kUnionWg, kUnionWg),
+        [=](sycl::nd_item<1> it) {
+            const int row = static_cast<int>(it.get_group(0));
+            const int lid = static_cast<int>(it.get_local_id(0));
+            const int selected = vc_ptr[row * 2 + 0];
+            const int tail_len = vc_ptr[row * 2 + 1];
+            int32_t* row_ab = active_blocks + static_cast<size_t>(row) * stride;
+            for (int i = lid; i < selected; i += kUnionWg) {
+                const int b = row_ab[i];
+                if (b >= 0 && b < num_blocks) row_ab[i] = map_ptr[b];
+            }
+            if (lid < tail_len) {
+                const int p = row_ab[selected + lid];
+                const int b = p >> 2;
+                if (b >= 0 && b < num_blocks) {
+                    row_ab[selected + lid] = (map_ptr[b] << 2) + (p & 3);
+                }
+            }
+        });
 }
 
 QsaKvStreamCounters qsa_kv_stream_counters(Context& ctx, const QsaKvStreamMap& map) {

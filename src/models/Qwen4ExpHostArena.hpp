@@ -12,6 +12,11 @@
 namespace aila {
 struct HostArenaConfig {
     int num_layers = 48;
+    // Optional active layer window. Experts outside [layer_begin, layer_end)
+    // stay null and are not allocated; this keeps a layer-split worker from
+    // pinning host RAM for the other device's layers.
+    int layer_begin = 0;
+    int layer_end = -1;
     int num_experts_per_layer = 512;
     int hidden_size = 2560;
     int moe_intermediate_size = 640;

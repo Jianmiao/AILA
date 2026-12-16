@@ -64,14 +64,17 @@ inline bool qsa_candidate_is_worse(std::uint32_t a_key, int a_id, std::uint32_t 
 template <int Bits, int LoadWidth = 1>
 void qsa_radix_select_blocks(Context& ctx, const float* scores, int* output,
     int queries, int score_stride, int start_pos, int topk, int ratio,
-    size_t output_stride, int* valid_counts) {
+    size_t output_stride, int* valid_counts, int row_step = 1) {
     constexpr int wg = 256, bins = 1 << Bits, subgroups = wg / 16;
+    constexpr int kCandMax = 256;
     ctx.queue().submit([&](sycl::handler& cgh) {
         sycl::local_accessor<int, 1> hist(sycl::range<1>(subgroups * bins), cgh);
+        sycl::local_accessor<uint32_t, 1> cand_key(sycl::range<1>(kCandMax), cgh);
+        sycl::local_accessor<int, 1> cand_id(sycl::range<1>(kCandMax), cgh);
         cgh.parallel_for(sycl::nd_range<1>(size_t(queries) * wg, wg),
             [=](sycl::nd_item<1> item) [[sycl::reqd_sub_group_size(16)]] {
                 const int lid = item.get_local_id(0), row = item.get_group(0);
-                const int length = start_pos + row + 1, blocks = length / ratio;
+                const int length = start_pos + row * row_step + 1, blocks = length / ratio;
                 const int tail = length % ratio, selected = sycl::min(blocks, topk);
                 const float* sc = scores + size_t(row) * score_stride;
                 int* out = output + size_t(row) * output_stride;
@@ -87,6 +90,7 @@ void qsa_radix_select_blocks(Context& ctx, const float* scores, int* output,
                 }
                 std::uint32_t prefix = 0, mask = 0;
                 int rank = topk;
+                bool early_done = false;
                 for (int shift = 32 - Bits; shift >= 0; shift -= Bits) {
                     for (int i = lid; i < subgroups * bins; i += wg) hist[i] = 0;
                     item.barrier(sycl::access::fence_space::local_space);
@@ -125,7 +129,103 @@ void qsa_radix_select_blocks(Context& ctx, const float* scores, int* output,
                     prefix |= std::uint32_t(digit) << shift;
                     mask |= std::uint32_t(bins - 1) << shift;
                     rank -= above;
+                    if constexpr (Bits == 8 && LoadWidth == 4) {
+                        if (topk == 512) {
+                            const int chosen_lid = bins - 1 - digit;
+                            const int bin_count = sycl::reduce_over_group(
+                                group, (lid == chosen_lid) ? count : 0, sycl::plus<int>());
+                            if (bin_count <= kCandMax) {
+                                early_done = true;
+                                break;
+                            }
+                        }
+                    }
                     item.barrier(sycl::access::fence_space::local_space);
+                }
+                if constexpr (Bits == 8 && LoadWidth == 4) {
+                    if (topk == 512 && early_done) {
+                        // The cutoff histogram bin is small. Do one final score
+                        // scan: append all strictly-greater blocks directly and
+                        // keep the cutoff-bin candidates in SLM for a tiny exact
+                        // sort by (score desc, block id asc). This replaces the
+                        // remaining radix scans and global compaction passes.
+                        item.barrier(sycl::access::fence_space::local_space);
+                        if (lid == 0) { hist[0] = 0; hist[1] = 0; }
+                        item.barrier(sycl::access::fence_space::local_space);
+                        for (int b = lid * LoadWidth; b < blocks; b += wg * LoadWidth) {
+                            sycl::vec<float, LoadWidth> values;
+                            if (b + LoadWidth <= blocks) {
+                                values.load(0, sycl::address_space_cast<sycl::access::address_space::global_space,
+                                    sycl::access::decorated::no>(sc + b));
+                            } else {
+                                for (int j = 0; j < LoadWidth; ++j)
+                                    values[j] = b + j < blocks ? sc[b + j] : 0.0f;
+                            }
+                            for (int j = 0; j < LoadWidth; ++j) {
+                                if (b + j >= blocks) continue;
+                                const auto key = qsa_score_order_key(values[j]);
+                                const std::uint32_t high = key & mask;
+                                if (high > prefix) {
+                                    sycl::atomic_ref<int, sycl::memory_order::relaxed,
+                                        sycl::memory_scope::work_group,
+                                        sycl::access::address_space::local_space> slot(hist[0]);
+                                    const int pos = slot.fetch_add(1);
+                                    if (pos < 512) out[pos] = b + j;
+                                } else if (high == prefix) {
+                                    sycl::atomic_ref<int, sycl::memory_order::relaxed,
+                                        sycl::memory_scope::work_group,
+                                        sycl::access::address_space::local_space> ci(hist[1]);
+                                    const int idx = ci.fetch_add(1);
+                                    if (idx < kCandMax) {
+                                        cand_key[idx] = key;
+                                        cand_id[idx] = b + j;
+                                    }
+                                }
+                            }
+                        }
+                        item.barrier(sycl::access::fence_space::local_space);
+                        const int cand_n = hist[1];
+                        if (lid == 0) {
+                            for (int i = 1; i < cand_n; ++i) {
+                                const uint32_t k = cand_key[i];
+                                const int id = cand_id[i];
+                                int j = i - 1;
+                                while (j >= 0 && (cand_key[j] < k || (cand_key[j] == k && cand_id[j] > id))) {
+                                    cand_key[j + 1] = cand_key[j];
+                                    cand_id[j + 1] = cand_id[j];
+                                    --j;
+                                }
+                                cand_key[j + 1] = k;
+                                cand_id[j + 1] = id;
+                            }
+                            const int base = topk - rank;
+                            for (int i = 0; i < rank && i < cand_n; ++i) {
+                                out[base + i] = cand_id[i];
+                            }
+                        }
+                        item.barrier(sycl::access::fence_space::local_space);
+                        // Restore ascending block-id order with a 512-wide
+                        // bitonic sort in SLM (hist is unused after radix).
+                        for (int i = lid; i < 512; i += wg) hist[i] = out[i];
+                        item.barrier(sycl::access::fence_space::local_space);
+                        for (int k = 2; k <= 512; k <<= 1) {
+                            for (int j = k >> 1; j > 0; j >>= 1) {
+                                for (int p = lid; p < 256; p += wg) {
+                                    const int i = (p / j) * (j << 1) + (p % j);
+                                    const int ixj = i + j;
+                                    const bool asc = (i & k) == 0;
+                                    const int a = hist[i], b = hist[ixj];
+                                    if ((asc && a > b) || (!asc && a < b)) {
+                                        hist[i] = b;
+                                        hist[ixj] = a;
+                                    }
+                                }
+                                item.barrier(sycl::access::fence_space::local_space);
+                            }
+                        }
+                        for (int i = lid; i < 512; i += wg) out[i] = hist[i];
+                        return;
+                    }
                 }
                 // Contiguous per-lane intervals make global compaction stable.
                 const int per = (blocks + wg - 1) / wg;
@@ -2651,11 +2751,13 @@ struct QsaDnnlScoresState {
     bf16* b4 = nullptr;
     size_t b4_capacity = 0;
     int b4_n = 0;
+    const bf16* b4_src = nullptr;
 };
 
 bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
                             float* scores_ptr, int query_count, int max_blocks,
-                            int start_pos, int compress_ratio, size_t scores_capacity) {
+                            int start_pos, int compress_ratio, size_t scores_capacity,
+                            int row_step = 1) {
     constexpr int kHeadDim = 128;
     constexpr int kHeads = 4;
     constexpr int kQStride = kHeadDim * kHeads;
@@ -2676,20 +2778,26 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
     if (!st.usable) return false;
 
     const int n = max_blocks;
-    if (query_count <= 0 || n <= 0) return false;
+    if (query_count <= 0 || n <= 0 || row_step <= 0) return false;
+    const int leader_count = row_step > 1
+        ? (query_count + row_step - 1) / row_step : query_count;
 
     // A partial tile is padded up to the primitive already built for the full
     // tile whenever the destination still fits in the score buffer, so the whole
-    // request runs on one JIT'd matmul.
-    const bool can_reuse_m = st.pd && st.n == n && st.m >= query_count &&
+    // request runs on one JIT'd matmul. Stepped scoring keeps the compact
+    // leader-row count exact so the score reduction actually materializes.
+    const bool can_reuse_m = row_step == 1 && st.pd && st.n == n && st.m >= leader_count &&
         static_cast<size_t>(st.m) * static_cast<size_t>(n) <= scores_capacity;
-    const int m = can_reuse_m ? st.m : query_count;
+    static const bool s_qsum = aila::env::read_flag("AILA_QSA_SCORES_QSUM", true);
+    static const bool s_skip_post = aila::env::read_flag("AILA_QSA_SCORES_SKIP_POST", true);
+    const int k_eff = s_qsum ? kHeadDim : kQStride;
+    const int m = can_reuse_m ? st.m : leader_count;
 
     if (!st.pd || st.n != n || st.m != m) {
         try {
-            auto a_md = dnnl::memory::desc({m, kQStride}, dnnl::memory::data_type::bf16,
+            auto a_md = dnnl::memory::desc({m, k_eff}, dnnl::memory::data_type::bf16,
                                            dnnl::memory::format_tag::ab);
-            auto b_md = dnnl::memory::desc({kQStride, n}, dnnl::memory::data_type::bf16,
+            auto b_md = dnnl::memory::desc({k_eff, n}, dnnl::memory::data_type::bf16,
                                            dnnl::memory::format_tag::ba);
             auto c_md = dnnl::memory::desc({m, n}, dnnl::memory::data_type::f32,
                                            dnnl::memory::format_tag::ab);
@@ -2705,41 +2813,46 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
         }
     }
 
-    // Replicate the compressed blocks across the four indexer heads so the head
-    // sum happens inside the matmul instead of a 4x fp32 reduction pass. The
-    // replicated copy is rebuilt per call: the block count grows with the tile
-    // and the source buffer is per-layer, so caching it by shape alone would be
-    // wrong.
-    {
+    // Replicated weights are keyed by (source pointer, block count). All query
+    // tiles of one layer/chunk share both, so build once per layer/chunk rather
+    // than rebuilding the n x 512 copy for every tile.
+    if (!s_qsum) {
         const size_t need = static_cast<size_t>(n) * kQStride;
         if (st.b4_capacity < need) {
             if (st.b4 != nullptr) sycl::free(st.b4, ctx.queue().get_context());
             st.b4 = sycl::malloc_device<bf16>(need, ctx.queue());
             st.b4_capacity = st.b4 != nullptr ? need : 0;
+            st.b4_src = nullptr;
+            st.b4_n = 0;
             if (st.b4 == nullptr) {
                 st.usable = false;
                 return false;
             }
         }
-        bf16* b4_ptr = st.b4;
-        const bf16* src = ck_ptr;
-        ctx.queue().submit([&](sycl::handler& cgh) {
-            cgh.parallel_for(sycl::range<1>(static_cast<size_t>(n) * kHeadDim),
-                             [=](sycl::id<1> idx) {
-                                 const int b = static_cast<int>(idx / kHeadDim);
-                                 const int d = static_cast<int>(idx % kHeadDim);
-                                 const bf16 v = src[static_cast<size_t>(b) * kHeadDim + d];
-                                 bf16* dst = b4_ptr + static_cast<size_t>(b) * kQStride;
-                                 #pragma unroll
-                                 for (int h = 0; h < kHeads; ++h) dst[h * kHeadDim + d] = v;
-                             });
-        });
-        st.b4_n = n;
+        if (st.b4_src != ck_ptr || st.b4_n != n) {
+            bf16* b4_ptr = st.b4;
+            const bf16* src = ck_ptr;
+            ctx.queue().submit([&](sycl::handler& cgh) {
+                cgh.parallel_for(sycl::range<1>(static_cast<size_t>(n) * kHeadDim),
+                                 [=](sycl::id<1> idx) {
+                                     const int b = static_cast<int>(idx / kHeadDim);
+                                     const int d = static_cast<int>(idx % kHeadDim);
+                                     const bf16 v = src[static_cast<size_t>(b) * kHeadDim + d];
+                                     bf16* dst = b4_ptr + static_cast<size_t>(b) * kQStride;
+                                     #pragma unroll
+                                     for (int h = 0; h < kHeads; ++h) dst[h * kHeadDim + d] = v;
+                                 });
+            });
+            st.b4_src = ck_ptr;
+            st.b4_n = n;
+        }
     }
 
     const bf16* a_base = q_ptr;
-    if (m != query_count) {
-        const size_t need = static_cast<size_t>(m) * kQStride;
+    const bf16* b_base = s_qsum ? ck_ptr : st.b4;
+    const bool need_scratch = s_qsum || (m != query_count) || row_step > 1;
+    if (need_scratch) {
+        const size_t need = static_cast<size_t>(m) * static_cast<size_t>(k_eff);
         if (st.a_capacity < need) {
             if (st.a_scratch != nullptr) sycl::free(st.a_scratch, ctx.queue().get_context());
             st.a_scratch = sycl::malloc_device<bf16>(need, ctx.queue());
@@ -2749,21 +2862,54 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
                 return false;
             }
         }
-        ctx.queue().memcpy(st.a_scratch, q_ptr,
-                           static_cast<size_t>(query_count) * kQStride * sizeof(bf16));
+        if (s_qsum) {
+            // Sum the four indexer Q heads into one 128-wide vector so the GEMM
+            // reads compressed_k directly (K=128, no 4x-replicated weight copy).
+            const bf16* src_rows = q_ptr;
+            bf16* dst_rows = st.a_scratch;
+            ctx.queue().submit([&](sycl::handler& cgh) {
+                cgh.parallel_for(sycl::range<1>(static_cast<size_t>(m) * kHeadDim),
+                                 [=](sycl::id<1> idx) {
+                                     const int row = static_cast<int>(idx / kHeadDim);
+                                     const int d = static_cast<int>(idx % kHeadDim);
+                                     const bf16* src = src_rows + static_cast<size_t>(row * row_step) * kQStride + d;
+                                     float sum = 0.0f;
+                                     #pragma unroll
+                                     for (int h = 0; h < kHeads; ++h) {
+                                         sum += static_cast<float>(src[h * kHeadDim]);
+                                     }
+                                     dst_rows[static_cast<size_t>(row) * kHeadDim + d] = bf16(sum);
+                                 });
+            });
+        } else if (row_step > 1) {
+            const bf16* src_rows = q_ptr;
+            bf16* dst_rows = st.a_scratch;
+            ctx.queue().submit([&](sycl::handler& cgh) {
+                cgh.parallel_for(sycl::range<1>(static_cast<size_t>(m) * kQStride),
+                                 [=](sycl::id<1> idx) {
+                                     const int row = static_cast<int>(idx / kQStride);
+                                     const int d = static_cast<int>(idx % kQStride);
+                                     dst_rows[static_cast<size_t>(row) * kQStride + d] =
+                                         src_rows[static_cast<size_t>(row * row_step) * kQStride + d];
+                                 });
+            });
+        } else {
+            ctx.queue().memcpy(st.a_scratch, q_ptr,
+                               static_cast<size_t>(query_count) * kQStride * sizeof(bf16));
+        }
         a_base = st.a_scratch;
     }
 
     auto a_mem = dnnl::sycl_interop::make_memory(
-        dnnl::memory::desc({m, kQStride}, dnnl::memory::data_type::bf16,
+        dnnl::memory::desc({m, k_eff}, dnnl::memory::data_type::bf16,
                            dnnl::memory::format_tag::ab),
         *st.engine, dnnl::sycl_interop::memory_kind::usm,
         reinterpret_cast<void*>(const_cast<bf16*>(a_base)));
     auto b_mem = dnnl::sycl_interop::make_memory(
-        dnnl::memory::desc({kQStride, n}, dnnl::memory::data_type::bf16,
+        dnnl::memory::desc({k_eff, n}, dnnl::memory::data_type::bf16,
                            dnnl::memory::format_tag::ba),
         *st.engine, dnnl::sycl_interop::memory_kind::usm,
-        static_cast<void*>(st.b4));
+        static_cast<void*>(const_cast<bf16*>(b_base)));
     auto c_mem = dnnl::sycl_interop::make_memory(
         dnnl::memory::desc({m, n}, dnnl::memory::data_type::f32,
                            dnnl::memory::format_tag::ab),
@@ -2774,7 +2920,6 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
         st.prim->execute(*st.stream, {{DNNL_ARG_SRC, a_mem},
                                       {DNNL_ARG_WEIGHTS, b_mem},
                                       {DNNL_ARG_DST, c_mem}});
-        st.stream->wait();
     } catch (...) {
         st.usable = false;
         return false;
@@ -2785,16 +2930,19 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
         std::fflush(stderr);
     }
 
-    ctx.queue().submit([&](sycl::handler& cgh) {
-        cgh.parallel_for(sycl::range<1>(static_cast<size_t>(query_count) * max_blocks),
-                         [=](sycl::id<1> idx) {
-                             const int row = static_cast<int>(idx / max_blocks);
-                             const int b = static_cast<int>(idx % max_blocks);
-                             const int visible_blocks = (start_pos + row + 1) / compress_ratio;
-                             float* slot = scores_ptr + static_cast<size_t>(row) * max_blocks + b;
-                             *slot = (b < visible_blocks) ? (*slot * kScale) : -1e30f;
-                         });
-    });
+    if (!s_skip_post) {
+        ctx.queue().submit([&](sycl::handler& cgh) {
+            cgh.parallel_for(sycl::range<1>(static_cast<size_t>(leader_count) * n),
+                             [=](sycl::id<1> idx) {
+                                 const int row = static_cast<int>(idx / n);
+                                 const int b = static_cast<int>(idx % n);
+                                 const int visible_blocks =
+                                     (start_pos + row * row_step + 1) / compress_ratio;
+                                 float* slot = scores_ptr + static_cast<size_t>(row) * n + b;
+                                 *slot = (b < visible_blocks) ? (*slot * kScale) : -1e30f;
+                             });
+        });
+    }
     return true;
 }
 #endif
@@ -2980,6 +3128,30 @@ void qsa_compute_block_scores_compressed_batched(
     });
 }
 
+bool qsa_compute_block_scores_compressed_batched_stepped(
+    Context& ctx,
+    const Tensor& q,
+    const Tensor& compressed_k,
+    Tensor& scores_out,
+    int query_count,
+    int row_step,
+    int max_complete_blocks,
+    int compress_ratio,
+    int start_pos) {
+    if (row_step <= 1) return false;
+    static const bool s_scores_dnnl = aila::env::read_flag("AILA_QSA_SCORES_DNNL", true);
+    if (!s_scores_dnnl || compress_ratio != 4) return false;
+#if defined(AILA_HAVE_DNNL)
+    return qsa_scores_dnnl_launch(ctx, q.data_as<bf16>(),
+                                  compressed_k.data_as<bf16>(),
+                                  scores_out.data_as<float>(), query_count,
+                                  max_complete_blocks, start_pos, compress_ratio,
+                                  scores_out.numel(), row_step);
+#else
+    return false;
+#endif
+}
+
 void qsa_compute_block_scores_compressed_batched_host(
     const bf16* q,
     const bf16* compressed_k,
@@ -3025,7 +3197,8 @@ void qsa_select_topk_blocks_batched(
     int start_pos,
     int block_topk,
     int compress_ratio,
-    Tensor* valid_counts_out) {
+    Tensor* valid_counts_out,
+    int row_step) {
     if (query_count <= 0 || block_topk <= 0) return;
     const float* scores_ptr = scores.data_as<float>();
     int* out_ptr = active_blocks_out.data_as<int>();
@@ -3037,13 +3210,13 @@ void qsa_select_topk_blocks_batched(
     if (selector >= 2 && selector <= 4) {
         if (selector == 2)
             qsa_radix_select_blocks<4>(ctx, scores_ptr, out_ptr, query_count, max_complete_blocks,
-                start_pos, block_topk, compress_ratio, out_stride, valid_counts_ptr);
+                start_pos, block_topk, compress_ratio, out_stride, valid_counts_ptr, row_step);
         else if (selector == 3)
             qsa_radix_select_blocks<8>(ctx, scores_ptr, out_ptr, query_count, max_complete_blocks,
-                start_pos, block_topk, compress_ratio, out_stride, valid_counts_ptr);
+                start_pos, block_topk, compress_ratio, out_stride, valid_counts_ptr, row_step);
         else
             qsa_radix_select_blocks<8, 4>(ctx, scores_ptr, out_ptr, query_count, max_complete_blocks,
-                start_pos, block_topk, compress_ratio, out_stride, valid_counts_ptr);
+                start_pos, block_topk, compress_ratio, out_stride, valid_counts_ptr, row_step);
         return;
     }
 
@@ -3060,7 +3233,7 @@ void qsa_select_topk_blocks_batched(
                 const int query = item.get_group(0);
                 const int lid = item.get_local_id(0);
 
-                const int pos = start_pos + query;
+                const int pos = start_pos + query * row_step;
                 const int visible_len = pos + 1;
                 const int num_complete_blocks = visible_len / compress_ratio;
                 const int tail_start = num_complete_blocks * compress_ratio;
@@ -3188,6 +3361,43 @@ void qsa_select_topk_blocks_batched(
                 }
             });
     });
+}
+
+void qsa_expand_reused_blocks(
+    Context& ctx,
+    const Tensor& compact_blocks,
+    Tensor& active_blocks_out,
+    Tensor* valid_counts_out,
+    int query_count,
+    int row_step,
+    int start_pos,
+    int block_topk,
+    int compress_ratio) {
+    if (query_count <= 0 || row_step <= 1 || block_topk <= 0) return;
+    const int* src = compact_blocks.data_as<int>();
+    int* dst = active_blocks_out.data_as<int>();
+    int* vc = (valid_counts_out && valid_counts_out->valid())
+        ? valid_counts_out->data_as<int>() : nullptr;
+    const size_t stride = static_cast<size_t>(block_topk + 4);
+    constexpr int kWg = 256;
+    ctx.queue().parallel_for(
+        sycl::nd_range<1>(static_cast<size_t>(query_count) * kWg, kWg),
+        [=](sycl::nd_item<1> it) {
+            const int row = static_cast<int>(it.get_group(0));
+            const int lid = static_cast<int>(it.get_local_id(0));
+            const int visible_len = start_pos + row + 1;
+            const int num_complete = visible_len / compress_ratio;
+            const int tail_len = visible_len - num_complete * compress_ratio;
+            const int tail_start = num_complete * compress_ratio;
+            const int* my_src = src + static_cast<size_t>(row / row_step) * stride;
+            int* my_dst = dst + static_cast<size_t>(row) * stride;
+            for (int i = lid; i < block_topk; i += kWg) my_dst[i] = my_src[i];
+            if (lid < tail_len) my_dst[block_topk + lid] = tail_start + lid;
+            if (vc != nullptr && lid == 0) {
+                vc[row * 2 + 0] = block_topk;
+                vc[row * 2 + 1] = tail_len;
+            }
+        });
 }
 
 namespace {

@@ -1360,6 +1360,13 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
             start, width, emitted, emitted - 1,
             ms(t0, t_end), ms(t0, t_draft), ms(t_draft, t_verify), ms(t_verify, t_end),
             margin1, margin2, margin3);
+        unsigned long long kv_miss = 0, kv_look = 0, kv_calls = 0;
+        for (const auto& lc : s.layerCaches_) {
+            if (!lc.kv_stream_map.valid()) continue;
+            const auto kc = ops::qsa_kv_stream_counters(ctx, lc.kv_stream_map);
+            kv_miss += kc.misses; kv_look += kc.lookups; kv_calls += kc.calls;
+        }
+        AILA_LOG_INFO("[Q4E KVStream] pos=%d misses=%llu lookups=%llu calls=%llu", start, kv_miss, kv_look, kv_calls);
     }
     if (ctx.device_allocation_count() != allocations)
         throw std::runtime_error("MTP window unexpectedly allocated device memory");

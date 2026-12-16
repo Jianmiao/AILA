@@ -13,13 +13,57 @@ param(
   [string]$qport = '8090',
   [switch]$mtp,
   [switch]$overlap,
-  [switch]$mbtiming
+  [switch]$mbtiming,
+  [int]$reserveMb = 0,
+  [int]$mtpWidth = 0,
+  [int]$reuseRows = 0,
+  [switch]$workSummary,
+  [switch]$profileQsa,
+  [switch]$profileStages,
+  [switch]$selectSingle,
+  [switch]$selectFused,
+  [switch]$selectRadix11,
+  [switch]$selectRadix16,
+  [switch]$selectLocal,
+  [switch]$ablateSelect,
+  [switch]$ablateScoreOnly,
+  [switch]$scoreGemm,
+  [switch]$scoreQsum,
+  [switch]$scoreSkipPost,
+  [switch]$sparseCompact,
+  [switch]$prefillSg16,
+  [switch]$ablateSdpa,
+  [switch]$ablateKvCopy,
+  [int]$kvTokens = 0,
+  [int]$logitsMb = 0
 )
 # Decode throughput probe for the two-process layer split (mode=ls) or single card (mode=sc).
 # Uses streaming SSE so TTFT and per-token decode rate are measured separately.
 $ErrorActionPreference = 'Stop'
 $env:AILA_Q4E_PREFILL_EXPERT_TIMING = '0'
 $env:AILA_Q4E_PROFILE_MOE = '0'
+if ($reserveMb -gt 0) { $env:AILA_Q4E_VRAM_RESERVE_MB = "$reserveMb" } else { Remove-Item Env:AILA_Q4E_VRAM_RESERVE_MB -ErrorAction SilentlyContinue }
+if ($mtpWidth -gt 0) { $env:AILA_Q4E_MTP_WIDTH = "$mtpWidth" } else { Remove-Item Env:AILA_Q4E_MTP_WIDTH -ErrorAction SilentlyContinue }
+if ($workSummary) { $env:AILA_Q4E_WORK_SUMMARY = '1' } else { Remove-Item Env:AILA_Q4E_WORK_SUMMARY -ErrorAction SilentlyContinue }
+if ($reuseRows -gt 0) { $env:AILA_QSA_BATCH_REUSE_ROWS = "$reuseRows" } else { Remove-Item Env:AILA_QSA_BATCH_REUSE_ROWS -ErrorAction SilentlyContinue }
+if ($profileQsa) { $env:AILA_Q4E_PROFILE_QSA = '1' } else { Remove-Item Env:AILA_Q4E_PROFILE_QSA -ErrorAction SilentlyContinue }
+if ($profileStages) { $env:AILA_PROFILE_Q4E_DECODE = '1'; $env:AILA_PROFILE_Q4E_STAGES = '1' } else { Remove-Item Env:AILA_PROFILE_Q4E_DECODE -ErrorAction SilentlyContinue; Remove-Item Env:AILA_PROFILE_Q4E_STAGES -ErrorAction SilentlyContinue }
+if ($selectSingle) { $env:AILA_QSA_SELECT_SINGLE = '1' } else { Remove-Item Env:AILA_QSA_SELECT_SINGLE -ErrorAction SilentlyContinue }
+if ($selectFused) { $env:AILA_QSA_SELECT_FUSED = '1' } else { Remove-Item Env:AILA_QSA_SELECT_FUSED -ErrorAction SilentlyContinue }
+if ($selectRadix11) { $env:AILA_QSA_SELECT_RADIX11 = '1' } else { Remove-Item Env:AILA_QSA_SELECT_RADIX11 -ErrorAction SilentlyContinue }
+if ($selectRadix16) { $env:AILA_QSA_SELECT_RADIX16 = '1' } else { Remove-Item Env:AILA_QSA_SELECT_RADIX16 -ErrorAction SilentlyContinue }
+if ($selectLocal) { $env:AILA_QSA_SELECT_LOCAL = '1' } else { Remove-Item Env:AILA_QSA_SELECT_LOCAL -ErrorAction SilentlyContinue }
+if ($ablateSelect) { $env:AILA_QSA_ABLATE_SELECT = '1' } else { Remove-Item Env:AILA_QSA_ABLATE_SELECT -ErrorAction SilentlyContinue }
+if ($ablateScoreOnly) { $env:AILA_QSA_ABLATE_SCORE_ONLY = '1' } else { Remove-Item Env:AILA_QSA_ABLATE_SCORE_ONLY -ErrorAction SilentlyContinue }
+if ($scoreGemm) { $env:AILA_QSA_SCORE_GEMM = '1' } else { Remove-Item Env:AILA_QSA_SCORE_GEMM -ErrorAction SilentlyContinue }
+if ($scoreQsum) { $env:AILA_QSA_SCORES_QSUM = '1' } else { Remove-Item Env:AILA_QSA_SCORES_QSUM -ErrorAction SilentlyContinue }
+if ($scoreSkipPost) { $env:AILA_QSA_SCORES_SKIP_POST = '1' } else { Remove-Item Env:AILA_QSA_SCORES_SKIP_POST -ErrorAction SilentlyContinue }
+if ($sparseCompact) { $env:AILA_QSA_SPARSE_COMPACT_STAGE = '1' } else { Remove-Item Env:AILA_QSA_SPARSE_COMPACT_STAGE -ErrorAction SilentlyContinue }
+if ($prefillSg16) { $env:AILA_QSA_PREFILL_SG16 = '1' } else { Remove-Item Env:AILA_QSA_PREFILL_SG16 -ErrorAction SilentlyContinue }
+if ($ablateSdpa) { $env:AILA_QSA_ABLATE_SDPA = '1' } else { Remove-Item Env:AILA_QSA_ABLATE_SDPA -ErrorAction SilentlyContinue }
+if ($ablateKvCopy) { $env:AILA_QSA_ABLATE_KV_COPY = '1' } else { Remove-Item Env:AILA_QSA_ABLATE_KV_COPY -ErrorAction SilentlyContinue }
+if ($kvTokens -gt 0) { $env:AILA_Q4E_KV_RESIDENT_TOKENS = "$kvTokens" } else { Remove-Item Env:AILA_Q4E_KV_RESIDENT_TOKENS -ErrorAction SilentlyContinue }
+if ($logitsMb -gt 0) { $env:AILA_QSA_LOGITS_BUDGET_BYTES = "$($logitsMb * 1048576)" } else { Remove-Item Env:AILA_QSA_LOGITS_BUDGET_BYTES -ErrorAction SilentlyContinue }
 $out = "C:\Aila\src\cc-$tag.txt"
 "start $(Get-Date -Format 'HH:mm:ss') mode=$mode split=$split ctx=$ctx maxNew=$maxNew" | Out-File -FilePath $out -Encoding utf8
 $common = @(

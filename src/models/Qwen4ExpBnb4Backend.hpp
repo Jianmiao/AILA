@@ -221,6 +221,10 @@ struct Qwen4ExpBuffers {
     Tensor indexer_active_blocks;// [516] s32 (Phase A3)
     Tensor qsa_tile_block_scores;// [kQsaQueryTile, max_blocks] f32 (Phase A4)
     Tensor qsa_tile_active_blocks;// [kQsaQueryTile, 516] s32 (Phase A4)
+    Tensor qsa_reuse_blocks; // compact selector output for QSA row reuse
+    Tensor qsa_sparse_block_map;  // logical block -> compact stage block id
+    Tensor qsa_sparse_block_list; // unique logical blocks touched by tile
+    Tensor qsa_sparse_ctl;        // [4] counters for sparse staging
     Tensor qsa_tile_valid_counts;// [qsa_query_tile_, 2] s32 (Phase P2)
     Tensor qsa_resolved_blocks;  // [4, 516] s32 (KV stream resolved physical slots)
     Tensor qsa_resolved_tail_indices; // [16] s32 (KV stream tail-only token indices)

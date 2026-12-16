@@ -180,7 +180,7 @@ inline Qwen4ExpKvBytes qwen4exp_kv_bytes(
 
 inline int qwen4exp_kv_stream_select_auto_resident_tokens(
     const Qwen4ExpTextConfig& config, int capacity, size_t availableBytesForKv, size_t kvElementBytes) {
-    constexpr int kTiers[] = {65536, 32768, 16384, 8208};
+    constexpr int kTiers[] = {131072, 65536, 32768, 16384, 8208};
     const int blockCount = (capacity + 3) / 4;
     const size_t fullLayers = positive_memory_dimension(config.num_hidden_layers) / kQwen4ExpFullAttentionInterval;
     for (int tier : kTiers) {

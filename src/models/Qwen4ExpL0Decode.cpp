@@ -929,7 +929,9 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
                 /*rotary_dim=*/64, kv_stride, cfg_.rope.rope_theta, cfg_.rms_norm_eps);
             l0_barrier(cl);
 
-            if (sparse_phase) {
+            static const bool s_ablate_select =
+                aila::env::read_flag("AILA_QSA_ABLATE_SELECT", false);
+            if (sparse_phase && !s_ablate_select) {
                 const int score_stride = static_cast<int>(buf().qsa_tile_block_scores.shape(1));
                 aurex::detail::append_qsa_score_and_select_blocks_ctrl_l0(
                     actx, cl,
@@ -959,18 +961,22 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
                 ? buf().qsa_resolved_blocks.data_as<int32_t>()
                 : (sparse_phase ? buf().qsa_tile_active_blocks.data_as<int32_t>() : nullptr);
             const int sdpa_ab_stride = (sdpa_ab != nullptr) ? (block_topk + 4) : 0;
-            aurex::detail::append_sdpa_decode_qsa_d256_ctrl_l0(
-                actx, cl,
-                buf().q.data_as<bf16>(),
-                cache.k.data(), cache.v.data(), kv_dtype,
-                k_sc_ptr, v_sc_ptr,
-                buf().z.data_as<bf16>(),
-                buf().attn_out.data_as<bf16>(),
-                sdpa_partials_ptr,
-                &plan->d_ctrl[0],
-                rows, full_q_heads_, full_kv_heads_, kv_stride, plan->sdpa_split,
-                block_topk, sdpa_ab, sdpa_ab_stride, full_sdpa_scale);
-            l0_barrier(cl);
+            static const bool s_ablate_sdpa =
+                aila::env::read_flag("AILA_QSA_ABLATE_SDPA", false);
+            if (!s_ablate_sdpa) {
+                aurex::detail::append_sdpa_decode_qsa_d256_ctrl_l0(
+                    actx, cl,
+                    buf().q.data_as<bf16>(),
+                    cache.k.data(), cache.v.data(), kv_dtype,
+                    k_sc_ptr, v_sc_ptr,
+                    buf().z.data_as<bf16>(),
+                    buf().attn_out.data_as<bf16>(),
+                    sdpa_partials_ptr,
+                    &plan->d_ctrl[0],
+                    rows, full_q_heads_, full_kv_heads_, kv_stride, plan->sdpa_split,
+                    block_topk, sdpa_ab, sdpa_ab_stride, full_sdpa_scale);
+                l0_barrier(cl);
+            }
             append_bnb4_gemv_l0(actx, cl, layer.o_proj, buf().attn_out.data(), buf().y.data(), rows);
         }
         l0_barrier(cl);

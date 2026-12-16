@@ -134,6 +134,24 @@ void qsa_kv_stream_stage_from_host(
     int stage_len,
     int head_base = 0);
 
+// Prefill sparse staging: copy only the union of selected blocks for the tile
+// from host segments into compact stage K/V, then remap active_blocks in place
+// to compact block ids (complete blocks) and compact token positions (tail).
+void qsa_kv_stage_sparse_compact(
+    Context& ctx,
+    Tensor& stage_k,
+    Tensor& stage_v,
+    Tensor* stage_k_scale,
+    Tensor* stage_v_scale,
+    const QsaKvHostSegments& host_segs,
+    const Tensor& valid_counts,
+    int32_t* active_blocks,
+    int rows,
+    int block_topk,
+    Tensor& block_map,
+    Tensor& block_list,
+    Tensor& ctl);
+
 QsaKvStreamCounters qsa_kv_stream_counters(Context& ctx, const QsaKvStreamMap& map);
 
 } // namespace ops

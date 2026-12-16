@@ -733,7 +733,11 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                     if (s_qsa_prof) ctx.queue().wait();
                     static const bool s_kv_stage_skip =
                         aila::env::read_flag("AILA_QSA_KV_STAGE_SKIP", false);
-                    if (cache.kv_stream_enabled && !use_verify_decode_attn) {
+                    static const bool s_sparse_compact_stage =
+                        aila::env::read_flag("AILA_QSA_SPARSE_COMPACT_STAGE", false);
+                    const bool compact_stage = s_sparse_compact_stage &&
+                        cache.kv_stream_enabled && !use_verify_decode_attn && !tp_kv;
+                    if (cache.kv_stream_enabled && !use_verify_decode_attn && !compact_stage) {
                         const auto t_stage0 = qsa_now();
                         const bool int8_kv = (cache.k.dtype() == aila::DType::s8);
                         PrepareKvStagingBuffers(ctx, start_pos + count, int8_kv, true,
@@ -751,58 +755,123 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                     const int query_tile = s_qsa_query_tile_env > 0
                         ? std::min(qsa_query_tile_, max_tile_rows)
                         : std::clamp(score_fit_rows, 16, std::min(max_tile_rows, 2048));
-                    for (int tile_offset = 0; tile_offset < count; tile_offset += query_tile) {
-                        const int tile_count = std::min(query_tile, count - tile_offset);
-                        const int tile_start_pos = start_pos + tile_offset;
-                        // Use the chunk-wide block bound for every tile so the
-                        // block-score/select buffers keep one stride for the whole
-                        // chunk: that lets the oneDNN path reuse a single JIT'd
-                        // matmul and lets a partial tail tile pad into the full
-                        // tile's shape instead of compiling a new primitive.
-                        const int tile_max_blocks = window_max_blocks;
+                    static const int s_qsa_attn_tile_env =
+                        aila::env::read_int_raw("AILA_QSA_ATTN_TILE", 0);
+                    const int attn_tile = std::max(query_tile,
+                        (s_qsa_attn_tile_env > 0)
+                            ? std::min(s_qsa_attn_tile_env, max_tile_rows)
+                            : std::min(max_tile_rows, 2048));
+                    for (int attn_offset = 0; attn_offset < count; attn_offset += attn_tile) {
+                        const int attn_rows = std::min(attn_tile, count - attn_offset);
+                        const int attn_start_pos = start_pos + attn_offset;
+                        Tensor valid_counts_attn = Tensor::view(
+                            ctx, buf().qsa_tile_valid_counts.data_as<int>(), {attn_rows, 2});
+                        double batch_score_ms = 0.0;
+                        double batch_select_ms = 0.0;
+                        const auto t_batch0 = qsa_now();
+                        for (int sub_offset = 0; sub_offset < attn_rows; sub_offset += query_tile) {
+                            const int tile_count = std::min(query_tile, attn_rows - sub_offset);
+                            const int tile_offset = attn_offset + sub_offset;
+                            const int tile_start_pos = start_pos + tile_offset;
+                            const int tile_max_blocks = window_max_blocks;
+                            Tensor active_sub = Tensor::view(
+                                ctx, buf().qsa_tile_active_blocks.data_as<int>() +
+                                         static_cast<size_t>(sub_offset) * static_cast<size_t>(block_topk + 4),
+                                {tile_count, block_topk + 4});
+                            Tensor q_tile = Tensor::view(
+                                ctx, buf().indexer_q.data_as<bf16>() + static_cast<size_t>(tile_offset) * indexer_q_dim,
+                                {tile_count, indexer_q_dim});
+                            Tensor valid_counts_tile = Tensor::view(
+                                ctx, buf().qsa_tile_valid_counts.data_as<int>() +
+                                         static_cast<size_t>(sub_offset) * 2u,
+                                {tile_count, 2});
 
-                        Tensor q_tile = Tensor::view(
-                            ctx, buf().indexer_q.data_as<bf16>() + static_cast<size_t>(tile_offset) * indexer_q_dim,
-                            {tile_count, indexer_q_dim});
+                            static const bool s_skip_dense_scores =
+                                aila::env::read_flag("AILA_QSA_SKIP_DENSE_SCORES", true);
+                            const auto t_score0 = qsa_now();
+                            static const int s_batch_reuse_rows = std::clamp(
+                                aila::env::read_int_raw("AILA_QSA_BATCH_REUSE_ROWS", 2), 1, 8);
+                            bool scores_ready = false;
+                            bool reused_select = false;
+                            const bool try_reuse = s_batch_reuse_rows > 1 &&
+                                tile_start_pos >= block_topk * compress_ratio &&
+                                tile_max_blocks > block_topk && tile_count >= s_batch_reuse_rows;
+                            if (try_reuse) {
+                                const int leaders = (tile_count + s_batch_reuse_rows - 1) /
+                                                    s_batch_reuse_rows;
+                                if (ops::qsa_compute_block_scores_compressed_batched_stepped(
+                                        ctx, q_tile, cache.indexer_compressed_k,
+                                        buf().qsa_tile_block_scores, tile_count,
+                                        s_batch_reuse_rows, tile_max_blocks, compress_ratio,
+                                        tile_start_pos)) {
+                                    scores_ready = true;
+                                    ops::qsa_select_topk_blocks_batched(
+                                        ctx, buf().qsa_tile_block_scores, buf().qsa_reuse_blocks,
+                                        leaders, tile_max_blocks, tile_start_pos, block_topk,
+                                        compress_ratio, nullptr, s_batch_reuse_rows);
+                                    ops::qsa_expand_reused_blocks(
+                                        ctx, buf().qsa_reuse_blocks, active_sub,
+                                        &valid_counts_tile, tile_count, s_batch_reuse_rows,
+                                        tile_start_pos, block_topk, compress_ratio);
+                                    reused_select = true;
+                                }
+                            }
+                            if (!scores_ready && (!s_skip_dense_scores || tile_max_blocks > block_topk)) {
+                                ops::qsa_compute_block_scores_compressed_batched(
+                                    ctx, q_tile, cache.indexer_compressed_k, buf().qsa_tile_block_scores,
+                                    tile_count, tile_max_blocks, compress_ratio, tile_start_pos);
+                            }
+                            if (s_qsa_prof) ctx.queue().wait();
+                            const auto t_score1 = qsa_now();
+                            batch_score_ms += qsa_ms(t_score0, t_score1);
+
+                            static const bool s_dnnl_attn_sel =
+                                aila::env::read_flag("AILA_QSA_PREFILL_DNNL_ATTN", false);
+                            if (!reused_select) {
+                                if (s_dnnl_attn_sel) {
+                                    ops::qsa_select_topk_blocks_union_batched(
+                                        ctx, buf().qsa_tile_block_scores, active_sub,
+                                        tile_count, tile_max_blocks, tile_start_pos, block_topk,
+                                        compress_ratio, &valid_counts_tile);
+                                } else {
+                                    ops::qsa_select_topk_blocks_batched(
+                                        ctx, buf().qsa_tile_block_scores, active_sub,
+                                        tile_count, tile_max_blocks, tile_start_pos, block_topk,
+                                        compress_ratio, &valid_counts_tile);
+                                }
+                            }
+                            if (s_qsa_prof) ctx.queue().wait();
+                            const auto t_select1 = qsa_now();
+                            batch_select_ms += qsa_ms(t_score1, t_select1);
+
+                            if (compact_stage) {
+                                const auto t_stage0 = qsa_now();
+                                const bool int8_kv = (cache.k.dtype() == aila::DType::s8);
+                                const int prefix_tokens = ((start_pos + count + 3) / 4) * 4;
+                                const int compact_cap = std::min(max_seq_len_, prefix_tokens);
+                                PrepareKvStagingBuffers(ctx, compact_cap, int8_kv, true,
+                                                        stage_k, stage_v, stage_k_scale, stage_v_scale);
+                                ops::qsa_kv_stage_sparse_compact(
+                                    ctx, stage_k, stage_v,
+                                    int8_kv ? &stage_k_scale : nullptr,
+                                    int8_kv ? &stage_v_scale : nullptr,
+                                    stream_write_target.segments, valid_counts_tile,
+                                    active_sub.data_as<int32_t>(), tile_count,
+                                    block_topk, buf().qsa_sparse_block_map,
+                                    buf().qsa_sparse_block_list, buf().qsa_sparse_ctl);
+                                if (s_qsa_prof) { ctx.queue().wait(); stage_ms += qsa_ms(t_stage0, qsa_now()); }
+                            }
+                        }
+
                         Tensor q_full_tile = Tensor::view(
-                            ctx, buf().q.data_as<bf16>() + static_cast<size_t>(tile_offset) * q_dim,
-                            {tile_count, q_dim});
+                            ctx, q_base + static_cast<size_t>(attn_offset) * q_dim,
+                            {attn_rows, q_dim});
                         Tensor z_tile = Tensor::view(
-                            ctx, buf().z.data_as<bf16>() + static_cast<size_t>(tile_offset) * q_dim,
-                            {tile_count, q_dim});
+                            ctx, z_base + static_cast<size_t>(attn_offset) * q_dim,
+                            {attn_rows, q_dim});
                         Tensor attn_out_tile = Tensor::view(
-                            ctx, buf().attn_out.data_as<bf16>() + static_cast<size_t>(tile_offset) * q_dim,
-                            {tile_count, q_dim});
-                        Tensor valid_counts_tile = Tensor::view(
-                            ctx, buf().qsa_tile_valid_counts.data_as<int>(),
-                            {tile_count, 2});
-
-                        static const bool s_skip_dense_scores =
-                            aila::env::read_flag("AILA_QSA_SKIP_DENSE_SCORES", true);
-                        const auto t_score0 = qsa_now();
-                        if (!s_skip_dense_scores || tile_max_blocks > block_topk) {
-                            ops::qsa_compute_block_scores_compressed_batched(
-                                ctx, q_tile, cache.indexer_compressed_k, buf().qsa_tile_block_scores,
-                                tile_count, tile_max_blocks, compress_ratio, tile_start_pos);
-                        }
-                        if (s_qsa_prof) ctx.queue().wait();
-                        const auto t_score1 = qsa_now();
-
-                        static const bool s_dnnl_attn_sel =
-                            aila::env::read_flag("AILA_QSA_PREFILL_DNNL_ATTN", false);
-                        if (s_dnnl_attn_sel) {
-                            ops::qsa_select_topk_blocks_union_batched(
-                                ctx, buf().qsa_tile_block_scores, buf().qsa_tile_active_blocks,
-                                tile_count, tile_max_blocks, tile_start_pos, block_topk, compress_ratio,
-                                &valid_counts_tile);
-                        } else {
-                            ops::qsa_select_topk_blocks_batched(
-                                ctx, buf().qsa_tile_block_scores, buf().qsa_tile_active_blocks,
-                                tile_count, tile_max_blocks, tile_start_pos, block_topk, compress_ratio,
-                                &valid_counts_tile);
-                        }
-                        if (s_qsa_prof) ctx.queue().wait();
-                        const auto t_select1 = qsa_now();
+                            ctx, attn_out_base + static_cast<size_t>(attn_offset) * q_dim,
+                            {attn_rows, q_dim});
 
                         if (use_verify_decode_attn) {
                             const size_t block_stride = static_cast<size_t>(block_topk + 4);
@@ -814,31 +883,31 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                                     cache.v_scale.valid() ? &cache.v_scale : nullptr,
                                     stream_write_target.segments,
                                     buf().qsa_tile_active_blocks.data_as<int>(),
-                                    tile_count, tile_start_pos, block_topk, compress_ratio,
+                                    attn_rows, attn_start_pos, block_topk, compress_ratio,
                                     buf().qsa_resolved_blocks, nullptr);
                                 resolved_base = buf().qsa_resolved_blocks.data_as<int>();
                             }
                             const int max_eff_len = block_topk * compress_ratio + (compress_ratio - 1);
                             const int max_row_tiles = (max_eff_len + 127) / 128;
-                            const size_t need_partials = static_cast<size_t>(tile_count) *
+                            const size_t need_partials = static_cast<size_t>(attn_rows) *
                                 static_cast<size_t>(full_q_heads_) *
                                 static_cast<size_t>(max_row_tiles) * 272u;
-                            if (tile_count >= 2 && tile_count <= 4 &&
+                            if (attn_rows >= 2 && attn_rows <= 4 &&
                                 full_head_dim_ == 256 && compress_ratio == 4 && block_topk > 0 &&
-                                tile_start_pos >= block_topk * compress_ratio &&
+                                attn_start_pos >= block_topk * compress_ratio &&
                                 buf().decode_attn_partials.valid() &&
                                 buf().decode_attn_partials.numel() >= need_partials) {
                                 ops::attention_decode_qsa_rows(
                                     ctx, q_full_tile, cache.k, cache.v, attn_out_tile,
                                     buf().decode_attn_partials, &z_tile, resolved_base,
-                                    static_cast<int>(block_stride), tile_start_pos, tile_count,
+                                    static_cast<int>(block_stride), attn_start_pos, attn_rows,
                                     full_q_heads_, full_kv_heads_, full_head_dim_,
                                     block_topk, compress_ratio,
                                     cache.k_scale.valid() ? &cache.k_scale : nullptr,
                                     cache.v_scale.valid() ? &cache.v_scale : nullptr);
                             } else {
-                                for (int row = 0; row < tile_count; ++row) {
-                                    const int row_len = tile_start_pos + row + 1;
+                                for (int row = 0; row < attn_rows; ++row) {
+                                    const int row_len = attn_start_pos + row + 1;
                                     const int row_blocks = row_len / compress_ratio;
                                     const int row_active_blocks = std::min(row_blocks, block_topk);
                                     const int* row_blocks_ptr = resolved_base +
@@ -866,8 +935,8 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                             if (tp_kv) {
                                 tp_attn::prefill_qsa(
                                     ctx, q_full_tile, cache.k, cache.v, buf().qsa_tile_active_blocks,
-                                    attn_out_tile, tile_count, tile_start_pos, full_q_heads_, full_kv_heads_,
-                                    full_head_dim_, block_topk, compress_ratio, &z_tile, &valid_counts_tile,
+                                    attn_out_tile, attn_rows, attn_start_pos, full_q_heads_, full_kv_heads_,
+                                    full_head_dim_, block_topk, compress_ratio, &z_tile, &valid_counts_attn,
                                     cache.k_scale.valid() ? &cache.k_scale : nullptr,
                                     cache.v_scale.valid() ? &cache.v_scale : nullptr,
                                     cache.k_peer, cache.v_peer,
@@ -876,8 +945,8 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                             } else {
                                 ops::attention_prefill_qsa_batched(
                                     ctx, q_full_tile, attn_k, attn_v, buf().qsa_tile_active_blocks, attn_out_tile,
-                                    tile_count, tile_start_pos, full_q_heads_, full_kv_heads_, full_head_dim_,
-                                    block_topk, compress_ratio, &z_tile, &valid_counts_tile,
+                                    attn_rows, attn_start_pos, full_q_heads_, full_kv_heads_, full_head_dim_,
+                                    block_topk, compress_ratio, &z_tile, &valid_counts_attn,
                                     attn_ks, attn_vs);
                             }
                         }
@@ -885,10 +954,10 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                             ctx.queue().wait();
                             const auto t_attn1 = qsa_now();
                             AILA_LOG_INFO(
-                                "[QSAProf] chunk_start=%d rows=%d tile=%d blocks=%d stage=%.1f score=%.1f select=%.1f attn=%.1f ms",
-                                start_pos, tile_count, query_tile, tile_max_blocks, stage_ms,
-                                qsa_ms(t_score0, t_score1), qsa_ms(t_score1, t_select1),
-                                qsa_ms(t_select1, t_attn1));
+                                "[QSAProf] chunk_start=%d rows=%d tile=%d attn_tile=%d blocks=%d stage=%.1f score=%.1f select=%.1f attn=%.1f ms",
+                                attn_start_pos, attn_rows, query_tile, attn_tile, window_max_blocks, stage_ms,
+                                batch_score_ms, batch_select_ms,
+                                qsa_ms(t_batch0, t_attn1));
                         }
                     }
                 } else {
