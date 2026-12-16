@@ -28,11 +28,11 @@ struct QsaSelectorPolicy {
 int qsa_selector_mode(Context& ctx, int topk, int ratio, int blocks) {
     static const int mode = aila::env::read_int_raw("AILA_QSA_SELECTOR", -1);
     if (mode >= 0) return mode;
-    // A770/Level Zero, Qwen's 512-block budget, through 512K visible tokens
-    // (131072 blocks). Beyond that the histogram path is no longer the tuned
-    // region; fall back to the generic selector.
-    // Cache device identification per Context, never in a process-global device flag.
-    if (topk != 512 || ratio != 4 || blocks > 131072) return 0;
+    // A770/Level Zero, Qwen's 512-block budget at compression ratio 4. The
+    // parallel radix selector is exact and scales linearly with visible blocks,
+    // so keep using it beyond 512K tokens instead of falling back to the legacy
+    // single-WG selector (which is both much slower and unreliable near 1M).
+    if (topk != 512 || ratio != 4 || blocks <= 0) return 0;
     return ctx.workspace<QsaSelectorPolicy>().mode;
 }
 

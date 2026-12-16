@@ -18,7 +18,7 @@
 
 ## ✨ 核心特性
 
-- **🖥️🖥️ 双 Intel Arc A770 按层切双卡运行（2 × 16 GB）** — 两个 `AilaServer` 进程各绑一张卡，把 40 层的 `Qwen4-35B-A3B` 切成 24 层（卡 0）+ 16 层（卡 1），激活经共享内存邮箱跨进程传递，每张卡只放自己的层与专家。**512K 单请求 prefill 174.35 s**（单卡 298.18 s，**1.71×**），62K prefill 17.5 s。详见 [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md)。
+- **🖥️🖥️ 双 Intel Arc A770 按层切双卡运行（2 × 16 GB）** — 两个 `AilaServer` 进程各绑一张卡，把 40 层的 `Qwen4-35B-A3B` 切成 24 层（卡 0）+ 16 层（卡 1），激活经共享内存邮箱跨进程传递，每张卡只放自己的层与专家。**512K 单请求 prefill 174.35 s**（单卡 298.18 s，**1.71×**），1M token prefill 实测 **550.23 s**、decode **28.22 tok/s**，62K prefill 17.5 s。详见 [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md)。
 - **⚡ Aurex ESIMD XMX 与原生 Level Zero 管线** — 零寄存器溢出（`0 B` spill）的 ESIMD XMX（`dpasw`）GEMM/SwiGLU、融合 NF4/W8A16 解码 GEMV、ESIMD XMX QSA/GDN Prefill 算子，以及单次提交的原生 Level Zero 解码图（覆盖 `Qwen3`、`Qwen3.5` 与 `Qwen4Exp` 全栈）。
 - **🧠 262K 超长上下文 MoE Hybrid（`Qwen4-35B-A3B` 与 `Qwen3.8-Flash-Next`）** — 两级 GPU `AdaptiveCache` + 大页 `HostArena` 异构 CPU/GPU 协同计算、超过 64K 自动切换 INT8 KV（`--kv-type auto`）与 QSA KV 流式卸载、无损投机多 Token 预测（`--mtp`，支持贪心与 `--sample` 拒绝采样）、可选 PLE N-gram 查表卸载至主机内存（`--ple-host-ram`），以及低发热默认 CPU 调度（`--cpu-threads`，默认 `clamp(cores/2, 1, 8)`、`500 µs` 自旋）。
 - **🚀 DFlash 2 块并行投机解码（`--dflash2-model`）** — 支持 `Qwen4-35B-A3B`（`B=8`）与 `Qwen3.5`（`B=16`）外部 5 层并行草稿器（CLI 与 `AilaServer` 均已接入）。默认启用在线 `Q2/nf4` 量化与主机码本（仅占 `151.4 MB` 显存）、单 Level Zero 图融合 Drafter+LM Head+Top-K+Selector、单遍 7/8-row ESIMD W8A16 LM Head、零 Barrier Subgroup-16 Split-K FlashDecoding 块注意力、置信度自适应 2/4 行 Verify 分块，并与内置 MTP 严格互斥释放 `545 MB` 显存；`Qwen4-35B-A3B` 实测可达 **`126.9 tok/s`（`1.82–1.90×`）**。
@@ -37,7 +37,10 @@
 | Qwen4-35B-A3B BNB NF4，511,242 token 提示 | 单张 Arc A770 | 2 × Arc A770 按层切 |
 |---|---:|---:|
 | 512K prefill | 298.18 s | **174.35 s** |
+| 1M prefill（`1,039,986` token） | — | **550.23 s** |
 | 62K prefill | 26.5 s | 17.5 s |
+
+> 2 × Arc A770 按层切 1M 上下文实测：TTFT **550.23 s**，MTP decode **28.22 tok/s**（生成 64 token，logits 全有限、输出连贯）。超长上下文 QSA 块选择在所有块数下都走并行 radix 路径，不再在 512K 之后回退到旧选择器。
 
 运行：`pwsh -File lsmb.ps1 -tag demo -ctx 524288 -repeat 21300 -maxNew 1`（先起 peer 再起 primary，向 primary 端口发一条请求）。技术底账：[docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md)。
 
