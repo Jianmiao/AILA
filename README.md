@@ -16,12 +16,28 @@
 
 ## ✨ Highlights
 
+- **🖥️🖥️ Dual Arc A770 Layer-Split (2 × 16 GB)** — Two `AilaServer` processes, one pinned to each card, split the 40-layer `Qwen4-35B-A3B` across two GPUs (24 layers on GPU 0, 16 layers on GPU 1) and hand the activation over a shared-memory mailbox, with each card holding only its own layers and experts. **512K-token single-request prefill in 174.35 s** (vs 298.18 s single-card, **1.71×**), 62K prefill in 17.5 s. See [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md).
 - **⚡ Aurex ESIMD XMX & Native Level Zero Engine** — Zero-spill (`0 B` scratch spill) ESIMD XMX (`dpasw`) GEMM/SwiGLU, fused NF4/W8A16 decode GEMV, ESIMD XMX QSA/GDN prefill scans, and single-submit native Level Zero Regular Command List Decode Graphs (`Qwen3`, `Qwen3.5`, `Qwen4Exp`).
 - **🧠 MoE Hybrid at 262K Context (`Qwen4-35B-A3B` & `Qwen3.8-Flash-Next`)** — 2-tier GPU `AdaptiveCache` + large-page `HostArena` heterogeneous CPU/GPU execution, automatic INT8 KV quantization (`--kv-type auto` past 64K) with QSA KV streaming, lossless speculative Multi-Token Prediction (`--mtp`, greedy & `--sample` rejection sampling), optional PLE N-gram host-RAM offload (`--ple-host-ram`), and low-thermal CPU thread/spin defaults (`--cpu-threads`, default `clamp(cores/2, 1, 8)`, `500 µs` spin).
 - **🚀 DFlash 2 Block-Parallel Speculative Decoding (`--dflash2-model`)** — Opt-in external 5-layer parallel block drafter for `Qwen4-35B-A3B` (`B=8`) and `Qwen3.5` (`B=16`) across CLI & `AilaServer`. Uses online `Q2/nf4` quantization by default (`151.4 MB` VRAM + host-mmap codebooks), a monolithic native Level Zero Draft+LM+TopK+Selector graph, single-pass 7/8-row ESIMD W8A16 LM Head, zero-barrier subgroup-16 Split-K FlashDecoding block attention, confidence-gated adaptive 2/4-row verify chunking, and strict mutual exclusion with built-in MTP (`MTP=0.0 MB`), reaching **`126.9 tok/s` (`1.82–1.90×`)** on `Qwen4-35B-A3B`.
 - **🌐 Isolated HTTP/SSE Server (`AilaServer.exe`) & Obsidian Monitor WebUI** — Pure MSVC C++17 Drogon server (zero GPU/oneAPI DLL linkage) communicating with `aila_runtime/AilaWorker.exe` over Win32 named pipes (IPC v2). Includes OpenAI-compatible `/v1/chat/completions` (SSE streaming, reasoning budget, tool calling, LCP prefix session reuse, continuous decode batching), multimodal `/v1/audio/*` & `/v1/vision/detections`, and a lightweight offline **Obsidian WebUI** with a dedicated **Monitor** dashboard (`GET /api/telemetry`: 1 Hz host-side DXGI/PDH GPU load, VRAM, CPU, RAM, Disk I/O, live decode/prefill sparklines, MoE residency hex-grid, per-slot context gauges, and request history—zero `backdrop-filter` or GPU compositor overhead).
 - **🎙️ Full Multimodal Suite** — Qwen4 / Qwen3.8 / Qwen3.5 Vision, Qwen3-ASR (offline + streaming), Qwen3-ForcedAligner, Qwen3-TTS (ICL & x-vector zero-shot voice cloning, CustomVoice, VoiceDesign, 24 kHz streaming PCM, RTF `0.89`), DiffusionGemma-26B-A4B block diffusion, and NMS-free YOLO26 detection.
 - **🔌 Stable Isolated C API** — Split-layout `AilaShared.dll` & `AilaInference.dll` host proxies with zero oneAPI imports for Python, C#, Rust, Go, and ComfyUI embedding — see [docs/C_API.md](docs/C_API.md).
+
+---
+
+## 🖥️🖥️ Dual-GPU Layer Split (2 × Arc A770)
+
+- **Two processes, one card each** — primary (`ONEAPI_DEVICE_SELECTOR=level_zero:0`) runs layers `0..23`, embedding, LM head and the HTTP server; peer (`AILA_Q4E_PEER_ROLE=1`, `level_zero:1`) runs layers `24..39`. Split point via `AILA_Q4E_LAYER_SPLIT=24`.
+- **Cross-process handoff** — per-block hidden state travels through a shared-memory mailbox (`AILA_Q4E_LS_MAILBOX=mb0`), H2D bounced through a pinned host buffer.
+- **Both sides on XMX experts** — each shard runs its own XMX expert path against its own resident expert cache.
+
+| Qwen4-35B-A3B BNB NF4, 511,242-token prompt | Single Arc A770 | 2 × Arc A770 layer-split |
+|---|---:|---:|
+| 512K prefill | 298.18 s | **174.35 s** |
+| 62K prefill | 26.5 s | 17.5 s |
+
+Run: `pwsh -File lsmb.ps1 -tag demo -ctx 524288 -repeat 21300 -maxNew 1` (starts peer then primary, sends one request through the primary's port). Technical ledger: [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md).
 
 ---
 
