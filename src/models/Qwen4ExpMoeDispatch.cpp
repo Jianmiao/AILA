@@ -812,6 +812,14 @@ sycl::event Qwen4ExpBnb4Backend::RunAdaptivePrefill(Context& ctx,int layer,bool 
         if (!prefill_expert_uses_[e] || expert_cache().GetSlot(layer,e)>=0) continue;
         prefill_unique_.push_back(e);
     }
+    if (aila::env::read_flag("AILA_Q4E_PROFILE_MOE", false)) {
+        if (FILE* pf = nullptr; fopen_s(&pf, "C:\\Aila\\tmp\\moe_prof.txt", "a") == 0 && pf != nullptr) {
+            std::fprintf(pf, "rd shard=%d layer=%d count=%d hits=%d uniq=%d xmx=%d bytes=%d\n",
+                         active_shard_, layer, count, hits, int(prefill_unique_.size()),
+                         int(prefill_expert_xmx_), xmx_plan_bytes_);
+            std::fclose(pf);
+        }
+    }
     const int min_rows = std::numeric_limits<int>::max();
     int act_start=0,tile_start=0;
     sycl::event last{};

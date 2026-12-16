@@ -1702,7 +1702,15 @@ void Qwen4ExpBnb4Backend::init_thread_xmx_state(Context& ctx) {
     // own copies here; otherwise the first XMX dispatch runs with a null scratch
     // and Level Zero reports OUT_OF_DEVICE_MEMORY and then DEVICE_LOST for the
     // rest of the request.
-    if (xmx_scratch_.impl != nullptr || xmx_plan_bytes_ <= 0) return;
+    if (xmx_scratch_.impl != nullptr || xmx_plan_bytes_ <= 0) {
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_xmx.txt", "a") == 0 && f) {
+            std::fprintf(f, "xmxskip shard=%d scratch=%p bytes=%d xmx=%d\n", active_shard_,
+                         static_cast<void*>(xmx_scratch_.impl), xmx_plan_bytes_,
+                         int(prefill_expert_xmx_));
+            std::fclose(f);
+        }
+        return;
+    }
     static const bool s_on = aila::env::read_flag("AILA_Q4E_PREFILL_EXPERT_XMX", true);
     if (!s_on) return;
     xmx_plan_pinned_[0] = static_cast<unsigned char*>(ctx.alloc_host(size_t(xmx_plan_bytes_)));
@@ -1719,6 +1727,12 @@ void Qwen4ExpBnb4Backend::init_thread_xmx_state(Context& ctx) {
         AILA_LOG_INFO("[Q4E PrefillExpertXmx] thread plan ready bytes=%d", xmx_plan_bytes_);
     } else {
         prefill_expert_xmx_ = false;
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_xmx.txt", "a") == 0 && f) {
+            std::fprintf(f, "xmxfail shard=%d dev0=%p dev1=%p scratch_ok=%d\n", active_shard_,
+                         static_cast<void*>(xmx_plan_dev_[0]), static_cast<void*>(xmx_plan_dev_[1]),
+                         int(scratch_ok));
+            std::fclose(f);
+        }
         AILA_LOG_WARN("[Q4E PrefillExpertXmx] thread plan unavailable; ALU path");
     }
 }
@@ -2108,6 +2122,14 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers_into(Context& ctx, Qwen4ExpBuff
                 const bool scratch_ok = (xmx_scratch_.impl != nullptr) ||
                     ops::moe_expert_xmx_scratch_create(ctx, xmx_scratch_, 4096,
                         hidden_size_, cfg_.moe_intermediate_size);
+                if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\ls_xmx.txt", "a") == 0 && f) {
+                    std::fprintf(f, "xmxgrow shard=%d pm=%d dev0=%p dev1=%p scratch_ok=%d scratch=%p xmx=%d bytes=%d\n",
+                                 active_shard_, pm, static_cast<void*>(xmx_plan_dev_[0]),
+                                 static_cast<void*>(xmx_plan_dev_[1]), int(scratch_ok),
+                                 static_cast<void*>(xmx_scratch_.impl), int(prefill_expert_xmx_),
+                                 xmx_plan_bytes_);
+                    std::fclose(f);
+                }
                 if (xmx_plan_dev_[0] && xmx_plan_dev_[1] && scratch_ok) {
                     prefill_expert_xmx_ = true;
                     const int c1_f32 = aila::env::read_int("AILA_Q4E_PREFILL_EXPERT_XMX_C1_F32", 0);
