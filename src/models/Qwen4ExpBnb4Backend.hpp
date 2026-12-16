@@ -565,8 +565,10 @@ public:
     bool ls_mailbox_active() const { return ls_mailbox_ != nullptr && !ls_peer_role_; }
     bool ls_peer_role() const { return ls_peer_role_; }
     void StartLsMailboxThreadIfConfigured();
-    bool ls_mb_post_block(Context& ctx, const void* dev_src, int count, int pos, bool reply);
-    bool ls_mb_collect_block(Context& ctx, void* dev_dst, int count);
+    bool ls_mb_post_block(Context& ctx, const void* dev_src, int count, int pos, int reply);
+    // reply mode 2 returns the peer-computed argmax instead of copying hidden4.
+    bool ls_mb_collect_block(Context& ctx, void* dev_dst, int count,
+                             int* argmax_out = nullptr, int* argmax_nonfinite_out = nullptr);
     void ls_mailbox_serve_loop();
     void forward_primary_half(Context& ctx, Session& session, const int* token_ids_device,
                               int count, const ForwardOptions& base, bool mailbox_reply = false);
@@ -589,7 +591,8 @@ public:
     // two-stage split for that chunk: the peer half runs on the worker with
     // prefill_remaining = 0 so it hands the final activation back, then the
     // final mixer and LM head run on the primary.
-    void forward_peer_half_tail(Session& session, int count, int pos,
+    // Returns true when the peer already produced the greedy argmax (head fast path).
+    bool forward_peer_half_tail(Session& session, int count, int pos,
                                 const ForwardOptions& base);
     Tensor& forward_tail_logits(Context& ctx, Session& session, int count, int pos);
     // Run the logits-producing chunk entirely on the peer worker: phase 0 on that
@@ -930,10 +933,10 @@ private:
     sycl::event RunResidentDecode(Context& ctx, int layer, bool fuse_shared, int count,
                                   bool verify_rows = false);
     bool BuildL0DecodePlan(Context& ctx, Session& session, int rows = 1, bool sparse_phase = false,
-                           int layer_begin = 0, int layer_end = -1);
+                           int layer_begin = 0, int layer_end = -1, bool force_head = false);
     bool TryForwardL0Decode(Context& ctx, Session& session, const int* tokenIdsDevice,
                             const ForwardOptions& options, int count = 1,
-                            int layer_begin = 0, int layer_end = -1);
+                            int layer_begin = 0, int layer_end = -1, bool force_head = false);
 
     std::array<std::unique_ptr<Qwen4ExpL0DecodePlan>, 4> l0_decode_plans_;
     bool last_forward_was_l0_ = false;

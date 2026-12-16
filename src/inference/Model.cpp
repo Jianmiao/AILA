@@ -1151,6 +1151,15 @@ private:
                         // The ids are still in this std::vector, so the host
                         // embedding gather needs no device readback.
                         options.host_token_ids = tokenIds.data();
+                        // Single-token greedy decode without logit capture: the
+                        // peer process can run the final mixer + LM head + argmax
+                        // inside its already-compiled L0 plan and return just the
+                        // token id, skipping the primary-side tail entirely.
+                        options.ls_peer_head_argmax =
+                            sampling != nullptr && !captureLogits && !forceSnapshot &&
+                            prefillRemaining < 0 && tokenIds.size() == 1 &&
+                            model->mtp == nullptr && !sampling->config.do_sample &&
+                            !(sampling->bannedTokenIds && !sampling->bannedTokenIds->empty());
                         if (prefillRemaining >= 0) {
                             options.next_prefill_tokens = nextTokens;
                             options.next_prefill_count = nextCount;
@@ -1212,9 +1221,16 @@ private:
                                 q4e.forward_primary_half_logits(
                                     context, *cache, slot.tokenIds.data_as<int>(), mbCount,
                                     options, /*mailbox_reply=*/true);
-                                q4e.forward_peer_half_tail(*cache, mbCount, mbPos, options);
-                                forwardedLogits =
-                                    &q4e.forward_tail_logits(context, *cache, mbCount, mbPos);
+                                const bool peer_head_done =
+                                    q4e.forward_peer_half_tail(*cache, mbCount, mbPos, options);
+                                if (peer_head_done) {
+                                    // Peer already produced the greedy token id;
+                                    // primary_logits() is only a placeholder Tensor&.
+                                    forwardedLogits = &q4e.primary_logits();
+                                } else {
+                                    forwardedLogits =
+                                        &q4e.forward_tail_logits(context, *cache, mbCount, mbPos);
+                                }
                             } else if (q4e.layer_split_tail_enabled() && q4e.peer_thread_active() &&
                                 aila::env::read_flag("AILA_Q4E_LS_TAIL_WORKER", false) &&
                                 prefillRemaining <= 1 && tokenIds.size() > 1) {

@@ -2450,7 +2450,7 @@ void Qwen4ExpBnb4Backend::StartLsMailboxThreadIfConfigured() {
 }
 
 bool Qwen4ExpBnb4Backend::ls_mb_post_block(
-    Context& ctx, const void* dev_src, int count, int pos, bool reply) {
+    Context& ctx, const void* dev_src, int count, int pos, int reply) {
     if (!ls_mailbox_) return false;
     if (ls_mailbox_->attached() <= 0) {
         AILA_LOG_WARN("[LSMb] no peer attached; refusing to post pos=%d count=%d", pos, count);
@@ -2501,7 +2501,7 @@ bool Qwen4ExpBnb4Backend::ls_mb_post_block(
         ctx.memcpy_d2h(ls_mailbox_->slot_host(slot), dev_src, bytes);
         ctx.queue().wait_and_throw();
     }
-    if (!ls_mailbox_->post(slot, bytes, count, pos, reply ? 1 : 0)) return false;
+    if (!ls_mailbox_->post(slot, bytes, count, pos, reply)) return false;
     if (aila::env::read_flag("AILA_Q4E_LS_MB_TIMING", false)) {
         FILE* f = std::fopen("C:\\Aila\\tmp\\lsmb_primary_timing.txt", "a");
         if (f != nullptr) {
@@ -2518,7 +2518,8 @@ bool Qwen4ExpBnb4Backend::ls_mb_post_block(
     return true;
 }
 
-bool Qwen4ExpBnb4Backend::ls_mb_collect_block(Context& ctx, void* dev_dst, int count) {
+bool Qwen4ExpBnb4Backend::ls_mb_collect_block(
+    Context& ctx, void* dev_dst, int count, int* argmax_out, int* argmax_nonfinite_out) {
     if (!ls_mailbox_) return false;
     static const int s_wait_ms =
         aila::env::read_int_raw("AILA_Q4E_LS_MB_WAIT_SEC", 600) * 1000;
@@ -2532,12 +2533,27 @@ bool Qwen4ExpBnb4Backend::ls_mb_collect_block(Context& ctx, void* dev_dst, int c
     const double wait_ms = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - t_c0).count();
     const int status = ls_mailbox_->slot_status(slot);
+    const int reply_mode = ls_mailbox_->slot_reply(slot);
     ls_mb_inflight_[slot] = 0;
     ls_mb_last_slot_ = -1;
     if (status != 0) {
         ls_mailbox_->release_slot(slot);
         AILA_LOG_WARN("[LSMb] peer reported status %d", status);
         return false;
+    }
+    if (reply_mode == 2) {
+        // Greedy fast path: the peer already ran the mixer + LM head + argmax.
+        if (argmax_out) *argmax_out = ls_mailbox_->slot_argmax(slot);
+        if (argmax_nonfinite_out) *argmax_nonfinite_out = ls_mailbox_->slot_argmax_nonfinite(slot);
+        ls_mailbox_->release_slot(slot);
+        if (aila::env::read_flag("AILA_Q4E_LS_MB_TIMING", false)) {
+            FILE* f = std::fopen("C:\\Aila\\tmp\\lsmb_primary_timing.txt", "a");
+            if (f != nullptr) {
+                std::fprintf(f, "collect count=%d wait=%.1f argmax_only=1\n", count, wait_ms);
+                std::fclose(f);
+            }
+        }
+        return true;
     }
     const size_t bytes = size_t(count) * size_t(4) * size_t(hidden_size_) * sizeof(bf16);
     const bool bounce = ls_mb_stage_host_ != nullptr && ls_mb_stage_host_bytes_ >= bytes;
@@ -2623,11 +2639,26 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
                 session.currentLength_ = pos;
                 last_l0_argmax_rows_ = 0;
                 if (TryForwardL0Decode(ctx, session, nullptr, l0opts, count,
-                                       layer_split_at_, cfg_.num_hidden_layers)) {
+                                       layer_split_at_, cfg_.num_hidden_layers,
+                                       /*force_head=*/reply == 2)) {
                     l0_done = true;
                 }
             }
+            if (reply == 2 && l0_done) {
+                const int ax = static_cast<int>(last_l0_argmax_[0].index);
+                const int nonfinite = last_l0_argmax_[0].nonfinite ? 1 : 0;
+                ls_mailbox_->set_slot_argmax(slot, ax, nonfinite);
+                session.currentLength_ = pos + count;
+                const auto t_fwd2 = mb_now();
+                fwd_ms = mb_ms(t_h2d, t_fwd2);
+                ls_mailbox_->publish(slot, 0);
+                ++served;
+                continue;
+            }
             if (!l0_done) {
+                if (reply == 2) {
+                    throw std::runtime_error("peer head fast path unavailable for greedy argmax");
+                }
                 ForwardOptions opts{};
                 opts.ls_phase = 2;
                 opts.ls_pos = pos;
@@ -2645,7 +2676,7 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
             session.currentLength_ = pos + count;
             const auto t_fwd = mb_now();
             fwd_ms = mb_ms(t_h2d, t_fwd);
-            if (reply) {
+            if (reply == 1) {
                 ctx.synchronize();
                 if (mb_pinned != nullptr && bytes <= mb_pinned_bytes) {
                     ctx.memcpy_d2h(mb_pinned, bufs_[1].hidden4.data(), bytes);
@@ -2738,7 +2769,9 @@ void Qwen4ExpBnb4Backend::forward_primary_half(
         ValidateGdnHeadPath(session, count);
         last_l0_argmax_rows_ = 0;
         if (TryForwardL0Decode(ctx, session, token_ids_device, l0opts, count, 0, layer_split_at_)) {
-            if (!ls_mb_post_block(ctx, bufs_[0].hidden4.data(), count, l0_pos, mailbox_reply)) {
+            const int reply_mode = (mailbox_reply && base.ls_peer_head_argmax)
+                ? 2 : (mailbox_reply ? 1 : 0);
+            if (!ls_mb_post_block(ctx, bufs_[0].hidden4.data(), count, l0_pos, reply_mode)) {
                 throw std::runtime_error("layer-split mailbox post failed (L0 shard)");
             }
             return;
@@ -2905,18 +2938,28 @@ void Qwen4ExpBnb4Backend::forward_tail_full(
     peer_cv_.notify_one();
 }
 
-void Qwen4ExpBnb4Backend::forward_peer_half_tail(
+bool Qwen4ExpBnb4Backend::forward_peer_half_tail(
     Session& session, int count, int pos, const ForwardOptions& base) {
     (void)base;
     if (ls_mailbox_ && !ls_peer_role_) {
         // The logits-producing chunk runs on the peer process too: its primary
         // half published the activation with ls_mb_reply set, so this call only
         // has to wait for the answer and pull it back onto the primary device.
-        if (!ls_mb_collect_block(*context_, bufs_[0].hidden4.data(), count)) {
+        // Reply mode 2 carries the peer-computed greedy argmax instead.
+        int argmax = -1;
+        int argmax_nonfinite = 0;
+        if (!ls_mb_collect_block(*context_, bufs_[0].hidden4.data(), count, &argmax,
+                                 &argmax_nonfinite)) {
             throw std::runtime_error("layer-split mailbox collect failed");
         }
         (void)pos;
-        return;
+        if (argmax >= 0 || argmax_nonfinite != 0) {
+            last_l0_argmax_[0].index = static_cast<int32_t>(argmax);
+            last_l0_argmax_[0].nonfinite = (argmax_nonfinite != 0) ? 1 : 0;
+            last_l0_argmax_rows_ = 1;
+            return true;
+        }
+        return false;
     }
     if (layer_split_at_ <= 0 || peer_ctx_ == nullptr) {
         throw std::runtime_error("layer-split tail requested without a peer device");
@@ -2932,6 +2975,7 @@ void Qwen4ExpBnb4Backend::forward_peer_half_tail(
         peer_queue_.push_back(task);
     }
     peer_cv_.notify_one();
+    return false;
 }
 
 Tensor& Qwen4ExpBnb4Backend::forward_tail_logits(

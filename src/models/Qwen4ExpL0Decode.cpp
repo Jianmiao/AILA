@@ -197,7 +197,7 @@ void fill_kv_stream_write_desc(aurex::detail::KvStreamWriteDesc& dst,
 } // namespace
 
 bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int rows, bool sparse_phase,
-                                            int layer_begin, int layer_end) {
+                                            int layer_begin, int layer_end, bool force_head) {
     if (rows < 1 || rows > 4) return false;
     const int num_layers = cfg_.num_hidden_layers;
     if (num_layers <= 0) return false;
@@ -205,7 +205,9 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
     const int l_end = (layer_end < 0 || layer_end > num_layers) ? num_layers : layer_end;
     if (l_begin < 0 || l_begin >= l_end || l_end > num_layers) return false;
     const bool has_embed = (l_begin == 0);
-    const bool has_head = (l_end == num_layers) && (l_begin == 0);
+    // force_head: the peer shard [split,N) may own the final mixer + LM head
+    // (greedy fast path) instead of folding hidden4 for the primary.
+    const bool has_head = force_head || ((l_end == num_layers) && (l_begin == 0));
     const bool dims_ok =
         (hidden_size_ == 2560 && cfg_.hc_lowrank == 320 && cfg_.num_experts == 512) ||
         (hidden_size_ == 2048 && cfg_.hc_lowrank == 256 && cfg_.num_experts == 256);
@@ -1067,14 +1069,14 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
 bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     Context& ctx, Session& session, const int* tokenIdsDevice,
     const ForwardOptions& options, int count,
-    int layer_begin, int layer_end) {
+    int layer_begin, int layer_end, bool force_head) {
     if (count < 1 || count > 4) return false;
     const int num_layers = cfg_.num_hidden_layers;
     const int l_begin = layer_begin;
     const int l_end = (layer_end < 0 || layer_end > num_layers) ? num_layers : layer_end;
     if (num_layers <= 0 || l_begin < 0 || l_begin >= l_end || l_end > num_layers) return false;
     const bool has_embed = (l_begin == 0);
-    const bool has_head = (l_end == num_layers) && (l_begin == 0);
+    const bool has_head = force_head || ((l_end == num_layers) && (l_begin == 0));
     const bool shard_call = !has_embed || !has_head;
     static const bool s_l0_decode = aila::env::read_flag("AILA_Q4E_L0_DECODE", true);
     if (!s_l0_decode) return false;
@@ -1233,7 +1235,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
                  plan_slot->page_table_ptr0 == (cur_kv_stream ? c0->kv_stream_map.page_table.data() : nullptr)));
     if (!plan_valid) {
         plan_slot.reset();
-        if (!BuildL0DecodePlan(ctx, session, count, sparse_phase, l_begin, l_end)) {
+        if (!BuildL0DecodePlan(ctx, session, count, sparse_phase, l_begin, l_end, force_head)) {
             if (shard_call) {
                 static std::atomic<int> s_build_logs{0};
                 if (s_build_logs.fetch_add(1) < 4) {

@@ -39,7 +39,9 @@ struct LsMailboxSlotMeta {
     long long bytes = 0;        // activation bytes in the slot
     int count = 0;              // tokens in this block
     int pos = 0;                // first position of the block
-    int reply = 0;              // peer must copy the activation back into the slot
+    int reply = 0;              // peer reply mode: 0 none, 1 activation, 2 argmax only
+    int argmax = -1;            // reply==2: argmax token id chosen by the peer
+    int argmax_nonfinite = 0;
 };
 
 struct LsMailboxControl {
@@ -258,6 +260,19 @@ public:
     long long slot_bytes(int slot) const {
         if (control_ == nullptr || slot < 0 || slot >= kSlots) return 0;
         return control_->slot[slot].bytes;
+    }
+    void set_slot_argmax(int slot, int argmax, int nonfinite) {
+        if (control_ == nullptr || slot < 0 || slot >= kSlots) return;
+        control_->slot[slot].argmax = argmax;
+        control_->slot[slot].argmax_nonfinite = nonfinite;
+    }
+    int slot_argmax(int slot) const {
+        if (control_ == nullptr || slot < 0 || slot >= kSlots) return -1;
+        return control_->slot[slot].argmax;
+    }
+    int slot_argmax_nonfinite(int slot) const {
+        if (control_ == nullptr || slot < 0 || slot >= kSlots) return 0;
+        return control_->slot[slot].argmax_nonfinite;
     }
     void request_stop() {
         if (control_) control_->stop = 1;

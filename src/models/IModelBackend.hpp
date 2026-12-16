@@ -39,6 +39,10 @@ struct ForwardOptions {
     // process to copy the activation back, which only the chunk that produces
     // logits needs.
     bool ls_mb_reply = false;
+    // Greedy decode fast path: let the peer shard fold hidden4, run the final
+    // mixer + LM head + argmax in its own L0 plan and return the chosen token id.
+    // Only valid for count==1 greedy sampling without logit capture.
+    bool ls_peer_head_argmax = false;
 };
 
 class IModelBackend {
