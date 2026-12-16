@@ -2346,3 +2346,31 @@ peer 拿的 24..39 里有 4 个 full 层（27/31/35/39），主进程 24 层里�
 所以 512K 下"按层数 24/16 切"不再均衡——按注意力成本切才均衡。
 下一步：把切分点移到 28（peer 拿 28..39，full 层只剩 31/35/39 三个），或做 full 层单独归边；
 再上 `AILA_Q4E_LS_SEG_TIME` 拆 attn/exp 段，确认 attn 占比。
+
+## 21.21.17 XMX 修复：peer 专家从 ALU 回到 XMX，512K 174.35s 达标（≤200s）
+
+上一节说 peer 的 exp 段 156 ms/层是主嫌疑（主进程 20.3 ms/层的 7.7×）。本轮把嫌疑坐实并修掉。
+
+**定位**：`AILA_Q4E_PROFILE_MOE` 侧文件 `tmp/moe_prof.txt` 4017 行全是 `shard=0`（主进程，dq 0.0–0.3 ms / gm 0.3–1.0 ms 每 chunk），
+`shard=1` **一条都没有** → peer 根本没进 `RunGroupedExpertsXmx`。临时加 `rd shard=.. layer=.. count=.. hits=.. uniq=.. xmx=.. bytes=..`
+（每层一行）和 `xmxskip/xmxgrow/xmxfail`（`ls_xmx.txt`）后跑 62K 确认：`rd shard=0 ... xmx=1 bytes=448128`、
+`rd shard=1 layer=24..39 ... xmx=0 bytes=968320`，同时 `xmxskip shard=1 scratch=0x... bytes=968320 xmx=0`。
+
+**根因**：peer 进程在加载期的主线程上已经用 `pm=15` 走过 buffer 增长（`xmxgrow shard=1 pm=15 scratch_ok=1 ... bytes=968320`），
+把 canonical 的 `peer_scratch_.xmx_scratch/xmx_plan_dev/xmx_plan_pinned` 建好了；`ls_mailbox_serve_loop` 开头调 `bind_peer_scratch_copy()`
+把这套指针拷到 serve 线程的 thread_local 成员上，接着 `init_thread_xmx_state(ctx)` 看到
+`xmx_scratch_.impl != nullptr` 就早退，**thread_local 的 `prefill_expert_xmx_` 从来没人置 true** →
+`RunGroupedExperts` 的 `if (prefill_expert_xmx_ && ...)` 不成立，16 层全走 ALU（慢 7.7×）。设备/上下文没问题（都是 peer 那一个 ctx）。
+
+**修复**（`fd1449b`）：`init_thread_xmx_state` 的早退分支里，若 `xmx_scratch_.impl != nullptr && xmx_plan_dev_[0/1] != nullptr && !prefill_expert_xmx_`
+→ 直接采纳这套已绑定的 scratch，置 `prefill_expert_xmx_ = true` 并记 `xmxadopt` 行。`lsmb.ps1` 顶部两个诊断计时开关默认改回 `0`
+（`PROFILE_MOE` 会把 dequant/GEMM 串行化，测速时不能开）。
+
+**结果**：
+- 62K（`cc-xmxfix62k.txt`）：32.5s → **17.5s**，输出 `The`。
+- 512K（`lsmb.ps1 -tag mb512k3 -ctx 524288 -repeat 21300 -maxNew 1`）：primary ready 57s，**`sec=174.35 prompt=511242 out=1`**，输出 `The`。
+  对比：上一版跨进程 284.77s（-38.8%），单卡 298.18s（1.71×）。**200s 指标达成。**
+- 分解（`tmp/lsmb_peer_timing.txt`）：62 个 8192 块 peer `fwd` 合计 133.2s（pos=0 时 2.05s → pos=499712 时 3.05s），
+  尾块 count=3337 1.97s；`h2d` 44–84 ms/块。主进程 `post slot_wait` 62 块全是 0.0 → **peer 不再是瓶颈**，
+  现在关键路径换成主进程 24 层（≈174.35/63 ≈ 2.77 s/块）。
+- 下一步余量（未做，非必须）：切分 24/16 → 22/18 或 20/20 让两侧对齐；或对主进程再开 `-segtAll` 看 512K 下 attn/exp 分布。
