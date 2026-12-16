@@ -274,7 +274,7 @@ const std::vector<EnvVarSpec>& GetEnvCatalog() {
          "Enable speculative MTP draft/verify runtime on Qwen4Exp.", ""},
         {"AILA_Q4E_MTP_WIDTH", "Qwen3.8-Flash-Next", "int", "2",
          "Maximum MTP speculative window width (2..4).", ""},
-        {"AILA_Q4E_MTP_MAX_CONTEXT", "Qwen3.8-Flash-Next", "int", "262144",
+        {"AILA_Q4E_MTP_MAX_CONTEXT", "Qwen3.8-Flash-Next", "int", "1048576",
          "Max context length tracked by MTP before T1 fallback.", ""},
         {"AILA_DFLASH2_MODEL", "Qwen3.8-Flash-Next", "string", "",
          "Opt-in DFlash 2 speculative drafter directory (text-only greedy; supports Qwen4Exp and Qwen3.5).", ""},

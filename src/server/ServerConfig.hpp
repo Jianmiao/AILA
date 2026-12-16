@@ -61,7 +61,7 @@ struct RestartRequiredConfig {
     uint32_t decodeBatchSize = 1;
     bool reuseSessions = true;
     std::string mtp = "auto";
-    uint32_t mtpMaxContext = 262144;
+    uint32_t mtpMaxContext = 1048576;
     bool warmup = true;
     uint64_t memorySampleMs = 0;
     uint64_t maxDeviceBytes = 0;

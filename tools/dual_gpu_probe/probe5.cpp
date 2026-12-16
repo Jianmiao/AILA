@@ -52,10 +52,10 @@ struct Case {
         auto A = aurex::TensorView::make_2d(a.p, M, K, aurex::DType::BF16);
         auto B = aurex::TensorView::make_2d(b.p, K, N, aurex::DType::BF16);
         auto C = aurex::TensorView::make_2d(c.p, M, N, aurex::DType::BF16);
-        aurex::gemm_bf16(*ctx, A, B, C, 1.0f, 0.0f);  // warm up / JIT
+        aurex::gemm_bf16(*ctx, A, B, C);  // warm up / JIT
         q.wait_and_throw();
         auto t0 = std::chrono::steady_clock::now();
-        for (int i = 0; i < iters; ++i) aurex::gemm_bf16(*ctx, A, B, C, 1.0f, 0.0f);
+        for (int i = 0; i < iters; ++i) aurex::gemm_bf16(*ctx, A, B, C);
         q.wait_and_throw();
         auto t1 = std::chrono::steady_clock::now();
         return std::chrono::duration<double, std::milli>(t1 - t0).count() / iters;

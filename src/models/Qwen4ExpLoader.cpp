@@ -759,7 +759,7 @@ bool Qwen4ExpBnb4Backend::load(
         size_t mtp_reserve = 0;
         if (mtp_enabled) {
             const int mtp_cap = std::clamp(
-                aila::env::read_int("AILA_Q4E_MTP_MAX_CONTEXT", 262144),
+                aila::env::read_int("AILA_Q4E_MTP_MAX_CONTEXT", 1048576),
                 2,
                 std::max(2, max_seq_len_));
             const int mtp_hidden_rows_cap = std::min(mtp_cap, 512);

@@ -102,6 +102,7 @@ Run: `pwsh -File lsmb.ps1 -tag demo -ctx 524288 -repeat 21300 -maxNew 1` (starts
 - **OS**: Windows 10 22H2+ / Windows 11 x64.
 - **Driver**: Recent [Intel Arc Graphics Driver](https://www.intel.com/content/www/us/en/products/docs/discrete-gpus/arc/software/drivers.html) with Level Zero support.
 - **Runtime DLLs**: All required oneAPI 2026.2, SYCL, oneDNN, TBB, and MSVC CRT DLLs are bundled inside `Aila-vX.Y.Z-win64.zip`.
+- **Aurex kernel patch (DualArc long-context decode)**: apply `patches/aurex-qsa-kv-stream.patch` to the sibling `../Aurex` checkout before building to get the parallel QSA block selector and KV-stream miss copy optimizations used by `exp/layer-split`.
 
 ---
 
@@ -180,7 +181,7 @@ Open `http://127.0.0.1:8080/` for the built-in **Chat**, **Monitor** (live telem
 
 Key CLI & Server flags (see `--help` and [docs/Environment_Variables.md](docs/Environment_Variables.md) for the full reference):
 - `--kv-type auto|bf16|int8` — Auto selects INT8 KV + streaming above 64K on `Qwen4Exp`.
-- `--mtp` / `--no-mtp`, `--mtp-max-context N` (default `262144`) — Speculative MTP draft/verify decoding.
+- `--mtp` / `--no-mtp`, `--mtp-max-context N` (default `1048576`) — Speculative MTP draft/verify decoding.
 - `--dflash2-model <path>`, `--dflash2-quant nf4|bf16|q1|q2|q3` (default `nf4`), `--dflash2-gpu-codebooks` — Opt-in DFlash 2 block-parallel drafter (text-only greedy; sampling/vision transparently fall back to single-token decode; strictly disables built-in MTP to free `545 MB` VRAM).
 - `--ple-host-ram` / `--no-ple-host-ram` — Offloads the 128 PLE N-gram shards (~11.9 GiB on 35B) into anonymous host RAM (requires `>= 4 GiB` free physical RAM headroom) and unmaps the PLE SafeTensors files.
 - `--cpu-threads N` (`1..18`, default `clamp(cores/2, 1, 8)`) — Bounds `CpuTilePool` threads for cold MoE experts.

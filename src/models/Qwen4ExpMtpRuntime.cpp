@@ -210,7 +210,7 @@ int Qwen4ExpMtpRuntime::EffectiveCapacity(int maxSequenceLength) {
     // Streamed draft KV + tail-only indexer_k keeps full-262K draft VRAM below
     // 33 MB (INT8) / 49 MB (BF16), so MTP can cover the full context window by
     // default without dropping off at 32K.
-    static const int requested = aila::env::read_int("AILA_Q4E_MTP_MAX_CONTEXT", 262144);
+    static const int requested = aila::env::read_int("AILA_Q4E_MTP_MAX_CONTEXT", 1048576);
     return std::clamp(requested, 2, std::max(2, maxSequenceLength));
 }
 std::unique_ptr<Qwen4ExpMtpRuntime::State> Qwen4ExpMtpRuntime::CreateState() {

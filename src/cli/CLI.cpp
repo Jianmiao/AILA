@@ -272,7 +272,7 @@ Options:
   --kv-type <type>         KV cache type: auto (default), bf16, or int8
   --kv-quant               Enable KV cache quantization (FP8, E4M3)
   --mtp / --no-mtp         Enable or disable speculative MTP draft decoding (Qwen4Exp)
-  --mtp-max-context <N>    Maximum context tracked by MTP (default: 262144)
+  --mtp-max-context <N>    Maximum context tracked by MTP (default: 1048576; clamped to session context)
   --cpu-threads <N>        Qwen4Exp CPU cold-expert thread limit, 1..18 (default: clamp(cores/2, 1, 8))
   --ple-host-ram           Offload Qwen4Exp PLE N-gram lookup table into host RAM (0 SSD faults)
   --no-ple-host-ram        Keep Qwen4Exp PLE N-gram lookup table file-backed via mmap (default)
