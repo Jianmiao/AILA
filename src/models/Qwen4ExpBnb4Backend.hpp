@@ -906,6 +906,10 @@ private:
     int ls_mb_next_slot_ = 0;
     int ls_mb_inflight_[aila::LsMailbox::kSlots] = {0, 0};
     int ls_mb_last_slot_ = -1;
+    // Pinned bounce buffer for the mailbox copies: copying straight to/from the
+    // pageable shared section costs a driver staging allocation on every token.
+    void* ls_mb_stage_host_ = nullptr;
+    size_t ls_mb_stage_host_bytes_ = 0;
     std::vector<LsPeerTask> peer_queue_;
     bool peer_stop_ = false;
     bool peer_busy_ = false;
@@ -925,9 +929,11 @@ private:
     void (*resident_probe_)(void*,Qwen4ExpBnb4Backend&,int) = nullptr;
     sycl::event RunResidentDecode(Context& ctx, int layer, bool fuse_shared, int count,
                                   bool verify_rows = false);
-    bool BuildL0DecodePlan(Context& ctx, Session& session, int rows = 1, bool sparse_phase = false);
+    bool BuildL0DecodePlan(Context& ctx, Session& session, int rows = 1, bool sparse_phase = false,
+                           int layer_begin = 0, int layer_end = -1);
     bool TryForwardL0Decode(Context& ctx, Session& session, const int* tokenIdsDevice,
-                            const ForwardOptions& options, int count = 1);
+                            const ForwardOptions& options, int count = 1,
+                            int layer_begin = 0, int layer_end = -1);
 
     std::array<std::unique_ptr<Qwen4ExpL0DecodePlan>, 4> l0_decode_plans_;
     bool last_forward_was_l0_ = false;

@@ -2475,8 +2475,32 @@ bool Qwen4ExpBnb4Backend::ls_mb_post_block(
     // The primary queue is drained by the caller before this point, so the D2H is
     // the only work here and it has to finish before the peer is told to read.
     const auto t_d2h0 = std::chrono::steady_clock::now();
-    ctx.memcpy_d2h(ls_mailbox_->slot_host(slot), dev_src, bytes);
-    ctx.queue().wait_and_throw();
+    if (ls_mb_stage_host_ != nullptr && ls_mb_stage_host_bytes_ < bytes) {
+        try {
+            ctx.queue().wait_and_throw();
+            sycl::free(ls_mb_stage_host_, ctx.queue());
+        } catch (...) {
+        }
+        ls_mb_stage_host_ = nullptr;
+        ls_mb_stage_host_bytes_ = 0;
+    }
+    if (ls_mb_stage_host_ == nullptr) {
+        try {
+            ls_mb_stage_host_ = sycl::malloc_host(bytes, ctx.queue());
+            ls_mb_stage_host_bytes_ = bytes;
+        } catch (...) {
+            ls_mb_stage_host_ = nullptr;
+            ls_mb_stage_host_bytes_ = 0;
+        }
+    }
+    if (ls_mb_stage_host_ != nullptr && ls_mb_stage_host_bytes_ >= bytes) {
+        ctx.memcpy_d2h(ls_mb_stage_host_, dev_src, bytes);
+        ctx.queue().wait_and_throw();
+        std::memcpy(ls_mailbox_->slot_host(slot), ls_mb_stage_host_, bytes);
+    } else {
+        ctx.memcpy_d2h(ls_mailbox_->slot_host(slot), dev_src, bytes);
+        ctx.queue().wait_and_throw();
+    }
     if (!ls_mailbox_->post(slot, bytes, count, pos, reply ? 1 : 0)) return false;
     if (aila::env::read_flag("AILA_Q4E_LS_MB_TIMING", false)) {
         FILE* f = std::fopen("C:\\Aila\\tmp\\lsmb_primary_timing.txt", "a");
@@ -2516,7 +2540,9 @@ bool Qwen4ExpBnb4Backend::ls_mb_collect_block(Context& ctx, void* dev_dst, int c
         return false;
     }
     const size_t bytes = size_t(count) * size_t(4) * size_t(hidden_size_) * sizeof(bf16);
-    ctx.memcpy_h2d(dev_dst, ls_mailbox_->slot_host(slot), bytes);
+    const bool bounce = ls_mb_stage_host_ != nullptr && ls_mb_stage_host_bytes_ >= bytes;
+    if (bounce) std::memcpy(ls_mb_stage_host_, ls_mailbox_->slot_host(slot), bytes);
+    ctx.memcpy_h2d(dev_dst, bounce ? ls_mb_stage_host_ : ls_mailbox_->slot_host(slot), bytes);
     ctx.queue().wait_and_throw();
     if (aila::env::read_flag("AILA_Q4E_LS_MB_TIMING", false)) {
         FILE* f = std::fopen("C:\\Aila\\tmp\\lsmb_primary_timing.txt", "a");
@@ -2583,26 +2609,52 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
             ctx.queue().wait_and_throw();
             const auto t_h2d = mb_now();
             h2d_ms = mb_ms(t_kv, t_h2d);
-            ForwardOptions opts{};
-            opts.ls_phase = 2;
-            opts.ls_pos = pos;
-            opts.layer_begin = layer_split_at_;
-            opts.layer_end = cfg_.num_hidden_layers;
-            opts.need_logits = false;
-            opts.prefill_remaining = reply ? 0 : 1;
-            opts.capture_snapshot = false;
-            opts.checkpoint_after = 0;
-            opts.snapshot_policy = SnapshotPolicy::None;
-            opts.next_prefill_tokens = nullptr;
-            opts.next_prefill_count = 0;
-            ForwardImpl(ctx, session, nullptr, count, false, opts);
+            bool l0_done = false;
+            if (count == 1 && layer_split_at_ > 0) {
+                ForwardOptions l0opts{};
+                l0opts.need_logits = true;
+                l0opts.prefill_remaining = -1;
+                l0opts.decode_verification = false;
+                l0opts.capture_snapshot = false;
+                l0opts.checkpoint_after = 0;
+                l0opts.snapshot_policy = SnapshotPolicy::None;
+                l0opts.layer_begin = layer_split_at_;
+                l0opts.layer_end = cfg_.num_hidden_layers;
+                session.currentLength_ = pos;
+                last_l0_argmax_rows_ = 0;
+                if (TryForwardL0Decode(ctx, session, nullptr, l0opts, count,
+                                       layer_split_at_, cfg_.num_hidden_layers)) {
+                    l0_done = true;
+                }
+            }
+            if (!l0_done) {
+                ForwardOptions opts{};
+                opts.ls_phase = 2;
+                opts.ls_pos = pos;
+                opts.layer_begin = layer_split_at_;
+                opts.layer_end = cfg_.num_hidden_layers;
+                opts.need_logits = false;
+                opts.prefill_remaining = reply ? 0 : 1;
+                opts.capture_snapshot = false;
+                opts.checkpoint_after = 0;
+                opts.snapshot_policy = SnapshotPolicy::None;
+                opts.next_prefill_tokens = nullptr;
+                opts.next_prefill_count = 0;
+                ForwardImpl(ctx, session, nullptr, count, false, opts);
+            }
             session.currentLength_ = pos + count;
             const auto t_fwd = mb_now();
             fwd_ms = mb_ms(t_h2d, t_fwd);
             if (reply) {
                 ctx.synchronize();
-                ctx.memcpy_d2h(ls_mailbox_->slot_host(slot), bufs_[1].hidden4.data(), bytes);
-                ctx.queue().wait_and_throw();
+                if (mb_pinned != nullptr && bytes <= mb_pinned_bytes) {
+                    ctx.memcpy_d2h(mb_pinned, bufs_[1].hidden4.data(), bytes);
+                    ctx.queue().wait_and_throw();
+                    std::memcpy(ls_mailbox_->slot_host(slot), mb_pinned, bytes);
+                } else {
+                    ctx.memcpy_d2h(ls_mailbox_->slot_host(slot), bufs_[1].hidden4.data(), bytes);
+                    ctx.queue().wait_and_throw();
+                }
             }
             d2h_ms = mb_ms(t_fwd, mb_now());
         } catch (const std::exception& e) {
@@ -2670,6 +2722,28 @@ void Qwen4ExpBnb4Backend::forward_primary_half(
 #ifdef _WIN32
     if (layer_split_at_ > 0) ls_peer_veh_install();
 #endif
+    // Cross-process layer split: single-token decode runs the primary shard's layers
+    // through the native L0 decode graph (one monolithic submit), then publishes
+    // hidden4 to the mailbox exactly like the generic ls_phase==1 path would.
+    if (ls_mailbox_ && !ls_peer_role_ && layer_split_at_ > 0 && count == 1) {
+        ForwardOptions l0opts = base;
+        l0opts.need_logits = true;
+        l0opts.prefill_remaining = -1;
+        l0opts.decode_verification = false;
+        l0opts.checkpoint_after = 0;
+        l0opts.capture_snapshot = false;
+        l0opts.snapshot_policy = SnapshotPolicy::None;
+        const int l0_pos = session.currentLength_;
+        ValidateSession(session);
+        ValidateGdnHeadPath(session, count);
+        last_l0_argmax_rows_ = 0;
+        if (TryForwardL0Decode(ctx, session, token_ids_device, l0opts, count, 0, layer_split_at_)) {
+            if (!ls_mb_post_block(ctx, bufs_[0].hidden4.data(), count, l0_pos, mailbox_reply)) {
+                throw std::runtime_error("layer-split mailbox post failed (L0 shard)");
+            }
+            return;
+        }
+    }
     try {
         ForwardImpl(ctx, session, token_ids_device, count, false, opts);
     } catch (const std::exception& e) {

@@ -19,6 +19,14 @@ struct Qwen4ExpL0DecodePlan {
     uint64_t topology_gen = 0;
     int session_capacity = 0;
     int rows = 1;
+    // Layer-split shard support: this plan covers layers [layer_begin, layer_end).
+    // has_embed => layer_begin == 0 (fused embedding gather), has_head => layer_end ==
+    // num_hidden_layers (mixer + LM head); otherwise the plan ends with an explicit
+    // HC residual fold so hidden4 carries the activation across shards.
+    int layer_begin = 0;
+    int layer_end = 0;
+    bool has_embed = true;
+    bool has_head = true;
     int num_full_layers = 0;
     int num_resident_slots = 0;
     int sdpa_split = 64;
