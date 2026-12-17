@@ -406,7 +406,9 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
         plan->page_table_ptr0 = any_kv_stream ? c0.kv_stream_map.page_table.data() : nullptr;
     }
 
-    plan->events = std::make_unique<aurex::EventPool>(actx, Qwen4ExpL0DecodePlan::kTotalEvents, true, false);
+    const bool ts_events = aila::env::read_flag("AILA_Q4E_TS_EVENTS", false);
+    plan->events = std::make_unique<aurex::EventPool>(
+        actx, Qwen4ExpL0DecodePlan::kTotalEvents, true, ts_events);
 
     const size_t ctrl_bytes = static_cast<size_t>(rows) * sizeof(aurex::GraphControl);
     const size_t conv_bytes = static_cast<size_t>(rows) * 48u * sizeof(int);
@@ -677,7 +679,7 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
             nested_meta.dn_nested_quant_map_dev,
             buf().moe_h.data_as<bf16>(), down_base,
             rows, top_k, intermediate, hidden_size_);
-        l0_barrier(cl);
+        l0_barrier(cl, ts_events ? plan->ev_layer_end(L) : nullptr);
     };
 
     ze_command_list_handle_t full_cl = nullptr;
@@ -979,7 +981,7 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
             }
             append_bnb4_gemv_l0(actx, cl, layer.o_proj, buf().attn_out.data(), buf().y.data(), rows);
         }
-        l0_barrier(cl);
+        l0_barrier(cl, ts_events ? plan->ev_attn(L) : nullptr);
         record_post_attn(cl, L);
 
         if (plan->monolithic_enabled) {
@@ -1152,6 +1154,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     static const bool s_stages = aila::env::read_flag("AILA_PROFILE_Q4E_STAGES", false);
     static const bool s_decode_stage_events = aila::env::read_flag("AILA_Q4E_DECODE_STAGE_EVENTS", false);
     static const bool s_work_summary = aila::env::read_flag("AILA_Q4E_WORK_SUMMARY", false);
+    static const bool s_ts_events = aila::env::read_flag("AILA_Q4E_TS_EVENTS", false);
     static const bool s_fuse_shared = aila::env::read_flag("AILA_Q4E_MOE_SHARED_FUSED", true);
     static const bool s_decode_pending_mlp = aila::env::read_flag("AILA_Q4E_DECODE_PENDING_MLP_RESIDUAL", true);
     static const bool s_moe_front_fused = aila::env::read_flag("AILA_Q4E_MOE_FRONT_FUSED", true);
@@ -1453,6 +1456,13 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
 
     for (int L = l_begin; L < l_end; ++L) {
         plan.events->reset(Qwen4ExpL0DecodePlan::kEvRouteBase + static_cast<uint32_t>(L));
+        if (s_ts_events) {
+            const int n = L % 20;
+            if (n >= 1 && n <= 4) {
+                plan.events->reset(Qwen4ExpL0DecodePlan::kEvDbgAttnBase + static_cast<uint32_t>(n - 1));
+                plan.events->reset(Qwen4ExpL0DecodePlan::kEvDbgEndBase + static_cast<uint32_t>(n - 1));
+            }
+        }
         if (plan.monolithic_enabled) {
             plan.events->reset(Qwen4ExpL0DecodePlan::kEvCpuDoneBase + static_cast<uint32_t>(L));
         }
@@ -1857,6 +1867,53 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
 
     l0_check(zeEventHostSynchronize(plan.ev_head_done(), UINT64_MAX), "sync ev_head_done");
     mono_guard.active = false;
+    if (s_ts_events && count == 2) {
+        ze_device_properties_t dp{ZE_STRUCTURE_TYPE_DEVICE_PROPERTIES, nullptr};
+        (void)zeDeviceGetProperties(ctx.aurex().ze_device(), &dp);
+        double res = static_cast<double>(dp.timerResolution);
+        if (res <= 0.0) res = 1.0;
+        const int valid_bits = static_cast<int>(dp.kernelTimestampValidBits);
+        const uint64_t mask = (valid_bits > 0 && valid_bits < 64)
+            ? ((uint64_t(1) << valid_bits) - 1u) : ~uint64_t(0);
+        const uint64_t period = (valid_bits > 0 && valid_bits < 64) ? (uint64_t(1) << valid_bits) : 0u;
+        uint64_t prev = 0;
+        bool have_prev = false;
+        auto next_delta_us = [&](ze_event_handle_t ev, double* out_us) {
+            ze_kernel_timestamp_result_t ts{};
+            ze_result_t qr = zeEventQueryKernelTimestamp(ev, &ts);
+            if (qr != ZE_RESULT_SUCCESS) {
+                *out_us = -static_cast<double>(static_cast<int>(qr));
+                return;
+            }
+            uint64_t tv = ts.global.kernelEnd & mask;
+            if (!have_prev) {
+                prev = tv;
+                have_prev = true;
+                *out_us = 0.0;
+                return;
+            }
+            uint64_t dt = (tv >= prev) ? (tv - prev) : (tv + (period ? period : 0u) - prev);
+            prev = tv;
+            *out_us = static_cast<double>(dt) * res * 1e-3;
+        };
+        char abuf[512], rbuf[512], ebuf[512], lbuf[128];
+        int ao = 0, ro = 0, eo = 0, lo = 0;
+        const int baseL = (l_begin >= 20) ? 20 : 0;
+        for (int n = 1; n <= 4; ++n) {
+            const int L = baseL + n;
+            double a = 0.0, r = 0.0, e = 0.0;
+            next_delta_us(plan.ev_attn(L), &a);
+            next_delta_us(plan.ev_route(L), &r);
+            next_delta_us(plan.ev_layer_end(L), &e);
+            lo += std::snprintf(lbuf + lo, sizeof(lbuf) - static_cast<size_t>(lo), " L%d", L);
+            ao += std::snprintf(abuf + ao, sizeof(abuf) - static_cast<size_t>(ao), " %.0f", a);
+            ro += std::snprintf(rbuf + ro, sizeof(rbuf) - static_cast<size_t>(ro), " %.0f", r);
+            eo += std::snprintf(ebuf + eo, sizeof(ebuf) - static_cast<size_t>(eo), " %.0f", e);
+        }
+        AILA_LOG_INFO("[Q4E TsSeg] layers=%s bits=%d A(prevEnd->attn):%s", lbuf, valid_bits, abuf);
+        AILA_LOG_INFO("[Q4E TsSeg] layers=%s R(attn->route):%s", lbuf, rbuf);
+        AILA_LOG_INFO("[Q4E TsSeg] layers=%s E(route->end):%s", lbuf, ebuf);
+    }
     if (plan.head_argmax_enabled && plan.h_argmax_out != nullptr) {
         for (int r = 0; r < count; ++r) {
             last_l0_argmax_[static_cast<size_t>(r)] = plan.h_argmax_out[r];

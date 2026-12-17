@@ -124,12 +124,24 @@ struct Qwen4ExpL0DecodePlan {
     static constexpr uint32_t kEvL0Done = 48;
     static constexpr uint32_t kEvHeadDone = 49;
     static constexpr uint32_t kEvCpuDoneBase = 56;
+    static constexpr uint32_t kEvDbgAttnBase = 104;
+    static constexpr uint32_t kEvDbgEndBase = 108;
     static constexpr uint32_t kTotalEvents = 112;
 
     std::unique_ptr<aurex::EventPool> events;
 
     ze_event_handle_t ev_route(int L) const { return events->event(kEvRouteBase + static_cast<uint32_t>(L)); }
     ze_event_handle_t ev_cpu_done(int L) const { return events->event(kEvCpuDoneBase + static_cast<uint32_t>(L)); }
+    ze_event_handle_t ev_attn(int L) const {
+        const int n = L % 20;
+        if (n < 1 || n > 4) return nullptr;
+        return events->event(kEvDbgAttnBase + static_cast<uint32_t>(n - 1));
+    }
+    ze_event_handle_t ev_layer_end(int L) const {
+        const int n = L % 20;
+        if (n < 1 || n > 4) return nullptr;
+        return events->event(kEvDbgEndBase + static_cast<uint32_t>(n - 1));
+    }
     ze_event_handle_t ev_l0_done() const { return events->event(kEvL0Done); }
     ze_event_handle_t ev_head_done() const { return events->event(kEvHeadDone); }
 

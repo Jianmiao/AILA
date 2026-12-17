@@ -585,6 +585,9 @@ public:
                                    const ForwardOptions& base);
     // Ask the peer process to roll its recurrent/conv state back to start+emitted.
     bool ls_mailbox_peer_rollback(Context& ctx, int start_pos, int emitted);
+    // Split rollback into post + wait so the primary rollback can overlap peer rollback.
+    bool ls_mailbox_peer_rollback_begin(int start_pos, int emitted);
+    bool ls_mailbox_peer_rollback_commit(Context& ctx, int emitted);
     // Primary layer boundary for rollback limitation (-1 when not split).
     int ls_mailbox_primary_layer_end() const;
     // Peer-side rollback storage/checkpoint helpers (used by serve loop).

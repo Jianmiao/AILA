@@ -2962,7 +2962,7 @@ bool Qwen4ExpBnb4Backend::ls_mailbox_forward_verify(
     return true;
 }
 
-bool Qwen4ExpBnb4Backend::ls_mailbox_peer_rollback(Context& ctx, int start_pos, int emitted) {
+bool Qwen4ExpBnb4Backend::ls_mailbox_peer_rollback_begin(int start_pos, int emitted) {
     if (!ls_mailbox_ || ls_peer_role_ || layer_split_at_ <= 0) return false;
     if (emitted < 1 || emitted > 3) return false;
     const int slot = ls_mb_next_slot_;
@@ -2976,9 +2976,22 @@ bool Qwen4ExpBnb4Backend::ls_mailbox_peer_rollback(Context& ctx, int start_pos, 
     ls_mb_inflight_[slot] = 1;
     ls_mb_last_slot_ = slot;
     ls_mb_next_slot_ = (slot + 1) % aila::LsMailbox::kSlots;
+    return true;
+}
+
+bool Qwen4ExpBnb4Backend::ls_mailbox_peer_rollback_commit(Context& ctx, int emitted) {
+    if (!ls_mailbox_ || ls_peer_role_ || layer_split_at_ <= 0) return false;
+    (void)ctx;
     int argmax = -1;
     int argmax_nonfinite = 0;
     return ls_mb_collect_block(ctx, nullptr, emitted, &argmax, &argmax_nonfinite);
+}
+
+bool Qwen4ExpBnb4Backend::ls_mailbox_peer_rollback(Context& ctx, int start_pos, int emitted) {
+    if (!ls_mailbox_ || ls_peer_role_ || layer_split_at_ <= 0) return false;
+    if (emitted < 1 || emitted > 3) return false;
+    if (!ls_mailbox_peer_rollback_begin(start_pos, emitted)) return false;
+    return ls_mailbox_peer_rollback_commit(ctx, emitted);
 }
 
 int Qwen4ExpBnb4Backend::ls_mailbox_primary_layer_end() const {

@@ -880,6 +880,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
     const aila::inference::DecodeWindowSelector& acceptFirst, int maxWidth,
     const aila::inference::SamplingInput* sampling) {
     static const bool s_work_summary = aila::env::read_flag("AILA_Q4E_WORK_SUMMARY", false);
+    static const bool s_mtp_agg = aila::env::read_flag("AILA_Q4E_MTP_AGG", false);
     const auto read_margin_threshold = [](const char* name) {
         const std::string raw = aila::env::read_string(name, "");
         return raw.empty() ? -1.0f : std::strtof(raw.c_str(), nullptr);
@@ -893,7 +894,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
         ops::can_use_device_sampling(target.vocab_size(), sampling->config);
     const bool apply_margin_gates = target.cold_epoch_enabled_ && !do_sample;
     using Clock = std::chrono::steady_clock;
-    const auto t0 = s_work_summary ? Clock::now() : Clock::time_point{};
+    const auto t0 = (s_work_summary || s_mtp_agg) ? Clock::now() : Clock::time_point{};
     const int start = s.CurrentLength();
     const int reqWidth = maxWidth > 0 ? maxWidth : configuredWidth;
     int width = std::clamp(reqWidth, 2, std::min(4, capacity - start));
@@ -1012,7 +1013,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
         captureHook.used_l0_copy = Capture(s, /*syclAlreadyIdle=*/false);
     }
     WaitPendingL0Capture();
-    const auto t_draft = s_work_summary ? Clock::now() : Clock::time_point{};
+    const auto t_draft = (s_work_summary || s_mtp_agg) ? Clock::now() : Clock::time_point{};
     struct DeferSwapGuard {
         Qwen4ExpBnb4Backend& backend;
         Context& ctx;
@@ -1042,7 +1043,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
             target.ForwardImpl(ctx, s, ids.data_as<int>(), width, false, options);
         }
     }
-    const auto t_verify = s_work_summary ? Clock::now() : Clock::time_point{};
+    const auto t_verify = (s_work_summary || s_mtp_agg) ? Clock::now() : Clock::time_point{};
     std::array<int, 4> finalTokens{};
     int emitted = 1;
     bool kvOnlyPreSubmitted = false;
@@ -1208,10 +1209,12 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
         state.draft->cache.num_compressed_blocks = savedDraftBlocksAfterStep1;
     }
     if (emitted < width) {
+        bool peerRollbackPending = false;
         if (splitVerifyUsed) {
-            if (!target.ls_mailbox_peer_rollback(ctx, start, emitted)) {
+            if (!target.ls_mailbox_peer_rollback_begin(start, emitted)) {
                 throw std::runtime_error("layer-split peer rollback failed");
             }
+            peerRollbackPending = true;
         }
         static const bool verifyOrder = aila::env::read_flag("AILA_Q4E_VERIFY_GDN_ORDER", false);
         const bool l0RollbackOk = !verifyOrder && TrySubmitL0Rollback(s, emitted);
@@ -1303,6 +1306,10 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
                                sizeof(s.ple_state_.conv_head));
             }
         }
+        if (peerRollbackPending &&
+            !target.ls_mailbox_peer_rollback_commit(ctx, emitted)) {
+            throw std::runtime_error("layer-split peer rollback failed");
+        }
         std::array<int64_t, 64> ngrams{}; std::array<int, 2> prev{};
         target.ple_.compute_ngram_ids_pure(s.ple_state_, proposal.data(), emitted, ngrams.data(), prev);
         s.ple_state_.prev_tokens = prev; s.currentLength_ = start + emitted; s.consecutive_no_miss_layers_ = 0;
@@ -1351,22 +1358,39 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
                 .get_info<sycl::info::event::command_execution_status>();
         } catch (...) {}
     }
-    if (s_work_summary) {
+    if (s_work_summary || s_mtp_agg) {
         const auto t_end = Clock::now();
         auto ms = [](Clock::time_point a, Clock::time_point b) {
             return std::chrono::duration<double, std::milli>(b - a).count();
         };
-        AILA_LOG_INFO("[Q4E MtpWindow] pos=%d count=%d emitted=%d accepted=%d window_ms=%.3f draft_ms=%.3f verify_ms=%.3f tail_ms=%.3f m1=%.2f m2=%.2f m3=%.2f",
-            start, width, emitted, emitted - 1,
-            ms(t0, t_end), ms(t0, t_draft), ms(t_draft, t_verify), ms(t_verify, t_end),
-            margin1, margin2, margin3);
-        unsigned long long kv_miss = 0, kv_look = 0, kv_calls = 0;
-        for (const auto& lc : s.layerCaches_) {
-            if (!lc.kv_stream_map.valid()) continue;
-            const auto kc = ops::qsa_kv_stream_counters(ctx, lc.kv_stream_map);
-            kv_miss += kc.misses; kv_look += kc.lookups; kv_calls += kc.calls;
+        const double win_ms = ms(t0, t_end);
+        const double draft_ms = ms(t0, t_draft);
+        const double ver_ms = ms(t_draft, t_verify);
+        const double tail_ms = ms(t_verify, t_end);
+        if (s_mtp_agg && win_ms < 1000.0) {
+            struct Agg { int n = 0; int em = 0; double w = 0, d = 0, v = 0, t = 0; };
+            static Agg agg;
+            agg.n++; agg.em += emitted; agg.w += win_ms; agg.d += draft_ms; agg.v += ver_ms; agg.t += tail_ms;
+            if (agg.n >= 16) {
+                const double inv = 1.0 / agg.n;
+                AILA_LOG_INFO("[Q4E MtpAgg] n=%d avg_emit=%.3f window=%.2f draft=%.2f verify=%.2f tail=%.2f",
+                              agg.n, double(agg.em) * inv, agg.w * inv, agg.d * inv, agg.v * inv, agg.t * inv);
+                agg = Agg{};
+            }
         }
-        AILA_LOG_INFO("[Q4E KVStream] pos=%d misses=%llu lookups=%llu calls=%llu", start, kv_miss, kv_look, kv_calls);
+        if (s_work_summary) {
+            AILA_LOG_INFO("[Q4E MtpWindow] pos=%d count=%d emitted=%d accepted=%d window_ms=%.3f draft_ms=%.3f verify_ms=%.3f tail_ms=%.3f m1=%.2f m2=%.2f m3=%.2f",
+                start, width, emitted, emitted - 1,
+                win_ms, draft_ms, ver_ms, tail_ms,
+                margin1, margin2, margin3);
+            unsigned long long kv_miss = 0, kv_look = 0, kv_calls = 0;
+            for (const auto& lc : s.layerCaches_) {
+                if (!lc.kv_stream_map.valid()) continue;
+                const auto kc = ops::qsa_kv_stream_counters(ctx, lc.kv_stream_map);
+                kv_miss += kc.misses; kv_look += kc.lookups; kv_calls += kc.calls;
+            }
+            AILA_LOG_INFO("[Q4E KVStream] pos=%d misses=%llu lookups=%llu calls=%llu", start, kv_miss, kv_look, kv_calls);
+        }
     }
     if (ctx.device_allocation_count() != allocations)
         throw std::runtime_error("MTP window unexpectedly allocated device memory");
@@ -1382,3 +1406,4 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
     }
     return res;
 }
+

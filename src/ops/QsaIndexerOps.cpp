@@ -1,4 +1,6 @@
 #include "ops/QsaIndexerOps.hpp"
+#include "core/AurexBridge.hpp"
+#include <aurex/ops_hc_moe.hpp>
 #include "utils/EnvUtils.hpp"
 #include <algorithm>
 #include <cmath>
@@ -2788,10 +2790,20 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
     // leader-row count exact so the score reduction actually materializes.
     const bool can_reuse_m = row_step == 1 && st.pd && st.n == n && st.m >= leader_count &&
         static_cast<size_t>(st.m) * static_cast<size_t>(n) <= scores_capacity;
+    static const bool s_relu = aila::env::read_flag("AILA_QSA_SCORES_RELU", true);
     static const bool s_qsum = aila::env::read_flag("AILA_QSA_SCORES_QSUM", true);
     static const bool s_skip_post = aila::env::read_flag("AILA_QSA_SCORES_SKIP_POST", true);
-    const int k_eff = s_qsum ? kHeadDim : kQStride;
+    const int k_eff = (s_relu || s_qsum) ? kHeadDim : kQStride;
     const int m = can_reuse_m ? st.m : leader_count;
+    // ReLU-per-head path needs four head-major Q tiles plus a temporary GEMM
+    // output. The stepped scoring layout leaves the second half of the score
+    // buffer free, so reuse it instead of allocating a second m*n buffer.
+    float* c_tmp = nullptr;
+    if (s_relu) {
+        const size_t need_elems = static_cast<size_t>(m) * static_cast<size_t>(n);
+        if (scores_capacity < need_elems * 2u) return false;
+        c_tmp = scores_ptr + need_elems;
+    }
 
     if (!st.pd || st.n != n || st.m != m) {
         try {
@@ -2816,7 +2828,7 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
     // Replicated weights are keyed by (source pointer, block count). All query
     // tiles of one layer/chunk share both, so build once per layer/chunk rather
     // than rebuilding the n x 512 copy for every tile.
-    if (!s_qsum) {
+    if (!s_qsum && !s_relu) {
         const size_t need = static_cast<size_t>(n) * kQStride;
         if (st.b4_capacity < need) {
             if (st.b4 != nullptr) sycl::free(st.b4, ctx.queue().get_context());
@@ -2849,10 +2861,10 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
     }
 
     const bf16* a_base = q_ptr;
-    const bf16* b_base = s_qsum ? ck_ptr : st.b4;
-    const bool need_scratch = s_qsum || (m != query_count) || row_step > 1;
+    const bf16* b_base = (s_qsum || s_relu) ? ck_ptr : st.b4;
+    const bool need_scratch = s_relu || s_qsum || (m != query_count) || row_step > 1;
     if (need_scratch) {
-        const size_t need = static_cast<size_t>(m) * static_cast<size_t>(k_eff);
+        const size_t need = static_cast<size_t>(m) * static_cast<size_t>(s_relu ? kQStride : k_eff);
         if (st.a_capacity < need) {
             if (st.a_scratch != nullptr) sycl::free(st.a_scratch, ctx.queue().get_context());
             st.a_scratch = sycl::malloc_device<bf16>(need, ctx.queue());
@@ -2862,7 +2874,27 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
                 return false;
             }
         }
-        if (s_qsum) {
+        if (s_relu) {
+            // Head-major copy: A_h[row, d] = Q[row*row_step, h, d], so each of
+            // the four K=128 GEMMs gets a contiguous [m, 128] activation.
+            const bf16* src_rows = q_ptr;
+            bf16* dst_rows = st.a_scratch;
+            const size_t head_elems = static_cast<size_t>(m) * kHeadDim;
+            ctx.queue().submit([&](sycl::handler& cgh) {
+                cgh.parallel_for(sycl::range<1>(static_cast<size_t>(kHeads) * head_elems),
+                                 [=](sycl::id<1> idx) {
+                                     const int h = static_cast<int>(idx / head_elems);
+                                     const int rem = static_cast<int>(idx % head_elems);
+                                     const int row = rem / kHeadDim;
+                                     const int d = rem % kHeadDim;
+                                     const int src_row = row < leader_count ? row : leader_count - 1;
+                                     dst_rows[static_cast<size_t>(h) * head_elems +
+                                               static_cast<size_t>(rem)] =
+                                         src_rows[static_cast<size_t>(src_row * row_step) * kQStride +
+                                                  h * kHeadDim + d];
+                                 });
+            });
+        } else if (s_qsum) {
             // Sum the four indexer Q heads into one 128-wide vector so the GEMM
             // reads compressed_k directly (K=128, no 4x-replicated weight copy).
             const bf16* src_rows = q_ptr;
@@ -2900,33 +2932,72 @@ bool qsa_scores_dnnl_launch(Context& ctx, const bf16* q_ptr, const bf16* ck_ptr,
         a_base = st.a_scratch;
     }
 
-    auto a_mem = dnnl::sycl_interop::make_memory(
-        dnnl::memory::desc({m, k_eff}, dnnl::memory::data_type::bf16,
-                           dnnl::memory::format_tag::ab),
-        *st.engine, dnnl::sycl_interop::memory_kind::usm,
-        reinterpret_cast<void*>(const_cast<bf16*>(a_base)));
     auto b_mem = dnnl::sycl_interop::make_memory(
         dnnl::memory::desc({k_eff, n}, dnnl::memory::data_type::bf16,
                            dnnl::memory::format_tag::ba),
         *st.engine, dnnl::sycl_interop::memory_kind::usm,
         static_cast<void*>(const_cast<bf16*>(b_base)));
-    auto c_mem = dnnl::sycl_interop::make_memory(
-        dnnl::memory::desc({m, n}, dnnl::memory::data_type::f32,
-                           dnnl::memory::format_tag::ab),
-        *st.engine, dnnl::sycl_interop::memory_kind::usm,
-        static_cast<void*>(scores_ptr));
-
-    try {
-        st.prim->execute(*st.stream, {{DNNL_ARG_SRC, a_mem},
-                                      {DNNL_ARG_WEIGHTS, b_mem},
-                                      {DNNL_ARG_DST, c_mem}});
-    } catch (...) {
-        st.usable = false;
-        return false;
+    if (s_relu) {
+        const size_t head_elems = static_cast<size_t>(m) * kHeadDim;
+        auto c_tmp_mem = dnnl::sycl_interop::make_memory(
+            dnnl::memory::desc({m, n}, dnnl::memory::data_type::f32,
+                               dnnl::memory::format_tag::ab),
+            *st.engine, dnnl::sycl_interop::memory_kind::usm,
+            static_cast<void*>(c_tmp));
+        for (int h = 0; h < kHeads; ++h) {
+            bf16* a_h = st.a_scratch + static_cast<size_t>(h) * head_elems;
+            auto a_mem = dnnl::sycl_interop::make_memory(
+                dnnl::memory::desc({m, kHeadDim}, dnnl::memory::data_type::bf16,
+                                   dnnl::memory::format_tag::ab),
+                *st.engine, dnnl::sycl_interop::memory_kind::usm,
+                static_cast<void*>(a_h));
+            try {
+                st.prim->execute(*st.stream, {{DNNL_ARG_SRC, a_mem},
+                                              {DNNL_ARG_WEIGHTS, b_mem},
+                                              {DNNL_ARG_DST, c_tmp_mem}});
+            } catch (...) {
+                st.usable = false;
+                return false;
+            }
+            const int last_head = (h == kHeads - 1) ? 1 : 0;
+            const float* tmp = c_tmp;
+            float* dst = scores_ptr;
+            const int rows_emit = leader_count;
+            ctx.queue().submit([&](sycl::handler& cgh) {
+                cgh.parallel_for(sycl::range<1>(static_cast<size_t>(rows_emit) * n),
+                                 [=](sycl::id<1> idx) {
+                                     const float v = tmp[idx];
+                                     const float r = v > 0.0f ? v : 0.0f;
+                                     if (h == 0) dst[idx] = r;
+                                     else dst[idx] += r;
+                                     if (last_head) dst[idx] *= kScale;
+                                 });
+            });
+        }
+    } else {
+        auto a_mem = dnnl::sycl_interop::make_memory(
+            dnnl::memory::desc({m, k_eff}, dnnl::memory::data_type::bf16,
+                               dnnl::memory::format_tag::ab),
+            *st.engine, dnnl::sycl_interop::memory_kind::usm,
+            reinterpret_cast<void*>(const_cast<bf16*>(a_base)));
+        auto c_mem = dnnl::sycl_interop::make_memory(
+            dnnl::memory::desc({m, n}, dnnl::memory::data_type::f32,
+                               dnnl::memory::format_tag::ab),
+            *st.engine, dnnl::sycl_interop::memory_kind::usm,
+            static_cast<void*>(scores_ptr));
+        try {
+            st.prim->execute(*st.stream, {{DNNL_ARG_SRC, a_mem},
+                                          {DNNL_ARG_WEIGHTS, b_mem},
+                                          {DNNL_ARG_DST, c_mem}});
+        } catch (...) {
+            st.usable = false;
+            return false;
+        }
     }
     if (!st.logged) {
         st.logged = true;
-        std::fprintf(stderr, "[QSAScores] path=dnnl n=%d heads=%d\n", n, kHeads);
+        std::fprintf(stderr, "[QSAScores] path=%s n=%d heads=%d\n",
+                     s_relu ? "dnnl_relu" : "dnnl_qsum", n, kHeads);
         std::fflush(stderr);
     }
 
@@ -3139,6 +3210,16 @@ bool qsa_compute_block_scores_compressed_batched_stepped(
     int compress_ratio,
     int start_pos) {
     if (row_step <= 1) return false;
+    static const bool s_scores_esimd =
+        aila::env::read_flag("AILA_QSA_SCORES_ESIMD", false);
+    if (s_scores_esimd && compress_ratio == 4) {
+        const int leaders = (query_count + row_step - 1) / row_step;
+        aurex::qsa_score_prefill_relu_bf16(
+            ctx.aurex(), q.data_as<bf16>(), compressed_k.data_as<bf16>(),
+            scores_out.data_as<float>(), leaders, max_complete_blocks,
+            start_pos, row_step, compress_ratio);
+        return true;
+    }
     static const bool s_scores_dnnl = aila::env::read_flag("AILA_QSA_SCORES_DNNL", true);
     if (!s_scores_dnnl || compress_ratio != 4) return false;
 #if defined(AILA_HAVE_DNNL)

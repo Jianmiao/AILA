@@ -14,6 +14,8 @@ param(
   [switch]$mtp,
   [switch]$overlap,
   [switch]$mbtiming,
+  [switch]$tsEvents,
+  [switch]$mtpAgg,
   [int]$reserveMb = 0,
   [int]$mtpWidth = 0,
   [int]$reuseRows = 0,
@@ -30,6 +32,10 @@ param(
   [switch]$scoreGemm,
   [switch]$scoreQsum,
   [switch]$scoreSkipPost,
+  [switch]$noScoreRelu,
+  [switch]$noScoreDnnl,
+  [switch]$scoreMq,
+  [switch]$scoreEsimd,
   [switch]$sparseCompact,
   [switch]$prefillSg16,
   [switch]$ablateSdpa,
@@ -45,6 +51,8 @@ $env:AILA_Q4E_PROFILE_MOE = '0'
 if ($reserveMb -gt 0) { $env:AILA_Q4E_VRAM_RESERVE_MB = "$reserveMb" } else { Remove-Item Env:AILA_Q4E_VRAM_RESERVE_MB -ErrorAction SilentlyContinue }
 if ($mtpWidth -gt 0) { $env:AILA_Q4E_MTP_WIDTH = "$mtpWidth" } else { Remove-Item Env:AILA_Q4E_MTP_WIDTH -ErrorAction SilentlyContinue }
 if ($workSummary) { $env:AILA_Q4E_WORK_SUMMARY = '1' } else { Remove-Item Env:AILA_Q4E_WORK_SUMMARY -ErrorAction SilentlyContinue }
+if ($tsEvents) { $env:AILA_Q4E_TS_EVENTS = '1' } else { Remove-Item Env:AILA_Q4E_TS_EVENTS -ErrorAction SilentlyContinue }
+if ($mtpAgg) { $env:AILA_Q4E_MTP_AGG = '1' } else { Remove-Item Env:AILA_Q4E_MTP_AGG -ErrorAction SilentlyContinue }
 if ($reuseRows -gt 0) { $env:AILA_QSA_BATCH_REUSE_ROWS = "$reuseRows" } else { Remove-Item Env:AILA_QSA_BATCH_REUSE_ROWS -ErrorAction SilentlyContinue }
 if ($profileQsa) { $env:AILA_Q4E_PROFILE_QSA = '1' } else { Remove-Item Env:AILA_Q4E_PROFILE_QSA -ErrorAction SilentlyContinue }
 if ($profileStages) { $env:AILA_PROFILE_Q4E_DECODE = '1'; $env:AILA_PROFILE_Q4E_STAGES = '1' } else { Remove-Item Env:AILA_PROFILE_Q4E_DECODE -ErrorAction SilentlyContinue; Remove-Item Env:AILA_PROFILE_Q4E_STAGES -ErrorAction SilentlyContinue }
@@ -58,6 +66,10 @@ if ($ablateScoreOnly) { $env:AILA_QSA_ABLATE_SCORE_ONLY = '1' } else { Remove-It
 if ($scoreGemm) { $env:AILA_QSA_SCORE_GEMM = '1' } else { Remove-Item Env:AILA_QSA_SCORE_GEMM -ErrorAction SilentlyContinue }
 if ($scoreQsum) { $env:AILA_QSA_SCORES_QSUM = '1' } else { Remove-Item Env:AILA_QSA_SCORES_QSUM -ErrorAction SilentlyContinue }
 if ($scoreSkipPost) { $env:AILA_QSA_SCORES_SKIP_POST = '1' } else { Remove-Item Env:AILA_QSA_SCORES_SKIP_POST -ErrorAction SilentlyContinue }
+if ($noScoreRelu) { $env:AILA_QSA_SCORES_RELU = '0' } else { Remove-Item Env:AILA_QSA_SCORES_RELU -ErrorAction SilentlyContinue }
+if ($noScoreDnnl) { $env:AILA_QSA_SCORES_DNNL = '0' } else { Remove-Item Env:AILA_QSA_SCORES_DNNL -ErrorAction SilentlyContinue }
+if ($scoreMq) { $env:AILA_QSA_SCORES_MQ = '1' } else { Remove-Item Env:AILA_QSA_SCORES_MQ -ErrorAction SilentlyContinue }
+if ($scoreEsimd) { $env:AILA_QSA_SCORES_ESIMD = '1' } else { Remove-Item Env:AILA_QSA_SCORES_ESIMD -ErrorAction SilentlyContinue }
 if ($sparseCompact) { $env:AILA_QSA_SPARSE_COMPACT_STAGE = '1' } else { Remove-Item Env:AILA_QSA_SPARSE_COMPACT_STAGE -ErrorAction SilentlyContinue }
 if ($prefillSg16) { $env:AILA_QSA_PREFILL_SG16 = '1' } else { Remove-Item Env:AILA_QSA_PREFILL_SG16 -ErrorAction SilentlyContinue }
 if ($ablateSdpa) { $env:AILA_QSA_ABLATE_SDPA = '1' } else { Remove-Item Env:AILA_QSA_ABLATE_SDPA -ErrorAction SilentlyContinue }
