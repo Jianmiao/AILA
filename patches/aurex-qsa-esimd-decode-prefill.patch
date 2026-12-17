@@ -1,0 +1,264 @@
+From 181413f6b7625aa59be8c75c15a80c56a3e8f1a5 Mon Sep 17 00:00:00 2001
+From: local <local@localhost>
+Date: Thu, 17 Dec 2026 11:10:21 +0800
+Subject: [PATCH] Optimize ESIMD QSA prefill score and fused decode selector
+
+---
+ include/aurex/ops_hc_moe.hpp      |  12 +++
+ src/kernels/hc_moe_decode_ops.cpp | 153 ++++++++++++++++++++++++++----
+ 2 files changed, 147 insertions(+), 18 deletions(-)
+
+diff --git a/include/aurex/ops_hc_moe.hpp b/include/aurex/ops_hc_moe.hpp
+index d73cea9..da844be 100644
+--- a/include/aurex/ops_hc_moe.hpp
++++ b/include/aurex/ops_hc_moe.hpp
+@@ -310,6 +310,18 @@ void sdpa_prefill_qsa_d256_bf16(
+     int block_topk,
+     float scale);
+ 
++// ESIMD width-32 fused QSA exact ReLU-sum prefill block scoring.
++void qsa_score_prefill_relu_bf16(
++    Context& ctx,
++    const bf16* q,
++    const bf16* ck,
++    float* scores,
++    int leaders,
++    int n_blocks,
++    int start_pos,
++    int row_step,
++    int compress_ratio);
++
+ // XMX dpas<8,8> accelerated GDN chunk scan (keeps FP32 state S, FP32 Gram matrix & FP32 WY solve;
+ // uses BF16 operands with FP32 accumulation for K*S, Q*S, and K^T*D matmuls).
+ void gdn_chunk_scan_xmx_f32(
+diff --git a/src/kernels/hc_moe_decode_ops.cpp b/src/kernels/hc_moe_decode_ops.cpp
+index 8bed826..1fe2412 100644
+--- a/src/kernels/hc_moe_decode_ops.cpp
++++ b/src/kernels/hc_moe_decode_ops.cpp
+@@ -5231,15 +5231,15 @@ struct EsimdQsaSelectFusedKernel {
+             esimd_simd<int, 1> zoff(0);
+             esimd_simd<uint32_t, 1> oldv =
+                 esimd::atomic_update<esimd::atomic_op::add>(
+-                    st + 400, zoff, esimd_simd<uint32_t, 1>(1u));
++                    st + 900, zoff, esimd_simd<uint32_t, 1>(1u));
+             if (oldv[0] == target * static_cast<uint32_t>(nw) - 1u) {
+                 esimd::atomic_update<esimd::atomic_op::xchg>(
+-                    st + 401, zoff, esimd_simd<uint32_t, 1>(target));
++                    st + 901, zoff, esimd_simd<uint32_t, 1>(target));
+             } else {
+                 while (true) {
+                     esimd_simd<uint32_t, 1> gv =
+                         esimd::atomic_update<esimd::atomic_op::load>(
+-                            st + 401, zoff);
++                            st + 901, zoff);
+                     if (gv[0] >= target) break;
+                 }
+             }
+@@ -5272,7 +5272,7 @@ struct EsimdQsaSelectFusedKernel {
+         }
+         uint32_t* scratch = reinterpret_cast<uint32_t*>(active_blocks_out) +
+             static_cast<size_t>(1024) * static_cast<size_t>(block_topk + 4);
+-        uint32_t* st = scratch + static_cast<size_t>(row) * 512u;
++        uint32_t* st = scratch + static_cast<size_t>(row) * 1024u;
+         const uint32_t* sc = sc_base + static_cast<size_t>(row) * score_stride;
+         uint32_t* hist = st + 16 + wid * 16;
+ 
+@@ -5399,12 +5399,12 @@ struct EsimdQsaSelectFusedKernel {
+                     sum_gt += esimd::slm_scalar_load<int32_t>(static_cast<uint32_t>(t * 8));
+                     sum_eq += esimd::slm_scalar_load<int32_t>(static_cast<uint32_t>(t * 8 + 4));
+                 }
+-                st[272 + wid] = static_cast<uint32_t>(sum_gt);
+-                st[288 + wid] = static_cast<uint32_t>(sum_eq);
++                st[600 + wid] = static_cast<uint32_t>(sum_gt);
++                st[640 + wid] = static_cast<uint32_t>(sum_eq);
+             }
+         } else if (tid == 0) {
+-            st[272 + wid] = 0u;
+-            st[288 + wid] = 0u;
++            st[600 + wid] = 0u;
++            st[640 + wid] = 0u;
+         }
+         row_barrier(st, nw_per_row, 17u, tid);
+         if (wid == 0 && tid == 0) {
+@@ -5412,12 +5412,12 @@ struct EsimdQsaSelectFusedKernel {
+             int eq_before = 0;
+             int out_off = 0;
+             for (int w = 0; w < nw_per_row; ++w) {
+-                const int cg = static_cast<int>(st[272 + w]);
+-                const int ce = static_cast<int>(st[288 + w]);
++                const int cg = static_cast<int>(st[600 + w]);
++                const int ce = static_cast<int>(st[640 + w]);
+                 const int rem = rank - eq_before;
+                 const int ties = (rem <= 0) ? 0 : (ce < rem ? ce : rem);
+-                st[304 + w] = static_cast<uint32_t>(ties);
+-                st[320 + w] = static_cast<uint32_t>(out_off);
++                st[680 + w] = static_cast<uint32_t>(ties);
++                st[720 + w] = static_cast<uint32_t>(out_off);
+                 eq_before += ce;
+                 out_off += cg + ties;
+             }
+@@ -5425,8 +5425,8 @@ struct EsimdQsaSelectFusedKernel {
+         row_barrier(st, nw_per_row, 18u, tid);
+         if (!active) return;
+ 
+-        const int wg_ties = static_cast<int>(st[304 + wid]);
+-        const int wg_off = static_cast<int>(st[320 + wid]);
++        const int wg_ties = static_cast<int>(st[680 + wid]);
++        const int wg_off = static_cast<int>(st[720 + wid]);
+         int my_gt = 0;
+         int my_eq = 0;
+         int b = b_start;
+@@ -8524,22 +8524,23 @@ static void append_qsa_score_and_select_blocks_r(
+         } else {
+         static const bool s_select_fused = []() {
+             const char* e = std::getenv("AILA_QSA_SELECT_FUSED");
+-            return e && e[0] == '1';
++            return !e || e[0] == '1';
+         }();
+         if (s_select_fused) {
+             using KF = EsimdQsaSelectFusedKernel;
++            const int nw_fused = nw;
+             if (false) ctx.sycl_queue().parallel_for(sycl::nd_range<1>(KF::kWg, KF::kWg),
+                 KF{nullptr, nullptr, nullptr, 0, 0, 0});
+             ze_kernel_handle_t zkf = ctx.kernel_registry().get_or_load<KF>(
+-                ctx, "esimd_qsa_select_fused", 6).ze_kernel;
++                ctx, "esimd_qsa_select_fused2", 6).ze_kernel;
+             ze_check(zeKernelSetArgumentValue(zkf, 0, sizeof(sc32), &sc32), "qsa_sf a0");
+             ze_check(zeKernelSetArgumentValue(zkf, 1, sizeof(active_blocks_out), &active_blocks_out), "qsa_sf a1");
+             ze_check(zeKernelSetArgumentValue(zkf, 2, sizeof(d_ctrl), &d_ctrl), "qsa_sf a2");
+             ze_check(zeKernelSetArgumentValue(zkf, 3, sizeof(score_stride), &score_stride), "qsa_sf a3");
+             ze_check(zeKernelSetArgumentValue(zkf, 4, sizeof(block_topk), &block_topk), "qsa_sf a4");
+-            ze_check(zeKernelSetArgumentValue(zkf, 5, sizeof(nw), &nw), "qsa_sf a5");
++            ze_check(zeKernelSetArgumentValue(zkf, 5, sizeof(nw_fused), &nw_fused), "qsa_sf a5");
+             ze_check(zeKernelSetGroupSize(zkf, KF::kWg, 1, 1), "setGroupSize(qsa_sf)");
+-            ze_group_count_t gcf{static_cast<uint32_t>(rows * nw), 1, 1};
++            ze_group_count_t gcf{static_cast<uint32_t>(rows * nw_fused), 1, 1};
+             ze_check(zeCommandListAppendLaunchKernel(cmd_list, zkf, &gcf, nullptr, 0, nullptr), "append(qsa_sf)");
+             return;
+         }
+@@ -8645,6 +8646,122 @@ std::string append_qsa_score_and_select_blocks_ctrl_l0(
+     else append_qsa_score_and_select_blocks_r<4>(ctx, cmd_list, indexer_q, compressed_k, scores_buf, active_blocks_out, d_ctrl, rows, score_stride, block_topk, wgs_total);
+     return "esimd_qsa_score_and_select_blocks";
+ }
++// Prefill QSA exact ReLU-sum scoring: one WG owns a 64-block slab of
++// compressed K (cached in SLM once) and loops over all query leader groups.
++// Each thread keeps its block's K in registers across four query rows and four
++// indexer heads, computing the four head dots with ESIMD width-32 FMA.
++struct EsimdQsaScorePrefillReluKernel {
++    static constexpr int kWg = 64;
++    static constexpr int kBt = 64;
++    static constexpr int kBPT = 4;          // blocks per thread, reused for every query group
++    static constexpr int kSlab = kWg * kBPT;
++    static constexpr int kQBytes = 4 * 4 * 128 * 4;
++    static constexpr int kSlmBytes = kQBytes;
++    const bf16* q;
++    const bf16* ck;
++    float* scores;
++    int leaders;
++    int n_blocks;
++    int start_pos;
++    int row_step;
++    int compress_ratio;
++    void operator()(sycl::nd_item<1> it) const SYCL_ESIMD_KERNEL {
++        esimd::slm_init<kSlmBytes>();
++        const int gid = static_cast<int>(it.get_group(0));
++        const int tid = static_cast<int>(it.get_local_linear_id());
++        const int b0 = gid * kSlab + tid * kBPT;
++        esimd_simd<float, 32> kv[kBPT][4];
++#pragma unroll
++        for (int j = 0; j < kBPT; ++j) {
++            const int b = b0 + j;
++            if (b < n_blocks) {
++                const bf16* src = ck + static_cast<size_t>(b) * 128u;
++#pragma unroll
++                for (int seg = 0; seg < 4; ++seg) {
++                    kv[j][seg] = esimd::convert<float>(
++                        esimd::block_load<bf16, 32>(src + seg * 32));
++                }
++            } else {
++#pragma unroll
++                for (int seg = 0; seg < 4; ++seg) kv[j][seg] = 0.0f;
++            }
++        }
++        constexpr float kInvSqrt128 = 0.08838834764831845f;
++        for (int row0 = 0; row0 < leaders; row0 += 4) {
++            const int qi = tid >> 4;
++            const int rem = tid & 15;
++            const int h = rem >> 2;
++            const int d0 = (rem & 3) * 32;
++            int row = row0 + qi;
++            if (row >= leaders) row = leaders - 1;
++            const bf16* qrow =
++                q + static_cast<size_t>(row * row_step) * 512u + h * 128 + d0;
++            auto qf = esimd::convert<float>(esimd::block_load<bf16, 32>(qrow));
++            esimd::slm_block_store<float, 32>(
++                static_cast<uint32_t>((qi * 4 + h) * 512 + d0 * 4), qf);
++            esimd::barrier();
++#pragma unroll
++            for (int qr = 0; qr < 4; ++qr) {
++                const int row_out = row0 + qr;
++                if (row_out >= leaders) break;
++                const int visible =
++                    (start_pos + row_out * row_step + 1) / compress_ratio;
++                float* outrow = scores + static_cast<size_t>(row_out) * n_blocks;
++                float sscore[kBPT];
++#pragma unroll
++                for (int j = 0; j < kBPT; ++j) sscore[j] = 0.0f;
++#pragma unroll
++                for (int hh = 0; hh < 4; ++hh) {
++                    esimd_simd<float, 32> qv[4];
++#pragma unroll
++                    for (int seg = 0; seg < 4; ++seg) {
++                        qv[seg] = esimd::slm_block_load<float, 32>(
++                            static_cast<uint32_t>(
++                                (((qr * 4 + hh) * 128 + seg * 32) * 4)));
++                    }
++#pragma unroll
++                    for (int j = 0; j < kBPT; ++j) {
++                        esimd_simd<float, 32> acc = kv[j][0] * qv[0];
++                        acc += kv[j][1] * qv[1];
++                        acc += kv[j][2] * qv[2];
++                        acc += kv[j][3] * qv[3];
++                        const float dot = reduce_simd32(acc);
++                        if (dot > 0.0f) sscore[j] += dot;
++                    }
++                }
++#pragma unroll
++                for (int j = 0; j < kBPT; ++j) {
++                    const int b = b0 + j;
++                    if (b < n_blocks) {
++                        outrow[b] = (b < visible) ? (sscore[j] * kInvSqrt128) : -1e30f;
++                    }
++                }
++            }
++            esimd::barrier();
++        }
++    }
++};
+ } // namespace detail
+ 
++void qsa_score_prefill_relu_bf16(
++    Context& ctx,
++    const bf16* q,
++    const bf16* ck,
++    float* scores,
++    int leaders,
++    int n_blocks,
++    int start_pos,
++    int row_step,
++    int compress_ratio) {
++    if (leaders <= 0 || n_blocks <= 0) return;
++    constexpr int kSlab = detail::EsimdQsaScorePrefillReluKernel::kSlab;
++    constexpr int kWg = detail::EsimdQsaScorePrefillReluKernel::kWg;
++    const int block_tiles = (n_blocks + kSlab - 1) / kSlab;
++    ctx.sycl_queue().parallel_for(
++        sycl::nd_range<1>(sycl::range<1>(static_cast<size_t>(block_tiles) * kWg),
++                          sycl::range<1>(kWg)),
++        detail::EsimdQsaScorePrefillReluKernel{
++            q, ck, scores, leaders, n_blocks, start_pos, row_step, compress_ratio});
++}
++
+ } // namespace aurex
+-- 
+2.55.0.windows.3
+
