@@ -86,6 +86,19 @@ public:
     }
 
     sycl::queue& queue() { async_errors_->Rethrow(); CheckTrace(); return q_; }
+    sycl::queue& copy_queue() {
+        async_errors_->Rethrow();
+        CheckTrace();
+        if (!copy_q_) {
+            copy_q_ = std::make_unique<sycl::queue>(
+                q_.get_context(), q_.get_device(),
+                [errors = async_errors_](sycl::exception_list exceptions) noexcept {
+                    for (const auto& error : exceptions) errors->Record(error);
+                },
+                sycl::property_list{sycl::property::queue::in_order()});
+        }
+        return *copy_q_;
+    }
     sycl::device device() const { return q_.get_device(); }
     sycl::context context() const { return q_.get_context(); }
     aurex::Context& aurex();
@@ -438,7 +451,10 @@ public:
         // async handler records rather than terminates; explicitly rethrow so
         // DeviceRuntime can fault the domain and stop the remaining requests.
         TraceScope stage(trace_, TraceStage::QueueWait);
-        async_errors_->DrainAndRethrow([&] { q_.wait_and_throw(); });
+        async_errors_->DrainAndRethrow([&] {
+            q_.wait_and_throw();
+            if (copy_q_) copy_q_->wait_and_throw();
+        });
         stage.Complete();
         CheckTrace(); // Check only after drain, preserving any device first cause.
     }
@@ -498,6 +514,7 @@ private:
     // Declared before q_: it also remains alive in the handler's shared capture.
     std::shared_ptr<aila::AsyncErrorState> async_errors_;
     sycl::queue q_;
+    std::unique_ptr<sycl::queue> copy_q_;
     enum class AllocationKind : unsigned char {
         Device,
         PinnedHost,

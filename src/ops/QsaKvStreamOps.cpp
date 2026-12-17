@@ -501,8 +501,19 @@ void qsa_kv_stream_stage_from_host(
     Tensor* stage_v_scale,
     const QsaKvHostSegments& host_segs,
     int stage_len,
-    int head_base) {
+    int head_base,
+    sycl::queue* copy_queue,
+    int tok_lo,
+    int tok_hi,
+    bool copy_k,
+    bool copy_v,
+    int head_lo,
+    int head_hi) {
     if (stage_len <= 0) return;
+    if (tok_hi < 0) tok_hi = stage_len;
+    tok_lo = std::max(0, tok_lo);
+    tok_hi = std::min(stage_len, tok_hi);
+    if (tok_lo >= tok_hi) return;
     if (!stage_k.valid() || !stage_v.valid() ||
         stage_k.dtype() != stage_v.dtype() ||
         stage_k.shape(0) != stage_v.shape(0) || stage_k.shape(2) != stage_v.shape(2) ||
@@ -514,6 +525,9 @@ void qsa_kv_stream_stage_from_host(
     const int kv_heads = static_cast<int>(stage_k.shape(0));
     const int stage_stride = static_cast<int>(stage_k.shape(1));
     const int head_dim = static_cast<int>(stage_k.shape(2));
+    if (head_hi < 0 || head_hi > kv_heads) head_hi = kv_heads;
+    head_lo = std::max(0, head_lo);
+    if (head_lo >= head_hi) return;
     const bool is_int8 = (stage_k.dtype() == aila::DType::s8);
     if (is_int8 && (!stage_k_scale || !stage_v_scale || !stage_k_scale->valid() ||
                     !stage_v_scale->valid())) {
@@ -539,6 +553,7 @@ void qsa_kv_stream_stage_from_host(
     float* dks_ptr = (is_int8 && stage_k_scale) ? stage_k_scale->data_as<float>() : nullptr;
     float* dvs_ptr = (is_int8 && stage_v_scale) ? stage_v_scale->data_as<float>() : nullptr;
     const QsaKvHostSegments segs = host_segs;
+    sycl::queue& stage_q = copy_queue ? *copy_queue : ctx.queue();
 
     // System-wide memcpy per segment is fastest in theory but each call is a
     // blocking transfer on the Level Zero queue, so a long stage turned into
@@ -547,37 +562,53 @@ void qsa_kv_stream_stage_from_host(
     // uint4) instead of the original single 16-byte host read, which was what
     // capped the stage at roughly 0.5 GB/s.
     static const bool s_stage_bulk = aila::env::read_flag("AILA_QSA_KV_STAGE_BULK", true);
-    if (s_stage_bulk) {
+    if (s_stage_bulk || tok_lo > 0 || tok_hi < stage_len || !copy_k || !copy_v ||
+        head_lo > 0 || head_hi < kv_heads) {
         int tok0 = 0;
         for (int s = 0; s < need_segs; ++s) {
             const int seg_stride = (s + 1 < segs.num_segments)
                 ? segs.segment_tokens : segs.last_segment_tokens;
-            const int rows = std::min(seg_stride, stage_len - tok0);
-            if (rows <= 0) break;
-            const size_t row_bytes = static_cast<size_t>(rows) * token_bytes;
-            for (int h = 0; h < kv_heads; ++h) {
-                const size_t host_head_bytes = static_cast<size_t>(seg_stride) * token_bytes;
-                const auto* src_k = static_cast<const uint8_t*>(segs.k[s]) +
-                    static_cast<size_t>(h + head_base) * host_head_bytes;
-                const auto* src_v = static_cast<const uint8_t*>(segs.v[s]) +
-                    static_cast<size_t>(h + head_base) * host_head_bytes;
-                const size_t dst_off = static_cast<size_t>(h) * stage_head_bytes +
-                    static_cast<size_t>(tok0) * token_bytes;
-                ctx.queue().memcpy(dk_ptr + dst_off, src_k, row_bytes);
-                ctx.queue().memcpy(dv_ptr + dst_off, src_v, row_bytes);
-            }
-            if (is_int8) {
-                for (int h = 0; h < kv_heads; ++h) {
-                    const size_t src_off = static_cast<size_t>(h + head_base) * seg_stride;
-                    const size_t dst_off = static_cast<size_t>(h) * stage_stride +
-                        static_cast<size_t>(tok0);
-                    ctx.queue().memcpy(dks_ptr + dst_off, segs.k_scale[s] + src_off,
-                                       static_cast<size_t>(rows) * sizeof(float));
-                    ctx.queue().memcpy(dvs_ptr + dst_off, segs.v_scale[s] + src_off,
-                                       static_cast<size_t>(rows) * sizeof(float));
+            const int seg_lo = tok0;
+            const int seg_hi = std::min(stage_len, tok0 + seg_stride);
+            const int clo = std::max(tok_lo, seg_lo);
+            const int chi = std::min(tok_hi, seg_hi);
+            if (chi > clo) {
+                const int local = clo - seg_lo;
+                const int rows = chi - clo;
+                const size_t row_bytes = static_cast<size_t>(rows) * token_bytes;
+                const size_t src_tok_off = static_cast<size_t>(local) * token_bytes;
+                for (int h = head_lo; h < head_hi; ++h) {
+                    const size_t host_head_bytes = static_cast<size_t>(seg_stride) * token_bytes;
+                    const size_t dst_off = static_cast<size_t>(h) * stage_head_bytes +
+                        static_cast<size_t>(clo) * token_bytes;
+                    if (copy_k) {
+                        const auto* src_k = static_cast<const uint8_t*>(segs.k[s]) +
+                            static_cast<size_t>(h + head_base) * host_head_bytes + src_tok_off;
+                        stage_q.memcpy(dk_ptr + dst_off, src_k, row_bytes);
+                    }
+                    if (copy_v) {
+                        const auto* src_v = static_cast<const uint8_t*>(segs.v[s]) +
+                            static_cast<size_t>(h + head_base) * host_head_bytes + src_tok_off;
+                        stage_q.memcpy(dv_ptr + dst_off, src_v, row_bytes);
+                    }
+                }
+                if (is_int8) {
+                    for (int h = head_lo; h < head_hi; ++h) {
+                        const size_t src_off = static_cast<size_t>(h + head_base) * seg_stride + local;
+                        const size_t dst_off = static_cast<size_t>(h) * stage_stride +
+                            static_cast<size_t>(clo);
+                        if (copy_k) {
+                            stage_q.memcpy(dks_ptr + dst_off, segs.k_scale[s] + src_off,
+                                           static_cast<size_t>(rows) * sizeof(float));
+                        }
+                        if (copy_v) {
+                            stage_q.memcpy(dvs_ptr + dst_off, segs.v_scale[s] + src_off,
+                                           static_cast<size_t>(rows) * sizeof(float));
+                        }
+                    }
                 }
             }
-            tok0 += rows;
+            tok0 += seg_stride;
         }
         return;
     }
@@ -585,7 +616,7 @@ void qsa_kv_stream_stage_from_host(
     const int total_items = kv_heads * stage_len;
     constexpr int kWg = 128;
     const int n_blocks = std::max(1, (total_items + kWg - 1) / kWg);
-    ctx.queue().parallel_for(
+    stage_q.parallel_for(
         sycl::nd_range<1>(static_cast<size_t>(n_blocks) * kWg, kWg),
         [=](sycl::nd_item<1> it) {
             const int idx = static_cast<int>(it.get_global_id(0));

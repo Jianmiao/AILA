@@ -132,7 +132,14 @@ void qsa_kv_stream_stage_from_host(
     Tensor* stage_v_scale,
     const QsaKvHostSegments& host_segs,
     int stage_len,
-    int head_base = 0);
+    int head_base = 0,
+    sycl::queue* copy_queue = nullptr,
+    int tok_lo = 0,
+    int tok_hi = -1,
+    bool copy_k = true,
+    bool copy_v = true,
+    int head_lo = 0,
+    int head_hi = -1);
 
 // Prefill sparse staging: copy only the union of selected blocks for the tile
 // from host segments into compact stage K/V, then remap active_blocks in place

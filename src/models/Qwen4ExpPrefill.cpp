@@ -498,6 +498,32 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
             const int block_topk = (cfg_.indexer_budget > 0 ? cfg_.indexer_budget : 2048) / compress_ratio;
             const bool sparse_prefill = has_qsa_indexer &&
                 (start_pos + count) / compress_ratio > block_topk;
+            Tensor stage_k, stage_v, stage_k_scale, stage_v_scale;
+            bool stage_prepared = false;
+            sycl::event early_stage_v_done;
+            bool early_stage_v_active = false;
+            static const bool s_kv_stage_prefetch_v =
+                aila::env::read_flag("AILA_QSA_STAGE_PREFETCH_V", true);
+            if (sparse_prefill && cache.kv_stream_enabled && count > 4 && start_pos > 0 &&
+                !tp_kv && !verify_rows_alignment_ && s_kv_stage_prefetch_v &&
+                !aila::env::read_flag("AILA_Q4E_PROFILE_QSA", false) &&
+                aila::env::read_flag("AILA_QSA_STAGE_ASYNC", true)) {
+                const bool int8_kv = (cache.k.dtype() == aila::DType::s8);
+                PrepareKvStagingBuffers(ctx, start_pos + count, int8_kv, true,
+                                        stage_k, stage_v, stage_k_scale, stage_v_scale);
+                stage_prepared = true;
+                auto dep = ctx.queue().ext_oneapi_submit_barrier();
+                auto& copy_q = ctx.copy_queue();
+                copy_q.ext_oneapi_submit_barrier({dep});
+                ops::qsa_kv_stream_stage_from_host(
+                    ctx, stage_k, stage_v,
+                    int8_kv ? &stage_k_scale : nullptr,
+                    int8_kv ? &stage_v_scale : nullptr,
+                    stream_write_target.segments, start_pos, 0, &copy_q,
+                    0, start_pos, false, true);
+                early_stage_v_done = copy_q.ext_oneapi_submit_barrier();
+                early_stage_v_active = true;
+            }
 
             static const bool s_qsa_compressed_k = aila::env::read_flag("AILA_QSA_COMPRESSED_K", true);
             static const bool s_qsa_k_only_proj = aila::env::read_flag("AILA_QSA_K_ONLY_PROJ", true);
@@ -725,7 +751,6 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                         verify_decode_attention && allowQ8 && !interior && count >= 2 && count <= 4 &&
                         (s_qsa_block_native || cache.kv_stream_enabled) && !verify_rows_alignment_ &&
                         !tp_kv;
-                    Tensor stage_k, stage_v, stage_k_scale, stage_v_scale;
                     double stage_ms = 0.0;
                     // Drain whatever the previous tile left in the in-order queue
                     // before the first timestamp, otherwise the stage interval
@@ -737,18 +762,55 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                         aila::env::read_flag("AILA_QSA_SPARSE_COMPACT_STAGE", false);
                     const bool compact_stage = s_sparse_compact_stage &&
                         cache.kv_stream_enabled && !use_verify_decode_attn && !tp_kv;
+                    sycl::event stage_copy_done;
+                    bool stage_copy_pending = false;
+                    static const bool s_kv_stage_async =
+                        aila::env::read_flag("AILA_QSA_STAGE_ASYNC", true);
                     if (cache.kv_stream_enabled && !use_verify_decode_attn && !compact_stage) {
                         const auto t_stage0 = qsa_now();
                         const bool int8_kv = (cache.k.dtype() == aila::DType::s8);
-                        PrepareKvStagingBuffers(ctx, start_pos + count, int8_kv, true,
-                                                stage_k, stage_v, stage_k_scale, stage_v_scale);
+                        if (!stage_prepared) {
+                            PrepareKvStagingBuffers(ctx, start_pos + count, int8_kv, true,
+                                                    stage_k, stage_v, stage_k_scale, stage_v_scale);
+                        }
                         if (!s_kv_stage_skip) {
-                            ops::qsa_kv_stream_stage_from_host(
-                                ctx, stage_k, stage_v,
-                                int8_kv ? &stage_k_scale : nullptr,
-                                int8_kv ? &stage_v_scale : nullptr,
-                                stream_write_target.segments,
-                                start_pos + count);
+                            if (s_kv_stage_async && !s_qsa_prof) {
+                                auto dep = ctx.queue().ext_oneapi_submit_barrier();
+                                auto& copy_q = ctx.copy_queue();
+                                copy_q.ext_oneapi_submit_barrier({dep});
+                                if (early_stage_v_active) {
+                                    ops::qsa_kv_stream_stage_from_host(
+                                        ctx, stage_k, stage_v,
+                                        int8_kv ? &stage_k_scale : nullptr,
+                                        int8_kv ? &stage_v_scale : nullptr,
+                                        stream_write_target.segments,
+                                        start_pos + count, 0, &copy_q,
+                                        0, start_pos + count, true, false);
+                                    ops::qsa_kv_stream_stage_from_host(
+                                        ctx, stage_k, stage_v,
+                                        int8_kv ? &stage_k_scale : nullptr,
+                                        int8_kv ? &stage_v_scale : nullptr,
+                                        stream_write_target.segments,
+                                        start_pos + count, 0, &copy_q,
+                                        start_pos, start_pos + count, false, true);
+                                } else {
+                                    ops::qsa_kv_stream_stage_from_host(
+                                        ctx, stage_k, stage_v,
+                                        int8_kv ? &stage_k_scale : nullptr,
+                                        int8_kv ? &stage_v_scale : nullptr,
+                                        stream_write_target.segments,
+                                        start_pos + count, 0, &copy_q);
+                                }
+                                stage_copy_done = copy_q.ext_oneapi_submit_barrier();
+                                stage_copy_pending = true;
+                            } else {
+                                ops::qsa_kv_stream_stage_from_host(
+                                    ctx, stage_k, stage_v,
+                                    int8_kv ? &stage_k_scale : nullptr,
+                                    int8_kv ? &stage_v_scale : nullptr,
+                                    stream_write_target.segments,
+                                    start_pos + count);
+                            }
                         }
                         if (s_qsa_prof) { ctx.queue().wait(); stage_ms = qsa_ms(t_stage0, qsa_now()); }
                     }
@@ -873,6 +935,10 @@ void Qwen4ExpBnb4Backend::RunAttentionLayerTile(
                             ctx, attn_out_base + static_cast<size_t>(attn_offset) * q_dim,
                             {attn_rows, q_dim});
 
+                        if (stage_copy_pending) {
+                            ctx.queue().ext_oneapi_submit_barrier({stage_copy_done});
+                            stage_copy_pending = false;
+                        }
                         if (use_verify_decode_attn) {
                             const size_t block_stride = static_cast<size_t>(block_topk + 4);
                             const int* resolved_base = buf().qsa_tile_active_blocks.data_as<int>();
