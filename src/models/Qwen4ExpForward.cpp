@@ -2807,10 +2807,6 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
                     l0_done = true;
                 }
             } else if (l0_verify_fast) {
-                if (peer_decode_trim && !peer_decode_trimmed && pos >= 512) {
-                    peer_decode_trimmed = true;
-                    TrimPeerDecodeRuntimeBuffers(ctx);
-                }
                 if (!ensure_peer_rollback_storage(ctx, session)) {
                     throw std::runtime_error("peer MTP rollback storage unavailable");
                 }
@@ -2964,6 +2960,17 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
             }
         }
         ls_mailbox_->publish(slot, status);
+        if (status == 0 && reply == 1 && count > 4 && peer_decode_trim && !peer_decode_trimmed &&
+            pos + count >= 512) {
+            peer_decode_trimmed = true;
+            const auto t_trim0 = mb_now();
+            try {
+                TrimPeerDecodeRuntimeBuffers(ctx);
+                AILA_LOG_INFO("[Q4E PeerDecodeTrim] took_ms=%.1f", mb_ms(t_trim0, mb_now()));
+            } catch (const std::exception& e) {
+                AILA_LOG_WARN("[Q4E PeerDecodeTrim] failed: %s", e.what());
+            }
+        }
         ++served;
     }
     AILA_LOG_INFO("[LSMb] peer serve loop exit (served=%d)", served);

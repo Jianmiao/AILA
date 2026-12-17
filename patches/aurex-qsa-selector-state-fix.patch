@@ -1,5 +1,5 @@
 diff --git a/src/kernels/hc_moe_decode_ops.cpp b/src/kernels/hc_moe_decode_ops.cpp
-index 1fe2412..dc0e941 100644
+index 1fe2412..e657c1b 100644
 --- a/src/kernels/hc_moe_decode_ops.cpp
 +++ b/src/kernels/hc_moe_decode_ops.cpp
 @@ -5274,7 +5274,7 @@ struct EsimdQsaSelectFusedKernel {
@@ -11,7 +11,7 @@ index 1fe2412..dc0e941 100644
  
          const int chunk = (((n_blocks + nw_per_row - 1) / nw_per_row) + 31) & ~31;
          const int wg_start = wid * chunk;
-@@ -5292,13 +5292,18 @@ struct EsimdQsaSelectFusedKernel {
+@@ -5292,13 +5292,33 @@ struct EsimdQsaSelectFusedKernel {
              if (b_end > wg_end) b_end = wg_end;
          }
  
@@ -23,6 +23,12 @@ index 1fe2412..dc0e941 100644
 +        uint32_t pmask = 0u;
 +        int rank = block_topk;
 +        int shift = 28;
++        bool use_comp = false;
++        int comp_cnt = 0;
++        uint32_t* comp = nullptr;
++        constexpr int kCompPerThread = 64;      // pairs (idx, ord) per thread
++        constexpr int kCompWordsPerRow = 131072; // 4 rows x 16 wg x 64 thr x 64 pairs x 2
++        const bool allow_comp = n_blocks >= 32768;
          for (int pass = 0; pass < 8; ++pass) {
 +            const int hbase = 16 + (pass & 1) * nw_per_row * 16;
 +            uint32_t* hist = st + hbase + wid * 16;
@@ -32,10 +38,27 @@ index 1fe2412..dc0e941 100644
 -                const uint32_t pmask = st[1];
 -                const int shift = static_cast<int>(st[3]);
 -                esimd_simd<uint32_t, 16> my_bins(0u);
++                if (pass >= 1 && use_comp) {
++                    for (int i = 0; i < comp_cnt; ++i) {
++                        const uint32_t ord = comp[static_cast<size_t>(i) * 2u + 1u];
++                        if ((ord & pmask) == prefix) {
++                            const uint32_t bin = (ord >> static_cast<uint32_t>(shift)) & 0xFu;
++                            my_bins[bin] = my_bins[bin] + 1u;
++                        }
++                    }
++                } else {
                  int b = b_start;
                  for (; b + 32 <= b_end; b += 32) {
                      esimd_simd<uint32_t, 32> ord = esimd::block_load<uint32_t, 32>(sc + b);
-@@ -5335,47 +5340,35 @@ struct EsimdQsaSelectFusedKernel {
+@@ -5321,6 +5341,7 @@ struct EsimdQsaSelectFusedKernel {
+                         my_bins[bin] = my_bins[bin] + 1u;
+                     }
+                 }
++                }
+                 esimd::slm_block_store<uint32_t, 16>(
+                     static_cast<uint32_t>(tid * 64), my_bins);
+                 esimd::barrier();
+@@ -5335,47 +5356,73 @@ struct EsimdQsaSelectFusedKernel {
              } else if (tid < 16) {
                  hist[tid] = 0u;
              }
@@ -45,14 +68,54 @@ index 1fe2412..dc0e941 100644
 -                    uint32_t sum = 0u;
 -                    for (int w = 0; w < nw_per_row; ++w) {
 -                        sum += st[16 + w * 16 + tid];
--                    }
--                    esimd::slm_scalar_store<uint32_t>(
--                        static_cast<uint32_t>(tid * 4), sum);
 +            row_barrier(st, nw_per_row, static_cast<uint32_t>(pass + 1), tid);
 +            if (tid < 16) {
 +                uint32_t sum = 0u;
 +                for (int w = 0; w < nw_per_row; ++w) {
 +                    sum += st[hbase + w * 16 + tid];
++                }
++                esimd::slm_scalar_store<uint32_t>(
++                    static_cast<uint32_t>(tid * 4), sum);
++            }
++            esimd::barrier();
++            uint32_t acc = 0u;
++            uint32_t digit = 0u;
++            for (int bin = 15; bin >= 0; --bin) {
++                const uint32_t c = esimd::slm_scalar_load<uint32_t>(
++                    static_cast<uint32_t>(bin * 4));
++                if (acc + c >= static_cast<uint32_t>(rank)) {
++                    digit = static_cast<uint32_t>(bin);
++                    rank -= static_cast<int>(acc);
++                    break;
++                }
++                acc += c;
++            }
++            prefix |= (digit << static_cast<uint32_t>(shift));
++            pmask |= (uint32_t(0xFu) << static_cast<uint32_t>(shift));
++            shift -= 4;
++            esimd::barrier();
++            if (pass == 0 && active && allow_comp) {
++                comp = scratch + 4096u + static_cast<size_t>(row) * kCompWordsPerRow +
++                       static_cast<size_t>(wid) * (kWg * 2 * kCompPerThread) +
++                       static_cast<size_t>(tid) * (2 * kCompPerThread);
++                int c = 0;
++                int b = b_start;
++                for (; b + 32 <= b_end; b += 32) {
++                    esimd_simd<uint32_t, 32> ord = esimd::block_load<uint32_t, 32>(sc + b);
++                    const uint32_t mm = esimd::pack_mask((ord & pmask) == prefix);
++                    if (mm != 0u) {
++                        for (int l = 0; l < 32; ++l) {
++                            if ((mm & (1u << l)) != 0u) {
++                                if (c < kCompPerThread) {
++                                    comp[static_cast<size_t>(c) * 2u] = static_cast<uint32_t>(b + l);
++                                    comp[static_cast<size_t>(c) * 2u + 1u] = sc[b + l];
++                                }
++                                ++c;
++                            }
++                        }
+                     }
+-                    esimd::slm_scalar_store<uint32_t>(
+-                        static_cast<uint32_t>(tid * 4), sum);
                  }
 -                esimd::barrier();
 -                if (tid == 0) {
@@ -68,9 +131,16 @@ index 1fe2412..dc0e941 100644
 -                            digit = static_cast<uint32_t>(bin);
 -                            rank -= acc;
 -                            break;
--                        }
++                for (; b < b_end; ++b) {
++                    const uint32_t ord = sc[b];
++                    if ((ord & pmask) == prefix) {
++                        if (c < kCompPerThread) {
++                            comp[static_cast<size_t>(c) * 2u] = static_cast<uint32_t>(b);
++                            comp[static_cast<size_t>(c) * 2u + 1u] = ord;
+                         }
 -                        acc += c;
--                    }
++                        ++c;
+                     }
 -                    const uint32_t shift = st[3];
 -                    prefix |= (digit << shift);
 -                    pmask |= (uint32_t(0xFu) << shift);
@@ -78,35 +148,32 @@ index 1fe2412..dc0e941 100644
 -                    st[1] = pmask;
 -                    st[2] = rank;
 -                    st[3] = shift - 4u;
-+                esimd::slm_scalar_store<uint32_t>(
-+                    static_cast<uint32_t>(tid * 4), sum);
-+            }
-+            esimd::barrier();
-+            uint32_t acc = 0u;
-+            uint32_t digit = 0u;
-+            for (int bin = 15; bin >= 0; --bin) {
-+                const uint32_t c = esimd::slm_scalar_load<uint32_t>(
-+                    static_cast<uint32_t>(bin * 4));
-+                if (acc + c >= static_cast<uint32_t>(rank)) {
-+                    digit = static_cast<uint32_t>(bin);
-+                    rank -= static_cast<int>(acc);
-+                    break;
++                }
++                if (c > 0 && c <= kCompPerThread) {
++                    use_comp = true;
++                    comp_cnt = c;
                  }
-+                acc += c;
              }
 -            row_barrier(st, nw_per_row, static_cast<uint32_t>(pass * 2 + 2), tid);
-+            prefix |= (digit << static_cast<uint32_t>(shift));
-+            pmask |= (uint32_t(0xFu) << static_cast<uint32_t>(shift));
-+            shift -= 4;
-+            esimd::barrier();
          }
  
          // Emit counts per WG.
 -        const uint32_t prefix = st[0];
++        int saved_gt = 0;
++        int saved_eq = 0;
          if (active) {
              int my_gt = 0;
              int my_eq = 0;
-@@ -5406,27 +5399,28 @@ struct EsimdQsaSelectFusedKernel {
+@@ -5390,6 +5437,8 @@ struct EsimdQsaSelectFusedKernel {
+                 if (ord > prefix) ++my_gt;
+                 else if (ord == prefix) ++my_eq;
+             }
++            saved_gt = my_gt;
++            saved_eq = my_eq;
+             esimd::slm_scalar_store<int32_t>(static_cast<uint32_t>(tid * 8), my_gt);
+             esimd::slm_scalar_store<int32_t>(static_cast<uint32_t>(tid * 8 + 4), my_eq);
+             esimd::barrier();
+@@ -5406,42 +5455,31 @@ struct EsimdQsaSelectFusedKernel {
              st[600 + wid] = 0u;
              st[640 + wid] = 0u;
          }
@@ -142,10 +209,27 @@ index 1fe2412..dc0e941 100644
  
 -        const int wg_ties = static_cast<int>(st[680 + wid]);
 -        const int wg_off = static_cast<int>(st[720 + wid]);
-         int my_gt = 0;
-         int my_eq = 0;
+-        int my_gt = 0;
+-        int my_eq = 0;
++        int my_gt = saved_gt;
++        int my_eq = saved_eq;
          int b = b_start;
-@@ -7657,13 +7651,18 @@ struct EsimdQsaScoreCompressedKKernel {
+-        for (; b + 32 <= b_end; b += 32) {
+-            esimd_simd<uint32_t, 32> ord = esimd::block_load<uint32_t, 32>(sc + b);
+-            my_gt += static_cast<int>(esimd::cbit(esimd::pack_mask(ord > prefix)));
+-            if (wg_ties > 0) {
+-                my_eq += static_cast<int>(esimd::cbit(esimd::pack_mask(ord == prefix)));
+-            }
+-        }
+-        for (; b < b_end; ++b) {
+-            const uint32_t ord = sc[b];
+-            if (ord > prefix) ++my_gt;
+-            else if (ord == prefix && wg_ties > 0) ++my_eq;
+-        }
+         esimd::slm_scalar_store<int32_t>(static_cast<uint32_t>(tid * 8), my_gt);
+         esimd::slm_scalar_store<int32_t>(static_cast<uint32_t>(tid * 8 + 4), my_eq);
+         esimd::barrier();
+@@ -7657,13 +7695,18 @@ struct EsimdQsaScoreCompressedKKernel {
          if (g == 0 && tid < R) {
              uint32_t* scratch = reinterpret_cast<uint32_t*>(active_blocks_out) +
                  static_cast<size_t>(1024) * static_cast<size_t>(block_topk + 4);
@@ -165,7 +249,7 @@ index 1fe2412..dc0e941 100644
          }
  
          constexpr float kInvSqrt128 = 0.08838834764831845f;
-@@ -8352,7 +8351,10 @@ static void append_qsa_score_and_select_blocks_r(
+@@ -8352,7 +8395,10 @@ static void append_qsa_score_and_select_blocks_r(
          const char* e = std::getenv("AILA_QSA_SELECT_LOCAL");
          return e && e[0] == '1';
      }();
@@ -177,7 +261,7 @@ index 1fe2412..dc0e941 100644
      const size_t scratch_ints = static_cast<size_t>(1024) * static_cast<size_t>(block_topk + 4);
      const bool use_local = s_select_local_env && !s_force_single && score_stride >= 8192 &&
          (2048ull + static_cast<size_t>(rows) * 2ull * static_cast<size_t>(nw_cfg) *
-@@ -8765,3 +8767,4 @@ void qsa_score_prefill_relu_bf16(
+@@ -8765,3 +8811,4 @@ void qsa_score_prefill_relu_bf16(
  }
  
  } // namespace aurex
