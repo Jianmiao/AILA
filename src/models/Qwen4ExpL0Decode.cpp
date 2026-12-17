@@ -1349,6 +1349,8 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     const auto adaptive_stats0 = expert_cache().Stats();
     const auto cold_stats0 = expert_executor().stats();
     double prof_router_sync_ms = 0.0;
+    double prof_route_layer_ms[64] = {};
+    static const bool s_route_diag = aila::env::read_flag("AILA_Q4E_DECODE_DIAG", false);
     double prof_ple_ms = 0.0;
     double prof_experts_ms = 0.0;
     double prof_head_ms = 0.0;
@@ -1558,7 +1560,8 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
             if (expert_executor().cpu_overlap_enabled()) {
                 expert_executor().MarkComputeQueueSyncedAfterRoute();
             }
-            prof_router_sync_ms += prof_ms(t_r0, prof_clock::now());
+            prof_route_layer_ms[std::min(L, 63)] = prof_ms(t_r0, prof_clock::now());
+            prof_router_sync_ms += prof_route_layer_ms[std::min(L, 63)];
         }
 
         const auto t_exp0 = s_work_summary ? prof_clock::now() : prof_clock::time_point{};
@@ -1976,6 +1979,18 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
     session.currentLength_ = cached_len;
     last_forward_was_l0_ = (count == 1 && !used_sycl_tail);
 
+    if (s_route_diag && count == 2) {
+        char rbuf[768];
+        int rp = 0;
+        rbuf[0] = '\0';
+        for (int L = l_begin; L < l_end && rp < 700; ++L) {
+            rp += std::snprintf(rbuf + rp, sizeof(rbuf) - rp, " L%d:%.2f",
+                                L, prof_route_layer_ms[std::min(L, 63)]);
+        }
+        AILA_LOG_INFO("[Q4E RouteLayers] role=%d pos=%d count=%d total=%.2f alloc=%.0f%s",
+                      active_shard_, start_pos, count, prof_router_sync_ms,
+                      ctx.current_allocated_bytes() / double(1ULL << 20), rbuf);
+    }
     if (s_work_summary) {
         const auto& a = expert_cache().Stats();
         const auto& c = expert_executor().stats();

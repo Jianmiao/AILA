@@ -33,14 +33,17 @@ public:
     // 在 GPU 上分配新 tensor
     static Tensor allocate(Context& ctx,
                            const std::vector<int64_t>& shape,
-                           aila::DType dtype = aila::DType::bf16) {
+                           aila::DType dtype = aila::DType::bf16,
+                           const char* alloc_file = __builtin_FILE(),
+                           int alloc_line = __builtin_LINE(),
+                           const char* alloc_func = __builtin_FUNCTION()) {
         Tensor t;
         t.shape_ = shape;
         t.dtype_ = dtype;
         t.ctx_ = &ctx;
         t.owns_memory_ = true;
         size_t bytes = t.size_bytes();
-        t.data_ptr_ = ctx.alloc_device(bytes);
+        t.data_ptr_ = ctx.alloc_device(bytes, alloc_file, alloc_line, alloc_func);
         return t;
     }
 

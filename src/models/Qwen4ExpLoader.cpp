@@ -417,8 +417,10 @@ bool Qwen4ExpBnb4Backend::load(
         return &weights.get(name);
     };
 
-    AILA_LOG_INFO("[Qwen4Exp] Uploading model embed_tokens and lm_head...");
+    static const bool s_bf16_absmax = aila::env::read_flag("AILA_Q4E_BF16_ABSMAX", true);
+    static const bool s_attn_nf4_q8_load = aila::env::read_flag("AILA_Q4E_ATTN_NF4_Q8", false);
     const std::string embed_name = "model.language_model.embed_tokens.weight";
+    AILA_LOG_INFO("[Qwen4Exp] Uploading model embed_tokens and lm_head...");
     static const bool s_host_embed = aila::env::read_flag("AILA_Q4E_HOST_EMBED", true);
     embed_host_ = s_host_embed ? weights.host_view(embed_name) : HostTensorView{};
     if (!(embed_host_.valid() && embed_host_.dtype == DT_BF16 && embed_host_.shape.size() == 2 &&
@@ -429,8 +431,6 @@ bool Qwen4ExpBnb4Backend::load(
 
     static const bool s_lm_head_nf4 = aila::env::read_flag("AILA_Q4E_LM_HEAD_NF4", false);
     static const bool s_lm_head_q8 = aila::env::read_flag("AILA_Q4E_LM_HEAD_Q8", true);
-    static const bool s_bf16_absmax = aila::env::read_flag("AILA_Q4E_BF16_ABSMAX", true);
-    static const bool s_attn_nf4_q8_load = aila::env::read_flag("AILA_Q4E_ATTN_NF4_Q8", false);
     const HostTensorView lm_head_host = weights.has_host("lm_head.weight") ? weights.host_view("lm_head.weight") : HostTensorView{};
     const bool use_nf4_head = s_lm_head_nf4 && (hidden_size_ % 256) == 0 && cfg_.vocab_size == 248320 &&
         lm_head_host.valid() && lm_head_host.dtype == DT_BF16 && lm_head_host.shape.size() == 2 &&
@@ -690,6 +690,14 @@ bool Qwen4ExpBnb4Backend::load(
     Context& ple_ctx = layer_ctx_for(1);
     if (!ple_.init(ple_ctx, weights, 1, ple_chunk_cap, cfg_.rms_norm_eps, error_message, ple_embed_dim, /*defer_host_ram_offload=*/true)) {
         return false;
+    }
+    if (ls_peer_role_) {
+        const size_t ple_before = ple_ctx.current_allocated_bytes();
+        ple_.release_peer_unused_runtime();
+        const size_t ple_after = ple_ctx.current_allocated_bytes();
+        AILA_LOG_INFO("[Q4E PeerPleRelease] usm_mb=%.1f->%.1f freed_mb=%.1f",
+                      ple_before / (1024.0 * 1024.0), ple_after / (1024.0 * 1024.0),
+                      (ple_before > ple_after ? ple_before - ple_after : 0) / (1024.0 * 1024.0));
     }
 
     // Expert Cache: AILA_Q4E_EXPERT_CACHE_MB, or by default the VRAM left after static weights
@@ -1238,6 +1246,15 @@ bool Qwen4ExpBnb4Backend::load(
             expert_cache().FinishInitialLoad(peer_ctx_->queue());
         active_cache_ = 0;
         peer_ctx_->synchronize();
+        if (aila::env::read_flag("AILA_Q4E_PEER_RELEASE_HOST_ARENA", true)) {
+            // Every peer expert is already in the GPU arena; keeping the 7.7 GiB
+            // native-RAM staging source alive inflates the peer process's WDDM
+            // dedicated allocation and pushes 1M-context decode into eviction.
+            const size_t freed_host = host_arena_.TotalAllocatedBytes();
+            host_arena_.Release();
+            AILA_LOG_INFO("[LayerSplit] peer released host arena source (%.2f GiB)",
+                          freed_host / double(1ULL << 30));
+        }
         AILA_LOG_INFO("[LayerSplit] mark peer table ok");
     }
     if (layer_split_at_ > 0 && peer_ctx_ != nullptr) swap_shard_scratch();
@@ -1366,10 +1383,28 @@ bool Qwen4ExpBnb4Backend::load(
         int(s_dense_xmx), int(s_direct_io), int(aila::env::read_flag("AILA_Q4E_PHASE_SCRATCH", true)),
         expert_cache().StagingSlotsPerBuffer(),
         aila::env::read_string("AILA_Q4E_INLINE_CHECKPOINT", "1").c_str(), prefill_attention_tile_, moe_compact_tile_);
-    // Hand the primary shard's live scratch to primary_scratch_ so that an
-    // inference thread can bind it; load() finished with the members holding the
-    // primary values and peer_scratch_ holding the peer ones.
-    capture_primary_scratch();
+    if (ls_peer_role_) {
+        // Standalone peer serves real work on the mailbox thread, which binds
+        // the canonical peer_scratch_ set. The live main-thread XMX scratch
+        // left over from the loader/buffer pass is a duplicate ~224 MiB device
+        // set (the swap path allocates one for peer_scratch_ and restores the
+        // original live). Release it now; this thread does no inference.
+        auto& canon = peer_scratch_.xmx_scratch;
+        if (xmx_scratch_.impl != nullptr &&
+            xmx_scratch_.wgu_bf16[0] != canon.wgu_bf16[0]) {
+            AILA_LOG_INFO("[Q4E PeerDupScratchRelease] releasing main-thread XMX scratch=%p wgu=%p (canonical wgu=%p)",
+                          xmx_scratch_.impl, static_cast<void*>(xmx_scratch_.wgu_bf16[0]),
+                          static_cast<void*>(canon.wgu_bf16[0]));
+            ops::moe_expert_xmx_scratch_destroy(CX(), xmx_scratch_);
+            xmx_scratch_ = ops::MoeExpertXmxScratch{};
+            prefill_expert_xmx_ = false;
+        }
+    } else {
+        // Hand the primary shard's live scratch to primary_scratch_ so that an
+        // inference thread can bind it; load() finished with the members holding the
+        // primary values and peer_scratch_ holding the peer ones.
+        capture_primary_scratch();
+    }
     StartLsMailboxThreadIfConfigured();
     return true;
 }
@@ -1632,7 +1667,23 @@ void Qwen4ExpBnb4Backend::ensure_runtime_buffers(Context& ctx, int seq_len) {
     // thread that finds the runtime-buffer capacity already grown would otherwise
     // dispatch with a null scratch, or (with the flag also per-thread) silently
     // fall back to the slower ALU path.
-    init_thread_xmx_state(ctx);
+    // A tiny post-load warmup forward (< 512 tokens) runs on the standalone
+    // peer's main thread and never touches the XMX prefill expert path; skip
+    // creating a full ~224 MiB thread-local scratch set for it.
+    if (!(ls_peer_role_ && seq_len < 512 && xmx_scratch_.impl == nullptr)) {
+        init_thread_xmx_state(ctx);
+    }
+    if (ls_peer_role_ && active_shard_ == 1) {
+        // The standalone cross-process peer only ever uses bufs_[1]. The old
+        // inline peer-bufs path also grew bufs_[0] on this thread and kept a
+        // second multi-GB scratch set alive alongside the serve thread's.
+        scratch_free_suppressed_ = true;
+        peer_alloc_mask_ = 15;
+        ensure_runtime_buffers_into(ctx, bufs_[1], peer_runtime_seq_capacity_,
+                                    peer_runtime_generation_, seq_len);
+        scratch_free_suppressed_ = false;
+        return;
+    }
     const int peer_bufs_mode =
         aila::env::read_int_raw("AILA_Q4E_PEER_BUFS", 1);
     const bool peer_bufs = layer_split_at_ > 0 && peer_ctx_ != nullptr &&
@@ -2244,9 +2295,44 @@ void Qwen4ExpBnb4Backend::TrimDecodeRuntimeBuffers(Context& ctx) {
     runtime_seq_capacity_ = 0;
     ensure_runtime_buffers(ctx, trim_cap);
     const uint64_t bytes_after = ctx.current_allocated_bytes();
+    ctx.LogDeviceAllocHistogram("primary_trim");
     const auto dxgi_after = aila::QueryDxgiLocalVram();
     AILA_LOG_INFO("[Q4E DecodeTrim] reason=%s cap=%d->%d usm_mb=%.1f->%.1f freed_mb=%.1f dxgi_used_mb=%.0f->%.0f/%.0f dxgi_avail_mb=%.0f->%.0f",
         trim_reason, old_cap, runtime_seq_capacity_,
+        bytes_before / (1024.0 * 1024.0), bytes_after / (1024.0 * 1024.0),
+        (bytes_before > bytes_after ? bytes_before - bytes_after : 0) / (1024.0 * 1024.0),
+        dxgi_before.valid ? dxgi_before.currentUsageBytes / (1024.0 * 1024.0) : 0.0,
+        dxgi_after.valid ? dxgi_after.currentUsageBytes / (1024.0 * 1024.0) : 0.0,
+        dxgi_after.valid ? dxgi_after.dedicatedVideoMemoryBytes / (1024.0 * 1024.0) : 0.0,
+        dxgi_before.valid ? dxgi_before.availableBytes / (1024.0 * 1024.0) : 0.0,
+        dxgi_after.valid ? dxgi_after.availableBytes / (1024.0 * 1024.0) : 0.0);
+}
+
+void Qwen4ExpBnb4Backend::TrimPeerDecodeRuntimeBuffers(Context& ctx) {
+    // The cross-process peer never runs Model's deferred primary trim; after a long
+    // prefill its capacity-sized peer scratch stays allocated for the life of the
+    // process (~2-4 GiB at 1M) and pushes the peer device into WDDM eviction.
+    if (peer_runtime_seq_capacity_ <= 64 && runtime_seq_capacity_ <= 64) return;
+    expert_executor().AbortResidentCold();
+    ctx.synchronize();
+    const int old_peer_cap = peer_runtime_seq_capacity_;
+    const int old_rt_cap = runtime_seq_capacity_;
+    const uint64_t bytes_before = ctx.current_allocated_bytes();
+    const auto dxgi_before = aila::QueryDxgiLocalVram();
+    peer_runtime_seq_capacity_ = 0;
+    runtime_seq_capacity_ = 0;
+    // After warmup the standalone peer's serve loop only ever uses bufs_[1].
+    // bufs_[0] is dead weight (~160 MB fixed scratch plus its capacity blocks),
+    // so release the whole set instead of shrinking it to 64.
+    bufs_[0] = Qwen4ExpBuffers{};
+    runtime_seq_capacity_ = 64;
+    ensure_runtime_buffers_into(ctx, bufs_[1], peer_runtime_seq_capacity_,
+                                peer_runtime_generation_, 64);
+    const uint64_t bytes_after = ctx.current_allocated_bytes();
+    ctx.LogDeviceAllocHistogram("peer_trim");
+    const auto dxgi_after = aila::QueryDxgiLocalVram();
+    AILA_LOG_INFO("[Q4E PeerDecodeTrim] cap peer=%d->%d rt=%d->%d usm_mb=%.1f->%.1f freed_mb=%.1f dxgi_used_mb=%.0f->%.0f/%.0f dxgi_avail_mb=%.0f->%.0f",
+        old_peer_cap, peer_runtime_seq_capacity_, old_rt_cap, runtime_seq_capacity_,
         bytes_before / (1024.0 * 1024.0), bytes_after / (1024.0 * 1024.0),
         (bytes_before > bytes_after ? bytes_before - bytes_after : 0) / (1024.0 * 1024.0),
         dxgi_before.valid ? dxgi_before.currentUsageBytes / (1024.0 * 1024.0) : 0.0,
@@ -2379,6 +2465,24 @@ void Qwen4ExpBnb4Backend::WarmupPrefillKernels(Context& ctx) {
     // The prefill scratch is allocated lazily, well after load() returns, so the
     // capture has to happen here too: hand the now-populated per-shard scratch to
     // primary_scratch_ for the (thread_local) inference thread to bind.
+    if (ls_peer_role_) {
+        // The standalone peer process serves all real work on its mailbox
+        // thread, which uses the canonical peer_scratch_ set. This main-thread
+        // thread_local scratch (created for the loader's prefill warmup) is a
+        // duplicate ~224 MiB device set that stays resident for the whole
+        // process. Release it when it is the non-canonical copy.
+        auto& canon = peer_scratch_.xmx_scratch;
+        if (xmx_scratch_.impl != nullptr &&
+            xmx_scratch_.wgu_bf16[0] != canon.wgu_bf16[0]) {
+            AILA_LOG_INFO("[Q4E PeerWarmupScratchRelease] releasing main-thread XMX scratch=%p wgu=%p (canonical wgu=%p)",
+                          xmx_scratch_.impl, static_cast<void*>(xmx_scratch_.wgu_bf16[0]),
+                          static_cast<void*>(canon.wgu_bf16[0]));
+            ops::moe_expert_xmx_scratch_destroy(ctx, xmx_scratch_);
+            xmx_scratch_ = ops::MoeExpertXmxScratch{};
+            prefill_expert_xmx_ = false;
+        }
+        return;
+    }
     capture_primary_scratch();
 }
 

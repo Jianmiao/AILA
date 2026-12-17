@@ -1306,6 +1306,9 @@ private:
             if constexpr (std::is_same_v<Backend, Qwen4ExpBnb4Backend>) {
                 if (model->mtp && prefillRemaining == 0) {
                     ModelBackend().TrimDecodeRuntimeBuffers(context);
+                    if constexpr (std::is_same_v<Backend, Qwen4ExpBnb4Backend>) {
+                        ModelBackend().AfterDeferredPrefillTrim(context, *cache);
+                    }
                 }
             }
             // No device work may still refer to borrowed input or mutable

@@ -515,6 +515,37 @@ bool Qwen4ExpPle::maybe_offload_shards_to_host_ram() {
     return true;
 }
 
+void Qwen4ExpPle::release_peer_unused_runtime() {
+    if (ctx_) {
+        try { ctx_->synchronize(); } catch (...) {}
+    }
+    for (int s = 0; s < kNumStagingSlots; ++s) {
+        if (pinned_staging_embed_slots_[s] && ctx_) {
+            ctx_->free_host(pinned_staging_embed_slots_[s]);
+        }
+        pinned_staging_embed_slots_[s] = nullptr;
+        dev_embed_slots_[s] = Tensor();
+        slot_ngram_ids_[s].clear();
+        slot_input_ids_[s].clear();
+        slot_history_[s].clear();
+    }
+    pinned_staging_embed_ = nullptr;
+    staging_embed_bytes_ = 0;
+    dev_embed_ = Tensor();
+    key_buf_ = Tensor();
+    value_buf_ = Tensor();
+    key_normed_ = Tensor();
+    query_normed_ = Tensor();
+    gv_buf_ = Tensor();
+    gv_normed_ = Tensor();
+    norm_key_w_ = Tensor();
+    norm_query_w_ = Tensor();
+    norm_conv_w_ = Tensor();
+    owned_conv1d_w_ = Tensor();
+    compute_capacity_ = 0;
+    initialized_ = false;
+}
+
 void Qwen4ExpPle::set_shards(const std::vector<PleShardRef>& shards, int64_t rows_per_shard) {
     if (host_shard_arena_) {
 #ifdef _WIN32

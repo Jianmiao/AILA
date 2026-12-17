@@ -140,6 +140,7 @@ void resolve_launch(
                     }
                 }
                 s_lookups.fetch_add(lookups);
+                sycl::atomic_fence(sycl::memory_order::acq_rel, sycl::memory_scope::device);
                 sycl::group_barrier(grp);
 
                 const int need = sh[0];
@@ -164,11 +165,13 @@ void resolve_launch(
                         mm.miss_slot[got + rank] = j;
                         mm.slot_stamp[j] = epoch;
                     }
+                    sycl::atomic_fence(sycl::memory_order::acq_rel, sycl::memory_scope::device);
                     got += (total < want) ? total : want;
                     hand = static_cast<int>((static_cast<long long>(hand) + cut) % n);
                     sycl::group_barrier(grp);
                 }
 
+                sycl::atomic_fence(sycl::memory_order::acq_rel, sycl::memory_scope::device);
                 const int placed = (got < need) ? got : need;
                 for (int k = tid; k < need; k += RT) {
                     const int b = mm.miss_block[k];
@@ -184,6 +187,7 @@ void resolve_launch(
                     mm.slot_ref[sl] = 1;
                     mm.page_table[b] = sl;
                 }
+                sycl::atomic_fence(sycl::memory_order::acq_rel, sycl::memory_scope::device);
                 sycl::group_barrier(grp);
 
                 for (int r = 0; r < num_rows; ++r) {

@@ -4,6 +4,7 @@ param(
   [int]$ctx = 4096,
   [int]$repeat = 100,
   [int]$maxNew = 64,
+  [string]$promptSuffix = '',
   [int]$chunk = 8192,
   [int]$readySec = 600,
   [int]$reqSec = 600,
@@ -17,6 +18,9 @@ param(
   [switch]$tsEvents,
   [switch]$mtpAgg,
   [int]$reserveMb = 0,
+  [int]$mbBounceMax = 0,
+  [int]$peerSlots = 0,
+  [switch]$keepPeerHostArena,
   [int]$mtpWidth = 0,
   [int]$reuseRows = 0,
   [switch]$workSummary,
@@ -41,6 +45,8 @@ param(
   [switch]$ablateSdpa,
   [switch]$ablateKvCopy,
   [int]$kvTokens = 0,
+  [int]$kvGrowTokens = 0,
+  [switch]$decodeDiag,
   [int]$logitsMb = 0
 )
 # Decode throughput probe for the two-process layer split (mode=ls) or single card (mode=sc).
@@ -49,6 +55,9 @@ $ErrorActionPreference = 'Stop'
 $env:AILA_Q4E_PREFILL_EXPERT_TIMING = '0'
 $env:AILA_Q4E_PROFILE_MOE = '0'
 if ($reserveMb -gt 0) { $env:AILA_Q4E_VRAM_RESERVE_MB = "$reserveMb" } else { Remove-Item Env:AILA_Q4E_VRAM_RESERVE_MB -ErrorAction SilentlyContinue }
+if ($mbBounceMax -gt 0) { $env:AILA_Q4E_MB_BOUNCE_MAX_MB = "$mbBounceMax" } else { Remove-Item Env:AILA_Q4E_MB_BOUNCE_MAX_MB -ErrorAction SilentlyContinue }
+if ($peerSlots -gt 0) { $env:AILA_Q4E_PEER_SLOTS = "$peerSlots" } else { Remove-Item Env:AILA_Q4E_PEER_SLOTS -ErrorAction SilentlyContinue }
+if ($keepPeerHostArena) { $env:AILA_Q4E_PEER_RELEASE_HOST_ARENA = '0' } else { Remove-Item Env:AILA_Q4E_PEER_RELEASE_HOST_ARENA -ErrorAction SilentlyContinue }
 if ($mtpWidth -gt 0) { $env:AILA_Q4E_MTP_WIDTH = "$mtpWidth" } else { Remove-Item Env:AILA_Q4E_MTP_WIDTH -ErrorAction SilentlyContinue }
 if ($workSummary) { $env:AILA_Q4E_WORK_SUMMARY = '1' } else { Remove-Item Env:AILA_Q4E_WORK_SUMMARY -ErrorAction SilentlyContinue }
 if ($tsEvents) { $env:AILA_Q4E_TS_EVENTS = '1' } else { Remove-Item Env:AILA_Q4E_TS_EVENTS -ErrorAction SilentlyContinue }
@@ -75,6 +84,8 @@ if ($prefillSg16) { $env:AILA_QSA_PREFILL_SG16 = '1' } else { Remove-Item Env:AI
 if ($ablateSdpa) { $env:AILA_QSA_ABLATE_SDPA = '1' } else { Remove-Item Env:AILA_QSA_ABLATE_SDPA -ErrorAction SilentlyContinue }
 if ($ablateKvCopy) { $env:AILA_QSA_ABLATE_KV_COPY = '1' } else { Remove-Item Env:AILA_QSA_ABLATE_KV_COPY -ErrorAction SilentlyContinue }
 if ($kvTokens -gt 0) { $env:AILA_Q4E_KV_RESIDENT_TOKENS = "$kvTokens" } else { Remove-Item Env:AILA_Q4E_KV_RESIDENT_TOKENS -ErrorAction SilentlyContinue }
+if ($kvGrowTokens -gt 0) { $env:AILA_Q4E_KV_GROW_TOKENS = "$kvGrowTokens" } else { Remove-Item Env:AILA_Q4E_KV_GROW_TOKENS -ErrorAction SilentlyContinue }
+if ($decodeDiag) { $env:AILA_Q4E_DECODE_DIAG = '1' } else { Remove-Item Env:AILA_Q4E_DECODE_DIAG -ErrorAction SilentlyContinue }
 if ($logitsMb -gt 0) { $env:AILA_QSA_LOGITS_BUDGET_BYTES = "$($logitsMb * 1048576)" } else { Remove-Item Env:AILA_QSA_LOGITS_BUDGET_BYTES -ErrorAction SilentlyContinue }
 $out = "C:\Aila\src\cc-$tag.txt"
 "start $(Get-Date -Format 'HH:mm:ss') mode=$mode split=$split ctx=$ctx maxNew=$maxNew" | Out-File -FilePath $out -Encoding utf8
@@ -137,7 +148,7 @@ try {
   "primary ready $(Get-Date -Format 'HH:mm:ss')" | Out-File $out -Append -Encoding utf8
 
   $filler = ("The old clockmaker lived in a northern valley and wiped every clock each morning, listening to the many rhythms of ticking. " * $repeat)
-  $prompt = $filler + "`nSummarize the passage above in ONE sentence that names the clockmaker and his habit."
+  $prompt = $filler + $(if ($promptSuffix) { $promptSuffix } else { "`nSummarize the passage above in ONE sentence that names the clockmaker and his habit." })
   $warm = @{ model='Qwen4-35B-A3B-BNB-NF4'; messages=@(@{role='user'; content='Hello'}); max_tokens=4; temperature=0 } | ConvertTo-Json -Depth 6
   $null = Invoke-RestMethod -Uri "http://127.0.0.1:$pport/v1/chat/completions" -Method Post -Body ([Text.Encoding]::UTF8.GetBytes($warm)) -ContentType 'application/json; charset=utf-8' -TimeoutSec $reqSec
 

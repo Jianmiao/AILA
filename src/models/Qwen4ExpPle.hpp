@@ -127,6 +127,9 @@ public:
     // Optional host-RAM offload for the N-gram lookup shards (AILA_Q4E_PLE_HOST_RAM=1).
     // Safe to call after Qwen4ExpHostArena allocation so physical RAM headroom reflects actual free memory.
     bool maybe_offload_shards_to_host_ram();
+    // Standalone peer shard runs layers split_at..39 and never executes PLE on
+    // layer 1; release its ~900 MB forward workspace/staging after init.
+    void release_peer_unused_runtime();
 
     // Compute n-gram IDs from token history.
     // token_history: full sequence including initial context tokens [prev_tokens, input_ids]

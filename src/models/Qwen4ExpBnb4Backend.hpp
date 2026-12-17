@@ -426,6 +426,10 @@ public:
         return resolved_kv_resident_tokens_;
     }
     void TrimDecodeRuntimeBuffers(Context& ctx);
+    void TrimPeerDecodeRuntimeBuffers(Context& ctx);
+    void AfterDeferredPrefillTrim(Context& ctx, Session& session) {
+        MaybeGrowKvStreamAfterPrefill(ctx, session, false);
+    }
     void CommitStreamedIndexerTail(Context& ctx, Session& session, int prevLen, int committedLen);
 
     std::unique_ptr<Session> CreateSession(Context& ctx, std::size_t maxSnapshots = 4);
@@ -971,6 +975,9 @@ private:
     bool TryForwardL0Decode(Context& ctx, Session& session, const int* tokenIdsDevice,
                             const ForwardOptions& options, int count = 1,
                             int layer_begin = 0, int layer_end = -1, bool force_head = false);
+    void MaybeGrowKvStreamAfterPrefill(Context& ctx, Session& session, bool trim_first, bool bypass_ctx_gate = false);
+    bool saw_large_prefill_chunk_ = false;
+    bool kv_post_prefill_done_ = false;
 
     std::array<std::unique_ptr<Qwen4ExpL0DecodePlan>, 4> l0_decode_plans_;
     bool last_forward_was_l0_ = false;

@@ -2,10 +2,12 @@
 
 #include <sycl/sycl.hpp>
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <iostream>
+#include <map>
 #include <new>
 #include <stdexcept>
 #include <unordered_map>
@@ -91,8 +93,11 @@ public:
     bool has_aurex() const noexcept { return static_cast<bool>(aurex_ctx_); }
 
     // USM Device memory allocation
-    void* alloc_device(size_t bytes) {
-        return allocate(bytes, false);
+    void* alloc_device(size_t bytes,
+                       const char* alloc_file = __builtin_FILE(),
+                       int alloc_line = __builtin_LINE(),
+                       const char* alloc_func = __builtin_FUNCTION()) {
+        return allocate(bytes, false, alloc_file, alloc_line, alloc_func);
     }
 
     void* alloc_host(size_t bytes) {
@@ -448,6 +453,31 @@ public:
     }
 
     size_t current_allocated_bytes() const { return device_budget_.Current(); }
+    void LogDeviceAllocHistogram(const char* tag) const {
+        std::map<long long, int> hist;
+        size_t total = 0;
+        for (const auto& kv : alloc_bytes_) {
+            if (kv.second.IsHost()) continue;
+            const long long mb10 = static_cast<long long>(kv.second.bytes / (1024.0 * 1024.0) * 10.0 + 0.5);
+            hist[mb10]++;
+            total += kv.second.bytes;
+        }
+        if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\alloc_hist.txt", "a") == 0 && f) {
+            std::fprintf(f, "HIST %s ctx=%p total=%.1fMB entries=%zu\n",
+                         tag, static_cast<const void*>(this), total / (1024.0 * 1024.0), alloc_bytes_.size());
+            size_t shown = 0;
+            for (const auto& kv : alloc_bytes_) {
+                if (kv.second.IsHost() || kv.second.bytes < (30ULL << 20)) continue;
+                std::fprintf(f, "  BIG ptr=%p size=%.3fMB\n", kv.first,
+                             kv.second.bytes / (1024.0 * 1024.0));
+                if (++shown >= 90) break;
+            }
+            for (const auto& kv : hist) {
+                std::fprintf(f, "  %8.1f MB x%d\n", kv.first / 10.0, kv.second);
+            }
+            std::fclose(f);
+        }
+    }
     size_t peak_allocated_bytes() const { return device_budget_.Peak(); }
     size_t current_pinned_host_bytes() const { return host_budget_.Current(); }
     size_t peak_pinned_host_bytes() const { return host_budget_.Peak(); }
@@ -522,7 +552,9 @@ private:
     PrecomputedArgmax precomputed_argmax_{};
     CachedDeviceToken cached_device_token_{};
 
-    void* allocate(size_t bytes, bool host) {
+    void* allocate(size_t bytes, bool host,
+                   const char* alloc_file = nullptr, int alloc_line = 0,
+                   const char* alloc_func = nullptr) {
         async_errors_->Rethrow();
         CheckTrace();
         if (!bytes) throw std::invalid_argument("USM allocation must have positive size");
@@ -572,6 +604,16 @@ private:
             alloc_bytes_.emplace(
                 ptr, Allocation{bytes, host ? AllocationKind::PinnedHost
                                             : AllocationKind::Device});
+            if (!host && bytes >= (30ULL << 20)) {
+                const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                    std::chrono::system_clock::now().time_since_epoch()).count();
+                if (FILE* f = nullptr; fopen_s(&f, "C:\\Aila\\tmp\\alloc_timeline.txt", "a") == 0 && f) {
+                    std::fprintf(f, "%lld ctx=%p ptr=%p size=%.3fMB %s:%d %s\n", (long long)ms,
+                                 static_cast<void*>(this), ptr, double(bytes) / (1024.0 * 1024.0),
+                                 alloc_file ? alloc_file : "?", alloc_line, alloc_func ? alloc_func : "?");
+                    std::fclose(f);
+                }
+            }
             budget.Acquire(bytes, kind);
             return ptr;
         } catch (...) {

@@ -753,11 +753,64 @@ std::optional<sycl::event> Qwen4ExpBnb4Backend::RunHyperConnection(
     return RunHyperConnectionCombined(ctx, hc, count, with_inject, nullptr, nullptr);
 }
 
+void Qwen4ExpBnb4Backend::MaybeGrowKvStreamAfterPrefill(
+    Context& ctx, Session& session, bool trim_first, bool bypass_ctx_gate) {
+    static const int s_kv_grow_tokens =
+        aila::env::read_int_raw("AILA_Q4E_KV_GROW_TOKENS", 0);
+    if (s_kv_grow_tokens > 0) {
+        AILA_LOG_INFO("[Q4E KvGrowProbe] target=%d peerctx=%d cap=%d cur=%d role=%d at=%d mb=%d",
+                      s_kv_grow_tokens, session.tp_peer_ctx_ != nullptr ? 1 : 0,
+                      session.Capacity(), session.CurrentLength(), ls_peer_role_ ? 1 : 0,
+                      layer_split_at_, ls_mailbox_ != nullptr ? 1 : 0);
+    }
+    if (s_kv_grow_tokens <= 0 || session.tp_peer_ctx_ != nullptr) return;
+    if (session.Capacity() < s_kv_grow_tokens) return;
+    if (!bypass_ctx_gate && session.CurrentLength() < s_kv_grow_tokens) return;
+    if (trim_first) TrimDecodeRuntimeBuffers(ctx);
+    int lb = 0, le = cfg_.num_hidden_layers;
+    if (ls_mailbox_ != nullptr && layer_split_at_ > 0) {
+        if (ls_peer_role_) lb = layer_split_at_;
+        else le = layer_split_at_;
+    }
+    ctx.queue().wait_and_throw();
+    int grown = 0;
+    int old_tokens = 0;
+    for (int L = lb; L < le; ++L) {
+        auto& cache = session.layerCaches_[L];
+        if (!cache.kv_stream_enabled || !cache.k.valid()) continue;
+        const auto dt = cache.k.dtype();
+        if (dt != aila::DType::s8 && dt != aila::DType::bf16) continue;
+        const int cur_tokens = static_cast<int>(cache.k.shape(1));
+        if (cur_tokens >= s_kv_grow_tokens) continue;
+        if (old_tokens == 0) old_tokens = cur_tokens;
+        cache.k = Tensor::allocate(ctx, {2, s_kv_grow_tokens, 256}, dt);
+        cache.v = Tensor::allocate(ctx, {2, s_kv_grow_tokens, 256}, dt);
+        if (dt == aila::DType::s8) {
+            cache.k_scale = Tensor::allocate(ctx, {2, s_kv_grow_tokens}, aila::DType::f32);
+            cache.v_scale = Tensor::allocate(ctx, {2, s_kv_grow_tokens}, aila::DType::f32);
+        }
+        ops::qsa_kv_stream_init_map(ctx, cache.kv_stream_map,
+                                    session.Capacity(), s_kv_grow_tokens / 4);
+        ++grown;
+    }
+    if (grown > 0) {
+        session.kv_stream_resident_tokens_ = s_kv_grow_tokens;
+        ++session.generation_;
+        ctx.queue().wait_and_throw();
+        AILA_LOG_INFO("[Q4E KvGrow] resident_tokens %d->%d layers=%d ctx=%d",
+                      old_tokens, s_kv_grow_tokens, grown, session.CurrentLength());
+    } else {
+        AILA_LOG_INFO("[Q4E KvGrowNone] lb=%d le=%d old_shape=%d", lb, le, old_tokens);
+    }
+}
+
 Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     Context& ctx, Session& session,
     const int* tokenIdsDevice, int count, bool lastTokenOnly,
     const ForwardOptions& options) {
     ValidateSession(session);
+    static const bool s_dec_diag_entry = aila::env::read_flag("AILA_Q4E_DECODE_DIAG", false);
+    const auto dec_diag_t0 = std::chrono::steady_clock::now();
     last_l0_argmax_rows_ = 0;
     if (count <= 0) return buf().logits;
     // Pipeline stages: stage 2 is a peer-only slice for a chunk the primary
@@ -773,6 +826,7 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
         }
     };
     ls_trace("entry");
+    if (count > 1024) MaybeGrowKvStreamAfterPrefill(ctx, session, false, true);
     if (ls_phase != 2) session.EnsureKvHostCapacity(ctx, session.CurrentLength() + count);
     ls_trace("after_kv");
     ValidateGdnHeadPath(session, count);
@@ -814,6 +868,20 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     // staged: it trusts the caller's position instead of the session length.
     if (ls_phase == 2 && options.ls_pos >= 0) start_pos = options.ls_pos;
     int cached_len = start_pos + count;
+    auto dec_diag_log = [&](const char* path) {
+        if (!s_dec_diag_entry) return;
+        unsigned long long kv_miss = 0, kv_look = 0, kv_calls = 0;
+        for (const auto& lc : session.layerCaches_) {
+            if (!lc.kv_stream_map.valid()) continue;
+            const auto kc = ops::qsa_kv_stream_counters(ctx, lc.kv_stream_map);
+            kv_miss += kc.misses; kv_look += kc.lookups; kv_calls += kc.calls;
+        }
+        const double wall = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - dec_diag_t0).count();
+        AILA_LOG_INFO("[Q4E DecDiag] path=%s role=%d pos=%d count=%d wall=%.2f kv_miss=%llu kv_look=%llu kv_calls=%llu",
+                      path, ls_peer_role_ ? 1 : 0, start_pos, count, wall,
+                      kv_miss, kv_look, kv_calls);
+    };
     // Per-shard scratch is thread_local; the buffers were allocated by the thread
     // that ran load(), so the first call on this thread must bind the canonical
     // copy carried in primary_scratch_. bind_shard() is a swap, so it is only
@@ -822,6 +890,15 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     bind_primary_scratch();
     ls_trace("after_bind");
     AuditNullScratch("forward-entry");
+    if (count > 4) saw_large_prefill_chunk_ = true;
+    if (ls_peer_role_ && ls_phase == 2 && !kv_post_prefill_done_ &&
+        saw_large_prefill_chunk_ && count <= 4) {
+        const int grow_target = aila::env::read_int_raw("AILA_Q4E_KV_GROW_TOKENS", 0);
+        if (grow_target > 0 && session.CurrentLength() >= grow_target) {
+            MaybeGrowKvStreamAfterPrefill(ctx, session, true);
+            kv_post_prefill_done_ = true;
+        }
+    }
     // Two-stage pipeline accounting. ls_primary_ms is the wall time this chunk
     // needed for the primary half plus the handoff copy; everything after it on
     // the same chunk is the peer half. If the pipeline overlaps, the per-chunk
@@ -843,11 +920,13 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
     }
     if (count == 1 && lastTokenOnly && !dflash2_capture_.aux_hidden_concat_dev && TryForwardL0Decode(ctx, session, tokenIdsDevice, options, 1)) {
         ++consecutive_b1_decode_steps_;
+        dec_diag_log("l0b1");
         return lastTokenLogits_;
     }
     if (count >= 2 && count <= 4 && !lastTokenOnly && options.decode_verification &&
         TryForwardL0Decode(ctx, session, tokenIdsDevice, options, count)) {
         consecutive_b1_decode_steps_ = 0;
+        dec_diag_log("l0verify");
         return lastTokenLogits_;
     }
     last_forward_was_l0_ = false;
@@ -2151,7 +2230,11 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
             std::fclose(f);
         }
     }
-    if (options.prefill_remaining == 0 && !options.defer_decode_trim) TrimDecodeRuntimeBuffers(ctx);
+    if (options.prefill_remaining == 0 && !options.defer_decode_trim) {
+        TrimDecodeRuntimeBuffers(ctx);
+        MaybeGrowKvStreamAfterPrefill(ctx, session, false);
+        kv_post_prefill_done_ = true;
+    }
 
     if (expert_histogram_enabled_ && count > 1) {
         for (int b = 0; b < 6; ++b) {
@@ -2369,6 +2452,18 @@ Tensor& Qwen4ExpBnb4Backend::ForwardImpl(
                       static_cast<unsigned long long>(d_fused),
                       static_cast<unsigned long long>(d_dequant),
                       static_cast<unsigned long long>(d_sync));
+    }
+    static const bool s_dec_diag = aila::env::read_flag("AILA_Q4E_DECODE_DIAG", false);
+    if (s_dec_diag && count <= 4 && !is_prefill) {
+        unsigned long long kv_miss = 0, kv_look = 0, kv_calls = 0;
+        for (const auto& lc : session.layerCaches_) {
+            if (!lc.kv_stream_map.valid()) continue;
+            const auto kc = ops::qsa_kv_stream_counters(ctx, lc.kv_stream_map);
+            kv_miss += kc.misses; kv_look += kc.lookups; kv_calls += kc.calls;
+        }
+        AILA_LOG_INFO("[Q4E DecDiag] role=%d pos=%d count=%d wall=%.2f kv_miss=%llu kv_look=%llu kv_calls=%llu",
+                      ls_peer_role_ ? 1 : 0, start_pos, count, prof_ms(prof_t0, prof_clock::now()),
+                      kv_miss, kv_look, kv_calls);
     }
     return options.need_logits ? lastTokenLogits_ : unusedLogits_;
 }
@@ -2610,10 +2705,16 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
     init_thread_xmx_state(ctx);
     AILA_LOG_INFO("[LSMb] peer serve loop up (split=%d)", layer_split_at_);
     const bool mb_timing = aila::env::read_flag("AILA_Q4E_LS_MB_TIMING", false);
+    const bool diag_peer = aila::env::read_flag("AILA_Q4E_DECODE_DIAG", false);
+    const bool peer_decode_trim = aila::env::read_flag("AILA_Q4E_PEER_DECODE_TRIM", true);
+    bool peer_decode_trimmed = false;
+    std::vector<unsigned long long> diag_prev_miss(layers_.size(), 0);
+    std::vector<unsigned long long> diag_prev_look(layers_.size(), 0);
     // The shared section is pageable file-mapping memory; a direct memcpy_h2d
     // from it measured ~220 MB/s. Bounce through a pinned host buffer instead.
     void* mb_pinned = nullptr;
-    size_t mb_pinned_bytes = std::min<size_t>(ls_mailbox_->slot_bytes(), size_t(320) << 20);
+    const size_t mb_bounce_max_mb = static_cast<size_t>(std::max(1, aila::env::read_int("AILA_Q4E_MB_BOUNCE_MAX_MB", 320)));
+    size_t mb_pinned_bytes = std::min<size_t>(ls_mailbox_->slot_bytes(), mb_bounce_max_mb << 20);
     void* mb_out_pinned = nullptr;
     size_t mb_out_pinned_bytes = std::max<size_t>(size_t(1) << 20, size_t(4) * 4u * size_t(hidden_size_) * sizeof(bf16));
     try {
@@ -2660,6 +2761,7 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
             continue;
         }
         double kv_ms = 0.0, h2d_ms = 0.0, fwd_ms = 0.0, d2h_ms = 0.0;
+        std::chrono::steady_clock::time_point diag_done_t{};
         try {
             session.EnsureKvHostCapacity(ctx, pos + count);
             const auto t_kv = mb_now();
@@ -2705,6 +2807,10 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
                     l0_done = true;
                 }
             } else if (l0_verify_fast) {
+                if (peer_decode_trim && !peer_decode_trimmed && pos >= 512) {
+                    peer_decode_trimmed = true;
+                    TrimPeerDecodeRuntimeBuffers(ctx);
+                }
                 if (!ensure_peer_rollback_storage(ctx, session)) {
                     throw std::runtime_error("peer MTP rollback storage unavailable");
                 }
@@ -2735,6 +2841,7 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
                                        layer_split_at_, cfg_.num_hidden_layers,
                                        /*force_head=*/true)) {
                     l0_done = true;
+                    diag_done_t = mb_now();
                 } else {
                     throw std::runtime_error("peer verify L0 fast path unavailable");
                 }
@@ -2777,6 +2884,31 @@ void Qwen4ExpBnb4Backend::ls_mailbox_serve_loop() {
                 fwd_ms = mb_ms(t_h2d, t_fwd3);
                 ls_mailbox_->publish(slot, 0);
                 ++served;
+                if (diag_peer && count == 2) {
+                    const auto diag_end = mb_now();
+                    unsigned long long dm = 0, dl = 0;
+                    char per_layer[512];
+                    int per_pos = 0;
+                    per_layer[0] = '\0';
+                    for (int L = layer_split_at_; L < static_cast<int>(layers_.size()); ++L) {
+                        auto& lc = session.layerCaches_[static_cast<size_t>(L)];
+                        if (!lc.kv_stream_map.valid()) continue;
+                        const auto kc = ops::qsa_kv_stream_counters(ctx, lc.kv_stream_map);
+                        const unsigned long long m = kc.misses - diag_prev_miss[static_cast<size_t>(L)];
+                        const unsigned long long lk = kc.lookups - diag_prev_look[static_cast<size_t>(L)];
+                        diag_prev_miss[static_cast<size_t>(L)] = kc.misses;
+                        diag_prev_look[static_cast<size_t>(L)] = kc.lookups;
+                        dm += m; dl += lk;
+                        if (m > 0 || lk > 0) {
+                            per_pos += std::snprintf(per_layer + per_pos, sizeof(per_layer) - per_pos,
+                                                     " L%d:%llu/%llu", L, m, lk);
+                            if (per_pos >= static_cast<int>(sizeof(per_layer)) - 48) break;
+                        }
+                    }
+                    AILA_LOG_INFO("[Q4E PeerDiag] pos=%d count=%d fwd=%.2f total=%.2f kv_miss=%llu kv_look=%llu%s",
+                                  pos, count, mb_ms(t_h2d, diag_done_t),
+                                  mb_ms(t_got, diag_end), dm, dl, per_layer);
+                }
                 continue;
             }
             if (!l0_done) {

@@ -1142,15 +1142,26 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
     } else {
         std::array<ops::GreedyResult, 4> selected{};
         if (!banned && target.last_l0_argmax_rows_ == width) {
+            bool cached_ok = true;
             for (int r = 0; r < width; ++r) {
                 const auto& lr = target.last_l0_argmax_[static_cast<size_t>(r)];
-                if (lr.nonfinite || lr.index < 0 || lr.index >= vocab)
-                    throw std::runtime_error("MTP nonfinite/invalid L0 greedy logits");
-                selected[r].index = lr.index;
-                selected[r].value = lr.top1;
-                selected[r].nonfinite = lr.nonfinite;
+                if (lr.nonfinite || lr.index < 0 || lr.index >= vocab) {
+                    cached_ok = false;
+                    AILA_LOG_WARN("[Q4E MtpVerify] invalid cached argmax r=%d/%d nonfinite=%d idx=%d top1=%g start=%d",
+                                  r, width, lr.nonfinite ? 1 : 0, lr.index, double(lr.top1), start);
+                }
             }
             target.RunPendingAdaptiveSwap(ctx);
+            if (cached_ok) {
+                for (int r = 0; r < width; ++r) {
+                    const auto& lr = target.last_l0_argmax_[static_cast<size_t>(r)];
+                    selected[r].index = lr.index;
+                    selected[r].value = lr.top1;
+                    selected[r].nonfinite = lr.nonfinite;
+                }
+            } else {
+                selected = Select(width);
+            }
         } else if (width >= 2 && width <= 4 && greedyResultHost != nullptr) {
             ctx.queue().memcpy(hiddenRows.data(), target.buf().hidden4.data(),
                                size_t(width) * hcStride * sizeof(bf16));
@@ -1373,8 +1384,20 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
             agg.n++; agg.em += emitted; agg.w += win_ms; agg.d += draft_ms; agg.v += ver_ms; agg.t += tail_ms;
             if (agg.n >= 16) {
                 const double inv = 1.0 / agg.n;
-                AILA_LOG_INFO("[Q4E MtpAgg] n=%d avg_emit=%.3f window=%.2f draft=%.2f verify=%.2f tail=%.2f",
-                              agg.n, double(agg.em) * inv, agg.w * inv, agg.d * inv, agg.v * inv, agg.t * inv);
+                unsigned long long kv_miss = 0, kv_look = 0, kv_calls = 0;
+                for (const auto& lc : s.layerCaches_) {
+                    if (!lc.kv_stream_map.valid()) continue;
+                    const auto kc = ops::qsa_kv_stream_counters(ctx, lc.kv_stream_map);
+                    kv_miss += kc.misses; kv_look += kc.lookups; kv_calls += kc.calls;
+                }
+                static unsigned long long prev_miss = 0, prev_look = 0, prev_calls = 0;
+                const unsigned long long dm = (kv_miss >= prev_miss) ? kv_miss - prev_miss : 0;
+                const unsigned long long dl = (kv_look >= prev_look) ? kv_look - prev_look : 0;
+                const unsigned long long dc = (kv_calls >= prev_calls) ? kv_calls - prev_calls : 0;
+                prev_miss = kv_miss; prev_look = kv_look; prev_calls = kv_calls;
+                AILA_LOG_INFO("[Q4E MtpAgg] n=%d avg_emit=%.3f window=%.2f draft=%.2f verify=%.2f tail=%.2f kv_miss_w=%.0f kv_look_w=%.0f kv_calls_w=%.0f",
+                              agg.n, double(agg.em) * inv, agg.w * inv, agg.d * inv, agg.v * inv, agg.t * inv,
+                              double(dm) * inv, double(dl) * inv, double(dc) * inv);
                 agg = Agg{};
             }
         }
