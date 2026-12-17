@@ -1,0 +1,36 @@
+diff --git a/src/kernels/hc_moe_decode_ops.cpp b/src/kernels/hc_moe_decode_ops.cpp
+index 1fe2412..c06eaf1 100644
+--- a/src/kernels/hc_moe_decode_ops.cpp
++++ b/src/kernels/hc_moe_decode_ops.cpp
+@@ -7657,13 +7657,18 @@ struct EsimdQsaScoreCompressedKKernel {
+         if (g == 0 && tid < R) {
+             uint32_t* scratch = reinterpret_cast<uint32_t*>(active_blocks_out) +
+                 static_cast<size_t>(1024) * static_cast<size_t>(block_topk + 4);
+-            uint32_t* st = scratch + static_cast<size_t>(tid) * 512u;
++            uint32_t* st = scratch +
++                static_cast<size_t>(tid) * (init_shift == 28 ? 1024u : 512u);
+             st[0] = 0u;
+             st[1] = 0u;
+             st[2] = static_cast<uint32_t>(block_topk);
+             st[3] = static_cast<uint32_t>(init_shift);
+             st[400] = 0u;
+             st[401] = 0u;
++            if (init_shift == 28) {
++                st[900] = 0u;
++                st[901] = 0u;
++            }
+         }
+ 
+         constexpr float kInvSqrt128 = 0.08838834764831845f;
+@@ -8352,7 +8357,10 @@ static void append_qsa_score_and_select_blocks_r(
+         const char* e = std::getenv("AILA_QSA_SELECT_LOCAL");
+         return e && e[0] == '1';
+     }();
+-    const int nw_cfg = score_stride >= 65536 ? 16 : 8;
++    const char* nw_env_s = std::getenv("AILA_QSA_SELECT_NW");
++    const int nw_env = nw_env_s ? std::atoi(nw_env_s) : 0;
++    const int nw_cfg = (nw_env >= 1 && nw_env <= 32)
++        ? nw_env : (score_stride > 65536 ? 16 : 8);
+     const size_t scratch_ints = static_cast<size_t>(1024) * static_cast<size_t>(block_topk + 4);
+     const bool use_local = s_select_local_env && !s_force_single && score_stride >= 8192 &&
+         (2048ull + static_cast<size_t>(rows) * 2ull * static_cast<size_t>(nw_cfg) *
