@@ -46,6 +46,7 @@ struct Qwen4ExpL0DecodePlan {
     bool tail_only = false;
     bool head_argmax_enabled = false;
     bool monolithic_enabled = false; // single-submit full_cl synchronized via L0 hardware events
+    bool all_experts_resident = false; // every expert of this shard is GPU-resident; no CPU cold path needed
     bool compiled = false;
 
     uint64_t resident_desc_gen = 0;

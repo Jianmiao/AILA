@@ -358,12 +358,29 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
         ple_.ensure_l0_compute_capacity(ctx, rows);
     }
     plan->ple_l0_enabled = ple_l0_ok;
-    plan->monolithic_enabled = s_monolithic && (ple_l0_ok || !has_embed) &&
+    {
+        static const bool s_host_free = aila::env::read_flag("AILA_Q4E_L0_HOST_FREE", true);
+        bool all_res = s_host_free && expert_cache().IsAllocated();
+        if (all_res) {
+            if (expert_cache().NumGpuSlots() < (l_end - l_begin) * cfg_.num_experts) {
+                all_res = false;
+            } else {
+                for (int L = l_begin; L < l_end && all_res; ++L) {
+                    for (int e = 0; e < cfg_.num_experts; ++e) {
+                        if (expert_cache().GetSlot(L, e) < 0) { all_res = false; break; }
+                    }
+                }
+            }
+        }
+        plan->all_experts_resident = all_res;
+    }
+    const bool legacy_mono_ok =
         expert_executor().cpu_overlap_enabled() &&
         expert_executor().max_cpu_credits() >= cfg_.num_experts_per_tok &&
         rows * cfg_.num_experts_per_tok <= ops::cpu::kMaxExpertBatchTasks &&
-        cold_split_num_ == 0 &&
         (rows == 1 || expert_executor().CanExecuteArenaColdRows(rows));
+    plan->monolithic_enabled = s_monolithic && (ple_l0_ok || !has_embed) &&
+        legacy_mono_ok && cold_split_num_ == 0;
     plan->ple_conv_state_ptr = ple_l0_ok ? session.ple_state_.conv_state.data() : nullptr;
     plan->ple_workspace_gen = ple_l0_ok ? ple_.workspace_generation() : 0;
     plan->sparse_phase = sparse_phase;
@@ -985,20 +1002,35 @@ bool Qwen4ExpBnb4Backend::BuildL0DecodePlan(Context& ctx, Session& session, int 
         record_post_attn(cl, L);
 
         if (plan->monolithic_enabled) {
-            ze_event_handle_t ev_cpu = plan->ev_cpu_done(L);
-            l0_check(zeCommandListAppendWaitOnEvents(full_cl, 1, &ev_cpu),
-                     "append WaitOnEvents(ev_cpu_done)");
+            if (!plan->all_experts_resident) {
+                ze_event_handle_t ev_cpu = plan->ev_cpu_done(L);
+                l0_check(zeCommandListAppendWaitOnEvents(full_cl, 1, &ev_cpu),
+                         "append WaitOnEvents(ev_cpu_done)");
+            }
             for (int r = 0; r < rows; ++r) {
                 const int* r2r_ptr = esimd_moe_r2r_host_ + static_cast<size_t>(L * 4 + r) * 16u;
                 const float* w_ptr = esimd_moe_weights_host_ + static_cast<size_t>(L * 4 + r) * 16u;
-                aurex::detail::append_moe_ordered_accumulate_bf16_l0(
-                    actx, full_cl,
-                    down_base + static_cast<size_t>(r) * top_k * hidden_size_,
-                    cpu_out_host, r2r_ptr, w_ptr,
-                    sh_out_base + static_cast<size_t>(r) * hidden_size_,
-                    sh_gate_base + r,
-                    y_base + static_cast<size_t>(r) * hidden_size_,
-                    top_k, hidden_size_);
+                if (plan->all_experts_resident) {
+                    // All experts are GPU-resident: accumulate routed hot experts entirely on GPU,
+                    // reading router weights directly from the router kernel output (no host wait/copy).
+                    aurex::detail::append_moe_ordered_accumulate_bf16_l0(
+                        actx, full_cl,
+                        down_base + static_cast<size_t>(r) * top_k * hidden_size_,
+                        nullptr, nullptr, router_host_weights_ + static_cast<size_t>(r) * top_k,
+                        sh_out_base + static_cast<size_t>(r) * hidden_size_,
+                        sh_gate_base + r,
+                        y_base + static_cast<size_t>(r) * hidden_size_,
+                        top_k, hidden_size_);
+                } else {
+                    aurex::detail::append_moe_ordered_accumulate_bf16_l0(
+                        actx, full_cl,
+                        down_base + static_cast<size_t>(r) * top_k * hidden_size_,
+                        cpu_out_host, r2r_ptr, w_ptr,
+                        sh_out_base + static_cast<size_t>(r) * hidden_size_,
+                        sh_gate_base + r,
+                        y_base + static_cast<size_t>(r) * hidden_size_,
+                        top_k, hidden_size_);
+                }
             }
             l0_barrier(full_cl);
             if (L == 0) {
@@ -1267,7 +1299,21 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         want_peer_rollback ? ls_peer_state_ckpt_.data() : nullptr;
     const void* expected_peer_conv_ckpt =
         want_peer_rollback ? ls_peer_conv_ckpt_.data() : nullptr;
+    auto scan_all_experts_loaded = [&]() -> bool {
+        static const bool s_host_free = aila::env::read_flag("AILA_Q4E_L0_HOST_FREE", true);
+        if (!s_host_free || !expert_cache().IsAllocated()) return false;
+        if (expert_cache().NumGpuSlots() < (l_end - l_begin) * cfg_.num_experts) return false;
+        for (int L = l_begin; L < l_end; ++L) {
+            for (int e = 0; e < cfg_.num_experts; ++e) {
+                if (expert_cache().GetSlot(L, e) < 0) return false;
+            }
+        }
+        return true;
+    };
+    bool all_loaded_now = plan_slot && plan_slot->all_experts_resident;
+    if (!all_loaded_now) all_loaded_now = scan_all_experts_loaded();
     const bool plan_valid = plan_slot && plan_slot->compiled &&
+        plan_slot->all_experts_resident == all_loaded_now &&
         plan_slot->peer_rollback_capture == want_peer_rollback &&
         plan_slot->peer_state_ckpt_ptr == expected_peer_state_ckpt &&
         plan_slot->peer_conv_ckpt_ptr == expected_peer_conv_ckpt &&
@@ -1542,6 +1588,13 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         l0_check(zeCommandQueueExecuteCommandLists(comp_q, init_n, init_batch, nullptr),
                  "exec {[sync_slots_cl], embed_cl, layer_cl[first]}");
     }
+    if (plan.monolithic_enabled && plan.all_experts_resident && plan.ple_l0_enabled) {
+        const auto t_ple0 = s_work_summary ? prof_clock::now() : prof_clock::time_point{};
+        ple_.wait_host_prepared(ple_ticket_);
+        ple_.commit(ple_ticket_, session.ple_state_);
+        session.ple_state_.conv_head = (session.ple_state_.conv_head + count) % Qwen4ExpPle::CONV_STATE_LEN;
+        if (s_work_summary) prof_ple_ms += prof_ms(t_ple0, prof_clock::now());
+    }
 
     struct L0CpuGuard {
         aila::Qwen4ExpExpertExecutor& exec;
@@ -1551,6 +1604,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         }
     } cpu_guard{expert_executor()};
 
+    if (!(plan.monolithic_enabled && plan.all_experts_resident)) {
     for (int L = l_begin; L < l_end; ++L) {
         // Wait for router_softmax_topk (+ x_host mirror). GPU immediately continues running
         // shared expert + device-routed MoE hot experts with zero host bubble!
@@ -1849,6 +1903,7 @@ bool Qwen4ExpBnb4Backend::TryForwardL0Decode(
         }
 
         if (s_work_summary) prof_experts_ms += prof_ms(t_exp0, prof_clock::now());
+    }
     }
 
     // 4. Update linear conv_head & QSA compressed block host mirrors while head_cl executes on GPU.

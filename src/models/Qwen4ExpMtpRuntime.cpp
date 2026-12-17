@@ -942,6 +942,7 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
                 useL0DraftArgmax ? &l0DraftMargin : nullptr,
                 entrySyclIdle);
     bool allDraftL0 = draft->LastStepUsedL0();
+    const auto t_draft_step = (s_work_summary || s_mtp_agg) ? Clock::now() : Clock::time_point{};
     if (allDraftL0 && l0Rollback_) l0Rollback_->pending = false;
     float margin1 = -1.0f;
     float margin2 = -1.0f;
@@ -1376,12 +1377,16 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
         };
         const double win_ms = ms(t0, t_end);
         const double draft_ms = ms(t0, t_draft);
+        const double draft_step_ms = ms(t0, t_draft_step);
+        const double draft_rest_ms = ms(t_draft_step, t_draft);
         const double ver_ms = ms(t_draft, t_verify);
         const double tail_ms = ms(t_verify, t_end);
         if (s_mtp_agg && win_ms < 1000.0) {
-            struct Agg { int n = 0; int em = 0; double w = 0, d = 0, v = 0, t = 0; };
+            struct Agg { int n = 0; int em = 0; double w = 0, d = 0, ds = 0, dr = 0, v = 0, t = 0; };
             static Agg agg;
-            agg.n++; agg.em += emitted; agg.w += win_ms; agg.d += draft_ms; agg.v += ver_ms; agg.t += tail_ms;
+            agg.n++; agg.em += emitted; agg.w += win_ms; agg.d += draft_ms;
+            agg.ds += draft_step_ms; agg.dr += draft_rest_ms;
+            agg.v += ver_ms; agg.t += tail_ms;
             if (agg.n >= 16) {
                 const double inv = 1.0 / agg.n;
                 unsigned long long kv_miss = 0, kv_look = 0, kv_calls = 0;
@@ -1395,8 +1400,9 @@ aila::inference::DecodeWindowResult Qwen4ExpMtpRuntime::ForwardWindow(
                 const unsigned long long dl = (kv_look >= prev_look) ? kv_look - prev_look : 0;
                 const unsigned long long dc = (kv_calls >= prev_calls) ? kv_calls - prev_calls : 0;
                 prev_miss = kv_miss; prev_look = kv_look; prev_calls = kv_calls;
-                AILA_LOG_INFO("[Q4E MtpAgg] n=%d avg_emit=%.3f window=%.2f draft=%.2f verify=%.2f tail=%.2f kv_miss_w=%.0f kv_look_w=%.0f kv_calls_w=%.0f",
-                              agg.n, double(agg.em) * inv, agg.w * inv, agg.d * inv, agg.v * inv, agg.t * inv,
+                AILA_LOG_INFO("[Q4E MtpAgg] n=%d avg_emit=%.3f window=%.2f draft=%.2f draft_step=%.2f draft_rest=%.2f verify=%.2f tail=%.2f kv_miss_w=%.0f kv_look_w=%.0f kv_calls_w=%.0f",
+                              agg.n, double(agg.em) * inv, agg.w * inv, agg.d * inv,
+                              agg.ds * inv, agg.dr * inv, agg.v * inv, agg.t * inv,
                               double(dm) * inv, double(dl) * inv, double(dc) * inv);
                 agg = Agg{};
             }
