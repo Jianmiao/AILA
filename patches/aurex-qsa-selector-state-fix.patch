@@ -1,5 +1,5 @@
 diff --git a/src/kernels/hc_moe_decode_ops.cpp b/src/kernels/hc_moe_decode_ops.cpp
-index 1fe2412..c06eaf1 100644
+index 1fe2412..749862c 100644
 --- a/src/kernels/hc_moe_decode_ops.cpp
 +++ b/src/kernels/hc_moe_decode_ops.cpp
 @@ -7657,13 +7657,18 @@ struct EsimdQsaScoreCompressedKKernel {
@@ -30,7 +30,12 @@ index 1fe2412..c06eaf1 100644
 +    const char* nw_env_s = std::getenv("AILA_QSA_SELECT_NW");
 +    const int nw_env = nw_env_s ? std::atoi(nw_env_s) : 0;
 +    const int nw_cfg = (nw_env >= 1 && nw_env <= 32)
-+        ? nw_env : (score_stride > 65536 ? 16 : 8);
++        ? nw_env : (score_stride >= 65536 ? 16 : 8);
      const size_t scratch_ints = static_cast<size_t>(1024) * static_cast<size_t>(block_topk + 4);
      const bool use_local = s_select_local_env && !s_force_single && score_stride >= 8192 &&
          (2048ull + static_cast<size_t>(rows) * 2ull * static_cast<size_t>(nw_cfg) *
+@@ -8765,3 +8773,4 @@ void qsa_score_prefill_relu_bf16(
+ }
+ 
+ } // namespace aurex
++
