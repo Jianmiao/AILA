@@ -18,7 +18,7 @@
 
 ## ✨ Highlights
 
-- **🖥️🖥️ Dual Arc A770 Layer-Split (2 × 16 GB)** — Two `AilaServer` processes, one pinned to each card, split the 40-layer `Qwen4-35B-A3B` across two GPUs (24 layers on GPU 0, 16 layers on GPU 1) and hand the activation over a shared-memory mailbox, with each card holding only its own layers and experts. **512K-token single-request prefill in 174.35 s** (vs 298.18 s single-card, **1.71×**), 1M-token prefill validated at **550.23 s** with **28.22 tok/s** decode, 62K prefill in 17.5 s. See [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md).
+- **🖥️🖥️ Dual Arc A770 Layer-Split (2 × 16 GB)** — Two `AilaServer` processes, one pinned to each card, split the 40-layer `Qwen4-35B-A3B` across two GPUs (24 layers on GPU 0, 16 layers on GPU 1) and hand the activation over a shared-memory mailbox, with each card holding only its own layers and experts. **512K-token single-request prefill in 137.83 s**, 1M-token prefill in **299.52 s**, and MTP decode at **74.6 tok/s** (512K) / **69.52 tok/s** (1M), with steady-state windows around **85 / 78 tok/s** (64 generated tokens each); 62K prefill in 17.5 s. See [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md).
 - **⚡ Aurex ESIMD XMX & Native Level Zero Engine** — Zero-spill (`0 B` scratch spill) ESIMD XMX (`dpasw`) GEMM/SwiGLU, fused NF4/W8A16 decode GEMV, ESIMD XMX QSA/GDN prefill scans, and single-submit native Level Zero Regular Command List Decode Graphs (`Qwen3`, `Qwen3.5`, `Qwen4Exp`).
 - **🧠 MoE Hybrid at 262K Context (`Qwen4-35B-A3B` & `Qwen3.8-Flash-Next`)** — 2-tier GPU `AdaptiveCache` + large-page `HostArena` heterogeneous CPU/GPU execution, automatic INT8 KV quantization (`--kv-type auto` past 64K) with QSA KV streaming, lossless speculative Multi-Token Prediction (`--mtp`, greedy & `--sample` rejection sampling), optional PLE N-gram host-RAM offload (`--ple-host-ram`), and low-thermal CPU thread/spin defaults (`--cpu-threads`, default `clamp(cores/2, 1, 8)`, `500 µs` spin).
 - **🚀 DFlash 2 Block-Parallel Speculative Decoding (`--dflash2-model`)** — Opt-in external 5-layer parallel block drafter for `Qwen4-35B-A3B` (`B=8`) and `Qwen3.5` (`B=16`) across CLI & `AilaServer`. Uses online `Q2/nf4` quantization by default (`151.4 MB` VRAM + host-mmap codebooks), a monolithic native Level Zero Draft+LM+TopK+Selector graph, single-pass 7/8-row ESIMD W8A16 LM Head, zero-barrier subgroup-16 Split-K FlashDecoding block attention, confidence-gated adaptive 2/4-row verify chunking, and strict mutual exclusion with built-in MTP (`MTP=0.0 MB`), reaching **`126.9 tok/s` (`1.82–1.90×`)** on `Qwen4-35B-A3B`.
@@ -34,13 +34,13 @@
 - **Cross-process handoff** — per-block hidden state travels through a shared-memory mailbox (`AILA_Q4E_LS_MAILBOX=mb0`), H2D bounced through a pinned host buffer.
 - **Both sides on XMX experts** — each shard runs its own XMX expert path against its own resident expert cache.
 
-| Qwen4-35B-A3B BNB NF4, 511,242-token prompt | Single Arc A770 | 2 × Arc A770 layer-split |
+| Qwen4-35B-A3B BNB NF4 | Single Arc A770 (early baseline) | 2 × Arc A770 layer-split |
 |---|---:|---:|
-| 512K prefill | 298.18 s | **174.35 s** |
-| 1M prefill (`1,039,986` tokens) | — | **550.23 s** |
+| 512K prefill | 298.18 s | **137.83 s** |
+| 1M prefill (`1,023,961` tokens) | — | **299.52 s** |
 | 62K prefill | 26.5 s | 17.5 s |
 
-> 1M context on 2 × Arc A770 layer-split: TTFT **550.23 s**, MTP decode **28.22 tok/s** (64 generated tokens, finite logits and coherent output). Long-context QSA block selection stays on the parallel radix path for all block counts instead of falling back to the legacy selector beyond 512K.
+> Long-context measurements on 2 × Arc A770 layer-split (64 generated tokens with a fixed suffix): 512K TTFT **137.83 s** with **74.6 tok/s** decode (steady-state windows ≈ **85 tok/s**); 1M TTFT **299.52 s** with **69.52 tok/s** decode (steady-state windows ≈ **78 tok/s**). Long-context QSA block selection uses per-thread candidate compaction on the parallel radix path from 128K context, avoiding full rescans on every pass; decode moves peer runtime-buffer trimming after the final prefill chunk publish so it overlaps progress.
 
 Run: `pwsh -File lsmb.ps1 -tag demo -ctx 524288 -repeat 21300 -maxNew 1` (starts peer then primary, sends one request through the primary's port). Technical ledger: [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md).
 
