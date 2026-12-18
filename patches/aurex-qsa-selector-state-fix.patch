@@ -1,7 +1,18 @@
 diff --git a/src/kernels/hc_moe_decode_ops.cpp b/src/kernels/hc_moe_decode_ops.cpp
-index 1fe2412..e657c1b 100644
+index 1fe2412..1cbc0ff 100644
 --- a/src/kernels/hc_moe_decode_ops.cpp
 +++ b/src/kernels/hc_moe_decode_ops.cpp
+@@ -5263,9 +5263,9 @@ struct EsimdQsaSelectFusedKernel {
+         const int selected = (n_blocks < block_topk) ? n_blocks : block_topk;
+         const int out_stride = block_topk + 4;
+         int32_t* out = active_blocks_out + static_cast<size_t>(row) * out_stride;
++        if (wid == 0 && tid < tail) out[selected + tid] = (n_blocks << 2) + tid;
+         if (n_blocks <= block_topk) {
+             if (wid == 0) {
+-                if (tid < tail) out[selected + tid] = (n_blocks << 2) + tid;
+                 for (int b = tid; b < n_blocks; b += kWg) out[b] = b;
+             }
+             return;
 @@ -5274,7 +5274,7 @@ struct EsimdQsaSelectFusedKernel {
              static_cast<size_t>(1024) * static_cast<size_t>(block_topk + 4);
          uint32_t* st = scratch + static_cast<size_t>(row) * 1024u;
