@@ -7,7 +7,8 @@
   <a href="README.md">English</a> &middot;
   <a href="docs/inference-server.md">HTTP/SSE 服务文档</a> &middot;
   <a href="docs/C_API.md">C API 文档</a> &middot;
-  <a href="docs/Environment_Variables.md">环境变量参考</a>
+  <a href="docs/Environment_Variables.md">环境变量参考</a> &middot;
+  <a href="docs/README.md">文档索引</a>
 </p>
 
 ---
@@ -16,9 +17,24 @@
 
 > **关于本仓库** — `Jianmiao/Aila-DualArc` 是基于 **[Blackwood416/Aila](https://github.com/Blackwood416/Aila)** 的个人分支（`exp/layer-split`），在其基础上新增双卡 Arc A770 按层切两进程路径；引擎本体、Aurex 算子、服务端等均来自上游项目及其贡献者。
 
+## 🗂️ 仓库结构
+
+| 路径 | 内容 |
+|---|---|
+| `src/`、`include/` | C++ / SYCL / Level Zero 运行时、模型后端与公共头文件 |
+| `tests/` | 单元、算子、服务端与运行时回归测试 |
+| `tools/` | 构建、验证与压测辅助工具；双卡按层切脚本位于 [`tools/layer-split/`](tools/layer-split/README.md) |
+| `patches/` | Aurex 算子与集成补丁（含 QSA selector 修复） |
+| `perf/` | 性能预设、提示词与 profiling 工具 |
+| `docs/` | 设计、接口与性能参考，从 [`docs/README.md`](docs/README.md) 进入 |
+| `cmake/`、`third_party/`、`assets/` | 构建支持、第三方依赖与项目资源 |
+| 根目录 `*.ps1` / `*.py` | 构建、冒烟、压测、精度与回归主入口 |
+
+实验日志、探针二进制和一次性抓取结果不入 Git，请放在已忽略的 `tmp/` 目录。
+
 ## ✨ 核心特性
 
-- **🖥️🖥️ 双 Intel Arc A770 按层切双卡运行（2 × 16 GB）** — 两个 `AilaServer` 进程各绑一张卡，把 40 层的 `Qwen4-35B-A3B` 切成 24 层（卡 0）+ 16 层（卡 1），激活经共享内存邮箱跨进程传递，每张卡只放自己的层与专家。**512K 单请求 prefill 137.83 s**，1M token prefill **299.52 s**；MTP decode 实测 **74.6 tok/s**（512K）与 **69.52 tok/s**（1M），稳态窗口折算约 **85 / 78 tok/s**（均生成 64 token）；62K prefill 17.5 s。详见 [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md)。
+- **🖥️🖥️ 双 Intel Arc A770 按层切双卡运行（2 × 16 GB）** — 两个 `AilaServer` 进程各绑一张卡，把 40 层的 `Qwen4-35B-A3B` 切成 24 层（卡 0）+ 16 层（卡 1），激活经共享内存邮箱跨进程传递，每张卡只放自己的层与专家。**512K 单请求 prefill 137.96 s**，1M token prefill **299.72 s**；MTP decode 实测 **72.78 tok/s**（512K）与 **68.05 tok/s**（1M）（均生成 64 token）；62K prefill 17.5 s。详见 [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md)。
 - **⚡ Aurex ESIMD XMX 与原生 Level Zero 管线** — 零寄存器溢出（`0 B` spill）的 ESIMD XMX（`dpasw`）GEMM/SwiGLU、融合 NF4/W8A16 解码 GEMV、ESIMD XMX QSA/GDN Prefill 算子，以及单次提交的原生 Level Zero 解码图（覆盖 `Qwen3`、`Qwen3.5` 与 `Qwen4Exp` 全栈）。
 - **🧠 262K 超长上下文 MoE Hybrid（`Qwen4-35B-A3B` 与 `Qwen3.8-Flash-Next`）** — 两级 GPU `AdaptiveCache` + 大页 `HostArena` 异构 CPU/GPU 协同计算、超过 64K 自动切换 INT8 KV（`--kv-type auto`）与 QSA KV 流式卸载、无损投机多 Token 预测（`--mtp`，支持贪心与 `--sample` 拒绝采样）、可选 PLE N-gram 查表卸载至主机内存（`--ple-host-ram`），以及低发热默认 CPU 调度（`--cpu-threads`，默认 `clamp(cores/2, 1, 8)`、`500 µs` 自旋）。
 - **🚀 DFlash 2 块并行投机解码（`--dflash2-model`）** — 支持 `Qwen4-35B-A3B`（`B=8`）与 `Qwen3.5`（`B=16`）外部 5 层并行草稿器（CLI 与 `AilaServer` 均已接入）。默认启用在线 `Q2/nf4` 量化与主机码本（仅占 `151.4 MB` 显存）、单 Level Zero 图融合 Drafter+LM Head+Top-K+Selector、单遍 7/8-row ESIMD W8A16 LM Head、零 Barrier Subgroup-16 Split-K FlashDecoding 块注意力、置信度自适应 2/4 行 Verify 分块，并与内置 MTP 严格互斥释放 `545 MB` 显存；`Qwen4-35B-A3B` 实测可达 **`126.9 tok/s`（`1.82–1.90×`）**。
@@ -36,13 +52,13 @@
 
 | Qwen4-35B-A3B BNB NF4 | 单张 Arc A770（早期基线） | 2 × Arc A770 按层切 |
 |---|---:|---:|
-| 512K prefill | 298.18 s | **137.83 s** |
-| 1M prefill（`1,023,961` token） | — | **299.52 s** |
+| 512K prefill | 298.18 s | **137.96 s** |
+| 1M prefill（`1,023,961` token） | — | **299.72 s** |
 | 62K prefill | 26.5 s | 17.5 s |
 
-> 2 × Arc A770 按层切长上下文实测（64-token 输出，带固定 suffix）：512K TTFT **137.83 s**、decode **74.6 tok/s**（稳态窗口折算约 **85 tok/s**）；1M TTFT **299.52 s**、decode **69.52 tok/s**（稳态窗口折算约 **78 tok/s**）。长上下文 QSA 块选择从 128K 起启用每线程候选压缩的并行 radix 路径，避免每个 pass 全量重扫；decode 阶段将 peer 的 runtime 缓冲裁剪移到最终 prefill chunk 发布后并与推进重叠。
+> 2 × Arc A770 按层切最新验证（生成 64 token）：512K TTFT **137.96 s**、decode **72.78 tok/s**；1M TTFT **299.72 s**、decode **68.05 tok/s**。长上下文 QSA 块选择从 128K 起启用每线程候选压缩的并行 radix 路径，避免每个 pass 全量重扫；decode 阶段将 peer 的 runtime 缓冲裁剪移到最终 prefill chunk 发布后并与推进重叠。tail-block selector 修复记录在 [patches/aurex-qsa-selector-state-fix.patch](patches/aurex-qsa-selector-state-fix.patch)。
 
-运行：`pwsh -File lsmb.ps1 -tag demo -ctx 524288 -repeat 21300 -maxNew 1`（先起 peer 再起 primary，向 primary 端口发一条请求）。技术底账：[docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md)。
+运行：`pwsh -File tools/layer-split/lsmb.ps1 -tag demo -ctx 524288 -repeat 21300 -maxNew 1`（先起 peer 再起 primary，向 primary 端口发一条请求）。脚本说明：[tools/layer-split/README.md](tools/layer-split/README.md)。技术底账：[docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md)。
 
 ---
 

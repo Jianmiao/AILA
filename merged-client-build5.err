@@ -1,5 +1,0 @@
-Exception: E:\Alia-src\build.ps1:152
-Line |
- 152 |          throw "CMake build failed with exit code $LASTEXITCODE."
-     |          ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-     | CMake build failed with exit code 1.

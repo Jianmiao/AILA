@@ -1,7 +1,0 @@
-Exception: E:\ALIA-src\tools\server\build.ps1:262
-Line |
- 262 |              throw "Missing, empty or stale Ninja header dependencies  …
-     |              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-     | Missing, empty or stale Ninja header dependencies for
-     | CMakeFiles/AliaServerSimdjson.dir/E_/ALIA-src/third_party/simdjson/simdjson.cpp.obj; see
-     | logs/server-header-dependencies.txt

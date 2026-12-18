@@ -1,9 +1,0 @@
-{
-  "chars": 252044,
-  "ok": true,
-  "seconds": 45.0,
-  "prompt_tokens": 124047,
-  "completion_tokens": 32,
-  "prefill_tps": 2757.5,
-  "answer": "*   **核心主题**：普通叙述文本。\n*   **主要功能**：占用上下文窗口。\n*   **行为模式**：模型"
-}

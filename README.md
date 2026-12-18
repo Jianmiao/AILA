@@ -7,7 +7,8 @@
   <a href="README_zh.md">简体中文</a> &middot;
   <a href="docs/inference-server.md">HTTP/SSE Server</a> &middot;
   <a href="docs/C_API.md">C API</a> &middot;
-  <a href="docs/Environment_Variables.md">Environment Variables</a>
+  <a href="docs/Environment_Variables.md">Environment Variables</a> &middot;
+  <a href="docs/README.md">Documentation Index</a>
 </p>
 
 ---
@@ -16,9 +17,24 @@
 
 > **About this repository** — `Jianmiao/Aila-DualArc` is a personal branch derived from **[Blackwood416/Aila](https://github.com/Blackwood416/Aila)** (`exp/layer-split`), adding the two-process dual Arc A770 layer-split path. The base engine, Aurex kernels, server and everything else come from the upstream project and its contributors.
 
+## 🗂️ Repository Layout
+
+| Path | Contents |
+|---|---|
+| `src/`, `include/` | C++ / SYCL / Level Zero runtime, model backends, and public headers |
+| `tests/` | Unit, operator, server, and runtime regression tests |
+| `tools/` | Build, verification, and benchmark helpers; the dual-GPU layer-split harness lives in [`tools/layer-split/`](tools/layer-split/README.md) |
+| `patches/` | Aurex kernel/integration patches (including the QSA selector fix) |
+| `perf/` | Benchmark presets, prompts, and profiling harnesses |
+| `docs/` | Design, interface, and performance references — start at [`docs/README.md`](docs/README.md) |
+| `cmake/`, `third_party/`, `assets/` | Build support, vendored dependencies, and project assets |
+| Root `*.ps1` / `*.py` | Main build, smoke, benchmark, accuracy, and regression entry points |
+
+Experimental logs, probe binaries, and one-off captures are kept out of Git and belong in the ignored `tmp/` directory.
+
 ## ✨ Highlights
 
-- **🖥️🖥️ Dual Arc A770 Layer-Split (2 × 16 GB)** — Two `AilaServer` processes, one pinned to each card, split the 40-layer `Qwen4-35B-A3B` across two GPUs (24 layers on GPU 0, 16 layers on GPU 1) and hand the activation over a shared-memory mailbox, with each card holding only its own layers and experts. **512K-token single-request prefill in 137.83 s**, 1M-token prefill in **299.52 s**, and MTP decode at **74.6 tok/s** (512K) / **69.52 tok/s** (1M), with steady-state windows around **85 / 78 tok/s** (64 generated tokens each); 62K prefill in 17.5 s. See [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md).
+- **🖥️🖥️ Dual Arc A770 Layer-Split (2 × 16 GB)** — Two `AilaServer` processes, one pinned to each card, split the 40-layer `Qwen4-35B-A3B` across two GPUs (24 layers on GPU 0, 16 layers on GPU 1) and hand the activation over a shared-memory mailbox, with each card holding only its own layers and experts. **512K-token single-request prefill in 137.96 s**, 1M-token prefill in **299.72 s**, and MTP decode at **72.78 tok/s** (512K) / **68.05 tok/s** (1M), with 64 generated tokens each; 62K prefill in 17.5 s. See [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md).
 - **⚡ Aurex ESIMD XMX & Native Level Zero Engine** — Zero-spill (`0 B` scratch spill) ESIMD XMX (`dpasw`) GEMM/SwiGLU, fused NF4/W8A16 decode GEMV, ESIMD XMX QSA/GDN prefill scans, and single-submit native Level Zero Regular Command List Decode Graphs (`Qwen3`, `Qwen3.5`, `Qwen4Exp`).
 - **🧠 MoE Hybrid at 262K Context (`Qwen4-35B-A3B` & `Qwen3.8-Flash-Next`)** — 2-tier GPU `AdaptiveCache` + large-page `HostArena` heterogeneous CPU/GPU execution, automatic INT8 KV quantization (`--kv-type auto` past 64K) with QSA KV streaming, lossless speculative Multi-Token Prediction (`--mtp`, greedy & `--sample` rejection sampling), optional PLE N-gram host-RAM offload (`--ple-host-ram`), and low-thermal CPU thread/spin defaults (`--cpu-threads`, default `clamp(cores/2, 1, 8)`, `500 µs` spin).
 - **🚀 DFlash 2 Block-Parallel Speculative Decoding (`--dflash2-model`)** — Opt-in external 5-layer parallel block drafter for `Qwen4-35B-A3B` (`B=8`) and `Qwen3.5` (`B=16`) across CLI & `AilaServer`. Uses online `Q2/nf4` quantization by default (`151.4 MB` VRAM + host-mmap codebooks), a monolithic native Level Zero Draft+LM+TopK+Selector graph, single-pass 7/8-row ESIMD W8A16 LM Head, zero-barrier subgroup-16 Split-K FlashDecoding block attention, confidence-gated adaptive 2/4-row verify chunking, and strict mutual exclusion with built-in MTP (`MTP=0.0 MB`), reaching **`126.9 tok/s` (`1.82–1.90×`)** on `Qwen4-35B-A3B`.
@@ -36,13 +52,13 @@
 
 | Qwen4-35B-A3B BNB NF4 | Single Arc A770 (early baseline) | 2 × Arc A770 layer-split |
 |---|---:|---:|
-| 512K prefill | 298.18 s | **137.83 s** |
-| 1M prefill (`1,023,961` tokens) | — | **299.52 s** |
+| 512K prefill | 298.18 s | **137.96 s** |
+| 1M prefill (`1,023,961` tokens) | — | **299.72 s** |
 | 62K prefill | 26.5 s | 17.5 s |
 
-> Long-context measurements on 2 × Arc A770 layer-split (64 generated tokens with a fixed suffix): 512K TTFT **137.83 s** with **74.6 tok/s** decode (steady-state windows ≈ **85 tok/s**); 1M TTFT **299.52 s** with **69.52 tok/s** decode (steady-state windows ≈ **78 tok/s**). Long-context QSA block selection uses per-thread candidate compaction on the parallel radix path from 128K context, avoiding full rescans on every pass; decode moves peer runtime-buffer trimming after the final prefill chunk publish so it overlaps progress.
+> Latest verification on 2 × Arc A770 layer-split (64 generated tokens): 512K TTFT **137.96 s** with **72.78 tok/s** decode; 1M TTFT **299.72 s** with **68.05 tok/s** decode. Long-context QSA block selection uses per-thread candidate compaction on the parallel radix path from 128K context, avoiding full rescans on every pass; decode moves peer runtime-buffer trimming after the final prefill chunk publish so it overlaps progress. The tail-block selector fix is recorded in [patches/aurex-qsa-selector-state-fix.patch](patches/aurex-qsa-selector-state-fix.patch).
 
-Run: `pwsh -File lsmb.ps1 -tag demo -ctx 524288 -repeat 21300 -maxNew 1` (starts peer then primary, sends one request through the primary's port). Technical ledger: [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md).
+Run: `pwsh -File tools/layer-split/lsmb.ps1 -tag demo -ctx 524288 -repeat 21300 -maxNew 1` (starts peer then primary, sends one request through the primary's port). Script notes: [tools/layer-split/README.md](tools/layer-split/README.md). Technical ledger: [docs/Dual_GPU_TP.md](docs/Dual_GPU_TP.md).
 
 ---
 

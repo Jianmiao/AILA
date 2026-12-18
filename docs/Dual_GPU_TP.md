@@ -91,7 +91,7 @@ $env:ZE_AFFINITY_MASK='0'; AilaServer.exe --model ... --port 8080 ...
 $env:ZE_AFFINITY_MASK='1'; AilaServer.exe --model ... --port 8081 ...
 
 # 并发压测
-python C:\Aila\src\dual_bench.py 8080 300 C:\Aila\src\dual-pair.json pair
+python C:\Aila\src\tools\layer-split\dual_bench.py 8080 300 C:\Aila\src\dual-pair.json pair
 ```
 ## 7. 工程根目录（2026-12-10 迁移）
 
@@ -672,7 +672,7 @@ cherry-pick 两个（均自动合并，无冲突）：
 
 ### 19.4 真正的收益：重复 prompt 从 306s 变 1.9s
 
-`C:\Aila\src\pfx.ps1`（已入库）在同一进程内把同一个长 prompt 连发两次：
+`C:\Aila\src\tools\layer-split\pfx.ps1`（已入库）在同一进程内把同一个长 prompt 连发两次：
 
 | 上下文 | 第一次 | 第二次 | cached_tokens |
 | --- | --- | --- | --- |
@@ -735,7 +735,7 @@ peer 侧 host 流式映射、两卡 `page_table` 一致性。
 单请求 512K 的 prefill 上，**双卡 TP 这条线到此为止**：慢 2%、输出不确定、内存账更差。
 要让它翻正需要先补完 P2b（每卡各持一半 head 的 host 流式 + page_table 对齐 + 保住专家缓存），
 即便补完，天花板也只是 62.4s 的注意力砍半，对应整轮约 -10%，而工程风险远高于收益。
-`cc-tp.ps1`（带 `AILA_TP_ATTN=2` 的对照脚本）已入库，便于随时复验。
+`cc-tp.ps1`（带 `AILA_TP_ATTN=2` 的对照脚本）已在仓库整理时移除；需要复验时可从整理前的提交历史取回。
 
 ## 21. 双卡翻身的正确切法：按层切 + chunk 级流水（设计稿）
 

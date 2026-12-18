@@ -1,5 +1,0 @@
-Exception: E:\ALIA-src\tools\server\build.ps1:165
-Line |
- 165 |              throw "The dependency patch does not match the current se …
-     |              ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-     | The dependency patch does not match the current server contract: trantor-pending-bytes

@@ -1,8 +1,0 @@
-Get-AliaCanonicalWindowsPathKey : ��������ʧ�ܣ���Ϊ [System.IO.Path] ��������Ϊ��TrimEndingDirectorySeparator���ķ���
-��
-����λ�� E:\Alia-src\perf\PerfCommon.ps1:522 �ַ�: 16
-+     $repoKey = Get-AliaCanonicalWindowsPathKey -Path $RepoRoot
-+                ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    + CategoryInfo          : InvalidOperation: (:) [Get-AliaCanonicalWindowsPathKey]��RuntimeException
-    + FullyQualifiedErrorId : MethodNotFound,Get-AliaCanonicalWindowsPathKey
- 

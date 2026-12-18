@@ -1,2 +1,0 @@
-[QSA Prefill 1024-tile] mode=25 median=4.41ms (84x=0.37s) vs mode2=4.43ms (84x=0.37s) speedup=1.00x nrmse=6.61e-05 max_abs=0.0000
-[QSA Prefill checksum] sum=1.747069 sumsq=1.916384 absum=3289.012663 n=8388608

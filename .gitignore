@@ -49,3 +49,21 @@ test_think3.py
 
 # local worktrees
 .worktrees/
+
+# Local experiment / probe / benchmark artifacts (keep the repo root clean)
+*.err
+*.out
+*.log
+*.obj
+*.pid
+*.exe
+/bench-*
+/ctx-*
+/server-*
+/sweep-*
+/probe_*
+/probe-*
+/run-probe-*
+/run-sweep.*
+aila_dnnl_runtime/
+dual_gpu_probe*.exe

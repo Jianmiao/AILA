@@ -1,8 +1,0 @@
-[QSAAttnDnnl] enter rows=2048 hpkv=8 k_eff=2048 rows8=16384
-[QSAAttnDnnl] kv=0 gather+q done
-[QSAAttnDnnl] kv=0 qk+softmax done
-[QSAAttnDnnl] kv=0 pv+out done
-[QSAAttnDnnl] kv=1 gather+q done
-[QSAAttnDnnl] kv=1 qk+softmax done
-[QSAAttnDnnl] kv=1 pv+out done
-[QSAAttnDnnl] rows=2048 hpkv=8 blocks=512 k_eff=2048
